@@ -91,8 +91,9 @@ export function createInput(surface, {
   /** The game's own held buttons, by name: those held on the keyboard, and on the pad. */
   const keyHeld = new Set();
   let padHeld = {};
-  /** The pad as last read (gamepad.js: readPad). */
+  /** The pad as last read (gamepad.js: readPad), and the one to read: by its index, or null for the one touched last. */
   let padNow = readPad(null);
+  let padIndex = null;
   const presses = [];
   /** The finger or button rolling the ball, if any. */
   let pointer = null;
@@ -209,7 +210,8 @@ export function createInput(surface, {
         }
       }
 
-      const pad = activePad(navigator.getGamepads?.() ?? []);
+      const pads = navigator.getGamepads?.() ?? [];
+      const pad = padIndex === null ? activePad(pads) : [...pads].find((p) => p && p.connected && p.index === padIndex) ?? null;
       padNow = readPad(pad);
       if (pad) {
         const [sx = 0, sy = 0] = pad.axes;
@@ -284,6 +286,15 @@ export function createInput(surface, {
     get pad() {
       if (!padNow.pad) return null;
       return { ...padNow, label: (name) => padLabel(name, padNow.family) };
+    },
+
+    /**
+     * Reads only the pad at `index` (the browser's `Gamepad.index`): for a game with a player to each
+     * controller. `null` goes back to whichever pad was touched last.
+     */
+    usePad(index) {
+      padIndex = index ?? null;
+      padWas = {};
     },
 
     /** Shakes the pad being played with, where it can (gamepad.js: rumble). */

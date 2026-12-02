@@ -29,6 +29,7 @@ Call the methods from the game's update loop:
 | `pointing` | Whether the pointer is currently controlling movement. |
 | `held(name)` | Whether one of the game's held buttons (`holds`, `padHolds`) is down. |
 | `pad` | The controller being played with, as of the last `stick()`, or `null`: `{ family, left, right, held(button), value(button), label(button) }`. |
+| `usePad(index)` | Reads only the controller with that `Gamepad.index` (one player to each controller); `null` returns to the one touched last. |
 | `rumble(options)` | Shakes that controller where the browser allows: `{ strong, weak, duration }`. |
 
 The module does not move the camera or player automatically. Apply the returned values to the game's movement and view systems.

@@ -141,3 +141,14 @@ test('the pad\'s east button backs out, the d-pad can be kept for the game, and 
   assert.equal(input.pad.family, 'generic');
   assert.equal(input.pad.label('south'), 'A');
 });
+
+test('a player can be held to one controller', () => {
+  const { page, input } = build();
+  const second = { ...padWith([], [0.9, 0, 0, 0]), index: 1 };
+  page.pad = null;
+  globalThis.navigator.getGamepads = () => [{ ...padWith([], [-0.9, 0, 0, 0]), index: 0 }, second];
+  input.usePad(1);
+  assert.ok(input.stick().x > 0.9, 'only the second pad moves it');
+  input.usePad(0);
+  assert.ok(input.stick().x < -0.9);
+});
