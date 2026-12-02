@@ -8,8 +8,8 @@
  *
  *     npm install && npm run dev
  *
- * `?mobs=12` sets how many there are; `?detail=0.6` builds the crowd coarser
- * (faster), for slow machines.
+ * `?mobs=12` sets how many there are; `?detail=1` builds the crowd smoothed, as you are
+ * (slower to pose; the crowd is 0.7, the baked body, by default).
  */
 import * as GFX from 'madness-engine/gfx';
 import { createStage } from 'madness-engine/stage';
@@ -38,8 +38,12 @@ const STRIKE = 0.36; // when in it the blade lands (the swings' strike key)
 const HIT_TIME = 0.6, DOWN_TIME = 9;
 const NOTICE = 8, GIVE_UP = 14;
 const PLAYER_LIFE = 12, MOB_LIFE = 3;
-/** How many of the crowd are posed every frame (the nearest); the rest are posed one frame in TURNS. */
-const NEAREST = 6, TURNS = 2;
+/**
+ * Posing the crowd: the NEAREST in the picture every frame, then as many more as fit in BUDGET
+ * milliseconds, those owed the most time (and nearest) first, so the frame rate holds however many
+ * there are and the far ones take turns.
+ */
+const NEAREST = 3, BUDGET = 6;
 
 // ———————————————————————————————————————————————— the looks
 
@@ -194,7 +198,8 @@ player.life = PLAYER_LIFE;
 // ———————————————————————————————————————————————— them
 
 const MOBS = clamp(Number(params.get('mobs') ?? 14), 0, 60);
-const mobDetail = Number(params.get('detail') ?? 1);
+// (Below 0.8 the crowd is the baked body unsmoothed: half the cost to pose, and at the town's scale it looks the same.)
+const mobDetail = Number(params.get('detail') ?? 0.7);
 const mobs = [];
 for (let i = 0; i < MOBS; i++) {
   const arm = ARMORY[i % ARMORY.length];
@@ -412,9 +417,8 @@ function update(dt) {
 
   // Draw only who is near enough to be seen, and pose only who is in the picture (or casting a shadow
   // into it). Posing a person is the costly part (the skin is moved on the CPU), so the nearest are
-  // posed every frame and any more take turns, each posed with the time it has missed. Everyone is
+  // posed every frame and the rest as time allows, each posed with the time it has missed. Everyone is
   // put where he is, and turned, every frame.
-  frame++;
   sight.setFromProjectionMatrix(viewMatrix.multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse));
   const seen = [];
   for (const m of mobs) {
@@ -426,11 +430,14 @@ function update(dt) {
     if (m.group.visible && sight.intersectsSphere(bounds)) seen.push([d, m]);
   }
   seen.sort((a, b) => a[0] - b[0]);
-  seen.forEach(([, m], i) => {
-    if (i >= NEAREST && (frame + i) % TURNS !== 0) return;
-    pose(m, m.owed, { shout: m.chasing && m.state !== 'down' && m.state !== 'hit' });
-    m.owed = 0;
-  });
+  const begun = performance.now();
+  const posed = (m) => { pose(m, m.owed, { shout: m.chasing && m.state !== 'down' && m.state !== 'hit' }); m.owed = 0; };
+  seen.slice(0, NEAREST).forEach(([, m]) => posed(m));
+  const rest = seen.slice(NEAREST).sort((a, b) => b[1].owed / (1 + b[0] * 0.15) - a[1].owed / (1 + a[0] * 0.15));
+  for (const [, m] of rest) {
+    if (performance.now() - begun > BUDGET) break;
+    posed(m);
+  }
 
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) hud.toast.classList.remove('show');
   if (stage.shake > 0.002) stage.shake *= Math.exp(-dt * 6); else stage.shake = 0;
@@ -442,7 +449,6 @@ function update(dt) {
   stage.target.y += (0.5 - stage.target.y) * k;
   stage.target.z += (player.z - stage.target.z) * k;
 }
-let frame = 0;
 /** What the camera saw last frame, and room round a person for his weapon and his shadow. */
 const sight = new GFX.Frustum(), viewMatrix = new GFX.Matrix4(), bounds = new GFX.Sphere(new GFX.Vector3(), 1.3);
 

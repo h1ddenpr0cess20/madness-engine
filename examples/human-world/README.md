@@ -22,6 +22,6 @@ Controls:
 URL options:
 
 - `?mobs=20` sets how many there are (default 14).
-- `?detail=0.6` builds the crowd coarser, for slow machines. Everyone is at full detail by default.
+- `?detail=1` builds the crowd at full detail, as you are. By default the crowd is 0.7: the baked body without smoothing, which costs half as much to pose and looks the same at the town's scale.
 
-Posing is the expensive part, because the skin is moved on the CPU. Only the people in the picture are posed: the six nearest every frame, any more every other frame. Everyone is moved and turned every frame, and a change of clip (idle, walk, run, a swing, a hit) is crossfaded rather than snapped to.
+Posing is the expensive part, because the skin is moved on the CPU. Only the people in the picture are posed: the three nearest every frame, then as many more as fit in about 6 ms, those that have waited longest (and are nearest) first, so the frame rate holds however many there are. Everyone is moved and turned every frame, and a change of clip (idle, walk, run, a swing, a hit) is crossfaded rather than snapped to.

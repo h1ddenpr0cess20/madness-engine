@@ -16,8 +16,9 @@
  * never hovers or sinks, whatever the legs' angles are.
  */
 
+import { smoothKeys } from './curve.js';
+
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-const lerp = (a, b, f) => a + (b - a) * f;
 
 // ———————————————————————————————————————————————— mirroring
 
@@ -245,41 +246,27 @@ export function setPose(k, pose) {
 }
 
 /**
- * The pose `f` of the way from key `a` to key `b` (bone → [x, y, z]). A bone in a key is its own turn;
- * a `+bone` is a turn added to what the stance has it at; one a key leaves out is the stance's (or no added turn).
+ * Key `pose` as absolute turns over stance `base`, for every bone in `bones`: a bone it names is its own
+ * turn; a `+bone` is a turn added to the stance's; one it leaves out is the stance's (or, for a move, nothing).
  */
-function between(a, b, f) {
+function resolveKey(pose, base, bones) {
   const out = {};
-  for (const bone of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const p = a[bone], q = b[bone];
-    if (bone.startsWith('+')) {
-      const u = p ?? [0, 0, 0], v = q ?? [0, 0, 0];
-      out[bone] = [lerp(u[0], v[0], f), lerp(u[1], v[1], f), lerp(u[2], v[2], f)];
-    } else if (p && q) out[bone] = [lerp(p[0], q[0], f), lerp(p[1], q[1], f), lerp(p[2], q[2], f)];
-    // An own turn named in one key only: the other end of it is the stance's.
-    else out[bone] = { from: p, to: q, f };
+  for (const bone of bones) {
+    const own = pose[bone], add = pose[`+${bone}`], at = base[bone] ?? [0, 0, 0];
+    out[bone] = own ? own : add ? [at[0] + add[0], at[1] + add[1], at[2] + add[2]] : at;
   }
   return out;
 }
 
-/** The stance `base` with the move's keys at `t` laid over it (eased between keys), as a pose of absolute turns. */
+/**
+ * The stance `base` with the move's keys at `t` laid over it, as a pose of absolute turns: the keys joined by one
+ * smooth curve (curve.js), so a strike carries its speed through to the blow and does not stop at every key.
+ */
 export function keyedPose(t, keys, base) {
-  let i = 0;
-  while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
-  const [ta, a] = keys[i], [tb, b] = keys[i + 1];
-  const mixed = between(a, b, ease((t - ta) / (tb - ta)));
-  const out = { ...base };
-  for (const [bone, v] of Object.entries(mixed)) {
-    if (bone.startsWith('+')) {
-      const at = base[bone.slice(1)] ?? [0, 0, 0];
-      out[bone.slice(1)] = [at[0] + v[0], at[1] + v[1], at[2] + v[2]];
-    } else if (Array.isArray(v)) out[bone] = v;
-    else {
-      const at = base[bone] ?? [0, 0, 0], p = v.from ?? at, q = v.to ?? at;
-      out[bone] = [lerp(p[0], q[0], v.f), lerp(p[1], q[1], v.f), lerp(p[2], q[2], v.f)];
-    }
-  }
-  return out;
+  const bones = new Set();
+  for (const [, pose] of keys) for (const bone of Object.keys(pose)) bones.add(bone.replace(/^\+/, ''));
+  const resolved = keys.map(([u, pose]) => [u, resolveKey(pose, base, bones)]);
+  return { ...base, ...smoothKeys(resolved, t) };
 }
 
 /** The height of the lowest point of side `S`'s sole (heel or toe), as he is posed (after `compute`). */
