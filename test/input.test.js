@@ -114,3 +114,30 @@ test('the view is turned, tilted and zoomed by keys and by dragging', () => {
   page.fire('surface', 'wheel', { deltaY: -100, deltaMode: 0 });
   assert.ok(input.view(0).zoom < 1);
 });
+
+test('held buttons: the game\'s own, on the keys and on the pad', () => {
+  const { page, input } = build({ holds: { KeyL: 'guard' }, padHolds: (b) => ({ guard: b(5) || b(7) }) });
+  assert.equal(input.held('guard'), false);
+  page.key('KeyL');
+  assert.equal(input.held('guard'), true);
+  page.release('KeyL');
+  assert.equal(input.held('guard'), false);
+  page.pad = padWith([5]);
+  input.stick();
+  assert.equal(input.held('guard'), true);
+  page.pad = padWith([]);
+  input.stick();
+  assert.equal(input.held('guard'), false);
+});
+
+test('the pad\'s east button backs out, the d-pad can be kept for the game, and zoom can move', () => {
+  const { page, input } = build({ dpad: false, padZoom: { in: [12], out: [13] } });
+  page.pad = padWith([1]);
+  input.stick();
+  assert.deepEqual(input.take(), ['back']);
+  page.pad = padWith([12]);
+  assert.deepEqual(input.stick(), { x: 0, y: 0 }, 'the d-pad does not move');
+  assert.ok(input.view(0.5).zoom < 1, 'up on the d-pad zooms in');
+  assert.equal(input.pad.family, 'generic');
+  assert.equal(input.pad.label('south'), 'A');
+});

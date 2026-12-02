@@ -5,7 +5,7 @@
  * - Keys: arrows or WASD. Two at once for the diagonals the boards run along.
  * - Mouse or touch: hold anywhere, and the ball is pushed toward the
  *   pointer — harder the further it is from the ball.
- * - Gamepad: left stick or d-pad.
+ * - Gamepad: left stick or d-pad (`dpad: false` keeps the d-pad for the game's own buttons).
  *
  * The view (`view()`) is turned, tilted and zoomed by:
  *
@@ -13,7 +13,12 @@
  * - The right (or middle) mouse button dragged: across to turn, up and down
  *   to tilt. The wheel zooms.
  * - Two fingers: pinch to zoom, twist to turn, drag up or down to tilt.
- * - Gamepad: right stick to turn and tilt, shoulder buttons to zoom.
+ * - Gamepad: right stick to turn and tilt, the bumpers to zoom (`padZoom` moves zooming to
+ *   other buttons, or none), the right stick pressed to put it back.
+ *
+ * The pad follows the engine's controller rules (gamepad.js): buttons named by where they are on
+ * the pad, round dead zones, triggers read by how far in they are, and whichever pad was touched
+ * last is the one played with.
  *
  * Boost is for the games that have a held button as well (rev, accelerate):
  * Space or Shift, the pad's buttons in `boost.pad` and the on-screen button
@@ -23,11 +28,17 @@
  * without `boost` have none of this, and Space is only the start button.
  *
  * Buttons come out as one-shot presses: `start` (Enter, Space, A or a tap),
- * `pause` (P, Escape, Start), `mute` (M), `home` (C, or the right stick pressed).
- * A game with more buttons than that gives its own `presses` (key code to the
- * press, or a list of them) and `padPresses` (which pad buttons are which),
- * and `press(name)` adds one from somewhere else, such as an on-screen button.
+ * `back` (the pad's east button: B, ○), `pause` (P, Escape, Start), `mute` (M),
+ * `home` (C, or the right stick pressed). A game with more buttons than that
+ * gives its own `presses` (key code to the press, or a list of them) and
+ * `padPresses` (which pad buttons are which), and `press(name)` adds one from
+ * somewhere else, such as an on-screen button.
+ *
+ * Buttons held rather than pressed (a guard, a sprint) are the game's
+ * `holds` (key code to the name) and `padHolds` (which pad buttons), asked
+ * for with `held(name)`.
  */
+import { activePad, PAD, PAD_RULES, padLabel, readPad, rumble as shake } from './gamepad.js';
 
 const KEYS = {
   ArrowUp: 'up', KeyW: 'up',
@@ -51,7 +62,7 @@ export const PRESSES = {
  * `i` is down, and `sx`, `sy` the left stick. A press is made when its
  * button goes down.
  */
-export const padPresses = (b) => ({ start: b(0), pause: b(9), home: b(11) });
+export const padPresses = (b) => ({ start: b(PAD.south), back: b(PAD.east), pause: b(PAD.start), home: b(PAD.rs) });
 
 /** How far from the ball, in CSS pixels, the pointer has to be for a full push. */
 const REACH = 110;
@@ -71,9 +82,17 @@ const DRAG_TILT = 0.006;
  * id of its on-screen button. `presses` and `padPresses` are the game's own
  * buttons, where it has more than `PRESSES` and `padPresses` above.
  */
-export function createInput(surface, { anchor, boost = null, presses: keyPresses = PRESSES, padPresses: padMap = padPresses }) {
+export function createInput(surface, {
+  anchor, boost = null, presses: keyPresses = PRESSES, padPresses: padMap = padPresses,
+  holds: keyHolds = {}, padHolds = null, dpad = true, padZoom = { in: PAD_RULES.zoomIn, out: PAD_RULES.zoomOut },
+}) {
   const keys = boost ? { ...KEYS, ...BOOST_KEYS } : KEYS;
   const held = new Set();
+  /** The game's own held buttons, by name: those held on the keyboard, and on the pad. */
+  const keyHeld = new Set();
+  let padHeld = {};
+  /** The pad as last read (gamepad.js: readPad). */
+  let padNow = readPad(null);
   const presses = [];
   /** The finger or button rolling the ball, if any. */
   let pointer = null;
@@ -89,6 +108,7 @@ export function createInput(surface, { anchor, boost = null, presses: keyPresses
       held.add(keys[e.code]);
       e.preventDefault();
     }
+    if (keyHolds[e.code]) { keyHeld.add(keyHolds[e.code]); e.preventDefault(); }
     if (keyPresses[e.code] && !e.repeat) {
       presses.push(...[keyPresses[e.code]].flat());
       if (e.code === 'Space') e.preventDefault();
@@ -96,8 +116,9 @@ export function createInput(surface, { anchor, boost = null, presses: keyPresses
   });
   addEventListener('keyup', (e) => {
     if (keys[e.code]) held.delete(keys[e.code]);
+    if (keyHolds[e.code]) keyHeld.delete(keyHolds[e.code]);
   });
-  addEventListener('blur', () => { held.clear(); pointer = null; touches.clear(); });
+  addEventListener('blur', () => { held.clear(); keyHeld.clear(); pointer = null; touches.clear(); });
 
   /** Two fingers: how far apart, at what angle, and where between them. */
   const pair = () => {
@@ -188,23 +209,26 @@ export function createInput(surface, { anchor, boost = null, presses: keyPresses
         }
       }
 
-      const pad = navigator.getGamepads?.().find((p) => p && p.connected);
+      const pad = activePad(navigator.getGamepads?.() ?? []);
+      padNow = readPad(pad);
       if (pad) {
         const [sx = 0, sy = 0] = pad.axes;
-        const dead = (v) => (Math.abs(v) < 0.18 ? 0 : v);
-        x += dead(sx); y -= dead(sy);
-        const b = (i) => pad.buttons[i]?.pressed;
-        if (b(12)) y += 1;
-        if (b(13)) y -= 1;
-        if (b(14)) x -= 1;
-        if (b(15)) x += 1;
-        const [, , rx = 0, ry = 0] = pad.axes;
-        padLook = { turn: -dead(rx), tilt: dead(ry), zoom: (b(4) ? -1 : 0) + (b(5) ? 1 : 0) };
+        x += padNow.left[0]; y += padNow.left[1];
+        const b = (i) => padNow.held(i);
+        if (dpad) {
+          if (b(PAD.up)) y += 1;
+          if (b(PAD.down)) y -= 1;
+          if (b(PAD.left)) x -= 1;
+          if (b(PAD.right)) x += 1;
+        }
+        const any = (list) => (list ?? []).some((i) => b(i));
+        padLook = { turn: -padNow.right[0], tilt: -padNow.right[1], zoom: (any(padZoom?.out) ? -1 : 0) + (any(padZoom?.in) ? 1 : 0) };
         if (boost?.pad) padBoost = boost.pad.some((i) => b(i));
-        const now = padMap(b, sx, sy);
+        const now = padMap(b, sx, sy, padNow);
         for (const name of Object.keys(now)) if (now[name] && !padWas[name]) presses.push(name);
         padWas = now;
-      }
+        padHeld = padHolds ? padHolds(b, padNow) : {};
+      } else padHeld = {};
 
       const l = Math.hypot(x, y);
       if (l > 1) { x /= l; y /= l; }
@@ -246,5 +270,25 @@ export function createInput(surface, { anchor, boost = null, presses: keyPresses
     },
 
     get pointing() { return pointer !== null; },
+
+    /** Whether the game's held button `name` is held: on the keys (`holds`) or the pad (`padHolds`, as of the last `stick()`). */
+    held(name) {
+      return keyHeld.has(name) || !!padHeld[name];
+    },
+
+    /**
+     * The pad being played with, as of the last `stick()` (gamepad.js: readPad), or null: its `family`
+     * ('xbox', 'playstation', 'nintendo', 'generic'), its sticks and buttons, and `label(button)`, what
+     * that button (a place, as `PAD` names them) is called on it, for the prompts on screen.
+     */
+    get pad() {
+      if (!padNow.pad) return null;
+      return { ...padNow, label: (name) => padLabel(name, padNow.family) };
+    },
+
+    /** Shakes the pad being played with, where it can (gamepad.js: rumble). */
+    rumble(options) {
+      return shake(padNow.pad, options);
+    },
   };
 }

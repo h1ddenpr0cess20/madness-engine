@@ -453,6 +453,18 @@ lowered over it. The robot, on the same rig, waves too.
 `'thrust'`, `'smite'`, `'punch'` or `'shove'`. Each is a keyed swing from
 ready: wind-up, strike, follow-through, recovery.
 
+Keyed clips (the swings, the martial moves, `hit` and `ko`) are played as one
+smooth curve through their keys (`people/human/curve.js`, a monotone cubic),
+not eased to a stop at each key: a strike carries its speed through to the
+blow, and a bone comes to rest only where its motion turns back, where two
+keys hold it, and at the ends. The curve never overshoots a key, so a joint
+never turns further than a key says.
+
+Clearing the tails (a shirt's tail over a lifted knee, see Dressing) follows
+the nearest cloth under each point from one frame to the next rather than
+searching for it each time, so running, kicking and sitting cost about what
+standing does to pose.
+
 A weapon made for two hands (its `handling.hands` is `'two-handed'`, see
 [Categories](weapons.md#categories)), such as a greatsword, is swung with
 both: in a slash, chop, thrust or smite the sword arm keeps the grip nearer
@@ -621,6 +633,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/shell.js` | Garments cut from the skin: outline, ease, drape, turned edges. |
 | `people/human/textures.js` | Skin painted on the body's UVs, eyes, jersey, denim and sneakers. |
 | `people/human/motion.js` | The clips. |
+| `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
 
 The asset viewer lists him, and her (**Human, female**), under **People**, with his wardrobe, colors,
