@@ -769,3 +769,21 @@ test('a dress shirt is tucked in (under the trousers, which the belt goes over);
   him.wear('tshirt');
   assert.ok(him.garment('dressBelt').geometry.index.count < belt, 'the t-shirt hides the belt under it');
 });
+
+test('a state can name its own attack and stance, so a crossfade between two moves starts from the first', () => {
+  const fighter = createHuman(GFX, { detail: 0.5, glasses: null });
+  fighter.hold(createKrystalSword(GFX));
+  // (The trunk and legs: the arms and hands are fitted to the grip after the clip, for the state posed now.)
+  const trunk = ['hips', 'spine', 'chest', 'neck', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].map((n) => fighter.skeleton.index.get(n));
+  const snap = () => trunk.flatMap((b) => [...fighter.skeleton.pose[b].rot, ...fighter.skeleton.pose[b].move]);
+  fighter.setStyle({ stance: 'kendo', attack: 'men' });
+  fighter.pose({ clip: 'attack', t: 0.4, time: 0 });
+  const men = snap();
+  // Now the style says 'slash', but the state the crossfade leaves is the men cut, and at mix 0 it is all of it.
+  fighter.setStyle({ stance: 'kendo', attack: 'slash' });
+  fighter.pose({ clip: 'attack', t: 0.1, time: 0, from: { clip: 'attack', t: 0.4, time: 0, attack: 'men' }, mix: 0 });
+  const left = snap();
+  assert.ok(men.every((v, i) => Math.abs(v - left[i]) < 1e-9), 'posed as the move it leaves');
+  fighter.pose({ clip: 'attack', t: 0.4, time: 0, attack: 'men' });
+  assert.ok(men.every((v, i) => Math.abs(v - snap()[i]) < 1e-9), 'a state\'s attack wins over the style\'s');
+});

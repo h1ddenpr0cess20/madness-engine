@@ -947,10 +947,11 @@ export function createHuman(GFX, options = {}) {
   function twoHanded(state, side = 'R') {
     const other = side === 'R' ? 'L' : 'R';
     // Held in a stance made with both hands (kendo's middle guard), or in the moves made from one.
-    if (held[side]?.how === 'grip' && !held[other] && ((state.clip === 'stance' || state.clip === 'attack') && stanceTakesBoth(state, style))) return 1;
+    const own = styleOf(state);
+    if (held[side]?.how === 'grip' && !held[other] && ((state.clip === 'stance' || state.clip === 'attack') && stanceTakesBoth(state, own))) return 1;
     if (state.clip !== 'attack') return 0;
     // As the motion does: a swing it does not know is a slash.
-    const swing = WEAPON_SWINGS.has(style.attack) || UNARMED.has(style.attack) ? style.attack : 'slash';
+    const swing = WEAPON_SWINGS.has(own.attack) || UNARMED.has(own.attack) ? own.attack : 'slash';
     if (!(TWO_HANDED.has(swing) || (WEAPON_SWINGS.has(swing) && held[side]?.hands === 'two-handed'))) return 0;
     const t = state.t ?? 0;
     return Math.min(1, Math.max(0, (t - 0.04) / 0.12)) * Math.min(1, Math.max(0, (0.88 - t) / 0.12));
@@ -1018,15 +1019,23 @@ export function createHuman(GFX, options = {}) {
   /** The pose a crossfade starts from: every bone's turn, move and scale. */
   const fromPose = new Float64Array(skeleton.pose.length * 9);
 
+  /**
+   * The style a state is posed in: the human's own, with the `attack` and `stance` the state names, if it names
+   * them. So a crossfade from one move to the next poses the move it leaves as that move, not as the new one.
+   */
+  const styleOf = (state, base = style) => (state && (state.attack || state.stance)
+    ? { ...base, ...(state.attack ? { attack: state.attack } : {}), ...(state.stance ? { stance: state.stance } : {}) }
+    : base);
+
   /** The clip `state` names, posed; `mix` of the way on from the clip in `state.from`, if it has one. */
   function moveBlended(state, moveStyle) {
     const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
     if (mix < 1) {
-      moveHuman(skeleton, state.from, moveStyle);
+      moveHuman(skeleton, state.from, styleOf(state.from, moveStyle));
       skeleton.pose.forEach((p, b) => { fromPose.set(p.rot, b * 9); fromPose.set(p.move, b * 9 + 3); fromPose.set(p.scale, b * 9 + 6); });
       skeleton.reset();
     }
-    moveHuman(skeleton, state, moveStyle);
+    moveHuman(skeleton, state, styleOf(state, moveStyle));
     if (mix >= 1) return;
     skeleton.pose.forEach((p, b) => {
       const o = b * 9;
@@ -1297,7 +1306,8 @@ export function createHuman(GFX, options = {}) {
   /**
    * Poses him: `{ clip, t, time, speed, seed, speaking, yell, talk, loud }`.
    * To crossfade, `from` is the state he is coming from and `mix` (0..1)
-   * how far on from it he is.
+   * how far on from it he is. A state may name its own `attack` and `stance`
+   * (over the style's), so each side of a crossfade is posed as itself.
    */
   function pose(state = {}) {
     last = state;
@@ -1326,7 +1336,7 @@ export function createHuman(GFX, options = {}) {
       skeleton.compute();
       if (clearArms(skeleton, clearance, skeleton.pivots, [holder])) skeleton.compute();
       // (The fighting stances and moves keep the arm out of the body on the way; the old swings are as they were.)
-      bothHands(holder, grip, state.clip === 'stance' || (state.clip === 'attack' && MOVES.includes(style.attack)) ? 25 : 0);
+      bothHands(holder, grip, state.clip === 'stance' || (state.clip === 'attack' && MOVES.includes(styleOf(state).attack)) ? 25 : 0);
     }
     for (const S of ['L', 'R']) {
       const want = hands[S].shape;
@@ -1335,7 +1345,7 @@ export function createHuman(GFX, options = {}) {
         : how && how !== 'grip' ? HAND_POSES[{ palm: 'cup', pinch: 'pinch', book: 'book', tome: 'tome', bowl: 'bowl' }[how]]
         : held[S] || (S === (holder === 'R' ? 'L' : 'R') && grip > 0.5) ? HAND_POSES.grip : state.clip === 'yell' ? HAND_POSES.fist
         // Fighting, the hands make the shape the stance or move calls for.
-        : fightHands(state, style) && want === 'relaxed' ? HAND_POSES[fightHands(state, style)]
+        : fightHands(state, styleOf(state)) && want === 'relaxed' ? HAND_POSES[fightHands(state, styleOf(state))]
         // Waving, the waving hand is open, its fingers a little apart.
         : state.clip === 'wave' && S === (state.hand ?? (held.R ? 'L' : 'R')) && want === 'relaxed' ? HAND_POSES.open
         // Running, a hand that was left easy closes loosely.

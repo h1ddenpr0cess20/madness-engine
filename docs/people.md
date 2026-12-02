@@ -559,6 +559,13 @@ man.pose({ clip: 'attack', t, time });       // the cross, from that stance
 man.pose({ clip: 'bow', t, bow: 'rei' });    // 0..1: down, held, up
 ```
 
+A state can name its own `attack` and `stance`, over the style's. A game that chains moves gives each
+its own, so a crossfade from one into the next leaves the first as itself:
+
+```js
+man.pose({ clip: 'attack', t, attack: 'thrust', stance: 'kendo', from: { clip: 'attack', t: 0.6, attack: 'slash' }, mix });
+```
+
 **Stances** (`STANCES`, `style.stance`, the `stance` clip), by tradition:
 
 - Boxing and kickboxing: `boxing` (orthodox, chin down behind the lead shoulder), `muaythai`, `taekwondo` (bladed and bouncy).
