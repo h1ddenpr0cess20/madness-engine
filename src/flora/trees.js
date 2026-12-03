@@ -1,17 +1,17 @@
 import { rngFor } from '../buildings/common.js';
 import { rgb } from '../mesher.js';
-import { BROAD } from '../textures/foliage.js';
+import { BROAD, BROAD_GRID, NEEDLE_GRID, FAR } from '../textures/foliage.js';
 
 /**
  * Trees grown as the kinds they are: a trunk that flares into its roots, scaffold limbs set on it as that kind sets
- * them, branches off the limbs out to the edge of the crown, and leaf cards (textures/foliage.js) on the twigs, each
- * card a spray of that tree's own leaves. The crown's outline is the kind's own: the oak's broad dome, the maple's
+ * them, branches off the limbs out to the edge of the crown, twigs off those, a shoot on each twig, and along the
+ * shoots sprigs of that tree's own leaves (cards of textures/foliage.js), each leaf at its own size and shape. The crown's outline is the kind's own: the oak's broad dome, the maple's
  * dense oval, the elm's vase, the birch's narrow, weeping spire, the spruce's cone of drooping boughs.
  *
  * A tree is grown in meters at its kind's usual size, then fitted to `SIZES` (in tiles): a game scales it from
  * there to the height and crown it wants, as the city does from the lidar. The far version (`hi` false) is the same
- * tree, its trunk and limbs in fewer faces and its leaves in a tenth as many, bigger cards, so the two match where
- * one gives way to the other.
+ * tree, its trunk and limbs in fewer faces and its leaves in a few dozen big cards of whole sprays, lying along the
+ * crown's edge, so the two match where one gives way to the other.
  *
  * Bark is colored at its corners (ridged, smooth, papery and marked, dark and mossy at the foot); leaves are drawn
  * near-white, shaded by how deep in the crown they are, so the leaf material and the tree's tint color them.
@@ -95,19 +95,23 @@ function tube(sink, mat, pts, radii, sides, paint, swell = null) {
  * `size` across, facing `face`; drawn both ways round, each side shaded as the crown is there (`normal`), `col` its
  * color. `flip` mirrors the spray, so no two neighbors look the same.
  */
-function card(sink, mat, p, up, face, size, normal, col, square, flip) {
+function card(sink, mat, p, up, face, size, normal, col, square, flip, grid = NEEDLE_GRID, lean = 0.7) {
   const side = norm(cross(up, face)), h = size, w = size / 2;
   const foot = sub(p, mul(up, h * 0.04));
   const A = sub(foot, mul(side, w)), B = add(foot, mul(side, w)), C = add(B, mul(up, h)), D = add(A, mul(up, h));
-  let u0 = (square % 2) * 0.5 + 0.004, u1 = u0 + 0.492;
-  const v0 = Math.floor(square / 2) * 0.5 + 0.004, v1 = v0 + 0.492;
+  const cs = 1 / grid, e = 0.008 / grid;
+  let u0 = (square % grid) * cs + e, u1 = u0 + cs - 2 * e;
+  const v0 = Math.floor(square / grid) * cs + e, v1 = v0 + cs - 2 * e;
   if (flip) [u0, u1] = [u1, u0];
   // The atlas's rows run down; v up the card.
   // Its color, or a color at its foot and one at its far end (the twig's end is deeper in the crown, in shadow).
   const [lo, hi] = Array.isArray(col[0]) ? col : [col, col];
-  const uv = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]], normals = [normal, normal, normal, normal], colors = [lo, lo, hi, hi];
-  sink.quad(mat, [A, B, C, D], uv, normals, colors);
-  sink.quad(mat, [D, C, B, A], [uv[3], uv[2], uv[1], uv[0]], normals, colors);
+  // Each side's normal leans toward the way that side faces: a leaf at the back of the crown, seen through a gap, is
+  // not lit as if it were seen edge on (which shows the sky in it, pale and ghostly).
+  const nf = norm(add(normal, mul(face, lean))), nb = norm(sub(normal, mul(face, lean)));
+  const uv = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]], colors = [lo, lo, hi, hi];
+  sink.quad(mat, [A, B, C, D], uv, [nf, nf, nf, nf], colors);
+  sink.quad(mat, [D, C, B, A], [uv[3], uv[2], uv[1], uv[0]], [nb, nb, nb, nb], colors);
   return [A, B, C, D];
 }
 
@@ -145,7 +149,7 @@ export const KINDS = {
     limbs: [5, 7], limbEl: [78, 52], limbReach: 0.62, limbLift: 0.3, wander: 0.13, split: 2,
     branches: 6, branchAngle: 0.95, branchUp: 0.12, branchReach: 0.86, branchLift: 0.15,
     twigGap: 0.55, twigAngle: 0.8, twigLift: 0.25, roll: 1.2,
-    cards: 360, loCards: 36, card: 2.3, tint: [0.9, 0.94, 0.86],
+    cards: 240, loCards: 36, card: 2.3, sprig: 0.9, shoot: 1.5, sprigGap: 0.3, droop: 0.1, tint: [0.9, 0.94, 0.86],
     bark: { base: '#5d5044', dark: '#2c2520', light: '#7c6c5a', ridges: 'deep', moss: 0.3 },
   },
   // A sugar or Norway maple: a straight trunk carried well up into the crown, limbs rising from it in opposite
@@ -154,10 +158,10 @@ export const KINDS = {
     H: 14, R: 4.6, base: 0.2, crown: (u) => Math.pow(Math.sin(Math.PI * (0.04 + 0.96 * u)), 0.6),
     lumpy: 0.08, lean: 0.05,
     top: 0.78, leader: true, trunkR: 0.27, flare: 0.4, lobes: 4, wobble: 0.03,
-    limbs: [6, 8], limbEl: [62, 34], limbReach: 0.66, limbLift: 0.35, wander: 0.06, opposite: true,
+    limbs: [9, 12], limbEl: [64, 34], limbReach: 0.66, limbLift: 0.35, wander: 0.06, opposite: true,
     branches: 4, branchAngle: 0.8, branchUp: 0.2, branchReach: 0.9, branchLift: 0.2,
     twigGap: 0.5, twigAngle: 0.7, twigLift: 0.2, roll: 1.1,
-    cards: 360, loCards: 36, card: 2.35, tint: [0.98, 1, 0.92],
+    cards: 270, loCards: 36, card: 2.35, sprig: 0.9, shoot: 1.5, sprigGap: 0.28, droop: 0.05, tint: [0.98, 1, 0.92],
     bark: { base: '#6a645b', dark: '#3c3833', light: '#8a8479', ridges: 'shallow', moss: 0.2 },
   },
   // An American elm: the trunk forks low into a few leaders that sweep up and out as a vase, an umbrella of a crown
@@ -170,7 +174,7 @@ export const KINDS = {
     limbs: [3, 5], limbEl: [32, 22], limbReach: 0.8, limbLift: 0.45, wander: 0.07, split: 99,
     branches: 8, branchAngle: 0.9, branchUp: 0, branchReach: 0.92, branchLift: -0.3,
     twigGap: 0.55, twigAngle: 0.7, twigLift: -0.45, roll: 1.1,
-    cards: 360, loCards: 36, card: 2.3, tint: [0.96, 1, 0.9],
+    cards: 240, loCards: 36, card: 2.3, sprig: 0.78, shoot: 1.6, sprigGap: 0.28, droop: 0.35, tint: [0.96, 1, 0.9],
     bark: { base: '#615851', dark: '#302b27', light: '#7f766c', ridges: 'interlaced', moss: 0.25 },
   },
   // A white birch (paper or silver): a slender white trunk to the top, often two or three from one root, short limbs
@@ -182,7 +186,7 @@ export const KINDS = {
     limbs: [9, 12], limbEl: [62, 30], limbReach: 0.85, limbLift: 0.2, wander: 0.1,
     branches: 4, branchAngle: 0.75, branchUp: 0, branchReach: 0.9, branchLift: -0.55,
     twigGap: 0.4, twigAngle: 0.5, twigLift: -0.95, roll: 1.0,
-    cards: 340, loCards: 32, card: 1.6, tint: [1.04, 1.07, 0.9], clump: 3,
+    cards: 240, loCards: 32, card: 1.6, sprig: 0.66, shoot: 1.2, sprigGap: 0.24, droop: 0.6, tint: [1.04, 1.07, 0.9], clump: 3,
     bark: { base: '#e6e2d8', dark: '#26221f', light: '#f4f1ea', ridges: 'birch', moss: 0.1 },
   },
 };
@@ -348,7 +352,7 @@ export function grow(S, seed, rnd) {
     const spots = [];
     for (let k = 0; k < count; k++) spots.push(0.28 + (0.66 * (k + 0.2 + 0.6 * rnd())) / count);
     spots.push(1);
-    for (const [k, t] of spots.entries()) {
+    for (const t of spots) {
       const [P, tan] = along(lm, t);
       const sides = S.opposite && t < 1 ? [0, Math.PI] : [0];
       roll += S.opposite ? Math.PI / 2 : GOLDEN;
@@ -495,14 +499,14 @@ function rings(pts, rad, step, upTo, thin) {
  * A leafy tree of limbs and leaf cards, standing on y = 0, a little over a tile high: an oak, a maple, an elm or a
  * birch (`form`), each grown as that kind grows (see `KINDS`), its crown `SIZES[form].R` across and as high as
  * `SIZES[form].H`. `leaf` is the material of the cards (textures/foliage.js `foliageTexture(GFX, 'broad')`,
- * alpha-tested), `bark` of the wood. `hi` false draws the far version: trunk and limbs in a few faces, and a tenth of
- * the cards, bigger. Several variants of each, by `seed`; every third birch is a clump of three stems.
+ * alpha-tested), `bark` of the wood. `hi` false draws the far version: trunk and limbs in a few faces, and a few
+ * dozen cards of whole sprays. Several variants of each, by `seed`; every third birch is a clump of three stems.
  */
 export function leafy(m, { hi = true, seed = 0, form = 'oak', leaf = 'leafCard', bark = 'bark' } = {}) {
   const kind = KINDS[form] ? form : 'oak', S = KINDS[kind];
   const rnd = rngFor(seed, 29 + Object.keys(KINDS).indexOf(kind));
   const { trunks, twigs, env } = grow(S, seed, rnd);
-  const sink = new Sink(), square = BROAD[kind];
+  const sink = new Sink();
   // The cards are laid with their own numbers, so the far version's are the near one's, whichever is drawn.
   const crnd = rngFor(seed, 97 + Object.keys(KINDS).indexOf(kind));
 
@@ -534,50 +538,78 @@ export function leafy(m, { hi = true, seed = 0, form = 'oak', leaf = 'leafCard',
     tube(sink, bark, pts, radii, sides, barkPaint(S, pts, radii, sides, b.level, seed + b.level * 7));
   }
 
-  // The leaves, near: a card on each twig, shaded by how deep in the crown it is; far: a tenth as many, spread
-  // evenly over the crown's edge, each as big as the near ones it stands for, at their middle.
-  // Each branch's cards are a clump of foliage: lit as one lump (its normals out from the clump's middle, turned
-  // toward out of the crown), each clump a shade of its own, darker where it is deep in the crown and underneath,
-  // so the crown reads as one mass of lumps and not as so many cards.
-  const tint = S.tint, near = [], corners = [];
-  const clumps = new Map();
+  // The leaves. Each twig carries a shoot of the year, with a side shoot or two off it, and along those the sprigs of
+  // leaves (a card each, a square of the atlas's row for the kind), turned out to either side and toward the light,
+  // so the twig is a spray of real leaves, each at the size it is. The shoots are drawn in wood, near.
+  // The far version has, for each few twigs, one card of the kind's whole spray, lying along the crown's edge.
+  const tint = S.tint, sprigs = [], corners = [], clumps = [], row = BROAD[kind] * BROAD_GRID;
+  const twigBark = barkPaint(S, [[0, 9, 0], [0, 9, 0]], [0.01, 0.01], 3, 3, seed);
   for (const tw of twigs) {
-    const size = S.card * (0.82 + 0.36 * crnd()), roll = (crnd() - 0.5) * 2 * S.roll, flip = crnd() < 0.5;
-    const c = { tw, size, face: facing(tw.dir, roll), mid: add(tw.at, mul(tw.dir, size * 0.5)), flip };
-    near.push(c);
-    if (!clumps.has(tw.b)) clumps.set(tw.b, []);
-    clumps.get(tw.b).push(c);
-  }
-  for (const group of clumps.values()) {
-    const mid = mul(group.reduce((s, c) => add(s, c.mid), [0, 0, 0]), 1 / group.length);
-    const reach = Math.max(S.card * 0.6, ...group.map((c) => len(sub(c.mid, mid))));
-    const own = 0.9 + 0.2 * crnd(), hue = (crnd() - 0.5) * 0.08;
-    for (const c of group) {
-      const out = env.outward(c.mid), from = sub(c.mid, mid), lump = len(from) / reach;
-      const [dd, uu] = env.depth(c.mid);
-      c.normal = norm(add(add(mul(out, 0.6), mul(norm(len(from) > 1e-3 ? from : out), 0.4)), [0, 0.12, 0]));
-      const crown = (0.5 + 0.5 * clamp((dd - 0.25) / 0.75, 0, 1)) * (0.78 + 0.22 * uu);
-      const lit = crown * (0.82 + 0.18 * clamp(lump, 0, 1)) * own;
-      const t = [tint[0] * (1 + hue), tint[1], tint[2] * (1 - hue)];
-      c.col = [shade(t, lit * 0.78), shade(t, lit * 1.05)];
-      c.edge = dd;
+    const L = S.shoot * (0.75 + 0.5 * crnd()), d0 = tw.dir, face0 = facing(d0, 0);
+    const end = add(add(tw.at, mul(d0, L)), [0, -S.droop * L * (0.6 + 0.8 * crnd()), 0]);
+    const shoots = [[tw.at, end]];
+    const md = norm(sub(end, tw.at));
+    for (const [t, side] of [[0.3, 1], [0.55, -1], [0.75, 1]].slice(0, 2 + (crnd() < 0.5 ? 1 : 0))) {
+      const P0 = lerp(tw.at, end, t), sd = norm(add(turn(md, face0, side * (0.7 + 0.3 * crnd())), [0, -S.droop * 0.5, 0]));
+      shoots.push([P0, add(P0, mul(sd, L * (0.42 + 0.2 * crnd())))]);
+    }
+    const clump = { mid: lerp(tw.at, end, 0.5), sprigs: [], tw };
+    clumps.push(clump);
+    for (const [k, [A, B]] of shoots.entries()) {
+      const sl = len(sub(B, A)), sd = norm(sub(B, A));
+      // The shoot itself in wood, near (its side shoots are too fine to see but as the sprigs' own twigs).
+      if (hi && !k) tube(sink, bark, [sub(A, mul(sd, 0.02)), B], [0.011, 0.005], 3, twigBark);
+      const count = Math.max(1, Math.round(sl / S.sprigGap));
+      for (let j = 0; j < count; j++) {
+        const t = j === count - 1 ? 1 : (k ? 0.25 : 0.35) + ((j + 0.5 * crnd()) / count) * 0.7, at = lerp(A, B, Math.min(1, t));
+        // Out to one side and the other by turns, the last along the shoot's end; each turned toward the light.
+        const side = j % 2 ? 1 : -1, spread = j === count - 1 ? (crnd() - 0.5) * 0.4 : side * (0.55 + 0.45 * crnd());
+        const up = level(norm(add(turn(sd, face0, spread), [0, 0.15 + 0.25 * crnd() - S.droop * 0.4, 0])), env.outward(at));
+        const size = S.sprig * (0.85 + 0.3 * crnd());
+        const sp = { at, up, size, face: facing(up, (crnd() - 0.5) * 2 * S.roll), square: row + Math.floor(crnd() * FAR), flip: crnd() < 0.5, clump };
+        sp.mid = add(at, mul(up, size * 0.5));
+        // Nothing hanging lower than a person can walk under (a street tree is pruned up to that).
+        if (Math.min(at[1], at[1] + up[1] * size) - size * 0.5 < 2.5) continue;
+        clump.sprigs.push(sp);
+        sprigs.push(sp);
+      }
     }
   }
-  for (const c of near) {
-    const s = c.size, side = norm(cross(c.tw.dir, c.face)), foot = sub(c.tw.at, mul(c.tw.dir, s * 0.04));
-    for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) corners.push(add(add(foot, mul(side, x * s)), mul(c.tw.dir, y * s)));
+  // Lit as the crown is: out of it, and out of the clump it is in, darker deep in the crown and underneath, each
+  // twig's spray a shade of its own.
+  for (let i = clumps.length - 1; i >= 0; i--) if (!clumps[i].sprigs.length) clumps.splice(i, 1);
+  for (const cl of clumps) {
+    cl.mid = mul(cl.sprigs.reduce((sum, sp) => add(sum, sp.mid), [0, 0, 0]), 1 / cl.sprigs.length);
+    const own = 0.9 + 0.2 * crnd(), hue = (crnd() - 0.5) * 0.08, t = [tint[0] * (1 + hue), tint[1], tint[2] * (1 - hue)];
+    const [dd, uu] = env.depth(cl.mid);
+    cl.edge = dd;
+    cl.normal = norm(add(env.outward(cl.mid), [0, 0.15, 0]));
+    for (const sp of cl.sprigs) {
+      const out = env.outward(sp.mid), from = sub(sp.mid, cl.mid);
+      sp.normal = norm(add(add(mul(out, 0.62), mul(norm(len(from) > 1e-3 ? from : out), 0.28)), mul(sp.face, 0.1 * Math.sign(sp.face[1] || 1))));
+      const [d1] = env.depth(sp.mid);
+      // Deep in the crown and low in it, in the shade of the rest: a darker, deeper green.
+      const lit = (0.38 + 0.62 * clamp((d1 - 0.15) / 0.85, 0, 1) ** 1.3) * (0.68 + 0.32 * uu) * own * (0.92 + 0.16 * crnd());
+      sp.col = [shade(t, lit * 0.88), shade(t, lit * 1.04)];
+      cl.col = [shade(t, (0.5 + 0.5 * clamp((dd - 0.2) / 0.8, 0, 1)) * own * 0.85), shade(t, (0.5 + 0.5 * clamp((dd - 0.2) / 0.8, 0, 1)) * own * 1.02)];
+    }
   }
-  if (hi) for (const c of near) card(sink, leaf, c.tw.at, c.tw.dir, c.face, c.size, c.normal, c.col, square, c.flip);
+  for (const sp of sprigs) {
+    const s2 = sp.size, side = norm(cross(sp.up, sp.face)), foot = sub(sp.at, mul(sp.up, s2 * 0.04));
+    for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) corners.push(add(add(foot, mul(side, x * s2)), mul(sp.up, y * s2)));
+  }
+  if (hi) for (const sp of sprigs) card(sink, leaf, sp.at, sp.up, sp.face, sp.size, sp.normal, sp.col, sp.square, sp.flip, BROAD_GRID);
   else {
-    // Far off, each card lies along the crown's edge, facing out of it, so the crown is full from any side.
-    const pick = spread(near, S.loCards, (c) => c.mid, (c) => c.edge);
-    const k = Math.sqrt(near.length / pick.length) * 0.62;
+    // Far off, a card of the whole spray for each few twigs, lying along the crown's edge, facing out of it, so the
+    // crown is full from any side.
+    const pick = spread(clumps, S.loCards, (c) => c.mid, (c) => c.edge);
+    const k = Math.sqrt(clumps.length / pick.length) * 0.62 * S.card;
     for (const c of pick) {
-      const s = c.size * k, out = env.outward(c.mid);
+      const s2 = k * (0.85 + 0.3 * crnd()), out = env.outward(c.mid);
       let up = sub([0, 1, 0], mul(out, out[1]));
       up = len(up) < 0.2 ? across(out) : norm(turn(norm(up), out, (crnd() - 0.5) * 1.2));
-      const at = sub(sub(c.mid, mul(out, s * 0.12)), mul(up, s * 0.5));
-      card(sink, leaf, at, up, out, s, c.normal, c.col, square, c.flip);
+      const at = sub(sub(c.mid, mul(out, s2 * 0.12)), mul(up, s2 * 0.5));
+      card(sink, leaf, at, up, out, s2, c.normal, c.col, row + FAR, crnd() < 0.5, BROAD_GRID);
     }
   }
   const [sx, sy] = fitOf(corners, SIZES[kind].R, SIZES[kind].H);
@@ -605,61 +637,97 @@ function spread(items, count, at, rank) {
 // ———————————————————————————————————————————————— the spruce
 
 /**
- * A spruce (Norway, Colorado blue or white) of needle cards: a straight trunk to the top, flaring at the foot, and
- * whorls of boughs round it every half meter or so, longest near the ground, so the crown is a cone down to the
- * lawn. A bough reaches out level, sags under its own weight low on the tree and lifts toward the top, its end
- * turning up; along it lie flat sprays of needles (textures/foliage.js `'needle'`), and from it hang more, so it is
- * full seen from the side as from above. Inside, near the trunk, it is dark.
+ * A spruce (Norway or white): a straight trunk to the top, flaring at the foot, and whorls of boughs round it every
+ * half meter or so, longest near the ground, so the crown is a narrow cone down to the lawn. A bough leaves the trunk
+ * level low on the tree, sags under its weight and turns up at its end; high up it rises. Along it, by turns either
+ * side, its branchlets reach out and forward, shorter toward its end, so a bough is a flat, tapering frond; low on
+ * the tree they hang from it in a curtain. Every shoot is set with needles (a card each, a shoot of the needle atlas,
+ * textures/foliage.js `'needle'`), none on the inner fifth of a bough, which is bare and dark, as a spruce is inside.
+ * The far version is the same cone of a few big cards of whole sprays.
  */
 export function spruce(m, { hi = true, seed = 0, needle = 'needleCard', bark = 'bark' } = {}) {
   const rnd = rngFor(seed, 41), crnd = rngFor(seed, 43);
-  const H = 16 * (0.94 + 0.12 * rnd()), R = 4.8 * (0.92 + 0.16 * rnd()), yb = 0.9 + 0.4 * rnd();
-  const bend = 0.85 + 0.2 * rnd(), lean = [(rnd() - 0.5) * 0.25, (rnd() - 0.5) * 0.25];
+  const H = 16 * (0.94 + 0.12 * rnd()), R = 4.4 * (0.92 + 0.16 * rnd()), yb = 0.5 + 0.5 * rnd();
+  const lean = [(rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2], hang = 0.5 + 0.5 * rnd();
   const axis = (y) => [lean[0] * (y / H), y, lean[1] * (y / H)];
-  const crown = (u) => R * Math.pow(1 - u, bend) * (u < 0.08 ? 0.86 + (1.75 * u) : 1);
-  const sink = new Sink(), bk = lin('#4e4036'), bd = lin('#2e2620');
+  // The crown's radius, u of the way up it: a cone, rounding in at its foot.
+  const crown = (u) => R * Math.pow(1 - u, 0.92) * (u < 0.06 ? 0.85 + 2.5 * u : 1);
+  const trunkR = (y) => 0.03 + 0.3 * Math.pow(1 - clamp(y / H, 0, 1), 1.1);
+  const sink = new Sink(), bk = lin('#5a4a3e'), bd = lin('#2e2620'), bl = lin('#77675a');
 
-  // The trunk: thick and flared at the foot, tapering to a whip at the top.
-  const ys = hi ? [-0.3, 0.4, 2.5, H * 0.45, H * 0.75, H] : [-0.3, H * 0.45, H];
-  const sides = hi ? 8 : 5;
-  tube(sink, bark, ys.map(axis), ys.map((y) => 0.03 + 0.3 * Math.pow(1 - clamp(y / H, 0, 1), 1.1)), sides,
-    (i, k) => mix(bk, bd, ((k + i) % 2) * 0.5 + hash(i, k, seed) * 0.3),
+  // The trunk: thick and flared at the foot, tapering to a whip at the top, its bark in small gray-brown scales.
+  const ys = hi ? [-0.3, 0.15, 0.6, 1.2, 2, 3, 4.5, H * 0.4, H * 0.55, H * 0.7, H * 0.85, H] : [-0.3, H * 0.45, H];
+  const sides = hi ? 9 : 5;
+  tube(sink, bark, ys.map(axis), ys.map(trunkR), sides,
+    (i, k) => shade(mix(mix(bk, bd, hash(i, k, seed) * 0.7), bl, hash(k, i, seed + 3) * 0.35), 0.75 + 0.25 * clamp(ys[i] / 1.5, 0, 1)),
     (i, k) => 1 + 0.35 * clamp(1 - (ys[i] + 0.3) / 1.2, 0, 1) * (0.7 + 0.3 * Math.cos(k * 2.1)));
 
-  // The boughs: whorls up the trunk, each bough a curve out from it. All are grown for either version, so the far one
-  // is the near one with fewer and bigger sprays.
-  const whorls = 22, top = H - 0.7, boughs = [];
+  // The boughs, whorl by whorl up the trunk.
+  const top = H - 0.5, whorls = Math.round((top - yb) / 0.48), boughs = [];
   for (let w = 0; w < whorls; w++) {
-    const f = w / (whorls - 1), y = yb + (top - yb) * Math.pow(f, 0.95), u = (y - yb) / (H - yb);
-    const count = 5;
-    for (let k = 0; k < count; k++) {
-      const az = w * 2.4 + (k / count) * Math.PI * 2 + (rnd() - 0.5) * 0.5, out = [Math.cos(az), 0, Math.sin(az)];
-      const L = Math.max(0.35, crown(u) * (0.86 + 0.22 * rnd()));
-      // Low down it sags; high up it lifts; its tip turns up.
-      const sag = (0.32 * (1 - u) ** 1.5) * L, lift = 0.5 * u ** 1.6 * L, curl = 0.12 * L;
-      const P0 = add(axis(y), mul(out, 0.1));
-      const pts = [P0, add(P0, add(mul(out, L * 0.4), [0, -sag * 0.55 + lift * 0.4, 0])), add(P0, add(mul(out, L * 0.75), [0, -sag * 0.95 + lift * 0.75, 0])), add(P0, add(mul(out, L), [0, -sag + lift + curl, 0]))];
-      boughs.push({ w, k, u, out, L, pts });
+    const y = yb + ((top - yb) * w) / (whorls - 1) + (rnd() - 0.5) * 0.08, u = clamp((y - yb) / (H - yb), 0, 1);
+    const n = 4 + Math.floor(rnd() * 3), az0 = w * 2.4 + rnd();
+    for (let k = 0; k < n; k++) {
+      const az = az0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.6, out = [Math.cos(az), 0, Math.sin(az)];
+      const L = Math.max(0.3, crown(u) * (0.82 + 0.28 * rnd()));
+      const rise = 0.12 + 0.6 * u ** 1.3, sag = 0.32 * (1 - u) ** 1.4, curl = 0.2;
+      const P0 = add(axis(y), mul(out, trunkR(y) * 0.6)), pts = [];
+      for (let j = 0; j <= 5; j++) {
+        const t = j / 5;
+        pts.push(add(P0, add(mul(out, t * L), [0, L * (rise * t - sag * t * t + curl * t ** 4), 0])));
+      }
+      boughs.push({ u, out, L, pts, own: 0.88 + 0.24 * rnd() });
     }
   }
-  const point = (b, s) => {
-    const f = clamp(s, 0, 1) * 3, i = Math.min(2, Math.floor(f));
-    return lerp(b.pts[i], b.pts[i + 1], f - i);
-  };
-  const light = (b, s) => {
-    const o = (0.25 + 0.75 * s) * (b.L / Math.max(0.5, crown(b.u))), lit = (0.48 + 0.52 * clamp(o, 0, 1)) * (0.8 + 0.2 * b.u);
-    return shade([0.93, 1, 1], lit * (0.92 + 0.16 * crnd()));
-  };
-  const normalOf = (b) => norm([b.out[0], 0.6, b.out[2]]);
-  /** A spray from `s0` of the way along a bough, reaching along `up`, facing `face`. */
-  const spray = (into, b, s0, up, face, size, s1) => {
-    const c = light(b, s1 ?? s0);
-    return card(into, needle, point(b, s0), up, face, size, normalOf(b), [shade(c, 0.78), shade(c, 1.08)], Math.floor(crnd() * 4), crnd() < 0.5);
-  };
-  // The cone: sprays lying on it, facing out of it, in rows up the tree like shingles, each hanging from the row above
-  // it, so the tree is a solid, layered mass of needles; near, more and smaller, far, fewer and bigger.
-  const slope = Math.atan2(R, H - yb), cone = (size, gap) => {
-    const rows = [];
+
+  // The shoots on them, as cards.
+  const shoots = [];
+  for (const b of boughs) {
+    const add1 = (s, up, size) => {
+      const [at] = along(b, s);
+      let face;
+      if (Math.abs(up[1]) > 0.65) face = norm(sub(b.out, mul(up, dot(b.out, up))));
+      else face = facing(up, (crnd() - 0.5) * 0.7);
+      shoots.push({ b, s, at, up, size, face, square: Math.floor(crnd() * FAR), flip: crnd() < 0.5 });
+    };
+    // Along the bough itself, from a fifth of the way out, overlapping, and its end.
+    const s0 = Math.max(0.2, 0.45 / b.L);
+    for (let s = s0; s < 0.97; s += 0.34 / b.L) add1(s, along(b, s)[1], 0.95 * (0.85 + 0.3 * crnd()));
+    add1(Math.max(s0, 1 - 0.3 / b.L), along(b, 1)[1], 0.7);
+    // Its branchlets, by turns either side, out and forward; shorter toward its end; low down, hanging.
+    let side = crnd() < 0.5 ? -1 : 1;
+    for (let s = Math.max(0.14, 0.3 / b.L); s < 0.93; s += 0.21 / b.L) {
+      side = -side;
+      const [, T] = along(b, s), hs = mul(norm(cross(T, [0, 1, 0])), side);
+      const droop = 0.1 + 1.3 * (1 - b.u) ** 1.5 * hang * (0.6 + 0.8 * crnd());
+      const dir = norm(add(add(mul(T, 0.55), mul(hs, 0.85)), [0, -droop, 0]));
+      const len = (0.35 + 0.6 * (1 - s)) * Math.min(1, b.L / 2) * (0.8 + 0.4 * crnd()) + 0.15;
+      add1(s, dir, len * 1.35);
+    }
+  }
+  // Lit as the cone is, from above and out of it; dark deep inside it and low down, each bough a shade of its own.
+  for (const c of shoots) {
+    const lit = (0.3 + 0.7 * c.s ** 1.2) * (0.62 + 0.38 * c.b.u) * c.b.own * (0.92 + 0.16 * crnd());
+    const col = shade([0.93, 1, 1], lit);
+    c.col = [shade(col, 0.85), shade(col, 1.05)];
+    c.normal = norm(add(mul(c.b.out, 0.75), [0, 0.6, 0]));
+  }
+  const corners = [];
+  for (const c of shoots) {
+    const side = norm(cross(c.up, c.face)), foot = sub(c.at, mul(c.up, c.size * 0.04));
+    for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) corners.push(add(add(foot, mul(side, x * c.size)), mul(c.up, y * c.size)));
+  }
+  if (hi) {
+    // The boughs in wood, near: seen in the gaps between them, dark, bare and twiggy near the trunk.
+    for (const b of boughs) {
+      const idx = [0, 2, 4], pts = idx.map((i) => b.pts[i]), r0 = 0.012 + 0.014 * b.L ** 0.8;
+      tube(sink, bark, pts, idx.map((i) => Math.max(0.005, r0 * (1 - i / 5.2))), 3, (i, k) => shade(mix(bk, bd, 0.5 + 0.4 * hash(i, k, seed + 9)), 0.7));
+    }
+    for (const c of shoots) card(sink, needle, c.at, c.up, c.face, c.size, c.normal, c.col, c.square, c.flip, NEEDLE_GRID, 0.15);
+  } else {
+    // Far: sprays lying on the cone, facing out of it, in rows up the tree like shingles, each hanging from the row
+    // above it, so the tree is a solid, layered mass of needles.
+    const slope = Math.atan2(R, H - yb), size = 3.6, gap = 2.4, rows = [];
     for (let y = yb + size * 0.45; y < top - 0.4; y += gap * Math.cos(slope)) rows.push(y);
     rows.forEach((y, r) => {
       const u = (y - yb) / (H - yb), rc = crown(u), count = Math.max(3, Math.round((Math.PI * 2 * rc) / (size * 0.72)));
@@ -668,26 +736,15 @@ export function spruce(m, { hi = true, seed = 0, needle = 'needleCard', bark = '
         const face = norm(add(mul(out, Math.cos(slope)), [0, Math.sin(slope), 0]));
         const up = turn(norm(add(mul(out, -Math.sin(slope)), [0, Math.cos(slope), 0])), face, (crnd() - 0.5) * 0.4);
         const sz = size * (0.85 + 0.3 * crnd()), base = add(axis(y), mul(out, rc * 0.86));
-        const c = light({ L: rc, u }, 0.9);
-        card(sink, needle, sub(base, mul(up, sz * 0.62)), up, face, sz, normalOf({ out }), [shade(c, 0.7), shade(c, 1.08)], Math.floor(crnd() * 4), crnd() < 0.5);
+        const lit = (0.55 + 0.45 * u) * (0.92 + 0.16 * crnd()), c = shade([0.93, 1, 1], lit);
+        card(sink, needle, sub(base, mul(up, sz * 0.62)), up, face, sz, norm(add(mul(out, 0.75), [0, 0.6, 0])), [shade(c, 0.7), shade(c, 1.05)], FAR, crnd() < 0.5);
       }
     });
-  };
-  // The boughs, near: a level spray over each one's outer part, its tip past the cone, and on a long low one a
-  // second nearer the trunk, so the tiers stand out from the cone and the outline is ragged with their ends.
-  const corners = [], near = hi ? sink : new Sink();
-  for (const b of boughs) {
-    const dir = norm(sub(b.pts[3], b.pts[0])), tip = norm(sub(b.pts[3], b.pts[1]));
-    if (b.L > 2.2) corners.push(...spray(near, b, 0.1, dir, facing(dir, (crnd() - 0.5) * 0.6), b.L * 0.5, 0.3));
-    const s0 = b.L > 2.2 ? 0.5 : 0.2;
-    corners.push(...spray(near, b, s0, tip, facing(tip, (crnd() - 0.5) * 0.7), b.L * (1.05 - s0) + 0.3, 0.85));
   }
-  if (hi) cone(2.1, 1.25);
-  else cone(3.6, 2.4);
-  // The leader: a spike of new growth straight up, sprays crossed round it.
+  // The leader: a spike of new growth straight up, shoots crossed round it.
   for (let k = 0; k < (hi ? 3 : 2); k++) {
     const a = (k * Math.PI) / (hi ? 3 : 2), face = [Math.cos(a), 0, Math.sin(a)];
-    corners.push(...card(sink, needle, axis(H - 1.1), [0, 1, 0], face, 1.15, [0, 1, 0], [1, 1.04, 1], k, false));
+    corners.push(...card(sink, needle, axis(H - 1), [0, 1, 0], face, 1.05, [0, 1, 0], [1, 1.04, 1], k % FAR, false, NEEDLE_GRID, 0.3));
   }
   const [sx, sy] = fitOf(corners, SIZES.spruce.R, SIZES.spruce.H);
   flush(m, sink, sx, sy);
