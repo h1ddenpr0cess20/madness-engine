@@ -12,7 +12,7 @@ import { CLIPS, moveHuman } from './human/motion.js';
 import { BLADE_MOVES, fightHands, MOVES, stanceTakesBoth } from './human/martial.js';
 import { BUILDS, checkFeatures, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES } from './human/features.js';
 import { BEARDS, BROWS, buildBeard, buildBrows, buildHair, hairTexture, HAIRSTYLES } from './human/hair.js';
-import { armDepth, clearArms, measure } from './human/clearance.js';
+import { armDepth, bladeDepth, clearArms, measure } from './human/clearance.js';
 import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, handFrame, norm as normV, reach, sub as subV, turn as turnBy } from './human/carry.js';
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
@@ -558,6 +558,27 @@ function gripRadiusOf(GFX, object, bounds) {
   return Math.min(0.03, Math.max(0.008, r[Math.floor(r.length * 0.9)]));
 }
 
+/**
+ * Where a held weapon's blade is, in its own y: from just above the guard to its point, or null if it has no
+ * blade to speak of (a club, a short tool). Measured off its meshes.
+ */
+function bladeOf(GFX, object, bounds) {
+  if (!bounds) return null;
+  object.updateMatrixWorld(true);
+  const inv = new GFX.Matrix4().copy(object.matrixWorld).invert(), M = new GFX.Matrix4(), v = new GFX.Vector3();
+  let top = -Infinity;
+  object.traverse((o) => {
+    const pos = o.isMesh ? o.geometry?.attributes?.position : null;
+    if (!pos) return;
+    M.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < pos.count; i += 3) { v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(M); if (v.y > top) top = v.y; }
+  });
+  const from = bounds.top + 0.04, to = top - 0.01;
+  return to - from > 0.25 ? { from, to } : null;
+}
+
+/** How close a blade may come to its own wielder (its half-width and a finger's breadth more). */
+const BLADE_ROOM = 0.03;
 /** How far each finger joint bends at curl 1 (see poseHand), and the little fingers' bit extra. */
 const BEND = [1.45, 1.6, 1.1];
 const BEND_EXTRA = { index: 1, middle: 1, ring: 1.04, pinky: 1.08 };
@@ -1028,6 +1049,8 @@ export function createHuman(GFX, options = {}) {
   /** How many times he has been posed, and where the last search for the second hand's grip ended (see bothHands). */
   let poses = 0;
   const gripWarm = { at: -2, side: null, rots: null, target: null };
+  /** Each hand's turn away from him last pose, and where the hand was then (so the next carries on from it). */
+  const bladeWarm = { L: { at: -2, turn: null, hand: null }, R: { at: -2, turn: null, hand: null } };
   const M4 = new GFX.Matrix4();
 
   /** Where his shape has moved hand `S` to, at rest: a held grip goes with it. */
@@ -1089,6 +1112,60 @@ export function createHuman(GFX, options = {}) {
    * Turns the arm, forearm and hand of the side that is not holding (on from the clip's pose, `amount` of the way) so that hand
    * closes on the weapon in hand `holder` (the right, usually), at its second grip, its knuckles the same way as the holder's.
    */
+  /**
+   * Keeps the blade in hand `S` out of his own body (the trunk, the thighs, the neck, the head): if a clip would
+   * put it through him, the wrist turns it out, as little as clears it with a finger's breadth to spare (so it
+   * eases out as it comes near, not at the touch). Nothing changes while it is clear.
+   */
+  function clearBlade(S) {
+    const h = held[S];
+    if (!h?.blade || !clearance?.head) return;
+    // (The skeleton as posed so far is worked out already; only the hand's own matrix is worked out again for each
+    // turn tried, as nothing it is measured against hangs from it.)
+    const rot = skeleton.bone(`hand${S}`).rot, base = rot.slice(), hb = skeleton.index.get(`hand${S}`);
+    const o = hb * 12, B = skeleton.matrices, rest = restOf(h, S), local = new GFX.Vector3();
+    const N = 9, ys = Array.from({ length: N }, (_, i) => h.blade.from + ((h.blade.to - h.blade.from) * i) / (N - 1));
+    const deep = () => {
+      skeleton.computeBone(hb);
+      M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
+      const W = M4.multiply(rest);
+      // (All of it that is in, each part as deep as it is: a new touch counts for little as it starts, so the way out
+      // turns smoothly toward it rather than jumping when it comes.)
+      let d = 0;
+      for (const y of ys) { local.set(0, y, 0).applyMatrix4(W); d += bladeDepth(skeleton, clearance, [local.x, local.y, local.z], BLADE_ROOM) ** 2; }
+      return Math.sqrt(d);
+    };
+    // Turned straight away from him, by as much as that clears it (a step against how its depth grows with each way
+    // the wrist turns, and again from there if one was not enough): the least turn, and one that changes as smoothly as
+    // the clip does (the way out does not jump from one way to another as he moves).
+    // (From last pose's turn, eased back a little, if the last pose was the one before this and the hand has not
+    // jumped since: so it carries on from frame to frame, and lets go over a few when it is no longer needed, never
+    // all at once.)
+    const warm = bladeWarm[S], hand = [B[o + 3], B[o + 7], B[o + 11]];
+    const near = warm.at === poses - 1 && warm.hand && Math.hypot(hand[0] - warm.hand[0], hand[1] - warm.hand[1], hand[2] - warm.hand[2]) < 0.05;
+    if (near && warm.turn) for (let a = 0; a < 3; a++) rot[a] += warm.turn[a] * 0.85;
+    warm.at = poses; warm.hand = hand; warm.turn = null;
+    let d0 = deep();
+    if (d0 <= 0) {
+      if (rot.some((v, a) => v !== base[a])) { warm.turn = rot.map((v, a) => v - base[a]); skeleton.compute(); }
+      return;
+    }
+    const e = 0.01, g = [0, 0, 0];
+    for (let pass = 0; pass < 10 && d0 > 0.002; pass++) {
+      for (let a = 0; a < 3; a++) { rot[a] += e; g[a] = (deep() - d0) / e; rot[a] -= e; }
+      const n = Math.hypot(...g);
+      if (n < 1e-3) break;
+      const step = Math.min(0.12, (d0 / n) * 1.1);
+      for (let a = 0; a < 3; a++) rot[a] -= (g[a] / n) * step;
+      // (Never more than a hard turn of the wrist.)
+      const off = Math.hypot(rot[0] - base[0], rot[1] - base[1], rot[2] - base[2]);
+      if (off > 1) for (let a = 0; a < 3; a++) rot[a] = base[a] + (rot[a] - base[a]) / off;
+      d0 = deep();
+    }
+    warm.turn = rot.map((v, a) => v - base[a]);
+    skeleton.compute();
+  }
+
   /**
    * When the other hand could not reach a two-handed grip where the clip has put it (the hands too far apart for
    * his arms: a guard held out to one side, or up overhead), the holding arm is swung about its shoulder toward
@@ -1546,6 +1623,8 @@ export function createHuman(GFX, options = {}) {
       // The holding hand brought over first, if the other could not reach the grip where it is.
       meet(holder, grip);
       if (clearArms(skeleton, clearance, skeleton.pivots, [holder])) skeleton.compute();
+      // Its blade out of him, before the other hand takes the grip (it follows the grip where that leaves it).
+      clearBlade(holder);
       // (The fighting stances and moves keep the arm out of the body on the way; the old swings are as they were.)
       bothHands(holder, grip, state.clip === 'stance' || (state.clip === 'attack' && MOVES.includes(styleOf(state).attack)) ? 25 : 0);
     }
@@ -1591,6 +1670,8 @@ export function createHuman(GFX, options = {}) {
         skeleton.compute();
       }
     }
+    // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
+    for (const S of ['L', 'R']) if (held[S]?.how === 'grip' && !(grip && S === holder)) clearBlade(S);
     // Only what shows is moved: the skin under his clothes is left where it was.
     skinDual(body.data, skeleton, body.position.array, body.normal.array, drawn(body));
     body.position.needsUpdate = true;
@@ -1654,8 +1735,8 @@ export function createHuman(GFX, options = {}) {
     rest.multiply(new GFX.Matrix4().makeTranslation(0, -y, 0));
     // At its own size (a weapon is made at real size; anything else may have been scaled to be held).
     rest.multiply(new GFX.Matrix4().makeScale(object.scale.x, object.scale.y, object.scale.z));
-    // How thick its grip is, for the fingers to close round (measured before it is put in the hand).
-    const radius = gripRadiusOf(GFX, object, bounds);
+    // How thick its grip is, for the fingers to close round, and where its blade is (measured before it is put in the hand).
+    const radius = gripRadiusOf(GFX, object, bounds), blade = bladeOf(GFX, object, bounds);
     object.matrixAutoUpdate = false;
     group.add(object);
     // Where a second hand takes it, below the first (toward the pommel), as far down the grip as there is.
@@ -1670,7 +1751,7 @@ export function createHuman(GFX, options = {}) {
     // Two weapons are wielded only if neither is made for two hands: one that is takes both, and the other is put down.
     const other = S === 'L' ? 'R' : 'L';
     if (held[other]?.how === 'grip' && (hands === 'two-handed' || held[other].hands === 'two-handed')) release(other);
-    held[S] = { thing, object, rest, second, frame, hands, how: 'grip', radius };
+    held[S] = { thing, object, rest, second, frame, hands, how: 'grip', radius, blade };
     if (last) pose(last);
     return api;
   }

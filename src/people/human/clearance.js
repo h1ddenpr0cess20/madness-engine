@@ -138,7 +138,79 @@ export function measure(meshes, names, pivots) {
     // Out, for this arm, is a turn about the forward axis toward its own side: + for the left (+x), − for the right.
     arms[S] = { shoulder: names.indexOf(`arm${S}`), parent: names.indexOf(`clavicle${S}`), spots: spots.filter((s) => s.r > 0), out: S === 'L' ? 1 : -1 };
   }
-  const body = { trunk, thighs, arms };
+  // The head, as far out as its own skin goes each way from its middle (not the hair), and the neck, as a rod from
+  // its root to the head's.
+  const headBone = names.indexOf('head'), neckBone = names.indexOf('neck');
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const nk = at('neck'), hd = at('head'), nAxis = [hd[0] - nk[0], hd[1] - nk[1], hd[2] - nk[2]], nLen = Math.hypot(...nAxis);
+  const neckR = [];
+  // (The head off the skin alone; the neck off whatever is worn round it too: a collar.)
+  meshes.forEach((data, m) => {
+    const P = data.position;
+    for (let v = 0; v < data.count; v++) {
+      const top = topBone(data, v);
+      if (top === headBone && m === 0) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], P[v * 3 + a]); hi[a] = Math.max(hi[a], P[v * 3 + a]); }
+      else if (top !== headBone) {
+        // (Whatever is round the neck, whichever bone it goes with: a collar stood up off the chest is there too.)
+        const e = [P[v * 3] - nk[0], P[v * 3 + 1] - nk[1], P[v * 3 + 2] - nk[2]], along = (e[0] * nAxis[0] + e[1] * nAxis[1] + e[2] * nAxis[2]) / nLen;
+        const across = Math.sqrt(Math.max(0, e[0] ** 2 + e[1] ** 2 + e[2] ** 2 - along * along));
+        if (along > nLen * 0.15 && along < nLen && across < 0.13 && (top === neckBone || m > 0)) neckR.push(across);
+      }
+    }
+  });
+  neckR.sort((a, b) => a - b);
+  // (As far out as the skin goes from the middle of it, every way: the chin and the jaw as much as the crown.)
+  let head = null;
+  if (Number.isFinite(lo[0])) {
+    const c = lo.map((v, a) => (v + hi[a]) / 2), prof = new Float32Array(HEAD_EL * HEAD_AZ);
+    const P = meshes[0].position;
+    for (let v = 0; v < meshes[0].count; v++) {
+      if (topBone(meshes[0], v) !== headBone) continue;
+      const d = [P[v * 3] - c[0], P[v * 3 + 1] - c[1], P[v * 3 + 2] - c[2]], r = Math.hypot(...d);
+      if (r < 1e-6) continue;
+      const [e, a] = headBin(d, r), k = Math.round(e) * HEAD_AZ + (Math.round(a) % HEAD_AZ);
+      if (r > prof[k]) prof[k] = r;
+    }
+    // (A way no vertex lies, between others: as far as those round it.)
+    const least = Math.min(...lo.map((v, a) => (hi[a] - v) / 2));
+    for (let pass = 0; pass < 8; pass++) {
+      for (let e = 0; e < HEAD_EL; e++) for (let a = 0; a < HEAD_AZ; a++) {
+        if (prof[e * HEAD_AZ + a]) continue;
+        let sum = 0, n = 0;
+        for (const [de, da] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const ee = e + de;
+          if (ee < 0 || ee >= HEAD_EL) continue;
+          const w = prof[ee * HEAD_AZ + ((a + da + HEAD_AZ) % HEAD_AZ)];
+          if (w) { sum += w; n++; }
+        }
+        if (n) prof[e * HEAD_AZ + a] = sum / n;
+      }
+    }
+    for (let k = 0; k < prof.length; k++) if (!prof[k]) prof[k] = least;
+    head = { bone: headBone, c, prof };
+  }
+  // Rods: the neck, and the tops of the shoulders (from the root of the neck out to each shoulder joint, as thick as
+  // he is there, clothes and all), above where the trunk's profile stops.
+  const rods = [];
+  if (neckR.length) rods.push({ bone: neckBone, a: nk, b: hd, r: neckR[Math.floor(neckR.length * 0.85)] });
+  for (const S of sides) {
+    const bone = names.indexOf(`clavicle${S}`), a = nk, b = at(`arm${S}`);
+    if (bone < 0 || !b) continue;
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+    const rs = [];
+    for (const data of meshes) {
+      const P = data.position;
+      for (let v = 0; v < data.count; v++) {
+        if (topBone(data, v) !== bone) continue;
+        const e = [P[v * 3] - a[0], P[v * 3 + 1] - a[1], P[v * 3 + 2] - a[2]];
+        const t = Math.max(0, Math.min(1, (e[0] * ab[0] + e[1] * ab[1] + e[2] * ab[2]) / L2));
+        rs.push(Math.hypot(e[0] - ab[0] * t, e[1] - ab[1] * t, e[2] - ab[2] * t));
+      }
+    }
+    rs.sort((x, y) => x - y);
+    if (rs.length) rods.push({ bone, a, b, r: rs[Math.floor(rs.length * 0.7)] });
+  }
+  const body = { trunk, thighs, arms, head, rods };
   // As he stands at rest (the pose he is modeled in) the upper arm already lies against his side, under
   // the arm: there only what a pose takes it further in than that counts. The forearm and hand have no such
   // allowance: a heavier body is cleared of them however it stands.
@@ -157,6 +229,15 @@ const apply = (M, b, p) => {
     M[o + 8] * p[0] + M[o + 9] * p[1] + M[o + 10] * p[2] + M[o + 11],
   ];
 };
+/** How finely the head's profile is measured: bands from under the chin to the crown, and ways round. */
+const HEAD_EL = 13, HEAD_AZ = 24;
+/** Where direction `d` (of length `r`) falls among them, as fractional band and way (the way from 0 up to HEAD_AZ). */
+const headBin = (d, r) => {
+  const e = ((Math.asin(Math.max(-1, Math.min(1, d[1] / r))) / Math.PI) + 0.5) * (HEAD_EL - 1);
+  const a = ((Math.atan2(d[0], d[2]) / (2 * Math.PI)) + 1) % 1 * HEAD_AZ;
+  return [e, a];
+};
+
 /** Bone `b`'s matrix in `M`, undone: where world point `p` was at rest, for that bone. */
 const undo = (M, b, p) => {
   const o = b * 12;
@@ -341,4 +422,30 @@ export function armDepth(skeleton, body, { spots = false } = {}) {
     out[S] = spots ? each : Math.max(0, ...each);
   }
   return out;
+}
+
+/**
+ * How far a ball at `p` (world) of radius `r` is inside the body of `skeleton` as posed: the trunk, the thighs, the
+ * neck, the tops of the shoulders and the head (0 if it is clear). For what is held: a blade kept out of its own wielder.
+ */
+export function bladeDepth(skeleton, body, p, r) {
+  const M = skeleton.matrices;
+  let most = depth(body, M, p, r);
+  if (body.head) {
+    const { c, prof } = body.head, q = undo(M, body.head.bone, p);
+    const d = [q[0] - c[0], q[1] - c[1], q[2] - c[2]], len = Math.hypot(...d);
+    if (len < 1e-6) return 1;
+    // (Between the ways measured, smoothly: as he turns, it does not step.)
+    const [e, a] = headBin(d, len), e0 = Math.min(HEAD_EL - 2, Math.floor(e)), a0 = Math.floor(a) % HEAD_AZ, fe = e - e0, fa = a - Math.floor(a);
+    const at = (i, j) => prof[(e0 + i) * HEAD_AZ + ((a0 + j) % HEAD_AZ)];
+    const out = (at(0, 0) * (1 - fa) + at(0, 1) * fa) * (1 - fe) + (at(1, 0) * (1 - fa) + at(1, 1) * fa) * fe;
+    most = Math.max(most, out + r - len);
+  }
+  for (const rod of body.rods ?? []) {
+    const { a, b, r: nr } = rod, q = undo(M, rod.bone, p);
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1] + (q[2] - a[2]) * ab[2]) / L2));
+    most = Math.max(most, nr + r - Math.hypot(q[0] - a[0] - ab[0] * t, q[1] - a[1] - ab[1] * t, q[2] - a[2] - ab[2] * t));
+  }
+  return Math.max(0, most);
 }

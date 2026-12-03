@@ -787,3 +787,42 @@ test('a state can name its own attack and stance, so a crossfade between two mov
   fighter.pose({ clip: 'attack', t: 0.4, time: 0, attack: 'men' });
   assert.ok(men.every((v, i) => Math.abs(v - snap()[i]) < 1e-9), 'a state\'s attack wins over the style\'s');
 });
+
+test('a held blade is kept out of its own wielder: the salute does not put it through his face', () => {
+  const who = createHuman(GFX, { detail: 0.5 });
+  const sword = createKrystalSword(GFX);
+  who.hold(sword);
+  who.setStyle({ stance: 'fencing', attack: 'slash' });
+  // His skin as posed, less his hands and forearms (round the grip), each point with the way out of him there.
+  const skinOf = () => {
+    let mesh = null;
+    who.group.traverse((o) => { if (!mesh && o.isMesh && o.name === 'human body') mesh = o; });
+    const P = mesh.geometry.attributes.position, N = mesh.geometry.attributes.normal, sk = who.skeleton;
+    const hands = ['handL', 'handR', 'foreL', 'foreR'].map((n) => who.point(n, sk.pivots[sk.index.get(n)]));
+    const out = [];
+    for (let v = 0; v < P.count; v++) {
+      const p = [P.getX(v), P.getY(v), P.getZ(v)];
+      if (hands.some((h) => Math.hypot(p[0] - h[0], p[1] - h[1], p[2] - h[2]) < 0.13)) continue;
+      out.push(p, [N.getX(v), N.getY(v), N.getZ(v)]);
+    }
+    return out;
+  };
+  for (const t of [0.2, 0.25, 0.3, 0.4]) {
+    who.pose({ clip: 'bow', t, time: 0, bow: 'salute' });
+    const skin = skinOf(), e = sword.group.matrix.elements, b = sword.gripBounds;
+    for (let y = b.top + 0.06; y < b.top + 0.6; y += 0.02) {
+      const q = [e[4] * y + e[12], e[5] * y + e[13], e[6] * y + e[14]];
+      // Inside if most of the skin nearest it faces away from it.
+      const near = [];
+      for (let k = 0; k < skin.length; k += 2) {
+        const p = skin[k], d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2;
+        if (d < 0.08 * 0.08) near.push([d, k]);
+      }
+      near.sort((x, z) => x[0] - z[0]);
+      const few = near.slice(0, 8);
+      if (few.length < 4) continue;
+      const inside = few.filter(([, k]) => { const p = skin[k], n = skin[k + 1]; return (q[0] - p[0]) * n[0] + (q[1] - p[1]) * n[1] + (q[2] - p[2]) * n[2] < 0; }).length;
+      assert.ok(inside < few.length * 0.75, `the blade is out of him at t ${t}, ${y.toFixed(2)} up it`);
+    }
+  }
+});

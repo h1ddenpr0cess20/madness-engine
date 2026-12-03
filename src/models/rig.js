@@ -70,8 +70,17 @@ export class Skeleton {
   compute() {
     // Counted, so what is worked out from the matrices (skinDual's turns) is worked out once a pose.
     this.version++;
+    for (let b = 0; b < this.pose.length; b++) this.computeBone(b);
+    return this.matrices;
+  }
+
+  /**
+   * Works out bone `b`'s matrix alone, from its pose and its parent's matrix as it stands: for trying turns of one
+   * bone over and over, whose children are worked out after (by `compute`).
+   */
+  computeBone(b) {
     const M = this.matrices;
-    for (let b = 0; b < this.pose.length; b++) {
+    {
       const { rot, move, scale } = this.pose[b];
       const [px, py, pz] = this.pivots[b];
       const cx = Math.cos(rot[0]), sx = Math.sin(rot[0]), cy = Math.cos(rot[1]), sy = Math.sin(rot[1]), cz = Math.cos(rot[2]), sz = Math.sin(rot[2]);
@@ -102,7 +111,6 @@ export class Skeleton {
         }
       }
     }
-    return M;
   }
 
   /** Where the rest-pose point p is now, under bone `name`. */
