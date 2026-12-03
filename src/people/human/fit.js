@@ -280,11 +280,12 @@ export function bustOf(sex) {
  * comes in for each meter it falls; small, so it falls nearly straight), in
  * toward the middle at `across` (bridging between the breasts), and back up
  * toward the collar at `up`. Out toward the sides it follows the body, as it
- * did. Only ever outward: each point is moved forward by as much as the cloth
- * in front of it, inside and out alike, so its hems, turns and layers keep
- * their thickness.
+ * did, falling to it from the side of the bust at `fall` (see spread), not
+ * folded into the crease under it. Only ever outward: each point is moved
+ * forward by as much as the cloth in front of it, inside and out alike, so
+ * its hems, turns and layers keep their thickness.
  */
-export function hang(data, sex, { down = 0.3, across = 0.35, up = 1.6, out = 4, only = (z) => z.on !== 'arm' } = {}) {
+export function hang(data, sex, { down = 0.3, across = 0.35, up = 1.6, out = 4, fall = 0.9, only = (z) => z.on !== 'arm' } = {}) {
   if (sex === 'male') return data;
   const apex = bustOf(sex);
   const { joints } = figureOf(sex);
@@ -295,11 +296,15 @@ export function hang(data, sex, { down = 0.3, across = 0.35, up = 1.6, out = 4, 
   const Z = new Float32Array(nx * ny).fill(-Infinity);
   const cell = (x, y) => [Math.round((x - X0) / C), Math.round((y - Y0) / C)];
   const take = (v) => P[v * 3 + 2] > front && only(data.zones[v] ?? {}) && P[v * 3 + 1] > Y0 && P[v * 3 + 1] < Y1 && Math.abs(P[v * 3]) < -X0;
+  const underBust = underBustOf(data, P, apex, front, only);
+  // (And the outermost cloth facing any way, the underside of the bust's too: what a fold under it is bridged to.)
+  const Zall = new Float32Array(nx * ny).fill(-Infinity);
   for (let v = 0; v < data.count; v++) {
-    if (!take(v) || N[v * 3 + 2] < 0.2) continue;
+    if (!take(v)) continue;
     const [i, j] = cell(P[v * 3], P[v * 3 + 1]);
     const k = j * nx + i;
-    if (P[v * 3 + 2] > Z[k]) Z[k] = P[v * 3 + 2];
+    if (P[v * 3 + 2] > Zall[k]) Zall[k] = P[v * 3 + 2];
+    if (N[v * 3 + 2] >= 0.2 && P[v * 3 + 2] > Z[k]) Z[k] = P[v * 3 + 2];
   }
   // The envelope: the most any cloth above, beside or below would hold it out.
   const E = new Float32Array(nx * ny).fill(-Infinity);
@@ -327,36 +332,64 @@ export function hang(data, sex, { down = 0.3, across = 0.35, up = 1.6, out = 4, 
     }
   }
   // How far forward each cell's cloth goes, smoothed a little so it rounds into the rest.
-  let L = new Float32Array(nx * ny);
-  for (let k = 0; k < L.length; k++) L[k] = Z[k] === -Infinity ? 0 : Math.max(0, E[k] - Z[k]);
+  // (The cells are finer than the cloth: most hold no point of it. Those are no part of the smoothing or the
+  // reading, `has` says which are; read as 0, they would pull the lift down in a notch wherever they fall.)
+  let L = new Float32Array(nx * ny), has = new Uint8Array(nx * ny);
+  for (let k = 0; k < L.length; k++) if (Z[k] !== -Infinity) { L[k] = Math.max(0, E[k] - Z[k]); has[k] = 1; }
   for (let pass = 0; pass < 3; pass++) {
-    const next = new Float32Array(L.length);
+    const next = new Float32Array(L.length), got = new Uint8Array(L.length);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       let s = 0, n = 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const a = i + di, b = j + dj;
-        if (a < 0 || b < 0 || a >= nx || b >= ny || Z[b * nx + a] === -Infinity) continue;
+        if (a < 0 || b < 0 || a >= nx || b >= ny || !has[b * nx + a]) continue;
         s += L[b * nx + a]; n++;
       }
-      next[j * nx + i] = n ? s / n : 0;
+      if (n) { next[j * nx + i] = s / n; got[j * nx + i] = 1; }
     }
-    L = next;
+    L = next; has = got;
   }
   const lift = (x, y) => {
     const fx = (x - X0) / C, fy = (y - Y0) / C;
     const i = Math.max(0, Math.min(nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(ny - 2, Math.floor(fy)));
     const a = Math.min(1, Math.max(0, fx - i)), b = Math.min(1, Math.max(0, fy - j));
-    return (L[j * nx + i] * (1 - a) + L[j * nx + i + 1] * a) * (1 - b) + (L[(j + 1) * nx + i] * (1 - a) + L[(j + 1) * nx + i + 1] * a) * b;
+    let s = 0, w = 0;
+    for (const [k, wk] of [[j * nx + i, (1 - a) * (1 - b)], [j * nx + i + 1, a * (1 - b)], [(j + 1) * nx + i, (1 - a) * b], [(j + 1) * nx + i + 1, a * b]]) {
+      if (has[k]) { s += L[k] * wk; w += wk; }
+    }
+    return w > 1e-6 ? s / w : 0;
+  };
+  // The outermost cloth over each cell (null where there is none near).
+  const top = (x, y) => {
+    const fx = (x - X0) / C, fy = (y - Y0) / C;
+    const i = Math.round(fx), j = Math.round(fy);
+    let m = -Infinity;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const a = i + di, b = j + dj;
+      if (a >= 0 && b >= 0 && a < nx && b < ny) m = Math.max(m, Zall[b * nx + a]);
+    }
+    return m === -Infinity ? null : m;
   };
   const position = P.slice();
   const moved = new Float32Array(data.count);
+  // (Cloth folded into the crease under the bust lies behind `front`; it is taken too, under cloth that is.)
+  // (Only under the bust, and toward its middle: elsewhere cloth behind cloth in front of it is going round her.)
+  const folded = (v) => underBust(v) && Math.abs(Math.abs(P[v * 3]) - apex[0] + 0.01) < 0.035;
   for (let v = 0; v < data.count; v++) {
-    if (!take(v)) continue;
-    // Faded in from the sides, so the cloth turning round them keeps to the body.
-    const fade = Math.min(1, Math.max(0, (P[v * 3 + 2] - front) / 0.03));
-    moved[v] = lift(P[v * 3], P[v * 3 + 1]) * fade;
+    if (!take(v) && !folded(v)) continue;
+    const x = P[v * 3], y = P[v * 3 + 1], l = lift(x, y), surface = top(x, y);
+    // Faded in from the sides, so the cloth turning round them keeps to the body (by the cloth in front, for a fold).
+    const fade = Math.min(1, Math.max(0, (Math.max(P[v * 3 + 2], folded(v) ? surface ?? -Infinity : -Infinity) - front) / 0.03))
+      // (And out past the side of the bust, below it: there it is on her ribs, where her arms pass.)
+      * (y > apex[1] ? 1 : Math.min(1, Math.max(0, (apex[0] + 0.05 - Math.abs(x)) / 0.03)));
+    // A point well under the outermost cloth there (folded into the crease under the bust, say) comes out to it,
+    // keeping no more than a hem's depth under it: the cloth bridges the crease, it is not left folded into it.
+    const under = surface === null || !folded(v) ? 0 : Math.max(0, surface - P[v * 3 + 2] - 0.006);
+    if (!take(v) && !under) continue;
+    moved[v] = (l + under * Math.min(1, l / 0.004)) * fade;
     position[v * 3 + 2] += moved[v];
   }
+  spread(data, position, moved, { slope: fall, only: underBust });
   return { ...data, position, normal: reshade(data, position, moved) };
 }
 
@@ -367,11 +400,12 @@ export function hang(data, sex, { down = 0.3, across = 0.35, up = 1.6, out = 4, 
  * breasts, the crease under them, round the nipples) and leaves the rest,
  * every outward curve, where it was. Only ever forward, and only between
  * the fullest of the breasts: out past them it follows her round her sides,
- * as a close knit does, and is not slid along itself into folds. Within `hem` of its lowest edge it
+ * as a close knit does, and is not slid along itself into folds (falling to her from the bust at `fall`, see
+ * spread, not tucked into the crease under it). Within `hem` of its lowest edge it
  * holds to the body (the band). First it is kept `ease` clear of her skin
  * (made on his flat chest and carried over, it can sink into the tips).
  */
-export function wrap(data, sex, { ball = 0.05, hem = 0, ease = 0.0025, only = (z) => z.on !== 'arm' } = {}) {
+export function wrap(data, sex, { ball = 0.05, hem = 0, ease = 0.0025, fall = 1.6, only = (z) => z.on !== 'arm' } = {}) {
   if (sex === 'male') return data;
   const { joints } = figureOf(sex);
   const apex = bustOf(sex);
@@ -384,6 +418,7 @@ export function wrap(data, sex, { ball = 0.05, hem = 0, ease = 0.0025, only = (z
   const front = joints.chest[2] - 0.02;
   let Y0 = Infinity, Y1 = -Infinity;
   const take = (v) => P[v * 3 + 2] > front && only(data.zones[v] ?? {}) && Math.abs(P[v * 3]) < -X0;
+  const underBust = underBustOf(data, P, apex, front, only);
   for (let v = 0; v < data.count; v++) if (take(v)) { Y0 = Math.min(Y0, P[v * 3 + 1]); Y1 = Math.max(Y1, P[v * 3 + 1]); }
   if (Y0 > Y1) return data;
   const pad = Math.ceil(ball / C) + 2;
@@ -474,6 +509,7 @@ export function wrap(data, sex, { ball = 0.05, hem = 0, ease = 0.0025, only = (z
     moved[v] = Math.max(0, surface + l - under - P[v * 3 + 2]) * Math.min(1, l / 0.004) * fade;
     position[v * 3 + 2] += moved[v];
   }
+  spread(data, position, moved, { slope: fall, only: underBust, from: P });
   for (let v = 0; v < data.count; v++) moved[v] += pushed[v];
   return { ...data, position, normal: reshade(data, position, moved) };
 }
@@ -521,6 +557,69 @@ function clear(data, sex, ease, which) {
     if (d < ease) for (let c = 0; c < 3; c++) P[v * 3 + c] += sn[c] * (ease - d);
   }
   return P;
+}
+
+/**
+ * The cloth of `data` (at `P`) round and under a bust whose fullest is `apex`: from a little above it to well
+ * below, in front and no further out than its side (not over the shoulders, not round her flanks, not
+ * behind). Where hang and wrap carry the cloth out over the crease under it.
+ */
+function underBustOf(data, P, apex, front, only) {
+  return (v) => only(data.zones[v] ?? {}) && P[v * 3 + 1] < apex[1] + 0.03 && P[v * 3 + 1] > apex[1] - 0.2
+    && P[v * 3 + 2] > Math.max(front, apex[2] - 0.15) && Math.abs(P[v * 3]) < apex[0] + 0.04;
+}
+
+/**
+ * Cloth lifted off the body (by `moved`, forward: hang and wrap) carries the cloth beside and below it out
+ * with it, as cloth does: each point is lifted at least as far as any point next to it, less `slope` for each
+ * meter between them, so where the lifting stops (round the side of a bust, under it) the cloth falls back to
+ * the body in a slope instead of a fold. Only sideways and down (above, the lift is the garment's own), and
+ * only over the points `only` picks; never lowered. Its points as they were made (`from`) say what is next
+ * to what and how far; `position` and `moved` are changed in place.
+ */
+function spread(data, position, moved, { slope, only, from = data.position }) {
+  const n = data.count, I = data.index;
+  // The same point in two vertices (a seam of the UVs) is one point.
+  const weld = new Map(), id = new Int32Array(n);
+  for (let v = 0; v < n; v++) {
+    const k = `${Math.round(from[v * 3] * 2e4)},${Math.round(from[v * 3 + 1] * 2e4)},${Math.round(from[v * 3 + 2] * 2e4)}`;
+    if (!weld.has(k)) weld.set(k, v);
+    id[v] = weld.get(k);
+  }
+  const ok = new Uint8Array(n);
+  for (let v = 0; v < n; v++) if (only(v)) ok[id[v]] = 1;
+  const lift = new Float32Array(n);
+  for (let v = 0; v < n; v++) lift[id[v]] = Math.max(lift[id[v]], moved[v]);
+  // Each edge once, the higher end first: from it the lift goes down, or across.
+  const edges = new Set();
+  for (let t = 0; t < I.length; t += 3) {
+    for (const [a0, b0] of [[I[t], I[t + 1]], [I[t + 1], I[t + 2]], [I[t + 2], I[t]]]) {
+      const a = id[a0], b = id[b0];
+      if (a === b || !ok[a] || !ok[b]) continue;
+      edges.add(a < b ? a * n + b : b * n + a);
+    }
+  }
+  const list = [...edges].map((e) => {
+    const a = Math.floor(e / n), b = e % n;
+    const d = Math.hypot(from[a * 3] - from[b * 3], from[a * 3 + 1] - from[b * 3 + 1], from[a * 3 + 2] - from[b * 3 + 2]);
+    const rise = from[b * 3 + 1] - from[a * 3 + 1];
+    // (Up a slope steeper than it goes across, it does not carry: that is the garment's own.)
+    return { a, b, cost: slope * d, ab: rise < d * 0.7, ba: -rise < d * 0.7 };
+  });
+  for (let pass = 0; pass < 60; pass++) {
+    let changed = false;
+    for (const { a, b, cost, ab, ba } of list) {
+      if (ab && lift[a] - cost > lift[b] + 1e-6) { lift[b] = lift[a] - cost; changed = true; }
+      if (ba && lift[b] - cost > lift[a] + 1e-6) { lift[a] = lift[b] - cost; changed = true; }
+    }
+    if (!changed) break;
+  }
+  for (let v = 0; v < n; v++) {
+    const more = lift[id[v]] - moved[v];
+    if (!ok[id[v]] || more <= 0) continue;
+    position[v * 3 + 2] += more;
+    moved[v] += more;
+  }
 }
 
 /**

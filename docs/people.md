@@ -68,7 +68,10 @@ weights, UVs and the zones they say they cover are his, so coverage,
 layering and skinning work as they do on him. Cloth on the trunk then hangs
 as it does over a bust (`hang`): from the fullest of it nearly straight
 down, across between the breasts, and only ever outward, so hems and layers
-keep their thickness. Her skeleton is his bones at her joints; the clips
+keep their thickness. Cloth folded into the crease under the bust comes out
+to bridge it, and where the lifting stops (round the side of the bust,
+under it) the cloth falls back to her in a slope rather than a fold; below
+the bust, out past its side, it keeps to her ribs, where her arms pass. Her skeleton is his bones at her joints; the clips
 read her legs' lengths off it, and a weapon is held at the same place in
 her hand.
 
@@ -77,7 +80,9 @@ cut from the chest, a band held close round her ribs and straps) under the
 t-shirt. The bra is not hung but wrapped (`wrap`): kept clear of her skin,
 then filled out between her breasts and under them as far as a 5 cm ball
 rolled over her front cannot reach, as a stretched knit lies; past the
-fullest of them it follows her round her sides. The bra is hers only, and a beard his: `wear('bra')`
+fullest of them it follows her round her sides. The bra and the tank are
+cut along a smooth line through the skin's faces (`clip` in `skinShell`),
+not along its edges, so their armholes, necklines and bands are clean. The bra is hers only, and a beard his: `wear('bra')`
 on him and a beard for her are refused. Her wardrobe (`GARMENTS_FEMALE`, used
 by `wear` on her; `garmentsFor(sex)` gives either) is his in the
 women's cut (`WOMENS_CUT`, said in his measures, since it is cut on him and
@@ -402,7 +407,8 @@ move with the jaw, the lips and the brows.
 A clip is written for one body; on a heavier one, or in a thicker jacket, a
 hand hanging at the side would go into the thigh. So, as he is shaped and
 dressed, what the arms must keep out of is measured off his own rest surfaces
-(the skin and everything worn over it): the trunk height by height and each
+(the skin and everything worn over it): the trunk height by height, round
+the body's own middle (cloth hung out in front does not move it), and each
 thigh along its length (`people/human/clearance.js`). Every frame, an arm that
 would pass inside is turned at the shoulder as little as clears it: out to
 the side, or, for a hand swung across the front, straight out of the body
@@ -452,6 +458,18 @@ lowered over it. The robot, on the same rig, waves too.
 `man.setStyle({ attack, heavy })`: `attack` is `'slash'`, `'chop'`,
 `'thrust'`, `'smite'`, `'punch'` or `'shove'`. Each is a keyed swing from
 ready: wind-up, strike, follow-through, recovery.
+
+Keyed clips (the swings, the martial moves, `hit` and `ko`) are played as one
+smooth curve through their keys (`people/human/curve.js`, a monotone cubic),
+not eased to a stop at each key: a strike carries its speed through to the
+blow, and a bone comes to rest only where its motion turns back, where two
+keys hold it, and at the ends. The curve never overshoots a key, so a joint
+never turns further than a key says.
+
+Clearing the tails (a shirt's tail over a lifted knee, see Dressing) follows
+the nearest cloth under each point from one frame to the next rather than
+searching for it each time, so running, kicking and sitting cost about what
+standing does to pose.
 
 A weapon made for two hands (its `handling.hands` is `'two-handed'`, see
 [Categories](weapons.md#categories)), such as a greatsword, is swung with
@@ -503,7 +521,12 @@ A hand holding something takes the grip shape.
   swing mirrored. Only one-handed weapons are wielded in pairs: a weapon
   made for two hands (its `handling.hands`, a greatsword or a staff) takes
   both, so a weapon in the other hand is put down when one is taken, and
-  it is put down when a second weapon is taken.
+  it is put down when a second weapon is taken. Where a stance or a swing
+  cocks the hand toward the little finger further than a wrist bends, the
+  grip takes the rest: it lies across the palm on a slant (as a sword's
+  does, from the forefinger's root to the heel of the hand), up to about
+  30°, so the blade points where the clip aims it and the wrist stays a
+  wrist.
 - `'palm'`: a ball (a hero, say) on the upturned palm, out in front, the
   fingers cupped under it.
 - `'pinch'`: a coin between the thumb and forefinger, held up to be looked
@@ -545,6 +568,13 @@ man.setStyle({ stance: 'boxing', attack: 'cross' });
 man.pose({ clip: 'stance', time });          // held, bobbing on his feet
 man.pose({ clip: 'attack', t, time });       // the cross, from that stance
 man.pose({ clip: 'bow', t, bow: 'rei' });    // 0..1: down, held, up
+```
+
+A state can name its own `attack` and `stance`, over the style's. A game that chains moves gives each
+its own, so a crossfade from one into the next leaves the first as itself:
+
+```js
+man.pose({ clip: 'attack', t, attack: 'thrust', stance: 'kendo', from: { clip: 'attack', t: 0.6, attack: 'slash' }, mix });
 ```
 
 **Stances** (`STANCES`, `style.stance`, the `stance` clip), by tradition:
@@ -621,6 +651,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/shell.js` | Garments cut from the skin: outline, ease, drape, turned edges. |
 | `people/human/textures.js` | Skin painted on the body's UVs, eyes, jersey, denim and sneakers. |
 | `people/human/motion.js` | The clips. |
+| `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
 
 The asset viewer lists him, and her (**Human, female**), under **People**, with his wardrobe, colors,

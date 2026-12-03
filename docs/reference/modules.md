@@ -16,6 +16,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/stage` | Renderer, scene, camera, lighting, and frame loop. |
 | `madness-engine/physics` | Ball physics and collision worlds. |
 | `madness-engine/input` | Keyboard, pointer, touch, and gamepad controls. |
+| `madness-engine/gamepad` | The controller rules: buttons by place, dead zones, the active pad, button labels, rumble. |
 | `madness-engine/audio` | Web Audio helpers. |
 | `madness-engine/effects` | Particles, weather, and visual effects. |
 | `madness-engine/view` | Camera view helpers and coordinate conversion. |

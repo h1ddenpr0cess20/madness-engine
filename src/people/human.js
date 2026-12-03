@@ -216,7 +216,15 @@ function glassesData(name, detail, sex = 'male') {
  */
 const TOME = Object.freeze({ edge: 0.035, past: 0.012, pad: 0.008, clear: 0.03 });
 
-const TAIL = Object.freeze({ bend: 0.45, below: 0.2, above: 0.2, gap: 0.002, most: 0.005, push: 0.03, facing: 0.7, reach: 0.06, spread: 2 });
+const TAIL = Object.freeze({ bend: 0.45, below: 0.2, above: 0.2, gap: 0.002, most: 0.005, push: 0.03, facing: 0.7, reach: 0.06, spread: 2, steps: 24 });
+
+/**
+ * A wrist bends toward the little finger (`ulnar`, a hand's +x turn) only so far, in radians. A sword
+ * hand makes up the rest of the angle a blade stands at to the forearm with its grip: the grip lies
+ * across the palm on a slant (from the root of the forefinger to the heel of the hand), up to
+ * `diagonal` from square across it, the same turn the wrist would make.
+ */
+const WRIST = Object.freeze({ ulnar: 0.62, diagonal: 0.5 });
 
 /** What was made on him under `key`, as it is on the figure `sex`: made once. */
 function fitted(key, sex, make) {
@@ -922,10 +930,15 @@ export function createHuman(GFX, options = {}) {
 
   /** Where his shape has moved hand `S` to, at rest: a held grip goes with it. */
   const handShift = (S) => shape?.pivots[`hand${S}`] ?? [0, 0, 0];
-  /** A held thing's rest matrix, in the hand where his shape has it. */
+  /** A held thing's rest matrix, in the hand where his shape has it, its grip turned across the palm as far as it slants (see slant). */
+  const SLANT = new GFX.Matrix4(), PIVOT = new GFX.Vector3();
   function restOf(h, S) {
     const [x, y, z] = handShift(S);
-    return new GFX.Matrix4().makeTranslation(x, y, z).multiply(h.rest);
+    const m = new GFX.Matrix4().makeTranslation(x, y, z).multiply(h.rest);
+    if (!h.slant) return m;
+    PIVOT.set(...mirror(gripOf(sex), S === 'L' ? 1 : -1)).add(new GFX.Vector3(x, y, z));
+    SLANT.makeRotationX(h.slant).setPosition(PIVOT.clone().sub(PIVOT.clone().applyMatrix4(new GFX.Matrix4().makeRotationX(h.slant))));
+    return m.premultiply(SLANT);
   }
 
   /** Puts a held thing where its hand is now. */
@@ -935,7 +948,7 @@ export function createHuman(GFX, options = {}) {
       if (!h || h.how !== 'grip') continue;
       const o = skeleton.index.get(`hand${S}`) * 12, B = skeleton.matrices;
       M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
-      h.object.matrix.multiplyMatrices(M4, shape ? restOf(h, S) : h.rest);
+      h.object.matrix.multiplyMatrices(M4, restOf(h, S));
       h.object.matrixWorldNeedsUpdate = true;
     }
   }
@@ -947,13 +960,27 @@ export function createHuman(GFX, options = {}) {
   function twoHanded(state, side = 'R') {
     const other = side === 'R' ? 'L' : 'R';
     // Held in a stance made with both hands (kendo's middle guard), or in the moves made from one.
-    if (held[side]?.how === 'grip' && !held[other] && ((state.clip === 'stance' || state.clip === 'attack') && stanceTakesBoth(state, style))) return 1;
+    const own = styleOf(state);
+    if (held[side]?.how === 'grip' && !held[other] && ((state.clip === 'stance' || state.clip === 'attack') && stanceTakesBoth(state, own))) return 1;
     if (state.clip !== 'attack') return 0;
     // As the motion does: a swing it does not know is a slash.
-    const swing = WEAPON_SWINGS.has(style.attack) || UNARMED.has(style.attack) ? style.attack : 'slash';
+    const swing = WEAPON_SWINGS.has(own.attack) || UNARMED.has(own.attack) ? own.attack : 'slash';
     if (!(TWO_HANDED.has(swing) || (WEAPON_SWINGS.has(swing) && held[side]?.hands === 'two-handed'))) return 0;
     const t = state.t ?? 0;
     return Math.min(1, Math.max(0, (t - 0.04) / 0.12)) * Math.min(1, Math.max(0, (0.88 - t) / 0.12));
+  }
+
+  /**
+   * A hand holding a weapon by its grip: as much of the clip's turn toward the little finger as the
+   * slant of a grip across the palm takes (WRIST.diagonal) is taken out of the wrist and put in the
+   * grip, so the wrist bends only as far as a wrist does and the weapon points the way the clip
+   * aims it. (The grip turns about its own middle, so it stays in the fist: the weapon moves a
+   * little with it.)
+   */
+  function slant(S) {
+    const h = held[S], hand = skeleton.bone(`hand${S}`).rot;
+    h.slant = Math.min(WRIST.diagonal, Math.max(0, hand[0] - WRIST.ulnar * 0.5));
+    hand[0] -= h.slant;
   }
 
   /**
@@ -966,7 +993,7 @@ export function createHuman(GFX, options = {}) {
     skeleton.compute();
     const o = skeleton.index.get(`hand${holder}`) * 12, B = skeleton.matrices;
     M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
-    const world = new GFX.Matrix4().multiplyMatrices(M4, shape ? restOf(h, holder) : h.rest);
+    const world = new GFX.Matrix4().multiplyMatrices(M4, restOf(h, holder));
     const target = new GFX.Vector3(...(h.frame ? h.frame.at : [0, h.second, 0])).applyMatrix4(world);
     const axis = new GFX.Vector3(...(h.frame ? h.frame.axis : [0, 1, 0])).transformDirection(world);
     // The holding hand's back (rest −x for the right hand, +x for the left): the other's (its mirror) goes the same way.
@@ -1018,15 +1045,23 @@ export function createHuman(GFX, options = {}) {
   /** The pose a crossfade starts from: every bone's turn, move and scale. */
   const fromPose = new Float64Array(skeleton.pose.length * 9);
 
+  /**
+   * The style a state is posed in: the human's own, with the `attack` and `stance` the state names, if it names
+   * them. So a crossfade from one move to the next poses the move it leaves as that move, not as the new one.
+   */
+  const styleOf = (state, base = style) => (state && (state.attack || state.stance)
+    ? { ...base, ...(state.attack ? { attack: state.attack } : {}), ...(state.stance ? { stance: state.stance } : {}) }
+    : base);
+
   /** The clip `state` names, posed; `mix` of the way on from the clip in `state.from`, if it has one. */
   function moveBlended(state, moveStyle) {
     const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
     if (mix < 1) {
-      moveHuman(skeleton, state.from, moveStyle);
+      moveHuman(skeleton, state.from, styleOf(state.from, moveStyle));
       skeleton.pose.forEach((p, b) => { fromPose.set(p.rot, b * 9); fromPose.set(p.move, b * 9 + 3); fromPose.set(p.scale, b * 9 + 6); });
       skeleton.reset();
     }
-    moveHuman(skeleton, state, moveStyle);
+    moveHuman(skeleton, state, styleOf(state, moveStyle));
     if (mix >= 1) return;
     skeleton.pose.forEach((p, b) => {
       const o = b * 9;
@@ -1065,76 +1100,93 @@ export function createHuman(GFX, options = {}) {
   function clearTails() {
     const bend = Math.max(...['thighL', 'thighR'].map((n) => Math.abs(skeleton.pose[skeleton.index.get(n)].rot[0])));
     if (bend < TAIL.bend) return;
+    tailLayers(clearTail);
+  }
+
+  /** The skin and what is worn over it that fits, from the inside out: `each(mesh, its tail, what is under it)` for each tail over something. */
+  function tailLayers(each) {
     // (The skin first, where it shows: between a waistband and a hem.)
     const layers = [{ mesh: body, garment: null }, ...[...worn.values()].filter((w) => w.garment.fits).sort((a, b) => a.garment.layer - b.garment.layer)];
-    const under = [], cells = new Map();
+    const under = [];
     for (const w of layers) {
-      const m = w.mesh, P = m.position.array, N = m.normal.array, list = tailOf(m);
-      if (tails.has(w.garment) && under.length) {
-        const outermost = w === layers[layers.length - 1];
-        const stand = standOf(m, list, under);
-        const L = under.length, best = new Float64Array(L), at = new Int32Array(L);
-        const Ps = under.map((u) => u.position.array), Ns = under.map((u) => u.normal.array);
-        const D = new Float32Array(list.length * 3);
-        let moved = false;
-        list.forEach((v, n) => {
-          nearestEach(cells, Ps, Ns, P, N, v, best, at);
-          // Out over each, from the innermost, to stand off it at least as far as it does at rest.
-          let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
-          for (let l = 0; l < L; l++) {
-            const u = at[l];
-            if (u < 0) continue;
-            const Q = Ps[l], M = Ns[l];
-            const nx = M[u * 3], ny = M[u * 3 + 1], nz = M[u * 3 + 2];
-            const h = (x - Q[u * 3]) * nx + (y - Q[u * 3 + 1]) * ny + (z - Q[u * 3 + 2]) * nz;
-            const want = stand[n * L + l];
-            if (h >= want) continue;
-            const push = Math.min(want - h, TAIL.push);
-            x += nx * push; y += ny * push; z += nz * push;
-            moved = true;
-          }
-          D[n * 3] = x - P[v * 3]; D[n * 3 + 1] = y - P[v * 3 + 1]; D[n * 3 + 2] = z - P[v * 3 + 2];
-        });
-        if (moved) {
-          // Spread over the cloth round it, so it moves out in one piece (the inside of a turned edge with the outside,
-          // a knit band whole), never pulled into points:
-          const { start, ring } = ringsOf(m, list);
-          // First each takes the most any of its ring is pushed (the outermost, which nothing must come through,
-          // from further round), so all of an edge, inside and out, goes out together; then the push is eased over
-          // the cloth round it.
-          const own = D.slice();
-          const grows = outermost ? TAIL.spread : 1;
-          for (let pass = 0; pass < grows + TAIL.spread; pass++) {
-            const E = D.slice(), grow = pass < grows;
-            for (let n = 0; n < list.length; n++) {
-              if (start[n + 1] === start[n]) continue;
-              if (grow) {
-                let most = Math.hypot(E[n * 3], E[n * 3 + 1], E[n * 3 + 2]);
-                for (let r = start[n]; r < start[n + 1]; r++) {
-                  const o = ring[r] * 3, h = Math.hypot(E[o], E[o + 1], E[o + 2]);
-                  if (h > most) { most = h; D[n * 3] = E[o]; D[n * 3 + 1] = E[o + 1]; D[n * 3 + 2] = E[o + 2]; }
-                }
-              } else {
-                let sx = E[n * 3], sy = E[n * 3 + 1], sz = E[n * 3 + 2];
-                for (let r = start[n]; r < start[n + 1]; r++) { const o = ring[r] * 3; sx += E[o]; sy += E[o + 1]; sz += E[o + 2]; }
-                const k = start[n + 1] - start[n] + 1;
-                D[n * 3] = sx / k; D[n * 3 + 1] = sy / k; D[n * 3 + 2] = sz / k;
-              }
-            }
-          }
-          // (None ends nearer in than its own push put it.)
-          for (let n = 0; n < list.length; n++) {
-            if (Math.hypot(own[n * 3], own[n * 3 + 1], own[n * 3 + 2]) > Math.hypot(D[n * 3], D[n * 3 + 1], D[n * 3 + 2])) { D[n * 3] = own[n * 3]; D[n * 3 + 1] = own[n * 3 + 1]; D[n * 3 + 2] = own[n * 3 + 2]; }
-          }
-          list.forEach((v, n) => { P[v * 3] += D[n * 3]; P[v * 3 + 1] += D[n * 3 + 1]; P[v * 3 + 2] += D[n * 3 + 2]; });
-        }
-        if (moved) m.position.needsUpdate = true;
-      }
+      const m = w.mesh, list = tailOf(m);
+      if (tails.has(w.garment) && under.length) each(m, list, under, w === layers[layers.length - 1]);
       // What it is, as it is now, for those over it.
       under.push(m);
-      fileUnder(cells, under.length - 1, P, list);
     }
   }
+
+  /**
+   * What clearing the tails works from, worked out ahead (how far each stands off what is under it at rest, and the
+   * cloth's rings): it is worked out once a cut, and the first time he lifted a knee it took a frame's worth of time.
+   */
+  function prepareTails() {
+    tailLayers((m, list, under) => { standOf(m, list, under); ringsOf(m, list); for (const u of under) graphOf(u, tailOf(u)); });
+  }
+
+  /** Tail `m`'s cloth (`list`) pushed back out over what is `under` it, where it has gone in. */
+  function clearTail(m, list, under, outermost) {
+    const P = m.position.array, N = m.normal.array;
+    const { stand, near } = standOf(m, list, under);
+    const L = under.length, at = new Int32Array(L);
+    const Ps = under.map((u) => u.position.array), Ns = under.map((u) => u.normal.array);
+    const graphs = under.map((u) => graphOf(u, tailOf(u)));
+    const D = new Float32Array(list.length * 3);
+    let moved = false;
+    list.forEach((v, n) => {
+      follow(graphs, Ps, Ns, P, N, v, near, n * L, at);
+      // Out over each, from the innermost, to stand off it at least as far as it does at rest.
+      let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+      for (let l = 0; l < L; l++) {
+        const u = at[l];
+        if (u < 0) continue;
+        const Q = Ps[l], M = Ns[l];
+        const nx = M[u * 3], ny = M[u * 3 + 1], nz = M[u * 3 + 2];
+        const h = (x - Q[u * 3]) * nx + (y - Q[u * 3 + 1]) * ny + (z - Q[u * 3 + 2]) * nz;
+        const want = stand[n * L + l];
+        if (h >= want) continue;
+        const push = Math.min(want - h, TAIL.push);
+        x += nx * push; y += ny * push; z += nz * push;
+        moved = true;
+      }
+      D[n * 3] = x - P[v * 3]; D[n * 3 + 1] = y - P[v * 3 + 1]; D[n * 3 + 2] = z - P[v * 3 + 2];
+    });
+    if (moved) {
+      // Spread over the cloth round it, so it moves out in one piece (the inside of a turned edge with the outside,
+      // a knit band whole), never pulled into points:
+      const { start, ring } = ringsOf(m, list);
+      // First each takes the most any of its ring is pushed (the outermost, which nothing must come through,
+      // from further round), so all of an edge, inside and out, goes out together; then the push is eased over
+      // the cloth round it.
+      const own = D.slice();
+      const grows = outermost ? TAIL.spread : 1;
+      for (let pass = 0; pass < grows + TAIL.spread; pass++) {
+        const E = D.slice(), grow = pass < grows;
+        for (let n = 0; n < list.length; n++) {
+          if (start[n + 1] === start[n]) continue;
+          if (grow) {
+            let most = Math.hypot(E[n * 3], E[n * 3 + 1], E[n * 3 + 2]);
+            for (let r = start[n]; r < start[n + 1]; r++) {
+              const o = ring[r] * 3, h = Math.hypot(E[o], E[o + 1], E[o + 2]);
+              if (h > most) { most = h; D[n * 3] = E[o]; D[n * 3 + 1] = E[o + 1]; D[n * 3 + 2] = E[o + 2]; }
+            }
+          } else {
+            let sx = E[n * 3], sy = E[n * 3 + 1], sz = E[n * 3 + 2];
+            for (let r = start[n]; r < start[n + 1]; r++) { const o = ring[r] * 3; sx += E[o]; sy += E[o + 1]; sz += E[o + 2]; }
+            const k = start[n + 1] - start[n] + 1;
+            D[n * 3] = sx / k; D[n * 3 + 1] = sy / k; D[n * 3 + 2] = sz / k;
+          }
+        }
+      }
+      // (None ends nearer in than its own push put it.)
+      for (let n = 0; n < list.length; n++) {
+        if (Math.hypot(own[n * 3], own[n * 3 + 1], own[n * 3 + 2]) > Math.hypot(D[n * 3], D[n * 3 + 1], D[n * 3 + 2])) { D[n * 3] = own[n * 3]; D[n * 3 + 1] = own[n * 3 + 1]; D[n * 3 + 2] = own[n * 3 + 2]; }
+      }
+      list.forEach((v, n) => { P[v * 3] += D[n * 3]; P[v * 3 + 1] += D[n * 3 + 1]; P[v * 3 + 2] += D[n * 3 + 2]; });
+    }
+    if (moved) m.position.needsUpdate = true;
+  }
+
   const tails = new Set(['tshirt', 'jacket', 'jacketZipped', ...TAIL_GARMENTS].map((n) => wardrobe[n]).filter(Boolean));
   const cellOf = (x, y, z) => ((Math.floor(x / TAIL.reach) * 73856093) ^ (Math.floor(y / TAIL.reach) * 19349663) ^ (Math.floor(z / TAIL.reach) * 83492791)) | 0;
   /** Files vertices `list` (at `P`) of the `l`th layer under in `cells`. */
@@ -1185,8 +1237,8 @@ export function createHuman(GFX, options = {}) {
    */
   function standOf(m, list, under) {
     const key = standsOf.get(list);
-    if (key && key.data === m.data && key.under.length === under.length && key.under.every((u, l) => u.data === under[l].data && tailOf(u) === key.lists[l])) return key.stand;
-    const L = under.length, cells = new Map(), stand = new Float32Array(list.length * L);
+    if (key && key.data === m.data && key.under.length === under.length && key.under.every((u, l) => u.data === under[l].data && tailOf(u) === key.lists[l])) return key;
+    const L = under.length, cells = new Map(), stand = new Float32Array(list.length * L), near = new Int32Array(list.length * L);
     under.forEach((u, l) => fileUnder(cells, l, u.data.position, tailOf(u)));
     const Ps = under.map((u) => u.data.position), Ns = under.map((u) => u.data.normal);
     const P = m.data.position, N = m.data.normal, best = new Float64Array(L), at = new Int32Array(L);
@@ -1194,15 +1246,59 @@ export function createHuman(GFX, options = {}) {
       nearestEach(cells, Ps, Ns, P, N, v, best, at);
       for (let l = 0; l < L; l++) {
         const u = at[l];
+        near[n * L + l] = u;
         if (u < 0) { stand[n * L + l] = -Infinity; continue; }
         const h = (P[v * 3] - Ps[l][u * 3]) * Ns[l][u * 3] + (P[v * 3 + 1] - Ps[l][u * 3 + 1]) * Ns[l][u * 3 + 1] + (P[v * 3 + 2] - Ps[l][u * 3 + 2]) * Ns[l][u * 3 + 2];
         stand[n * L + l] = Math.min(Math.max(h, TAIL.gap), TAIL.most);
       }
     });
-    standsOf.set(list, { data: m.data, under: under.slice(), lists: under.map((u) => tailOf(u)), stand });
-    return stand;
+    const out = { data: m.data, under: under.slice(), lists: under.map((u) => tailOf(u)), stand, near };
+    standsOf.set(list, out);
+    return out;
   }
   const standsOf = new WeakMap();
+  /**
+   * For vertex `v` (at `P`, facing `N`), the nearest vertex of each layer under it facing the same way out, within reach,
+   * into `at` (−1 none): followed on from where it was found last (`near`, from `base`: at first, where it is at rest),
+   * over the layer's own cloth (`graphs`), a step at a time to whichever vertex round it is nearer, till none is. The
+   * cloth moves little from one frame to the next, so a step or two finds it, where searching all the cloth round it
+   * every frame cost more than all the rest of posing him did.
+   */
+  function follow(graphs, Ps, Ns, P, N, v, near, base, at) {
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
+    const reach = TAIL.reach * TAIL.reach;
+    for (let l = 0; l < at.length; l++) {
+      let u = near[base + l];
+      if (u < 0) { at[l] = -1; continue; }
+      const Q = Ps[l], M = Ns[l], { pos, start, ring, list } = graphs[l];
+      const faces = (w) => M[w * 3] * nx + M[w * 3 + 1] * ny + M[w * 3 + 2] * nz > TAIL.facing;
+      const far = (w) => { const dx = x - Q[w * 3], dy = y - Q[w * 3 + 1], dz = z - Q[w * 3 + 2]; return dx * dx + dy * dy + dz * dz; };
+      let d = far(u);
+      for (let step = 0; step < TAIL.steps; step++) {
+        const i = pos[u];
+        let next = -1;
+        for (let r = start[i]; r < start[i + 1]; r++) {
+          const w = list[ring[r]], e = far(w);
+          if (e < d && faces(w)) { d = e; next = w; }
+        }
+        if (next < 0) break;
+        u = next;
+      }
+      near[base + l] = u;
+      at[l] = d < reach && faces(u) ? u : -1;
+    }
+  }
+  /** Tail mesh `m`'s vertices `list` as a graph: their rings (ringsOf), and where in the list each vertex is. */
+  function graphOf(m, list) {
+    const got = graphsFor.get(list);
+    if (got && got.data === m.data) return got;
+    const { start, ring } = ringsOf(m, list), pos = new Int32Array(m.data.count).fill(-1);
+    list.forEach((v, n) => { pos[v] = n; });
+    const out = { data: m.data, start, ring, pos, list };
+    graphsFor.set(list, out);
+    return out;
+  }
+  const graphsFor = new WeakMap();
   /** Each of tail vertices `list`'s neighbors among them (by mesh `m`'s triangles, and where a seam splits a vertex), as rings: worked out once a cut. */
   function ringsOf(m, list) {
     const got = ringsFor.get(list);
@@ -1236,7 +1332,8 @@ export function createHuman(GFX, options = {}) {
   /**
    * Poses him: `{ clip, t, time, speed, seed, speaking, yell, talk, loud }`.
    * To crossfade, `from` is the state he is coming from and `mix` (0..1)
-   * how far on from it he is.
+   * how far on from it he is. A state may name its own `attack` and `stance`
+   * (over the style's), so each side of a crossfade is posed as itself.
    */
   function pose(state = {}) {
     last = state;
@@ -1249,6 +1346,7 @@ export function createHuman(GFX, options = {}) {
     const both = lead && !held[lead === 'R' ? 'L' : 'R'] && held[lead].hands === 'two-handed';
     moveBlended(state, { ...style, armed, both, heavy: style.heavy ?? 0 });
     shrug(skeleton, JOINTS);
+    for (const S of ['L', 'R']) if (held[S]?.how === 'grip') slant(S);
     // The hand a weapon is held in alone (a shovel may be led by either): the other takes its second grip when a move calls for two.
     const holder = held.R?.how === 'grip' && !held.L ? 'R' : held.L?.how === 'grip' && !held.R ? 'L' : null;
     const grip = holder ? twoHanded(state, holder) : 0;
@@ -1265,7 +1363,7 @@ export function createHuman(GFX, options = {}) {
       skeleton.compute();
       if (clearArms(skeleton, clearance, skeleton.pivots, [holder])) skeleton.compute();
       // (The fighting stances and moves keep the arm out of the body on the way; the old swings are as they were.)
-      bothHands(holder, grip, state.clip === 'stance' || (state.clip === 'attack' && MOVES.includes(style.attack)) ? 25 : 0);
+      bothHands(holder, grip, state.clip === 'stance' || (state.clip === 'attack' && MOVES.includes(styleOf(state).attack)) ? 25 : 0);
     }
     for (const S of ['L', 'R']) {
       const want = hands[S].shape;
@@ -1274,7 +1372,7 @@ export function createHuman(GFX, options = {}) {
         : how && how !== 'grip' ? HAND_POSES[{ palm: 'cup', pinch: 'pinch', book: 'book', tome: 'tome', bowl: 'bowl' }[how]]
         : held[S] || (S === (holder === 'R' ? 'L' : 'R') && grip > 0.5) ? HAND_POSES.grip : state.clip === 'yell' ? HAND_POSES.fist
         // Fighting, the hands make the shape the stance or move calls for.
-        : fightHands(state, style) && want === 'relaxed' ? HAND_POSES[fightHands(state, style)]
+        : fightHands(state, styleOf(state)) && want === 'relaxed' ? HAND_POSES[fightHands(state, styleOf(state))]
         // Waving, the waving hand is open, its fingers a little apart.
         : state.clip === 'wave' && S === (state.hand ?? (held.R ? 'L' : 'R')) && want === 'relaxed' ? HAND_POSES.open
         // Running, a hand that was left easy closes loosely.
@@ -1765,6 +1863,7 @@ export function createHuman(GFX, options = {}) {
   const layerOf = (n) => (wardrobe[n]?.layer ?? 0);
   for (const name of [...outfit].sort((a, b) => layerOf(a) - layerOf(b))) wear(name);
   pose({ clip: 'idle', t: 0, time: 0 });
+  prepareTails();
   return api;
 }
 

@@ -1,6 +1,7 @@
 import { JOINTS } from './skeleton.js';
 import { bow, holdStance, MOVE_DATA, performMove } from './martial.js';
 import { dance } from './dance.js';
+import { smoothKeys } from './curve.js';
 
 /**
  * How the human moves: the engine's movement clips (idle, walk, run, jump,
@@ -237,19 +238,12 @@ function jump(k, t, leap, armed) {
 const READY_R = { armR: [-0.42, 0, -0.04], foreR: [-0.85, 0.35, 0], handR: [0.25, 0, 0] };
 
 /**
- * Poses at times, eased from one to the next: `keys` is [[t, { bone: [x, y, z] }], ...]
+ * Poses at times, joined by one smooth curve: `keys` is [[t, { bone: [x, y, z] }], ...]
  * (a bone missing from a key is at 0 there). Added onto what the bones already have.
  */
 function keyed(k, t, keys) {
-  let i = 0;
-  while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
-  const [ta, a] = keys[i], [tb, b] = keys[i + 1];
-  const f = ease((t - ta) / (tb - ta));
-  const bones = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const bone of bones) {
-    const p = a[bone] ?? [0, 0, 0], q = b[bone] ?? [0, 0, 0];
-    k.turn(bone, p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f);
-  }
+  // One smooth curve through the keys (curve.js), not a stop at each of them.
+  for (const [bone, [x, y, z]] of Object.entries(smoothKeys(keys, t))) k.turn(bone, x, y, z);
 }
 
 /** The swings, each from ready to ready: wind up, strike, follow through, recover. Times are of the clip's 0..1. */
