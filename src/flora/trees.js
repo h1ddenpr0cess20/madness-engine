@@ -466,7 +466,7 @@ function barkPaint(S, pts, rad, sides, level, seed) {
       const period = B.ridges === 'shallow' ? 3 : 2, f = ((k + drift[ring(i)]) / period) % 1, ridge = 0.5 + 0.5 * Math.cos((f < 0 ? f + 1 : f) * Math.PI * 2);
       const depth = B.ridges === 'shallow' ? 0.35 : 0.75;
       c = mix(mix(base, dark, depth), mix(base, light, depth * 0.8), ridge * (0.75 + 0.25 * h));
-      if (level >= 2) c = mix(c, light, 0.2);
+      if (level >= 2) c = shade(mix(c, dark, 0.25), 0.85);
     }
     // Damp and dark at the ground, moss on one side of the foot.
     c = shade(c, 0.78 + 0.22 * clamp(y / 1.5, 0, 1));
@@ -510,8 +510,24 @@ export function leafy(m, { hi = true, seed = 0, form = 'oak', leaf = 'leafCard',
   // The cards are laid with their own numbers, so the far version's are the near one's, whichever is drawn.
   const crnd = rngFor(seed, 97 + Object.keys(KINDS).indexOf(kind));
 
-  // The wood: the trunk in close rings so its bark shows, the limbs smooth, the branches in a few faces.
-  const yb = env.yb;
+  // The wood: the trunk in close rings so its bark shows, the limbs smooth, the branches in a few faces, curving as
+  // they go (and out to `upTo` of their length).
+  const yb = env.yb, branches = [];
+  const wood = (b, upTo) => {
+    const n = b.pts.length - 1, all = hi && (b.level === 1 || b.level === 2);
+    let pts = (all ? b.pts.map((_, i) => i) : [0, n]).map((i) => b.pts[i]), radii = (all ? b.pts.map((_, i) => i) : [0, n]).map((i) => b.rad[i]);
+    if (upTo < 1) {
+      const f = upTo * n, k = Math.floor(f), [end] = along(b, upTo), rEnd = b.rad[k] + (b.rad[Math.min(n, k + 1)] - b.rad[k]) * (f - k);
+      const keep = all ? k + 1 : 1;
+      pts = [...pts.slice(0, keep), end]; radii = [...radii.slice(0, keep), rEnd];
+    }
+    const sides = hi ? (b.level === 1 ? (b.rad[0] > 0.07 ? 6 : 4) : 3) : 3;
+    // Each starts a little back inside what it grows from, so the joint is closed.
+    const dir = norm(sub(pts[1], pts[0]));
+    pts[0] = sub(pts[0], mul(dir, radii[0] * 0.8));
+    radii[0] *= 1.15;
+    tube(sink, bark, pts, radii, sides, barkPaint(S, pts, radii, sides, b.level, seed + b.level * 7));
+  };
   for (const trunk of trunks) for (const b of limbsOf(trunk)) {
     if (!hi && b.level >= 2) continue;
     if (b.level === 0) {
@@ -525,17 +541,16 @@ export function leafy(m, { hi = true, seed = 0, form = 'oak', leaf = 'leafCard',
         const y = pts[i][1], f = clamp(1 - (y + 0.3) / 1.8, 0, 1);
         return 1 + S.flare * f * f * (0.6 + 0.4 * Math.cos((k / sides) * Math.PI * 2 * S.lobes + lobe));
       };
+      // Its top rounded over and drawn up into the limbs it parts into, not cut off flat.
+      const tn = norm(sub(pts[pts.length - 1], pts[pts.length - 2])), r1 = radii[radii.length - 1], p1 = pts[pts.length - 1];
+      pts.push(add(p1, mul(tn, r1 * 0.9)), add(p1, mul(tn, r1 * 1.6)));
+      radii.push(r1 * 0.72, r1 * 0.3);
       tube(sink, bark, pts, radii, sides, barkPaint(S, pts, radii, sides, 0, seed), swell);
       continue;
     }
-    const idx = hi && b.level === 1 ? b.pts.map((_, i) => i) : [0, b.pts.length - 1];
-    const sides = hi ? (b.level === 1 ? (b.rad[0] > 0.07 ? 6 : 4) : 3) : 3;
-    // Each starts a little back inside what it grows from, so the joint is closed.
-    const pts = idx.map((i) => b.pts[i]), radii = idx.map((i) => b.rad[i]);
-    const dir = norm(sub(pts[1], pts[0]));
-    pts[0] = sub(pts[0], mul(dir, radii[0] * 0.8));
-    radii[0] *= 1.15;
-    tube(sink, bark, pts, radii, sides, barkPaint(S, pts, radii, sides, b.level, seed + b.level * 7));
+    // The branches wait for the leaves: each is drawn only as far out as its last leaves.
+    if (b.level >= 2) { branches.push(b); continue; }
+    wood(b, 1);
   }
 
   // The leaves. Each twig carries a shoot of the year, with a side shoot or two off it, and along those the sprigs of
@@ -557,8 +572,6 @@ export function leafy(m, { hi = true, seed = 0, form = 'oak', leaf = 'leafCard',
     clumps.push(clump);
     for (const [k, [A, B]] of shoots.entries()) {
       const sl = len(sub(B, A)), sd = norm(sub(B, A));
-      // The shoot itself in wood, near (its side shoots are too fine to see but as the sprigs' own twigs).
-      if (hi && !k) tube(sink, bark, [sub(A, mul(sd, 0.02)), B], [0.011, 0.005], 3, twigBark);
       const count = Math.max(1, Math.round(sl / S.sprigGap));
       for (let j = 0; j < count; j++) {
         const t = j === count - 1 ? 1 : (k ? 0.25 : 0.35) + ((j + 0.5 * crnd()) / count) * 0.7, at = lerp(A, B, Math.min(1, t));
@@ -572,12 +585,29 @@ export function leafy(m, { hi = true, seed = 0, form = 'oak', leaf = 'leafCard',
         if (Math.min(at[1], at[1] + up[1] * size) - size * 0.5 < 2.5) continue;
         clump.sprigs.push(sp);
         sprigs.push(sp);
+        if (!k) clump.reach = Math.max(clump.reach ?? 0, Math.min(1, t));
       }
+    }
+    // The shoot itself in wood, near, out to its last leaves and no further, bowed a little under them (its side
+    // shoots are too fine to see but as the sprigs' own twigs).
+    if (hi && clump.reach) {
+      const [A, B] = shoots[0], E = lerp(A, B, clump.reach), M = add(lerp(A, E, 0.5), [0, -0.04 * len(sub(E, A)), 0]);
+      tube(sink, bark, [sub(A, mul(norm(sub(B, A)), 0.02)), M, E], [0.011, 0.008, 0.005], 3, twigBark);
     }
   }
   // Lit as the crown is: out of it, and out of the clump it is in, darker deep in the crown and underneath, each
   // twig's spray a shade of its own.
   for (let i = clumps.length - 1; i >= 0; i--) if (!clumps[i].sprigs.length) clumps.splice(i, 1);
+  // Each branch out to the last of what it carries that has leaves, and no further: no bare wire beyond them.
+  const live = new Set(clumps.map((cl) => cl.tw));
+  const reachOf = (b) => {
+    if (b.reach !== undefined) return b.reach;
+    let r = 0;
+    for (const tw of b.twigs) if (live.has(tw)) r = Math.max(r, tw.t);
+    for (const k of b.kids) if (reachOf(k.b) > 0) r = Math.max(r, k.t);
+    return (b.reach = r);
+  };
+  for (const b of branches) { const r = reachOf(b); if (r > 0.02) wood(b, Math.min(1, r + 0.03)); }
   for (const cl of clumps) {
     cl.mid = mul(cl.sprigs.reduce((sum, sp) => add(sum, sp.mid), [0, 0, 0]), 1 / cl.sprigs.length);
     const own = 0.9 + 0.2 * crnd(), hue = (crnd() - 0.5) * 0.08, t = [tint[0] * (1 + hue), tint[1], tint[2] * (1 - hue)];
