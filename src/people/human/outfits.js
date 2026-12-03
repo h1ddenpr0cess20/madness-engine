@@ -1,4 +1,5 @@
 import { add, caster, clamp, norm, Part, scale, smooth, sub } from './kit.js';
+import { bodyLevel } from './basemesh.js';
 import { castBody, skinWeightsAt } from './body.js';
 import { skinShell } from './shell.js';
 import {
@@ -153,10 +154,15 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
 
 // ———————————————————————————————————————————————— belt and tie
 
-/** A belt, cut from the skin and fitted over what is under it, its knot (or buckle) laid on it. */
+/**
+ * A belt: fitted over what is under it as a garment is (cut from the skin), and then made from that fit as the stiff
+ * band it is: at each bearing as far out as the fit goes anywhere across its width (and over its neighbors', so it
+ * bridges a seam or a fold under it rather than dipping into it), with straight edges and its own thickness. Its knot
+ * (or buckle) is laid on it.
+ */
 function belt(detail, under, name, material, buckle) {
   const lo = 0.975, hi = 1.015;
-  const shell = skinShell(name, material, {
+  const fit = skinShell(name, material, {
     under,
     gap: 0.004,
     level: detail >= 0.8 ? 1 : 0,
@@ -166,7 +172,77 @@ function belt(detail, under, name, material, buckle) {
     smooth: 3,
     thick: 0.004,
   });
-  const cast = caster(shell), hit = (x, y) => cast([x, y, 0.6], [0, 0, -1], 0.6);
+  const reachOf = caster(fit);
+  const cols = Math.round(72 + 48 * detail), ys = [lo + 0.002, (lo + hi) / 2, hi - 0.002];
+  // How far out the fit is at each bearing (read from outside in, at its top, middle and bottom), and the weights there.
+  const raw = new Float64Array(cols), w = new Array(cols).fill(null);
+  for (let k = 0; k < cols; k++) {
+    const th = (k / cols) * TAU, out = [Math.sin(th), 0, Math.cos(th)];
+    for (const y of ys) {
+      const h = reachOf([out[0] * 0.6, y, SHIRT_Z + out[2] * 0.6], [-out[0], 0, -out[2]], 0.6);
+      if (!h) continue;
+      raw[k] = Math.max(raw[k], Math.hypot(h.p[0], h.p[2] - SHIRT_Z));
+      if (y === ys[1] || !w[k]) w[k] = h.w;
+    }
+  }
+  // (A bearing it missed, between ones it met: as far as those.)
+  for (let k = 0; k < cols; k++) {
+    if (raw[k]) continue;
+    let a = 1, b = 1;
+    while (a < cols && !raw[(k - a + cols) % cols]) a++;
+    while (b < cols && !raw[(k + b) % cols]) b++;
+    const ra = raw[(k - a + cols) % cols], rb = raw[(k + b) % cols];
+    raw[k] = (ra * b + rb * a) / (a + b) || 0.15;
+    w[k] = w[(k - a + cols) % cols] ?? w[(k + b) % cols] ?? { hips: 1 };
+  }
+  // (A belt rides on the hips: what the skin there gives the thighs, it gives them only a little of, so a kick does
+  // not drag it down with the leg.)
+  for (let k = 0; k < cols; k++) {
+    const out = {};
+    let moved = 0;
+    for (const [bone, x] of Object.entries(w[k])) {
+      const keep = /^thigh/.test(bone) ? 0.25 : 1;
+      out[bone] = (out[bone] ?? 0) + x * keep;
+      moved += x * (1 - keep);
+    }
+    if (moved) out.hips = (out.hips ?? 0) + moved;
+    w[k] = out;
+  }
+  // Stiff: over its neighbors' reach (a few centimeters each way), smoothed round, never in from the fit.
+  const span = Math.max(1, Math.round(cols * 0.02));
+  let r = Array.from(raw, (_, k) => {
+    let m = 0;
+    for (let d = -span; d <= span; d++) m = Math.max(m, raw[(k + d + cols) % cols]);
+    return m;
+  });
+  for (let pass = 0; pass < 4; pass++) r = r.map((v, k) => Math.max(raw[k], (r[(k - 1 + cols) % cols] + 2 * v + r[(k + 1) % cols]) / 4));
+  const T = buckle ? 0.0045 : 0.006, GAP = 0.0015;
+  // Round its section: inside, top, outside, bottom, each face with its own normal so its edges are crisp.
+  const section = [[0, lo, -1, 0], [0, hi, -1, 0], [0, hi, 0, 1], [T, hi, 0, 1], [T, hi, 1, 0], [T, lo, 1, 0], [T, lo, 0, -1], [0, lo, 0, -1]];
+  const band = new Part(name, material);
+  const length = r.reduce((s, v) => s + v, 0) * (TAU / cols);
+  band.grid(section.length - 1, cols, (i, k) => {
+    const [o, y, nOut, nUp] = section[i], th = (k / cols) * TAU, R = r[k % cols] + GAP + o;
+    const out = [Math.sin(th), 0, Math.cos(th)];
+    return {
+      p: [out[0] * R, y, SHIRT_Z + out[2] * R],
+      n: [out[0] * nOut, nUp, out[2] * nOut],
+      uv: [(k / cols) * length * 8, i / (section.length - 1)],
+      w: w[k % cols],
+      tint: nOut < 0 ? 0.55 : 1,
+      zone: { zone: 'trunk', y, d: 0 },
+    };
+  });
+  // (What is worn over it stands off it: off the skin under it, as far as the band's outside is, bearing by bearing.)
+  const skin = bodyLevel(detail >= 0.8 ? 1 : 0).pos;
+  band.lift = Float32Array.from(fit.lift, (v, i) => {
+    if (!(v > 0)) return 0;
+    const x = skin[i * 3], z = skin[i * 3 + 2] - SHIRT_Z, th = (Math.atan2(x, z) + TAU) % TAU;
+    const f = (th / TAU) * cols, k = Math.floor(f) % cols, t = f - Math.floor(f);
+    const outside = r[k] * (1 - t) + r[(k + 1) % cols] * t + GAP + T;
+    return Math.max(v + T + GAP, outside - Math.hypot(x, z));
+  });
+  const cast = caster(band), hit = (x, y) => cast([x, y, 0.6], [0, 0, -1], 0.6);
   const trim = new Part('belt trim', buckle ? 'metal' : material), leatherEnd = new Part('belt end', material);
   const h = hit(buckle ? 0 : -0.03, 0.995);
   if (h) {
@@ -184,7 +260,7 @@ function belt(detail, under, name, material, buckle) {
       }
     }
   }
-  return trim.idx.length ? [shell, trim, ...(leatherEnd.idx.length ? [leatherEnd] : [])] : [shell];
+  return trim.idx.length ? [band, trim, ...(leatherEnd.idx.length ? [leatherEnd] : [])] : [band];
 }
 
 /** A tie, cut from the skin down the front of the chest and fitted over the shirt: a knot at the collar, widening to a pointed end above the waist. */
