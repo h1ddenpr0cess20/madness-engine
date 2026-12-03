@@ -926,6 +926,9 @@ export function createHuman(GFX, options = {}) {
   let last = null;
   // What his arms must keep out of (clearance.js), measured when first needed after he is shaped or dressed.
   let clearance = null;
+  /** How many times he has been posed, and where the last search for the second hand's grip ended (see bothHands). */
+  let poses = 0;
+  const gripWarm = { at: -2, side: null, rots: null, target: null };
   const M4 = new GFX.Matrix4();
 
   /** Where his shape has moved hand `S` to, at rest: a held grip goes with it. */
@@ -1002,6 +1005,13 @@ export function createHuman(GFX, options = {}) {
     const grip = mirror(gripOf(sex), O === 'L' ? 1 : -1).map((v, a) => v + handShift(O)[a]), along = [0, GRIP_TILT, 1];
     const bonesL = [`arm${O}`, `fore${O}`, `hand${O}`];
     const start = bonesL.map((b) => skeleton.bone(b).rot.slice());
+    // From where the last frame's search ended, if the last frame searched too, in small steps: the hand follows the
+    // grip from frame to frame, never hopping to another way of reaching it (which would twitch the arm), and in a few
+    // steps, not forty.
+    // (Not if the grip jumped since then (the pose jumped, it did not move): then it is searched for afresh.)
+    const jumped = !gripWarm.target || Math.hypot(target.x - gripWarm.target[0], target.y - gripWarm.target[1], target.z - gripWarm.target[2]) > 0.05;
+    const warm = gripWarm.at === poses - 1 && gripWarm.side === O && !jumped ? gripWarm.rots : null;
+    if (warm) bonesL.forEach((b, i) => { const r = skeleton.bone(b).rot; for (let a = 0; a < 3; a++) r[a] = warm[i][a]; });
     const dirOf = (name, d) => {
       const q = skeleton.index.get(name) * 12, M = skeleton.matrices;
       return new GFX.Vector3(M[q] * d[0] + M[q + 1] * d[1] + M[q + 2] * d[2], M[q + 4] * d[0] + M[q + 5] * d[1] + M[q + 6] * d[2], M[q + 8] * d[0] + M[q + 9] * d[1] + M[q + 10] * d[2]).normalize();
@@ -1019,22 +1029,28 @@ export function createHuman(GFX, options = {}) {
       const joints = 0.8 * Math.max(0, fore[0] - 0.02) ** 2 + 0.06 * (over(upper[1], 0.7) + over(fore[1], 0.7) + over(wrist[1], 0.8) + over(wrist[2], 0.9) + over(upper[2], 1.2));
       return dp + 0.004 * da + 0.0015 * db + joints + (clear ? clear * armDepth(skeleton, clearance)[O] ** 2 : 0);
     };
-    let best = cost(), step = 0.25;
-    for (let it = 0; it < 40 && step > 0.004; it++) {
-      let moved = false;
-      for (const b of bonesL) {
-        const r = skeleton.bone(b).rot;
-        for (let a = 0; a < 3; a++) {
-          for (const d of [step, -step]) {
-            r[a] += d;
-            const c = cost();
-            if (c < best) { best = c; moved = true; break; }
-            r[a] -= d;
+    const search = (first) => {
+      let best = cost(), step = first;
+      for (let it = 0; it < 40 && step > 0.004; it++) {
+        let moved = false;
+        for (const b of bonesL) {
+          const r = skeleton.bone(b).rot;
+          for (let a = 0; a < 3; a++) {
+            for (const d of [step, -step]) {
+              r[a] += d;
+              const c = cost();
+              if (c < best) { best = c; moved = true; break; }
+              r[a] -= d;
+            }
           }
         }
+        if (!moved) step *= 0.5;
       }
-      if (!moved) step *= 0.5;
-    }
+      return best;
+    };
+    search(warm ? 0.03 : 0.25);
+    gripWarm.at = poses; gripWarm.side = O; gripWarm.target = [target.x, target.y, target.z];
+    gripWarm.rots = bonesL.map((b) => skeleton.bone(b).rot.slice());
     // Only `amount` of the way from the clip's pose.
     bonesL.forEach((b, i) => {
       const r = skeleton.bone(b).rot;
@@ -1044,6 +1060,18 @@ export function createHuman(GFX, options = {}) {
 
   /** The pose a crossfade starts from: every bone's turn, move and scale. */
   const fromPose = new Float64Array(skeleton.pose.length * 9);
+  /** The pose as it was shown when `freeze` was last called (and how far the second hand was on the grip then). */
+  const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0 };
+  let lastGrip = 0;
+  /**
+   * Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`): from what was
+   * on the screen, however it came to be there (half way through another crossfade, the second hand on a grip, an
+   * arm swung clear), so a move that cuts in on another never snaps.
+   */
+  function freeze() {
+    skeleton.pose.forEach((p, b) => { frozen.pose.set(p.rot, b * 9); frozen.pose.set(p.move, b * 9 + 3); frozen.pose.set(p.scale, b * 9 + 6); });
+    frozen.grip = lastGrip;
+  }
 
   /**
    * The style a state is posed in: the human's own, with the `attack` and `stance` the state names, if it names
@@ -1056,7 +1084,8 @@ export function createHuman(GFX, options = {}) {
   /** The clip `state` names, posed; `mix` of the way on from the clip in `state.from`, if it has one. */
   function moveBlended(state, moveStyle) {
     const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
-    if (mix < 1) {
+    if (mix < 1 && state.from === 'frozen') fromPose.set(frozen.pose);
+    else if (mix < 1) {
       moveHuman(skeleton, state.from, styleOf(state.from, moveStyle));
       skeleton.pose.forEach((p, b) => { fromPose.set(p.rot, b * 9); fromPose.set(p.move, b * 9 + 3); fromPose.set(p.scale, b * 9 + 6); });
       skeleton.reset();
@@ -1337,6 +1366,7 @@ export function createHuman(GFX, options = {}) {
    */
   function pose(state = {}) {
     last = state;
+    poses++;
     skeleton.reset();
     // Only a weapon held by its grip puts him in a fighting stance; one in each hand, he wields both.
     const gripR = held.R?.how === 'grip', gripL = held.L?.how === 'grip';
@@ -1349,7 +1379,12 @@ export function createHuman(GFX, options = {}) {
     for (const S of ['L', 'R']) if (held[S]?.how === 'grip') slant(S);
     // The hand a weapon is held in alone (a shovel may be led by either): the other takes its second grip when a move calls for two.
     const holder = held.R?.how === 'grip' && !held.L ? 'R' : held.L?.how === 'grip' && !held.R ? 'L' : null;
-    const grip = holder ? twoHanded(state, holder) : 0;
+    // (Crossfading, as much as each move has it: the second hand comes off the grip, or on to it, as the move changes,
+    // not all at once.)
+    const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
+    const was = mix >= 1 || !holder ? 0 : state.from === 'frozen' ? frozen.grip : twoHanded(state.from, holder);
+    const grip = !holder ? 0 : mix < 1 ? twoHanded(state, holder) * mix + was * (1 - mix) : twoHanded(state, holder);
+    lastGrip = grip;
     // Reading: the head bowed to the page.
     const reading = held.R?.how === 'book';
     if (reading) { skeleton.turn('neck', 0.12, 0, 0); skeleton.turn('head', 0.26, 0, 0); }
@@ -1394,7 +1429,16 @@ export function createHuman(GFX, options = {}) {
     // (Not an arm carrying something: it is where it carries it.)
     // (An arm carrying on its own hand is kept clear too; only the hands on an open book stay where it is.)
     const free = ['L', 'R'].filter((S) => !carrying(S) || (held.R?.how !== 'book' && held[S]?.how !== 'book'));
-    if (!grip && free.length && clearArms(skeleton, clearance, skeleton.pivots, free)) skeleton.compute();
+    // (With the second hand part way on to a grip, its arm kept clear as much as it is not on it: so the arm does not
+    // jump as the grip comes or goes. The holding arm was kept clear above.)
+    const clearing = grip ? free.filter((S) => S !== holder) : free;
+    if (clearing.length) {
+      const before = grip ? clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice()) : null;
+      if (clearArms(skeleton, clearance, skeleton.pivots, clearing)) {
+        if (grip) clearing.forEach((S, i) => { const r = skeleton.bone(`arm${S}`).rot; for (let a = 0; a < 3; a++) r[a] = before[i][a] + (r[a] - before[i][a]) * (1 - grip); });
+        skeleton.compute();
+      }
+    }
     // Only what shows is moved: the skin under his clothes is left where it was.
     skinDual(body.data, skeleton, body.position.array, body.normal.array, drawn(body));
     body.position.needsUpdate = true;
@@ -1795,6 +1839,7 @@ export function createHuman(GFX, options = {}) {
       return api;
     },
     pose,
+    freeze,
     /** How he moves: { attack: a swing or move (`MOVES`), stance (`STANCES`), lead, bow, heavy: 0..1, after(skeleton, state) }. */
     setStyle(next) { style = next; return api; },
     face(change) { face = { ...face, ...change }; if (last) pose(last); return api; },
