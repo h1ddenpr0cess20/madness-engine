@@ -68,7 +68,10 @@ weights, UVs and the zones they say they cover are his, so coverage,
 layering and skinning work as they do on him. Cloth on the trunk then hangs
 as it does over a bust (`hang`): from the fullest of it nearly straight
 down, across between the breasts, and only ever outward, so hems and layers
-keep their thickness. Her skeleton is his bones at her joints; the clips
+keep their thickness. Cloth folded into the crease under the bust comes out
+to bridge it, and where the lifting stops (round the side of the bust,
+under it) the cloth falls back to her in a slope rather than a fold; below
+the bust, out past its side, it keeps to her ribs, where her arms pass. Her skeleton is his bones at her joints; the clips
 read her legs' lengths off it, and a weapon is held at the same place in
 her hand.
 
@@ -77,7 +80,9 @@ cut from the chest, a band held close round her ribs and straps) under the
 t-shirt. The bra is not hung but wrapped (`wrap`): kept clear of her skin,
 then filled out between her breasts and under them as far as a 5 cm ball
 rolled over her front cannot reach, as a stretched knit lies; past the
-fullest of them it follows her round her sides. The bra is hers only, and a beard his: `wear('bra')`
+fullest of them it follows her round her sides. The bra and the tank are
+cut along a smooth line through the skin's faces (`clip` in `skinShell`),
+not along its edges, so their armholes, necklines and bands are clean. The bra is hers only, and a beard his: `wear('bra')`
 on him and a beard for her are refused. Her wardrobe (`GARMENTS_FEMALE`, used
 by `wear` on her; `garmentsFor(sex)` gives either) is his in the
 women's cut (`WOMENS_CUT`, said in his measures, since it is cut on him and
@@ -402,7 +407,8 @@ move with the jaw, the lips and the brows.
 A clip is written for one body; on a heavier one, or in a thicker jacket, a
 hand hanging at the side would go into the thigh. So, as he is shaped and
 dressed, what the arms must keep out of is measured off his own rest surfaces
-(the skin and everything worn over it): the trunk height by height and each
+(the skin and everything worn over it): the trunk height by height, round
+the body's own middle (cloth hung out in front does not move it), and each
 thigh along its length (`people/human/clearance.js`). Every frame, an arm that
 would pass inside is turned at the shoulder as little as clears it: out to
 the side, or, for a hand swung across the front, straight out of the body

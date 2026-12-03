@@ -332,26 +332,32 @@ export function hang(data, sex, { down = 0.3, across = 0.35, up = 1.6, out = 4, 
     }
   }
   // How far forward each cell's cloth goes, smoothed a little so it rounds into the rest.
-  let L = new Float32Array(nx * ny);
-  for (let k = 0; k < L.length; k++) L[k] = Z[k] === -Infinity ? 0 : Math.max(0, E[k] - Z[k]);
+  // (The cells are finer than the cloth: most hold no point of it. Those are no part of the smoothing or the
+  // reading, `has` says which are; read as 0, they would pull the lift down in a notch wherever they fall.)
+  let L = new Float32Array(nx * ny), has = new Uint8Array(nx * ny);
+  for (let k = 0; k < L.length; k++) if (Z[k] !== -Infinity) { L[k] = Math.max(0, E[k] - Z[k]); has[k] = 1; }
   for (let pass = 0; pass < 3; pass++) {
-    const next = new Float32Array(L.length);
+    const next = new Float32Array(L.length), got = new Uint8Array(L.length);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       let s = 0, n = 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const a = i + di, b = j + dj;
-        if (a < 0 || b < 0 || a >= nx || b >= ny || Z[b * nx + a] === -Infinity) continue;
+        if (a < 0 || b < 0 || a >= nx || b >= ny || !has[b * nx + a]) continue;
         s += L[b * nx + a]; n++;
       }
-      next[j * nx + i] = n ? s / n : 0;
+      if (n) { next[j * nx + i] = s / n; got[j * nx + i] = 1; }
     }
-    L = next;
+    L = next; has = got;
   }
   const lift = (x, y) => {
     const fx = (x - X0) / C, fy = (y - Y0) / C;
     const i = Math.max(0, Math.min(nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(ny - 2, Math.floor(fy)));
     const a = Math.min(1, Math.max(0, fx - i)), b = Math.min(1, Math.max(0, fy - j));
-    return (L[j * nx + i] * (1 - a) + L[j * nx + i + 1] * a) * (1 - b) + (L[(j + 1) * nx + i] * (1 - a) + L[(j + 1) * nx + i + 1] * a) * b;
+    let s = 0, w = 0;
+    for (const [k, wk] of [[j * nx + i, (1 - a) * (1 - b)], [j * nx + i + 1, a * (1 - b)], [(j + 1) * nx + i, (1 - a) * b], [(j + 1) * nx + i + 1, a * b]]) {
+      if (has[k]) { s += L[k] * wk; w += wk; }
+    }
+    return w > 1e-6 ? s / w : 0;
   };
   // The outermost cloth over each cell (null where there is none near).
   const top = (x, y) => {
@@ -373,7 +379,9 @@ export function hang(data, sex, { down = 0.3, across = 0.35, up = 1.6, out = 4, 
     if (!take(v) && !folded(v)) continue;
     const x = P[v * 3], y = P[v * 3 + 1], l = lift(x, y), surface = top(x, y);
     // Faded in from the sides, so the cloth turning round them keeps to the body (by the cloth in front, for a fold).
-    const fade = Math.min(1, Math.max(0, (Math.max(P[v * 3 + 2], folded(v) ? surface ?? -Infinity : -Infinity) - front) / 0.03));
+    const fade = Math.min(1, Math.max(0, (Math.max(P[v * 3 + 2], folded(v) ? surface ?? -Infinity : -Infinity) - front) / 0.03))
+      // (And out past the side of the bust, below it: there it is on her ribs, where her arms pass.)
+      * (y > apex[1] ? 1 : Math.min(1, Math.max(0, (apex[0] + 0.05 - Math.abs(x)) / 0.03)));
     // A point well under the outermost cloth there (folded into the crease under the bust, say) comes out to it,
     // keeping no more than a hem's depth under it: the cloth bridges the crease, it is not left folded into it.
     const under = surface === null || !folded(v) ? 0 : Math.max(0, surface - P[v * 3 + 2] - 0.006);
