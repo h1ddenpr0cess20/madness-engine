@@ -505,7 +505,7 @@ function shrug(k, JOINTS) {
 /** Bends side `S`'s hand into `shape` ({ curl, thumb, spread, straight, each, out: the thumb turned out of the palm's plane, radians }), `k` of the way (0..1). */
 function poseHand(k, S, shape, amount = 1, HAND_AXES = handAxesMale) {
   const m = S === 'L' ? 1 : -1;
-  const bend = [1.45, 1.6, 1.1];
+  const bend = BEND;
   const spreads = { index: 0.14, middle: 0.0, ring: 0.1, pinky: 0.24 };
   const set = (bone, R) => { const r = k.bone(bone).rot; const e = eulerOf(R); r[0] += e[0]; r[1] += e[1]; r[2] += e[2]; };
   for (const name of FINGER_NAMES) {
@@ -513,7 +513,7 @@ function poseHand(k, S, shape, amount = 1, HAND_AXES = handAxesMale) {
     const ax = HAND_AXES[name];
     const straight = shape.straight?.includes(name) ? 0.08 : 1;
     // The little fingers curl a touch more than the index, as a hand does.
-    const extra = name === 'pinky' ? 1.08 : name === 'ring' ? 1.04 : 1;
+    const extra = BEND_EXTRA[name];
     (shape.each?.[name] ?? shape.curl).forEach((c, i) => {
       let R = axisTurn(sideAxis(ax.curl, m), c * bend[i] * straight * extra * amount);
       if (i === 0) R = mul3(axisTurn(sideAxis(ax.spread, m), (spreads[name] * shape.spread - 0.05 * c) * amount), R);
@@ -527,6 +527,105 @@ function poseHand(k, S, shape, amount = 1, HAND_AXES = handAxesMale) {
   if (shape.out) set(`thumb1${S}`, axisTurn(sideAxis(HAND_AXES.thumb.out, m), shape.out * amount));
   set(`thumb2${S}`, axisTurn(thumb, 1.08 * t));
   set(`thumb3${S}`, axisTurn(thumb, 0.69 * t));
+}
+
+/** A grip's radius when it can't be measured (a weapon's is about this). */
+const GRIP_RADIUS = 0.015;
+/**
+ * How thick a held thing's grip is: measured off its own meshes, as the radius round its axis (its y) of what is
+ * in the middle half of the grip, `bounds` (wrapping and all; not the guard or anything wider).
+ */
+function gripRadiusOf(GFX, object, bounds) {
+  if (!bounds) return GRIP_RADIUS;
+  const span = bounds.top - bounds.bottom, lo = bounds.bottom + span * 0.25, hi = bounds.top - span * 0.25;
+  object.updateMatrixWorld(true);
+  const inv = new GFX.Matrix4().copy(object.matrixWorld).invert(), M = new GFX.Matrix4(), v = new GFX.Vector3();
+  const r = [];
+  object.traverse((o) => {
+    const pos = o.isMesh ? o.geometry?.attributes?.position : null;
+    if (!pos) return;
+    M.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(M);
+      if (v.y < lo || v.y > hi) continue;
+      const d = Math.hypot(v.x, v.z);
+      if (d < 0.04) r.push(d);
+    }
+  });
+  if (r.length < 8) return GRIP_RADIUS;
+  r.sort((a, b) => a - b);
+  // (The outside of it: most of what is there, not a stray ridge.)
+  return Math.min(0.03, Math.max(0.008, r[Math.floor(r.length * 0.9)]));
+}
+
+/** How far each finger joint bends at curl 1 (see poseHand), and the little fingers' bit extra. */
+const BEND = [1.45, 1.6, 1.1];
+const BEND_EXTRA = { index: 1, middle: 1, ring: 1.04, pinky: 1.08 };
+/** Half a finger's thickness (the joints are at its middle), with a hair of room, by figure. */
+const FINGER_HALF = { male: 0.0095, female: 0.0085 };
+const wraps = new Map();
+/**
+ * How far each finger curls (as poseHand's `each`) to close round a grip `radius` thick, held where a grip sits in
+ * the hand (GRIP_AT) and turned `slant` across the palm: each joint bent until the next lies as far from the grip's
+ * axis as puts the middle of the bone between them on the grip's surface, so the fingers go round it, not through it
+ * or short of it. Worked out in the left hand at rest (the right is its mirror) and kept.
+ */
+function wrapCurls(sex, radius, slant) {
+  const key = `${sex}:${radius.toFixed(4)}:${slant.toFixed(3)}`;
+  if (wraps.has(key)) return wraps.get(key);
+  const fingers = figureOf(sex).fingers, axes = HAND_AXES[sex];
+  const c = gripOf(sex);
+  const cs = Math.cos(slant), sn = Math.sin(slant), t = Math.hypot(GRIP_TILT, 1);
+  // The grip's axis turned about x by the slant, as restOf turns it.
+  const d = [0, (GRIP_TILT * cs - sn) / t, (GRIP_TILT * sn + cs) / t];
+  const off = (p) => { const v = sub(p, c); const k = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return Math.hypot(v[0] - k * d[0], v[1] - k * d[1], v[2] - k * d[2]); };
+  // `p` turned by `a` about unit axis `k` through `o`.
+  const about = (p, o, k, a) => {
+    const v = sub(p, o), co = Math.cos(a), si = Math.sin(a), dk = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+    const x = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+    return [0, 1, 2].map((a2) => o[a2] + v[a2] * co + x[a2] * si + k[a2] * dk * (1 - co));
+  };
+  const out = {};
+  const reachOut = radius + FINGER_HALF[sex];
+  for (const name of ['index', 'middle', 'ring', 'pinky']) {
+    const k = axes[name].curl;
+    let J = fingers[name].joints.map((p) => p.slice());
+    const curls = [];
+    for (let i = 0; i < 3; i++) {
+      const most = BEND[i] * BEND_EXTRA[name];
+      const L = len(sub(J[i + 1], J[i]));
+      const want = Math.sqrt(reachOut ** 2 + (L / 2) ** 2);
+      // The first bend that brings the next joint in to `want` (or, if none does, the nearest it comes).
+      let best = 0, bestOff = Infinity, hit = null, prev = 0;
+      if (off(J[i + 1]) <= want) hit = 0;
+      for (let a = 0.02; hit === null && a <= most + 1e-9; a += 0.02) {
+        const o = off(about(J[i + 1], J[i], k, a));
+        if (o < bestOff) { bestOff = o; best = a; }
+        if (o <= want) {
+          let lo = prev, hi = a;
+          for (let it = 0; it < 12; it++) { const m = (lo + hi) / 2; if (off(about(J[i + 1], J[i], k, m)) <= want) hi = m; else lo = m; }
+          hit = hi;
+        }
+        prev = a;
+      }
+      // (Never straighter than most of a grip's curl: a finger that comes on the grip at once, where it crosses the
+      // palm on a slant, still closes round it rather than lying along it.)
+      const a = Math.max(hit ?? best, 0.6 * HAND_POSES.grip.curl[i] * most);
+      J = J.map((p, j) => (j > i ? about(p, J[i], k, a) : p));
+      curls.push(a / most);
+    }
+    out[name] = curls;
+  }
+  wraps.set(key, out);
+  return out;
+}
+/** The grip hand shape for a grip `radius` thick turned `slant` across the palm (between the nearest worked-out slants). */
+function gripShape(sex, radius, slant = 0) {
+  const step = 0.125, f = Math.max(0, slant) / step, i = Math.floor(f), w = f - i;
+  const a = wrapCurls(sex, radius, i * step), b = w > 1e-6 ? wrapCurls(sex, radius, (i + 1) * step) : a;
+  const each = {};
+  for (const n of Object.keys(a)) each[n] = a[n].map((v, j) => v + (b[n][j] - v) * w);
+  return { ...HAND_POSES.grip, each };
 }
 
 /**
@@ -990,6 +1089,55 @@ export function createHuman(GFX, options = {}) {
    * Turns the arm, forearm and hand of the side that is not holding (on from the clip's pose, `amount` of the way) so that hand
    * closes on the weapon in hand `holder` (the right, usually), at its second grip, its knuckles the same way as the holder's.
    */
+  /**
+   * When the other hand could not reach a two-handed grip where the clip has put it (the hands too far apart for
+   * his arms: a guard held out to one side, or up overhead), the holding arm is swung about its shoulder toward
+   * the other one, just far enough that the grip comes into the other arm's reach, and the hand turned back by
+   * as much so the weapon points the way it did (it moves over, it does not turn). `amount` of the way, as the
+   * grip is taken.
+   */
+  function meet(holder, amount) {
+    const h = held[holder], O = holder === 'R' ? 'L' : 'R';
+    skeleton.compute();
+    const P = skeleton.pivots, at = (n) => P[skeleton.index.get(n)];
+    const o = skeleton.index.get(`hand${holder}`) * 12, B = skeleton.matrices;
+    M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
+    const world = new GFX.Matrix4().multiplyMatrices(M4, restOf(h, holder));
+    const T = new GFX.Vector3(...(h.frame ? h.frame.at : [0, h.second, 0])).applyMatrix4(world).toArray();
+    const sO = skeleton.point(`arm${O}`, at(`arm${O}`)), sH = skeleton.point(`arm${holder}`, at(`arm${holder}`)), wH = skeleton.point(`hand${holder}`, at(`hand${holder}`));
+    // How far the other arm reaches, shoulder to where its fist closes, a little short of locked straight.
+    const gO = mirror(gripOf(sex), O === 'L' ? 1 : -1).map((v, a) => v + handShift(O)[a]);
+    const reach = 0.92 * (len(sub(at(`fore${O}`), at(`arm${O}`))) + len(sub(at(`hand${O}`), at(`fore${O}`))) + len(sub(gO, at(`hand${O}`))));
+    const short = (p) => len(sub(p, sO)) - reach;
+    if (short(T) <= 0) return;
+    // About the axis that carries the holding hand toward the other shoulder.
+    const k = cross(sub(wH, sH), sub(sO, sH)), kl = len(k);
+    if (kl < 1e-9) return;
+    const kn = k.map((v) => v / kl);
+    const moved = (a) => { const R = axisTurn(kn, a), v = sub(wH, sH); const w = [0, 1, 2].map((r) => R[r][0] * v[0] + R[r][1] * v[1] + R[r][2] * v[2]); return T.map((t, i) => t + sH[i] + w[i] - wH[i]); };
+    const MOST = 0.9;
+    let lo = 0, hi = MOST;
+    if (short(moved(MOST)) > 0) lo = hi;
+    else for (let it = 0; it < 14; it++) { const m = (lo + hi) / 2; if (short(moved(m)) > 0) lo = m; else hi = m; }
+    const angle = (lo === hi ? hi : hi) * amount;
+    if (angle < 1e-4) return;
+    // The world turn, as a turn of the arm in its parent's frame; and its undoing, for the hand in its parent's.
+    const rotOf = (name) => {
+      const q = skeleton.index.get(name) * 12;
+      const cols = [0, 1, 2].map((c) => { const v = [B[q + c], B[q + 4 + c], B[q + 8 + c]]; const l = len(v) || 1; return v.map((x) => x / l); });
+      return [0, 1, 2].map((r) => [cols[0][r], cols[1][r], cols[2][r]]);
+    };
+    const T3 = (A) => [0, 1, 2].map((r) => [A[0][r], A[1][r], A[2][r]]);
+    const fromEuler = ([x, y, z]) => mul3(mul3(axisTurn([0, 0, 1], z), axisTurn([0, 1, 0], y)), axisTurn([1, 0, 0], x));
+    const R = axisTurn(kn, angle), Rinv = T3(R);
+    const parentArm = rotOf(skeleton.names[skeleton.parents[skeleton.index.get(`arm${holder}`)]]), fore = rotOf(`fore${holder}`);
+    const arm = skeleton.bone(`arm${holder}`).rot, hand = skeleton.bone(`hand${holder}`).rot;
+    const a2 = eulerOf(mul3(mul3(mul3(T3(parentArm), R), parentArm), fromEuler(arm)));
+    const h2 = eulerOf(mul3(mul3(mul3(T3(fore), Rinv), fore), fromEuler(hand)));
+    for (let i = 0; i < 3; i++) { arm[i] = a2[i]; hand[i] = h2[i]; }
+    skeleton.compute();
+  }
+
   function bothHands(holder, amount, clear = 0) {
     const h = held[holder];
     const O = holder === 'R' ? 'L' : 'R';
@@ -1395,7 +1543,8 @@ export function createHuman(GFX, options = {}) {
     clearance ??= measure([body.data, ...[...worn.values()].map((w) => w.mesh.data)], skeleton.names, skeleton.pivots);
     if (grip) {
       // The swinging arm kept out of his body first, then the other hand put on the grip where that leaves it.
-      skeleton.compute();
+      // The holding hand brought over first, if the other could not reach the grip where it is.
+      meet(holder, grip);
       if (clearArms(skeleton, clearance, skeleton.pivots, [holder])) skeleton.compute();
       // (The fighting stances and moves keep the arm out of the body on the way; the old swings are as they were.)
       bothHands(holder, grip, state.clip === 'stance' || (state.clip === 'attack' && MOVES.includes(styleOf(state).attack)) ? 25 : 0);
@@ -1405,7 +1554,10 @@ export function createHuman(GFX, options = {}) {
       const how = held.R?.how === 'book' ? 'book' : held[S]?.how;
       const shape = how === 'tome' ? { ...HAND_POSES.tome, out: held[S].out }
         : how && how !== 'grip' ? HAND_POSES[{ palm: 'cup', pinch: 'pinch', book: 'book', tome: 'tome', bowl: 'bowl' }[how]]
-        : held[S] || (S === (holder === 'R' ? 'L' : 'R') && grip > 0.5) ? HAND_POSES.grip : state.clip === 'yell' ? HAND_POSES.fist
+        // A grip: the fingers closed round it, as thick as it is (the second hand on the holder's grip, unslanted).
+        : held[S] ? gripShape(sex, held[S].radius ?? GRIP_RADIUS, held[S].slant ?? 0)
+        : S === (holder === 'R' ? 'L' : 'R') && grip > 0.5 ? gripShape(sex, held[holder].radius ?? GRIP_RADIUS, 0)
+        : state.clip === 'yell' ? HAND_POSES.fist
         // Fighting, the hands make the shape the stance or move calls for.
         : fightHands(state, styleOf(state)) && want === 'relaxed' ? HAND_POSES[fightHands(state, styleOf(state))]
         // Waving, the waving hand is open, its fingers a little apart.
@@ -1502,6 +1654,8 @@ export function createHuman(GFX, options = {}) {
     rest.multiply(new GFX.Matrix4().makeTranslation(0, -y, 0));
     // At its own size (a weapon is made at real size; anything else may have been scaled to be held).
     rest.multiply(new GFX.Matrix4().makeScale(object.scale.x, object.scale.y, object.scale.z));
+    // How thick its grip is, for the fingers to close round (measured before it is put in the hand).
+    const radius = gripRadiusOf(GFX, object, bounds);
     object.matrixAutoUpdate = false;
     group.add(object);
     // Where a second hand takes it, below the first (toward the pommel), as far down the grip as there is.
@@ -1516,7 +1670,7 @@ export function createHuman(GFX, options = {}) {
     // Two weapons are wielded only if neither is made for two hands: one that is takes both, and the other is put down.
     const other = S === 'L' ? 'R' : 'L';
     if (held[other]?.how === 'grip' && (hands === 'two-handed' || held[other].hands === 'two-handed')) release(other);
-    held[S] = { thing, object, rest, second, frame, hands, how: 'grip' };
+    held[S] = { thing, object, rest, second, frame, hands, how: 'grip', radius };
     if (last) pose(last);
     return api;
   }
