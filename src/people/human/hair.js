@@ -1294,12 +1294,14 @@ export function hairPaint(hair, beard, p, n) {
 
 const builds = new Map();
 
-/** The brows' cards (in the 'hair' material), each riding the brow bone over it, made once. */
-export function buildBrows(name, detail = 1) {
+/** The brows' cards (in the 'hair' material), each riding the brow bone over it, made once (at any `detail`, the same). */
+export function buildBrows(name, _detail = 1) {
   const style = BROWS[name];
   if (!style) throw new Error(`human: no brows called ${name}; choose ${Object.keys(BROWS).join(', ')}`);
-  const key = `brows:${name}@${detail >= 0.8}`;
-  if (!builds.has(key)) builds.set(key, cards(style, 'hair', detail >= 0.8, false));
+  // (Always their full count, at any detail: a few hundred short cards cost little, and thinned out they show
+  // as dark patches, not as a brow.)
+  const key = `brows:${name}`;
+  if (!builds.has(key)) builds.set(key, cards(style, 'hair', true, false));
   return builds.get(key);
 }
 
