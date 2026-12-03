@@ -237,6 +237,8 @@ export function skinDual(rest, skeleton, position, normal, only = null) {
   const { position: P, normal: N, skinIndex: I, skinWeight: W } = rest;
   const { bones: Q, scaled } = dualsOf(skeleton);
   const M = skeleton.matrices;
+  const sets = weightSets(rest);
+  if (sets) { skinSets(rest, sets, Q, scaled, M, position, normal, only); return; }
   const count = only ? only.length : P.length / 3;
   for (let j = 0; j < count; j++) {
     const v = only ? only[j] : j;
@@ -290,5 +292,88 @@ export function skinDual(rest, skeleton, position, normal, only = null) {
     normal[v3] = a00 * na + a01 * nb + a02 * nc;
     normal[v3 + 1] = a10 * na + a11 * nb + a12 * nc;
     normal[v3 + 2] = a20 * na + a21 * nb + a22 * nc;
+  }
+}
+
+/** The vertices of `rest` that share their bones and weights, by set (`of[v]`), if few enough sets to be worth it; else null. */
+const SETS = new WeakMap();
+function weightSets(rest) {
+  if (SETS.has(rest)) return SETS.get(rest);
+  const { skinIndex: I, skinWeight: W } = rest, n = I.length / 4;
+  const ids = new Map(), of = new Uint32Array(n), first = [];
+  for (let v = 0; v < n; v++) {
+    const i4 = v * 4;
+    const key = `${I[i4]},${I[i4 + 1]},${I[i4 + 2]},${I[i4 + 3]},${W[i4]},${W[i4 + 1]},${W[i4 + 2]},${W[i4 + 3]}`;
+    let k = ids.get(key);
+    if (k === undefined) { k = first.length; ids.set(key, k); first.push(v); }
+    of[v] = k;
+  }
+  // (Only where most vertices share: elsewhere working out each set first costs about what it saves.)
+  const sets = first.length < n * 0.35 ? { of, first: Uint32Array.from(first), T: new Float64Array(first.length * 21) } : null;
+  SETS.set(rest, sets);
+  return sets;
+}
+
+/**
+ * skinDual, a set of weights at a time: each set's blend (its turn, its move and the squashes, which are as
+ * linear in where a vertex is as the turn is) worked out once, as a matrix for the points and one for the
+ * normals, then put to every vertex that shares it. The same result, for much less where many share.
+ */
+function skinSets(rest, sets, Q, scaled, M, position, normal, only) {
+  const { position: P, normal: N, skinIndex: I, skinWeight: W } = rest;
+  const { of, first, T } = sets;
+  for (let k = 0; k < first.length; k++) {
+    const i4 = first[k] * 4, o = k * 21;
+    if (W[i4] >= 0.9999) {
+      const m = I[i4] * 12, b = I[i4] * DUAL;
+      for (let a = 0; a < 12; a++) T[o + a] = M[m + a];
+      for (let a = 0; a < 9; a++) T[o + 12 + a] = Q[b + 20 + a];
+      continue;
+    }
+    let x0 = 0, y0 = 0, z0 = 0, w0 = 0, x1 = 0, y1 = 0, z1 = 0, w1 = 0;
+    // The squashes, as a matrix E and an offset e (Σ w·S·(p − c) = E·p − e).
+    let e00 = 0, e01 = 0, e02 = 0, e10 = 0, e11 = 0, e12 = 0, e20 = 0, e21 = 0, e22 = 0, ex = 0, ey = 0, ez = 0;
+    const f = I[i4] * DUAL, sx = Q[f], sy = Q[f + 1], sz = Q[f + 2], sw = Q[f + 3];
+    for (let j = 0; j < 4; j++) {
+      let w = W[i4 + j];
+      if (w <= 0) break;
+      const s = I[i4 + j], b = s * DUAL;
+      if (scaled[s]) {
+        const cx = Q[b + 17], cy = Q[b + 18], cz = Q[b + 19];
+        e00 += w * Q[b + 8]; e01 += w * Q[b + 9]; e02 += w * Q[b + 10];
+        e10 += w * Q[b + 11]; e11 += w * Q[b + 12]; e12 += w * Q[b + 13];
+        e20 += w * Q[b + 14]; e21 += w * Q[b + 15]; e22 += w * Q[b + 16];
+        ex += w * (Q[b + 8] * cx + Q[b + 9] * cy + Q[b + 10] * cz);
+        ey += w * (Q[b + 11] * cx + Q[b + 12] * cy + Q[b + 13] * cz);
+        ez += w * (Q[b + 14] * cx + Q[b + 15] * cy + Q[b + 16] * cz);
+      }
+      if (Q[b] * sx + Q[b + 1] * sy + Q[b + 2] * sz + Q[b + 3] * sw < 0) w = -w;
+      x0 += Q[b] * w; y0 += Q[b + 1] * w; z0 += Q[b + 2] * w; w0 += Q[b + 3] * w;
+      x1 += Q[b + 4] * w; y1 += Q[b + 5] * w; z1 += Q[b + 6] * w; w1 += Q[b + 7] * w;
+    }
+    const l = 1 / (Math.sqrt(x0 * x0 + y0 * y0 + z0 * z0 + w0 * w0) || 1);
+    x0 *= l; y0 *= l; z0 *= l; w0 *= l; x1 *= l; y1 *= l; z1 *= l; w1 *= l;
+    const tx = 2 * (-w1 * x0 + x1 * w0 - y1 * z0 + z1 * y0);
+    const ty = 2 * (-w1 * y0 + x1 * z0 + y1 * w0 - z1 * x0);
+    const tz = 2 * (-w1 * z0 - x1 * y0 + y1 * x0 + z1 * w0);
+    const xx = x0 * x0, yy = y0 * y0, zz = z0 * z0, xy = x0 * y0, xz = x0 * z0, yz = y0 * z0, wx = w0 * x0, wy = w0 * y0, wz = w0 * z0;
+    const a00 = 1 - 2 * (yy + zz), a01 = 2 * (xy - wz), a02 = 2 * (xz + wy);
+    const a10 = 2 * (xy + wz), a11 = 1 - 2 * (xx + zz), a12 = 2 * (yz - wx);
+    const a20 = 2 * (xz - wy), a21 = 2 * (yz + wx), a22 = 1 - 2 * (xx + yy);
+    T[o] = a00 + e00; T[o + 1] = a01 + e01; T[o + 2] = a02 + e02; T[o + 3] = tx - ex;
+    T[o + 4] = a10 + e10; T[o + 5] = a11 + e11; T[o + 6] = a12 + e12; T[o + 7] = ty - ey;
+    T[o + 8] = a20 + e20; T[o + 9] = a21 + e21; T[o + 10] = a22 + e22; T[o + 11] = tz - ez;
+    T[o + 12] = a00; T[o + 13] = a01; T[o + 14] = a02; T[o + 15] = a10; T[o + 16] = a11; T[o + 17] = a12; T[o + 18] = a20; T[o + 19] = a21; T[o + 20] = a22;
+  }
+  const count = only ? only.length : P.length / 3;
+  for (let j = 0; j < count; j++) {
+    const v = only ? only[j] : j, v3 = v * 3, o = of[v] * 21;
+    const px = P[v3], py = P[v3 + 1], pz = P[v3 + 2], na = N[v3], nb = N[v3 + 1], nc = N[v3 + 2];
+    position[v3] = T[o] * px + T[o + 1] * py + T[o + 2] * pz + T[o + 3];
+    position[v3 + 1] = T[o + 4] * px + T[o + 5] * py + T[o + 6] * pz + T[o + 7];
+    position[v3 + 2] = T[o + 8] * px + T[o + 9] * py + T[o + 10] * pz + T[o + 11];
+    normal[v3] = T[o + 12] * na + T[o + 13] * nb + T[o + 14] * nc;
+    normal[v3 + 1] = T[o + 15] * na + T[o + 16] * nb + T[o + 17] * nc;
+    normal[v3 + 2] = T[o + 18] * na + T[o + 19] * nb + T[o + 20] * nc;
   }
 }
