@@ -338,7 +338,7 @@ function fall(style, [root, n0], L, layer, fine, rnd) {
   while (run < L && p[1] > end) {
     // Fine along the head, where it curves; longer steps where it hangs.
     const onHead = smooth(1.56, 1.64, p[1]);
-    const ds = (fine ? 0.012 : 0.02) * (1 + 1.2 * (1 - onHead));
+    const ds = (fine ? 0.012 : 0.03) * (1 + 1.2 * (1 - onHead));
     const c = style.comb(p, normals[normals.length - 1]);
     // Gravity takes it as it leaves the top of the head.
     const g = style.weight * (0.25 + 0.75 * smooth(1.74, 1.62, p[1]));
@@ -454,7 +454,8 @@ function cards(style, material, fine, rigid) {
   const part = new Part(style.name, material);
   // More of them out at the top of the hair, where they make its outline; built from the inside out,
   // so the soft edges drawn over them (blended, in the order they come) lie the right way.
-  const roots = scatter(style.cover, Math.round(style.cards * (fine ? 1 : 0.55)), rnd, style.density?.bind(style))
+  // (Coarse, fewer: long falling hair the fewest, its cards being long; it would be most of the figure's drawing.)
+  const roots = scatter(style.cover, Math.round(style.cards * (fine ? 1 : style.fall ? 0.4 : 0.55)), rnd, style.density?.bind(style))
     .map((r) => ({ r, layer: rnd() ** 0.7, k: rnd() })).sort((a, b) => a.layer - b.layer);
   for (const { r, layer, k } of roots) {
     const L = style.length(r[0], r[1]) * (0.85 + 0.3 * k);
@@ -545,8 +546,11 @@ const LONG = Object.freeze({
   },
   /** On the head, the head's; down the neck, partly the neck's; on the shoulders and back, the chest's. */
   weightsAt(p) {
-    const head = smooth(1.5, 1.62, p[1]);
-    const neck = (1 - head) * smooth(1.36, 1.48, p[1]) * 0.5;
+    // (In steps of a thirty-second: the hair bends the same to the eye, and its points share their weights a few
+    // dozen ways, not one way a point, so it is moved a set at a time, not a point at a time: see rig.js.)
+    const q = (v) => Math.round(v * 32) / 32;
+    const head = q(smooth(1.5, 1.62, p[1]));
+    const neck = q((1 - head) * smooth(1.36, 1.48, p[1]) * 0.5);
     const out = { head, neck, chest: 1 - head - neck };
     for (const k of Object.keys(out)) if (out[k] < 1e-3) delete out[k];
     return out;

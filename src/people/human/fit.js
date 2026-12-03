@@ -120,7 +120,10 @@ function shiftAt(F, q, qb, qw, out, grad = null) {
   let near = Infinity;
   for (let r = 1; !Number.isFinite(near); r += 2) {
     if (r > 13) break;
+    // (Only the cells not looked in already: the shell between r − 2 and r.)
+    const inner = r - 2;
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) {
+      if (inner >= 0 && Math.abs(i) <= inner && Math.abs(j) <= inner && Math.abs(k) <= inner) { k = inner; continue; }
       if (!span(i, j, k)) continue;
       for (let n = SPAN[0]; n < SPAN[1]; n++) {
         const d2 = (CM[n * 3] - q[0]) ** 2 + (CM[n * 3 + 1] - q[1]) ** 2 + (CM[n * 3 + 2] - q[2]) ** 2;

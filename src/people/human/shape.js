@@ -301,17 +301,20 @@ function anchorsFor(position, k, sex, trunk) {
     best.fill(Infinity); bestV.fill(-1);
     for (let r = 0; r < 24; r++) {
       // Each shell of cells r out from the point's own.
-      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
-        if (Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) !== r) continue;
-        const list = cells.get(key(ci + a, cj + b, ck + c));
-        if (!list) continue;
-        for (const v of list) {
-          const dx = P[v * 3] - x, dy = P[v * 3 + 1] - y, dz = P[v * 3 + 2] - z;
-          const d = dx * dx + dy * dy + dz * dz;
-          if (d >= best[k - 1]) continue;
-          let s = k - 1;
-          while (s > 0 && best[s - 1] > d) { best[s] = best[s - 1]; bestV[s] = bestV[s - 1]; s--; }
-          best[s] = d; bestV[s] = v;
+      // (Only the shell's own cells: on its two faces in c unless a or b is already on the shell.)
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+        const edge = a === -r || a === r || b === -r || b === r;
+        for (let c = -r; c <= r; c += edge || r === 0 ? 1 : 2 * r) {
+          const list = cells.get(key(ci + a, cj + b, ck + c));
+          if (!list) continue;
+          for (const v of list) {
+            const dx = P[v * 3] - x, dy = P[v * 3 + 1] - y, dz = P[v * 3 + 2] - z;
+            const d = dx * dx + dy * dy + dz * dz;
+            if (d >= best[k - 1]) continue;
+            let s = k - 1;
+            while (s > 0 && best[s - 1] > d) { best[s] = best[s - 1]; bestV[s] = bestV[s - 1]; s--; }
+            best[s] = d; bestV[s] = v;
+          }
         }
       }
       // Done once nothing in a further shell can be nearer than the k-th found.

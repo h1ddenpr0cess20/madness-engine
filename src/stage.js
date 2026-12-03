@@ -349,11 +349,18 @@ export async function createStage(host, {
    * The game's loop: `update(dt)` once a frame (dt in seconds, never more
    * than `most`, so a tab coming back from the background doesn't throw
    * everything across the board), then the camera and the picture. Returns
-   * a function that stops it.
+   * a function that stops it. `fps`, if given, is the most frames a second
+   * it draws (a screen that refreshes faster has frames skipped, evenly, so
+   * the game does no more work on it than on a 60 Hz one); 0 for every one.
    */
-  stage.run = (update, { most = 0.1 } = {}) => {
-    let last = null;
+  stage.run = (update, { most = 0.1, fps = 0 } = {}) => {
+    let last = null, due = 0;
     renderer.setAnimationLoop((now) => {
+      if (fps > 0) {
+        // (A millisecond early counts, so a screen at that rate draws every frame.)
+        if (now < due - 1) return;
+        due = Math.max(due + 1000 / fps, now - 1000 / fps);
+      }
       const dt = last === null ? 0 : Math.min(most, Math.max(0, (now - last) / 1000));
       last = now;
       update(dt);
