@@ -515,7 +515,12 @@ A hand holding something takes the grip shape.
   swing mirrored. Only one-handed weapons are wielded in pairs: a weapon
   made for two hands (its `handling.hands`, a greatsword or a staff) takes
   both, so a weapon in the other hand is put down when one is taken, and
-  it is put down when a second weapon is taken.
+  it is put down when a second weapon is taken. Where a stance or a swing
+  cocks the hand toward the little finger further than a wrist bends, the
+  grip takes the rest: it lies across the palm on a slant (as a sword's
+  does, from the forefinger's root to the heel of the hand), up to about
+  30°, so the blade points where the clip aims it and the wrist stays a
+  wrist.
 - `'palm'`: a ball (a hero, say) on the upturned palm, out in front, the
   fingers cupped under it.
 - `'pinch'`: a coin between the thumb and forefinger, held up to be looked

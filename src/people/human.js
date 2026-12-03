@@ -218,6 +218,14 @@ const TOME = Object.freeze({ edge: 0.035, past: 0.012, pad: 0.008, clear: 0.03 }
 
 const TAIL = Object.freeze({ bend: 0.45, below: 0.2, above: 0.2, gap: 0.002, most: 0.005, push: 0.03, facing: 0.7, reach: 0.06, spread: 2, steps: 24 });
 
+/**
+ * A wrist bends toward the little finger (`ulnar`, a hand's +x turn) only so far, in radians. A sword
+ * hand makes up the rest of the angle a blade stands at to the forearm with its grip: the grip lies
+ * across the palm on a slant (from the root of the forefinger to the heel of the hand), up to
+ * `diagonal` from square across it, the same turn the wrist would make.
+ */
+const WRIST = Object.freeze({ ulnar: 0.62, diagonal: 0.5 });
+
 /** What was made on him under `key`, as it is on the figure `sex`: made once. */
 function fitted(key, sex, make) {
   if (sex === 'male') return builds.get(key);
@@ -922,10 +930,15 @@ export function createHuman(GFX, options = {}) {
 
   /** Where his shape has moved hand `S` to, at rest: a held grip goes with it. */
   const handShift = (S) => shape?.pivots[`hand${S}`] ?? [0, 0, 0];
-  /** A held thing's rest matrix, in the hand where his shape has it. */
+  /** A held thing's rest matrix, in the hand where his shape has it, its grip turned across the palm as far as it slants (see slant). */
+  const SLANT = new GFX.Matrix4(), PIVOT = new GFX.Vector3();
   function restOf(h, S) {
     const [x, y, z] = handShift(S);
-    return new GFX.Matrix4().makeTranslation(x, y, z).multiply(h.rest);
+    const m = new GFX.Matrix4().makeTranslation(x, y, z).multiply(h.rest);
+    if (!h.slant) return m;
+    PIVOT.set(...mirror(gripOf(sex), S === 'L' ? 1 : -1)).add(new GFX.Vector3(x, y, z));
+    SLANT.makeRotationX(h.slant).setPosition(PIVOT.clone().sub(PIVOT.clone().applyMatrix4(new GFX.Matrix4().makeRotationX(h.slant))));
+    return m.premultiply(SLANT);
   }
 
   /** Puts a held thing where its hand is now. */
@@ -935,7 +948,7 @@ export function createHuman(GFX, options = {}) {
       if (!h || h.how !== 'grip') continue;
       const o = skeleton.index.get(`hand${S}`) * 12, B = skeleton.matrices;
       M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
-      h.object.matrix.multiplyMatrices(M4, shape ? restOf(h, S) : h.rest);
+      h.object.matrix.multiplyMatrices(M4, restOf(h, S));
       h.object.matrixWorldNeedsUpdate = true;
     }
   }
@@ -958,6 +971,19 @@ export function createHuman(GFX, options = {}) {
   }
 
   /**
+   * A hand holding a weapon by its grip: as much of the clip's turn toward the little finger as the
+   * slant of a grip across the palm takes (WRIST.diagonal) is taken out of the wrist and put in the
+   * grip, so the wrist bends only as far as a wrist does and the weapon points the way the clip
+   * aims it. (The grip turns about its own middle, so it stays in the fist: the weapon moves a
+   * little with it.)
+   */
+  function slant(S) {
+    const h = held[S], hand = skeleton.bone(`hand${S}`).rot;
+    h.slant = Math.min(WRIST.diagonal, Math.max(0, hand[0] - WRIST.ulnar * 0.5));
+    hand[0] -= h.slant;
+  }
+
+  /**
    * Turns the arm, forearm and hand of the side that is not holding (on from the clip's pose, `amount` of the way) so that hand
    * closes on the weapon in hand `holder` (the right, usually), at its second grip, its knuckles the same way as the holder's.
    */
@@ -967,7 +993,7 @@ export function createHuman(GFX, options = {}) {
     skeleton.compute();
     const o = skeleton.index.get(`hand${holder}`) * 12, B = skeleton.matrices;
     M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
-    const world = new GFX.Matrix4().multiplyMatrices(M4, shape ? restOf(h, holder) : h.rest);
+    const world = new GFX.Matrix4().multiplyMatrices(M4, restOf(h, holder));
     const target = new GFX.Vector3(...(h.frame ? h.frame.at : [0, h.second, 0])).applyMatrix4(world);
     const axis = new GFX.Vector3(...(h.frame ? h.frame.axis : [0, 1, 0])).transformDirection(world);
     // The holding hand's back (rest −x for the right hand, +x for the left): the other's (its mirror) goes the same way.
@@ -1320,6 +1346,7 @@ export function createHuman(GFX, options = {}) {
     const both = lead && !held[lead === 'R' ? 'L' : 'R'] && held[lead].hands === 'two-handed';
     moveBlended(state, { ...style, armed, both, heavy: style.heavy ?? 0 });
     shrug(skeleton, JOINTS);
+    for (const S of ['L', 'R']) if (held[S]?.how === 'grip') slant(S);
     // The hand a weapon is held in alone (a shovel may be led by either): the other takes its second grip when a move calls for two.
     const holder = held.R?.how === 'grip' && !held.L ? 'R' : held.L?.how === 'grip' && !held.R ? 'L' : null;
     const grip = holder ? twoHanded(state, holder) : 0;
