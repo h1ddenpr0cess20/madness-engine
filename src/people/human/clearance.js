@@ -67,7 +67,8 @@ export function measure(meshes, names, pivots) {
     const w = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
     thighs[S] = { ...radial(Math.ceil((len + 0.1) / BIN)), bone: names.indexOf(`thigh${S}`), hip, t, u, w, len };
   }
-  // First the trunk's middle (front to back) at each height, then how far out it reaches round that.
+  // First the trunk's middle (front to back) at each height, then how far out it reaches round that. (The middle
+  // is the body's own, the first mesh's: cloth hung out in front of her, or a thick coat, does not move it.)
   for (const data of meshes) {
     const P = data.position;
     for (let v = 0; v < data.count; v++) {
@@ -76,7 +77,7 @@ export function measure(meshes, names, pivots) {
       const i = Math.floor((P[v * 3 + 1] - y0) / BIN);
       if (i < 0 || i >= nT) continue;
       votes[i * 3 + b]++;
-      zs[i] += P[v * 3 + 2]; zn[i]++;
+      if (data === meshes[0]) { zs[i] += P[v * 3 + 2]; zn[i]++; }
     }
   }
   for (let i = 0; i < nT; i++) {

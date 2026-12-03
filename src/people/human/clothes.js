@@ -673,6 +673,7 @@ function bra(detail) {
     ease: (p) => 0.0022 + 0.0012 * smooth(BRA.band + 0.03, BRA.band + 0.01, p[1]),
     edge: (p, z) => (braCut(p, z).at === 'band' ? { thick: 0.0045, turn: 0.022 } : { thick: 0.003, turn: 0.01 }),
     smooth: detail >= 0.8 ? 4 : 2,
+    clip: true,
   });
 }
 

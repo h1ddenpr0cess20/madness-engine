@@ -37,12 +37,13 @@ const COATS = {
   sweater: { open: false, layer: 4.5, slot: 'mid', materials: ['knit', 'knitRib', 'knitRibTrim'], j: { material: 'knit', rib: 'knitRib', ribTrim: 'knitRibTrim', trim: 'knitRibTrim', hem: 0.915, band: 0.06, cuffBand: 0.05, cuff: WRIST - 0.004, collar: 0.028, zip: false, pockets: false, gap: 0.05, over: 0.012, loose: 0.006, stiffness: 0.5, shade: 0.6, blouse: 0.5, puff: 0.004 } },
   hoodie: { open: false, layer: 4.5, slot: 'mid', materials: ['hoodie', 'hoodieRib', 'hoodieRibTrim'], j: { material: 'hoodie', rib: 'hoodieRib', ribTrim: 'hoodieRibTrim', trim: 'hoodieRibTrim', hem: 0.91, band: 0.065, cuffBand: 0.05, cuff: WRIST - 0.004, collar: 0.042, hood: 1, zip: false, pockets: false, gap: 0.05, over: 0.016, loose: 0.008, stiffness: 0.5, shade: 0.6, blouse: 0.7, puff: 0.006 } },
   // (Tucked in: under the trousers, its hem inside their waistband.)
-  dressShirt: { open: false, layer: 2.5, slot: 'top', materials: ['poplin', 'metal'], j: { material: 'poplin', rib: 'poplin', ribTrim: 'poplin', trim: 'poplin', hem: 0.995, band: 0, cuffBand: 0.035, cuff: WRIST - 0.004, collar: 0.032, gap: 0.05, over: 0.009, loose: 0.004, stiffness: 0.45, shade: 0.9, blouse: 0.3, pockets: false, buttons: 7, buttonSize: 0.0058, placket: true, puff: 0.002 } },
+  dressShirt: { open: false, layer: 2.5, slot: 'top', materials: ['poplin', 'metal'], j: { material: 'poplin', rib: 'poplin', ribTrim: 'poplin', trim: 'poplin', hem: 0.995, band: 0, cuffBand: 0.035, cuff: WRIST - 0.004, collar: 0.032, gap: 0.05, over: 0.009, loose: 0.004, stiffness: 0.45, shade: 0.9, blouse: 0.3, pockets: false, buttons: 7, buttonSize: 0.0058, placket: true, puff: 0.002 }, crop: 0 },
   giTop: { open: true, layer: 5, slot: 'top', materials: ['gi', 'metal'], j: { material: 'gi', rib: 'gi', ribTrim: 'gi', trim: 'gi', hem: 0.87, band: 0, cuffBand: 0, cuff: 0.44, collar: 0.02, gap: 0.014, vgap: 0.05, vlow: 1.08, over: 0.016, loose: 0.03, stiffness: 0.3, shade: 0.7, blouse: 0.4, pockets: false, lapel: 0.42, lapelWide: 0.075, puff: 0.002 }, tail: true },
 };
 
 /** The garment for coat `name`, in the cut `women` (hers fitted, shorter) or his. */
 function coat(name, women = false) {
+  // (Hers are cut a little shorter, `crop`: not a shirt, which is cut to be tucked in.)
   const { open, layer, slot, materials, j, crop = 0.045, tail } = COATS[name];
   const made = women ? { ...j, hem: j.hem + crop, over: Math.min(j.over, 0.006), loose: (j.loose ?? 0) * 0.8 } : j;
   const c = { ...(women ? WOMENS_CUT : MENS_CUT), jacket: Object.freeze({ ...JACKET, ...made }) };
@@ -56,8 +57,9 @@ function coat(name, women = false) {
 
 /** A tank's top edge (the sports bra's pattern, higher): a scoop in front, straps over the shoulders, the sides cut away at the arms. */
 export function tankTop(x, z) {
-  const s = Math.abs(x), back = z < SHIRT_Z;
-  let top = back ? 1.43 : 1.405 + 0.012 * smooth(0, 0.07, s);
+  // Higher behind than in front, eased from one to the other over the top of the shoulder (a step there would notch the strap).
+  const s = Math.abs(x), back = smooth(SHIRT_Z + 0.02, SHIRT_Z - 0.02, z);
+  let top = 1.43 * back + (1.405 + 0.012 * smooth(0, 0.07, s)) * (1 - back);
   top += (1.3 - top) * smooth(0.108, 0.14, s);
   const strap = smooth(0.05, 0.062, s) * smooth(0.112, 0.1, s);
   return top + (1.52 - top) * strap;
@@ -79,6 +81,8 @@ function tank(detail, under, { hem = 0.9, loose = true, material = 'tank', name 
     drape: loose ? (p, q, z) => (z.zone === 'trunk' ? bodyDrape(p, q) : q) : undefined,
     edge: (p, z) => (tankCut(p, z, hem).at === 'band' ? { thick: 0.0035, turn: 0.02 } : { thick: 0.003, turn: 0.01 }),
     smooth: detail >= 0.8 ? 5 : 3,
+    // Its armholes and straps run across the skin's rows: cut along them, not stepped.
+    clip: true,
   });
 }
 
