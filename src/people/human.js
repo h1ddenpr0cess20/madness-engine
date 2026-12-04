@@ -1048,7 +1048,7 @@ export function createHuman(GFX, options = {}) {
   let clearance = null;
   /** How many times he has been posed, and where the last search for the second hand's grip ended (see bothHands). */
   let poses = 0;
-  const gripWarm = { at: -2, side: null, rots: null, target: null };
+  const gripWarm = { at: -2, side: null, rots: null, target: null, swing: [0, 0] };
   /** Each hand's turn away from him last pose, and where the hand was then (so the next carries on from it). */
   const bladeWarm = { L: { at: -2, turn: null, hand: null }, R: { at: -2, turn: null, hand: null } };
   const M4 = new GFX.Matrix4();
@@ -1227,6 +1227,46 @@ export function createHuman(GFX, options = {}) {
     // The holding hand's back (rest −x for the right hand, +x for the left): the other's (its mirror) goes the same way.
     const m = holder === 'L' ? 1 : -1;
     const back = new GFX.Vector3(B[o] * m, B[o + 4] * m, B[o + 8] * m).normalize();
+    // The holding arm, which may move over a little (see `shift`): where it was, and how it turns about its shoulder
+    // toward a place in front of him at the grip's height (the grip comes round to where the other arm can take it,
+    // and the hand turns back by as much, so the weapon points the way it did).
+    const holding = [`arm${holder}`, `hand${holder}`], held0 = holding.map((b) => skeleton.bone(b).rot.slice());
+    const swing = [0, 0];
+    const shift = (() => {
+      if (!clear) return null;
+      const P = skeleton.pivots, at = (n) => P[skeleton.index.get(n)], q = skeleton.index.get('chest') * 12;
+      const ahead = [B[q + 2], B[q + 6], B[q + 10]], chest = skeleton.point('chest', at('chest'));
+      const sH = skeleton.point(`arm${holder}`, at(`arm${holder}`)), wH = skeleton.point(`hand${holder}`, at(`hand${holder}`));
+      // (Forward of where it is, and a little across.)
+      const across = [B[q], B[q + 4], B[q + 8]], side = (target.x - chest[0]) * across[0] + (target.y - chest[1]) * across[1] + (target.z - chest[2]) * across[2];
+      const goal = target.toArray().map((v, a) => v + ahead[a] * 0.35 - across[a] * side * 0.4);
+      const k = cross(sub(wH, sH), sub(goal, sH)), kl = len(k);
+      if (kl < 1e-9) return null;
+      const kn = k.map((v) => v / kl);
+      const rotOf = (name) => {
+        const r = skeleton.index.get(name) * 12;
+        const cols = [0, 1, 2].map((c) => { const v = [B[r + c], B[r + 4 + c], B[r + 8 + c]]; const l = len(v) || 1; return v.map((x) => x / l); });
+        return [0, 1, 2].map((a) => [cols[0][a], cols[1][a], cols[2][a]]);
+      };
+      const T3 = (A) => [0, 1, 2].map((r) => [A[0][r], A[1][r], A[2][r]]);
+      const fromEuler = ([x, y, z]) => mul3(mul3(axisTurn([0, 0, 1], z), axisTurn([0, 1, 0], y)), axisTurn([1, 0, 0], x));
+      const parentArm = rotOf(skeleton.names[skeleton.parents[skeleton.index.get(`arm${holder}`)]]), fore = rotOf(`fore${holder}`);
+      const armIn = fromEuler(held0[0]), handIn = fromEuler(held0[1]);
+      // (And the arm turned about the line from the shoulder to the hand, so the elbow goes out or in as it is clear, the hand and its weapon where they are.)
+      const kv = sub(wH, sH), kvl = len(kv), kw = kv.map((v) => v / (kvl || 1));
+      return (angle, swivel) => {
+        const R = mul3(axisTurn(kn, angle), axisTurn(kw, swivel)), Rinv = T3(R);
+        const a2 = eulerOf(mul3(mul3(mul3(T3(parentArm), R), parentArm), armIn));
+        const h2 = eulerOf(mul3(mul3(mul3(T3(fore), Rinv), fore), handIn));
+        const arm = skeleton.bone(holding[0]).rot, hand = skeleton.bone(holding[1]).rot;
+        for (let i = 0; i < 3; i++) { arm[i] = a2[i]; hand[i] = h2[i]; }
+      };
+    })();
+    // Where the grip is, with the holding arm as it is turned now.
+    const regrip = () => {
+      M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
+      target.set(...(h.frame ? h.frame.at : [0, h.second, 0])).applyMatrix4(world.multiplyMatrices(M4, restOf(h, holder)));
+    };
     const grip = mirror(gripOf(sex), O === 'L' ? 1 : -1).map((v, a) => v + handShift(O)[a]), along = [0, GRIP_TILT, 1];
     const bonesL = [`arm${O}`, `fore${O}`, `hand${O}`];
     const start = bonesL.map((b) => skeleton.bone(b).rot.slice());
@@ -1237,21 +1277,38 @@ export function createHuman(GFX, options = {}) {
     const jumped = !gripWarm.target || Math.hypot(target.x - gripWarm.target[0], target.y - gripWarm.target[1], target.z - gripWarm.target[2]) > 0.05;
     const warm = gripWarm.at === poses - 1 && gripWarm.side === O && !jumped ? gripWarm.rots : null;
     if (warm) bonesL.forEach((b, i) => { const r = skeleton.bone(b).rot; for (let a = 0; a < 3; a++) r[a] = warm[i][a]; });
+    if (warm && shift) { swing[0] = gripWarm.swing[0]; swing[1] = gripWarm.swing[1]; }
+    const target0 = target.toArray();
     const dirOf = (name, d) => {
       const q = skeleton.index.get(name) * 12, M = skeleton.matrices;
       return new GFX.Vector3(M[q] * d[0] + M[q + 1] * d[1] + M[q + 2] * d[2], M[q + 4] * d[0] + M[q + 5] * d[1] + M[q + 6] * d[2], M[q + 8] * d[0] + M[q + 9] * d[1] + M[q + 10] * d[2]).normalize();
     };
     // How far the wrist may fold between the forearm and the hand (the knuckles' line): a hand put on a grip comes to it
     // by a way a wrist can go, not by bending back on itself.
-    const [elbowAt, wristAt, knuckleAt] = [`fore${O}`, `hand${O}`, `middle1${O}`].map((b) => skeleton.pivots[skeleton.index.get(b)]);
-    const folded = () => {
-      const e = skeleton.point(`fore${O}`, elbowAt), w = skeleton.point(`hand${O}`, wristAt), k = skeleton.point(`hand${O}`, knuckleAt);
-      const a = [w[0] - e[0], w[1] - e[1], w[2] - e[2]], b = [k[0] - w[0], k[1] - w[1], k[2] - w[2]];
-      const c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
-      return Math.acos(Math.min(1, Math.max(-1, c)));
+    const foldOf = (S) => {
+      const [elbowAt, wristAt, knuckleAt] = [`fore${S}`, `hand${S}`, `middle1${S}`].map((b) => skeleton.pivots[skeleton.index.get(b)]);
+      return () => {
+        const e = skeleton.point(`fore${S}`, elbowAt), w = skeleton.point(`hand${S}`, wristAt), k = skeleton.point(`hand${S}`, knuckleAt);
+        const a = [w[0] - e[0], w[1] - e[1], w[2] - e[2]], b = [k[0] - w[0], k[1] - w[1], k[2] - w[2]];
+        const c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
+        return Math.acos(Math.min(1, Math.max(-1, c)));
+      };
     };
+    const folded = foldOf(O), foldedHolder = shift ? foldOf(holder) : null;
+    // (The holding wrist is not folded further than the clip has it, by moving the arm over.)
+    const foldHeld = foldedHolder ? Math.max(WRIST.fold, foldedHolder()) : 0;
+    // (Only the arms' own bones are worked out for each turn tried, as nothing it is measured against hangs from anything else of him.)
+    const chains = [...(shift ? [`arm${holder}`, `fore${holder}`, `hand${holder}`] : []), ...bonesL].map((b) => skeleton.index.get(b));
+    // (The holding arm as the search has it turned: a turn tried and put back leaves it where it tried, until this is called.)
+    const settle = () => {
+      if (shift) shift(swing[0], swing[1]);
+      for (const b of chains) skeleton.computeBone(b);
+      if (shift) regrip();
+    };
+    // (How much more the arm's being clear counts, when the search has left it in him.)
+    let pressing = 1;
     const cost = (fold = false) => {
-      skeleton.compute();
+      settle();
       const p = skeleton.point(`hand${O}`, grip);
       const dp = (p[0] - target.x) ** 2 + (p[1] - target.y) ** 2 + (p[2] - target.z) ** 2;
       const da = 1 - (h.frame ? Math.abs(dirOf(`hand${O}`, along).dot(axis)) : dirOf(`hand${O}`, along).dot(axis)), db = 1 - dirOf(`hand${O}`, [O === 'L' ? 1 : -1, 0, 0]).dot(back);
@@ -1261,37 +1318,65 @@ export function createHuman(GFX, options = {}) {
       const over = (v, limit) => Math.max(0, Math.abs(v) - limit) ** 2;
       const fore = skeleton.bone(`fore${O}`).rot, upper = skeleton.bone(`arm${O}`).rot, wrist = skeleton.bone(`hand${O}`).rot;
       const joints = 0.8 * Math.max(0, fore[0] - 0.02) ** 2 + 0.06 * (over(upper[1], 0.7) + over(fore[1], 0.7) + over(wrist[1], 0.8) + over(wrist[2], 0.9) + over(upper[2], 1.2));
-      return dp + 0.004 * da + 0.0015 * db + joints + (fold ? 0.012 * Math.max(0, folded() - WRIST.fold) ** 2 : 0) + (clear ? clear * (fold ? 8 : 1) * armDepth(skeleton, clearance)[O] ** 2 : 0);
+      return dp + 0.004 * da + 0.0015 * db + joints + (fold ? 0.012 * Math.max(0, folded() - WRIST.fold) ** 2 : 0) + (foldedHolder ? 0.05 * Math.max(0, foldedHolder() - foldHeld) ** 2 : 0) + (clear ? clear * (fold ? 8 : 1) * pressing * (() => { const moved = pressing > 1 || swing[0] !== 0 || swing[1] !== 0, d = armDepth(skeleton, clearance, { only: moved ? null : [O] }); return d[O] ** 2 + (moved ? 12 * d[holder] ** 2 : 0); })() + 0.02 * swing[0] ** 2 + 0.002 * swing[1] ** 2 + 5 * (Math.max(0, Math.abs(swing[0] - 0.3) - 0.5) ** 2 + Math.max(0, Math.abs(swing[1]) - 1.2) ** 2) : 0);
     };
+    // What the search turns: the other arm's three bones, each about its three axes, and how far the holding arm is moved over.
+    const armTurns = bonesL.flatMap((b) => [0, 1, 2].map((a) => [skeleton.bone(b).rot, a]));
+    const allTurns = shift ? [...armTurns, [swing, 0], [swing, 1]] : armTurns;
+    let turns = armTurns;
     const search = (first, fold = false) => {
       let best = cost(fold), step = first;
       for (let it = 0; it < 40 && step > 0.004; it++) {
         let moved = false;
-        for (const b of bonesL) {
-          const r = skeleton.bone(b).rot;
-          for (let a = 0; a < 3; a++) {
-            for (const d of [step, -step]) {
-              r[a] += d;
-              const c = cost(fold);
-              if (c < best) { best = c; moved = true; break; }
-              r[a] -= d;
-            }
+        for (const [r, a] of turns) {
+          for (const d of [step, -step]) {
+            r[a] += d;
+            const c = cost(fold);
+            if (c < best) { best = c; moved = true; break; }
+            r[a] -= d;
           }
         }
         if (!moved) step *= 0.5;
       }
       return best;
     };
-    search(warm ? 0.03 : 0.25);
+    // The other arm alone, first (the holding arm moves over only if the grip cannot be had without: it is moved over already, if it was last pose).
+    turns = warm && (swing[0] !== 0 || swing[1] !== 0) ? allTurns : armTurns;
+    let found = search(warm ? 0.03 : 0.25);
+    if (shift && turns === armTurns && found > 0.0008) { turns = allTurns; found = search(warm ? 0.05 : 0.15); }
+    // A search from where the clip has the arm can end in a bad place (a grip across the body, the arm hanging in the way, the
+    // far side of a barrier it cannot cross): from where a recent grip was taken, if it has been, it starts over again, and the better is kept.
+    if (!warm && found > 0.002 && gripWarm.rots && gripWarm.side === O && poses - gripWarm.at <= 12) {
+      const mine = bonesL.map((b) => skeleton.bone(b).rot.slice()), swung = swing.slice();
+      bonesL.forEach((b, i) => { const r = skeleton.bone(b).rot; for (let a = 0; a < 3; a++) r[a] = gripWarm.rots[i][a]; });
+      if (shift) { swing[0] = gripWarm.swing[0]; swing[1] = gripWarm.swing[1]; }
+      turns = allTurns;
+      const again = search(0.1);
+      if (!(again < found)) { bonesL.forEach((b, i) => { const r = skeleton.bone(b).rot; for (let a = 0; a < 3; a++) r[a] = mine[i][a]; }); swing[0] = swung[0]; swing[1] = swung[1]; }
+      settle();
+    }
     // Then eased where the wrist is folded too far, in small steps from where the arm is clear (so it keeps to that way of reaching the grip).
-    search(0.05, true);
-    gripWarm.at = poses; gripWarm.side = O; gripWarm.target = [target.x, target.y, target.z];
+    turns = allTurns;
+    if (folded() > WRIST.fold || (foldedHolder && foldedHolder() > foldHeld)) search(0.05, true);
+    settle();
+    // If an arm is still in him (the grip is where it cannot come to without), the grip gives way to his body, not the other way round.
+    {
+      const deep = armDepth(skeleton, clearance);
+      if (clear && (deep[O] > 0.002 || (shift && deep[holder] > 0.002))) { pressing = 40; search(0.25, true); settle(); pressing = 1; }
+      // And if it is in him still, swung out from the shoulder as far as that takes (the hand comes off the grip before the arm goes through him).
+      const left = armDepth(skeleton, clearance), rescue = [O, ...(shift ? [holder] : [])].filter((S) => left[S] > 0.002);
+      if (clear && rescue.length && clearArms(skeleton, clearance, skeleton.pivots, rescue)) skeleton.compute();
+    }
+    gripWarm.at = poses; gripWarm.side = O; gripWarm.target = target0;
     gripWarm.rots = bonesL.map((b) => skeleton.bone(b).rot.slice());
+    gripWarm.swing = swing.slice();
     // Only `amount` of the way from the clip's pose.
     bonesL.forEach((b, i) => {
       const r = skeleton.bone(b).rot;
       for (let a = 0; a < 3; a++) r[a] = start[i][a] + (r[a] - start[i][a]) * amount;
     });
+    // (The holding arm's move over is `amount` of its turn, not a blend of the two poses' angles, which would pass it through him.)
+    if (shift && amount < 1) shift(swing[0] * amount, swing[1] * amount);
   }
 
   /** The pose a crossfade starts from: every bone's turn, move and scale. */
@@ -1636,8 +1721,10 @@ export function createHuman(GFX, options = {}) {
       if (clearArms(skeleton, clearance, skeleton.pivots, [holder])) skeleton.compute();
       // Its blade out of him, before the other hand takes the grip (it follows the grip where that leaves it).
       clearBlade(holder);
-      // (The fighting stances and moves keep the arm out of the body on the way; the old swings are as they were.)
-      bothHands(holder, grip, state.clip === 'stance' || (state.clip === 'attack' && MOVES.includes(styleOf(state).attack)) ? 25 : 0);
+      // (Every stance and swing keeps the arm out of the body on the way, and the holding arm moves over if the grip is out of the other's way.)
+      bothHands(holder, grip, 25);
+      // (Part way on or off the grip, the holding arm is part way between where the clip had it and where the grip moved it: kept clear of him there too.)
+      if (grip < 1) { skeleton.compute(); if (armDepth(skeleton, clearance)[holder] > 0.002 && clearArms(skeleton, clearance, skeleton.pivots, [holder])) skeleton.compute(); }
     }
     for (const S of ['L', 'R']) {
       const want = hands[S].shape;
@@ -1679,6 +1766,11 @@ export function createHuman(GFX, options = {}) {
       if (clearArms(skeleton, clearance, skeleton.pivots, clearing)) {
         if (grip) clearing.forEach((S, i) => { const r = skeleton.bone(`arm${S}`).rot; for (let a = 0; a < 3; a++) r[a] = before[i][a] + (r[a] - before[i][a]) * (1 - grip); });
         skeleton.compute();
+      }
+      // (Part way on to a grip, an arm between the clip's and the grip's can pass through him though each is clear: it is swung out as far as that takes.)
+      if (grip && grip < 1) {
+        const deep = armDepth(skeleton, clearance), inside = clearing.filter((S) => deep[S] > 0.002);
+        if (inside.length && clearArms(skeleton, clearance, skeleton.pivots, inside)) skeleton.compute();
       }
     }
     // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
