@@ -7,6 +7,8 @@ export { GREATSWORD_DIMENSIONS, GREATSWORD_SPEC, createGreatsword } from './grea
 export { STAFF_DIMENSIONS, STAFF_HANDLING, STAFF_TOPPERS, createStaff, sweepTube } from './staff.js';
 export { HANDS, RANGE, HAND_LABELS, RANGE_LABELS, REACH_BANDS, assertHands, handlingInfo, handlingOf, reachOf, strikingRange } from './categories.js';
 export { MORNINGSTAR_DIMENSIONS, MORNINGSTAR_SPEC, createMorningstar } from './morningstar.js';
+export { BAT_DIMENSIONS, BAT_SPEC, createBaseballBat } from './bat.js';
+export { createKatana, KATANA_DIMENSIONS, KATANA_HAMON, KATANA_SPEC, TSUBA_FINISHES } from './katana.js';
 
 export {
   createMadnessSword, createMadnessDagger, createMadnessGreatsword, createMadnessMorningstar,

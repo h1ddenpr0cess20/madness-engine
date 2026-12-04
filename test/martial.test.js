@@ -8,7 +8,7 @@ import { bones } from '../src/people/human/skeleton.js';
 import { moveHuman } from '../src/people/human/motion.js';
 import { BOWS as BOW_DATA, mirrorPose, STANCE_DATA } from '../src/people/human/martial.js';
 import { DANCES, DANCE_DATA } from '../src/people/human/dance.js';
-import { createKrystalSword } from '../src/weapons/index.js';
+import { createBaseballBat, createKrystalSword } from '../src/weapons/index.js';
 
 const posed = (sex, state, style = {}) => {
   const k = new Skeleton(bones(sex));
@@ -25,9 +25,9 @@ const rots = (k) => k.pose.flatMap((p) => [...p.rot, ...p.move]);
 
 test('the fighting vocabulary is listed', () => {
   assert.ok(CLIPS.includes('stance') && CLIPS.includes('bow'));
-  for (const s of ['boxing', 'karate', 'horse', 'crane', 'muaythai', 'taekwondo', 'fencing', 'kendo', 'hasso', 'waki', 'gedan', 'taiji', 'tiger', 'cat', 'wingchun', 'beckon', 'seiza', 'jodan', 'iai']) assert.ok(STANCES.includes(s), s);
-  for (const m of ['jab', 'cross', 'hook', 'uppercut', 'elbow', 'palm', 'shuto', 'front-kick', 'roundhouse', 'side-kick', 'knee', 'back-kick', 'rising', 'sweep', 'lunge', 'parry', 'riposte', 'whirl', 'chain-punch', 'tiger-claw', 'crane-strike', 'sweep-kick', 'high-block', 'low-block', 'nukitsuke', 'chiburi', 'noto', 'men']) assert.ok(MOVES.includes(m), m);
-  assert.deepEqual([...BLADE_MOVES].sort(), ['chiburi', 'lunge', 'men', 'noto', 'nukitsuke', 'parry', 'riposte', 'rising', 'sweep', 'whirl']);
+  for (const s of ['boxing', 'karate', 'horse', 'crane', 'muaythai', 'taekwondo', 'fencing', 'kendo', 'hasso', 'waki', 'gedan', 'taiji', 'tiger', 'cat', 'wingchun', 'beckon', 'seiza', 'jodan', 'iai', 'batter']) assert.ok(STANCES.includes(s), s);
+  for (const m of ['jab', 'cross', 'hook', 'uppercut', 'elbow', 'palm', 'shuto', 'front-kick', 'roundhouse', 'side-kick', 'knee', 'back-kick', 'rising', 'sweep', 'lunge', 'parry', 'riposte', 'whirl', 'chain-punch', 'tiger-claw', 'crane-strike', 'sweep-kick', 'high-block', 'low-block', 'nukitsuke', 'chiburi', 'noto', 'men', 'swing', 'bunt']) assert.ok(MOVES.includes(m), m);
+  assert.deepEqual([...BLADE_MOVES].sort(), ['bunt', 'chiburi', 'lunge', 'men', 'noto', 'nukitsuke', 'parry', 'riposte', 'rising', 'sweep', 'swing', 'whirl']);
   assert.deepEqual(Object.keys(BOWS), Object.keys(BOW_DATA));
   assert.ok(BOWS.zarei, 'the kneeling bow');
 });
@@ -155,6 +155,11 @@ test('no stance, move or bow puts an arm through his body, man or woman, slim or
     for (const stance of STANCES.filter((s) => STANCE_DATA[s].armed)) check(`stance ${stance}`, { clip: 'stance', time: 0.5 }, { stance });
     for (const move of BLADE_MOVES) for (const t of [0.1, 0.22, 0.34, 0.46, 0.7]) check(`${move}@${t}`, { clip: 'attack', t, time: 0 }, { attack: move });
     who.release('R');
+    // And the bat, in both hands: the batter's stance, the swing through its contact and its follow-through, the bunt.
+    who.hold(createBaseballBat(GFX));
+    check('stance batter', { clip: 'stance', time: 0.5 }, { stance: 'batter' });
+    for (const move of ['swing', 'bunt']) for (const t of [0.1, 0.22, 0.34, 0.42, 0.5, 0.62, 0.8, 0.9]) check(`${move}@${t} with the bat`, { clip: 'attack', t, time: 0 }, { attack: move });
+    who.release('R');
   }
 });
 
@@ -181,4 +186,56 @@ test('every dance loops exactly, keeps its feet down and moves', () => {
   // Faster is the same dance sooner.
   const slow = rots(posed('male', { clip: 'dance', time: 0.4, speed: 1, dance: 'bounce' })), fast = rots(posed('male', { clip: 'dance', time: 0.2, speed: 2, dance: 'bounce' }));
   slow.forEach((v, i) => assert.ok(Math.abs(v - fast[i]) < 0.03));
+});
+
+test('the batter stands side-on with the bat back by his rear shoulder, swings it level through the ball and wraps it round', () => {
+  const man = createHuman(GFX, { detail: 0.5 });
+  const bat = createBaseballBat(GFX);
+  man.hold(bat);
+  const aim = () => { const e = bat.group.matrix.elements; return { up: [e[4], e[5], e[6]], at: [e[12], e[13], e[14]] }; };
+  const stand = () => { man.setStyle({ stance: 'batter', armed: 'R' }); man.pose({ clip: 'stance', time: 0 }); return aim(); };
+  const ready = stand();
+  // Up and back toward the catcher (behind him, -z), not forward at the pitcher.
+  assert.ok(ready.up[1] > 0.6 && ready.up[2] < -0.3, `the bat is up and back (${ready.up.map((v) => v.toFixed(2))})`);
+  // Both hands are on its handle, one above the other: the left hand is near the knob, the right above it.
+  const grip = (S) => { const o = man.point(`hand${S}`, [S === 'L' ? 0.283 : -0.283, 0.79, 0.04]); return Math.hypot(o[0] - ready.at[0], o[1] - ready.at[1], o[2] - ready.at[2]); };
+  assert.ok(grip('L') < 0.25 && grip('R') < 0.25, 'both hands are at the knob end of the bat');
+  const swung = (t) => { man.setStyle({ attack: 'swing', stance: 'batter', armed: 'R' }); man.pose({ clip: 'attack', t, time: 0 }); return aim(); };
+  const contact = swung(0.42);
+  assert.ok(Math.abs(contact.up[1]) < 0.3 && contact.up[0] < -0.8, `at contact the bat is level, out across the plate (${contact.up.map((v) => v.toFixed(2))})`);
+  const through = swung(0.5), finish = swung(0.62);
+  assert.ok(through.up[2] > 0.5, 'it sweeps round toward the pitcher after contact');
+  assert.ok(finish.up[1] > 0.3 && finish.up[2] < -0.5, 'and finishes up and back over the front shoulder');
+  const bunt = (() => { man.setStyle({ attack: 'bunt', stance: 'batter', armed: 'R' }); man.pose({ clip: 'attack', t: 0.46, time: 0 }); return aim(); })();
+  assert.ok(Math.abs(bunt.up[1]) < 0.2 && bunt.up[2] > 0.6, `the bunt holds the bat level out at the pitcher (${bunt.up.map((v) => v.toFixed(2))})`);
+  // A left-handed batter is the mirror of a right-handed one (the bat in the left hand, the stance reflected).
+  man.release('R');
+  man.hold(bat, { hand: 'L' });
+  man.setStyle({ stance: 'batter', armed: 'L' });
+  man.pose({ clip: 'stance', time: 0 });
+  const lefty = aim();
+  assert.ok(lefty.up[2] < -0.3 && lefty.up[1] > 0.6, 'a left-hander has it back too');
+  assert.ok(Math.abs(lefty.up[0] + ready.up[0]) < 0.25, 'and leans it the other way across');
+  man.release('L');
+  man.setStyle({});
+});
+
+test('the batter\'s wrists stay wrists: neither hand folds far back on its forearm through the stance, the swing or the bunt', () => {
+  const man = createHuman(GFX, { detail: 0.5, glasses: null });
+  man.hold(createBaseballBat(GFX));
+  const sk = man.skeleton, pivot = (n) => sk.pivots[sk.index.get(n)];
+  // The angle between the forearm (elbow to wrist) and the hand (wrist to the knuckles), in degrees: 6 or so for a hand at rest.
+  const fold = (S) => {
+    const e = man.point(`fore${S}`, pivot(`fore${S}`)), w = man.point(`hand${S}`, pivot(`hand${S}`)), k = man.point(`hand${S}`, pivot(`middle1${S}`));
+    const a = [w[0] - e[0], w[1] - e[1], w[2] - e[2]], b = [k[0] - w[0], k[1] - w[1], k[2] - w[2]];
+    return Math.acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b))) * 180 / Math.PI;
+  };
+  const worst = [];
+  man.setStyle({ stance: 'batter', armed: 'R' });
+  for (let i = 0; i <= 10; i++) { man.pose({ clip: 'stance', time: i / 10 }); worst.push(['stance', i / 10, fold('R'), fold('L')]); }
+  for (const move of ['swing', 'bunt']) {
+    man.setStyle({ attack: move, stance: 'batter', armed: 'R' });
+    for (let i = 0; i <= 40; i++) { man.pose({ clip: 'attack', t: i / 40, time: 0 }); worst.push([move, i / 40, fold('R'), fold('L')]); }
+  }
+  for (const [what, t, r, l] of worst) assert.ok(Math.max(r, l) < 48, `${what}@${t}: the wrist folds ${Math.max(r, l).toFixed(0)}° (right ${r.toFixed(0)}°, left ${l.toFixed(0)}°)`);
 });

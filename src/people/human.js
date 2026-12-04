@@ -224,7 +224,7 @@ const TAIL = Object.freeze({ bend: 0.45, below: 0.2, above: 0.2, gap: 0.002, mos
  * across the palm on a slant (from the root of the forefinger to the heel of the hand), up to
  * `diagonal` from square across it, the same turn the wrist would make.
  */
-const WRIST = Object.freeze({ ulnar: 0.62, diagonal: 0.5 });
+const WRIST = Object.freeze({ ulnar: 0.62, diagonal: 0.5, fold: 0.6 });
 
 /** What was made on him under `key`, as it is on the figure `sex`: made once. */
 function fitted(key, sex, make) {
@@ -1241,7 +1241,16 @@ export function createHuman(GFX, options = {}) {
       const q = skeleton.index.get(name) * 12, M = skeleton.matrices;
       return new GFX.Vector3(M[q] * d[0] + M[q + 1] * d[1] + M[q + 2] * d[2], M[q + 4] * d[0] + M[q + 5] * d[1] + M[q + 6] * d[2], M[q + 8] * d[0] + M[q + 9] * d[1] + M[q + 10] * d[2]).normalize();
     };
-    const cost = () => {
+    // How far the wrist may fold between the forearm and the hand (the knuckles' line): a hand put on a grip comes to it
+    // by a way a wrist can go, not by bending back on itself.
+    const [elbowAt, wristAt, knuckleAt] = [`fore${O}`, `hand${O}`, `middle1${O}`].map((b) => skeleton.pivots[skeleton.index.get(b)]);
+    const folded = () => {
+      const e = skeleton.point(`fore${O}`, elbowAt), w = skeleton.point(`hand${O}`, wristAt), k = skeleton.point(`hand${O}`, knuckleAt);
+      const a = [w[0] - e[0], w[1] - e[1], w[2] - e[2]], b = [k[0] - w[0], k[1] - w[1], k[2] - w[2]];
+      const c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
+      return Math.acos(Math.min(1, Math.max(-1, c)));
+    };
+    const cost = (fold = false) => {
       skeleton.compute();
       const p = skeleton.point(`hand${O}`, grip);
       const dp = (p[0] - target.x) ** 2 + (p[1] - target.y) ** 2 + (p[2] - target.z) ** 2;
@@ -1252,10 +1261,10 @@ export function createHuman(GFX, options = {}) {
       const over = (v, limit) => Math.max(0, Math.abs(v) - limit) ** 2;
       const fore = skeleton.bone(`fore${O}`).rot, upper = skeleton.bone(`arm${O}`).rot, wrist = skeleton.bone(`hand${O}`).rot;
       const joints = 0.8 * Math.max(0, fore[0] - 0.02) ** 2 + 0.06 * (over(upper[1], 0.7) + over(fore[1], 0.7) + over(wrist[1], 0.8) + over(wrist[2], 0.9) + over(upper[2], 1.2));
-      return dp + 0.004 * da + 0.0015 * db + joints + (clear ? clear * armDepth(skeleton, clearance)[O] ** 2 : 0);
+      return dp + 0.004 * da + 0.0015 * db + joints + (fold ? 0.012 * Math.max(0, folded() - WRIST.fold) ** 2 : 0) + (clear ? clear * (fold ? 8 : 1) * armDepth(skeleton, clearance)[O] ** 2 : 0);
     };
-    const search = (first) => {
-      let best = cost(), step = first;
+    const search = (first, fold = false) => {
+      let best = cost(fold), step = first;
       for (let it = 0; it < 40 && step > 0.004; it++) {
         let moved = false;
         for (const b of bonesL) {
@@ -1263,7 +1272,7 @@ export function createHuman(GFX, options = {}) {
           for (let a = 0; a < 3; a++) {
             for (const d of [step, -step]) {
               r[a] += d;
-              const c = cost();
+              const c = cost(fold);
               if (c < best) { best = c; moved = true; break; }
               r[a] -= d;
             }
@@ -1274,6 +1283,8 @@ export function createHuman(GFX, options = {}) {
       return best;
     };
     search(warm ? 0.03 : 0.25);
+    // Then eased where the wrist is folded too far, in small steps from where the arm is clear (so it keeps to that way of reaching the grip).
+    search(0.05, true);
     gripWarm.at = poses; gripWarm.side = O; gripWarm.target = [target.x, target.y, target.z];
     gripWarm.rots = bonesL.map((b) => skeleton.bone(b).rot.slice());
     // Only `amount` of the way from the clip's pose.

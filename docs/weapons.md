@@ -15,6 +15,8 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Default finishes](#default-finishes)
 - [Krystal sword and dagger](#krystal-sword-and-dagger)
 - [Wizard staff](#wizard-staff)
+- [Baseball bat](#baseball-bat)
+- [Katana](#katana)
 - [Magic Egg Sword, Dagger and Greatsword](#magic-egg-sword-dagger-and-greatsword)
 - [Marc's family default finishes](#marcs-family-default-finishes)
 - [Banana dagger](#banana-dagger)
@@ -73,6 +75,8 @@ range follows their own measured reach.
 | Greatsword | two-handed | long | 1.24 m |
 | Morningstar | one-handed | medium | 0.94 m |
 | Wizard staff | two-handed | ranged | not banded |
+| Baseball bat | two-handed | medium | 0.61 m |
+| Katana | two-handed | medium | 0.75 m |
 
 ```js
 import * as GFX from 'madness-engine/gfx';
@@ -331,6 +335,96 @@ on the grip, as a quarterstaff is (`man.hold(createStaff(GFX))`).
 
 `staff.info` reports the wood or the metal, and the topper by its name (for
 example `Glass Mars`).
+
+## Baseball bat
+
+`createBaseballBat(GFX, options)` builds a 34 inch (0.864 m) adult bat turned from
+the library's wood (`textures/wood`, the same maps `woodBoardMaterial` gives a
+board), with cloth grip tape round the handle. It is built at real size, as the
+swords are: a 2½ inch (63.5 mm) barrel whose end is a flat face with a tight
+edge, cupped 6 mm; a handle under an inch thick, in a long concave neck from the
+barrel; a flared knob with a flat butt; and the growth rings of the species on
+the end grain of the butt and the barrel. It stands on the butt of its knob at
+the origin, barrel up (+y), as the swords stand on their pommels; the printed
+label faces +z.
+
+It is two-handed and of medium reach (`handling` is `{ hands: 'two-handed',
+range: 'medium' }`, 0.61 m of reach from the grip). Its `gripBounds` are the
+lower tape, where the hands go (the top hand 15 cm up, the other a hand's width
+below it, from `secondGrip`); the rest of the tape, up to `handleBounds.top`,
+is for choking up. `barrelBounds` is where the barrel is, and `sweetSpot` is
+the height (its own y) a ball is best hit at, 16.5 cm from the end. Its weight
+(`bat.mass`, in kilograms) follows the wood's density: about 0.88 kg (31 oz) in
+the default ash.
+
+```js
+import * as GFX from 'madness-engine/gfx';
+import { createBaseballBat } from 'madness-engine/weapons';
+
+const bat = createBaseballBat(GFX, { species: 'maple', finish: 'lacquered', stain: '#2a1a12', gripColor: '#141414' });
+scene.add(bat.group);
+
+bat.setWood('ash', 'raw');                // the wood and its finish (the stain stays)
+bat.setStain('#7a1f1f');                  // a stain over the wood, its grain showing through; null for the bare wood
+bat.setGripColor('#1d3a6b');              // the grip tape (the finishing wraps follow it, unless set)
+bat.setThreadColor('#ffffff');            // the finishing wraps at either end of the tape
+bat.setLabel('Sluggers').setWear(0.5);    // the name on the barrel; how many balls it has hit (0 new to 1 a season)
+```
+
+The options are `species` (any `WOOD_SPECIES`, default `ash`: classic bat wood,
+and its grain reads where maple's is nearly closed), `finish` (`raw`, `sanded`
+or `lacquered`, the default), `stain`, `gripColor`, `threadColor`, `label` (the
+name printed on the barrel, `false` for none), `wear` and `detail`. The label
+and its wear are painted on a canvas, so a bat made where there is none (under
+Node) has no label. `bat.info` reports the dimensions, the wood and the weight.
+
+A human holds it by the tape in both hands, the right above the left, and the
+batter's stance and moves (`batter`, `swing`, `bunt`; see
+[people](people.md#fighting)) are written for it.
+
+## Katana
+
+`createKatana(GFX, options)` builds a katana at real size: a 70 cm blade (2.3 shaku) in a 27 cm hilt, 1.02 m
+overall, standing on the bottom of its kashira (the pommel cap) with the point up (+y), like the swords. Its edge is
+on the +x side, on the outside of the curve, and the point leans toward the back (-x), as a hardened edge makes a
+blade lean.
+
+- **The blade** is shinogi-zukuri, as nearly every katana is: a flat back (mune), the ridge (shinogi), the broad side
+  (hira), a bevel to the edge, and a point (kissaki) closed off by the yokote line. It is 30.5 mm wide and 7.2 mm
+  thick at the habaki, tapering to 21 mm and 4.8 mm where the kissaki starts, with a 17 mm sori (curve) that is
+  deepest low down (koshi-zori). Each of its seven faces is its own strip, so the ridge and the edge stay sharp. The
+  temper line (hamon) and the grain of the soft steel above it (ji-hada) are painted on its sides, with the haze
+  (nioi) and a bright thread of grains (nie) along the line and the line turning back at the point (boshi).
+- **The fittings**: the habaki (the collar that locks the blade in the scabbard, ribbed), two seppa, the tsuba (a
+  77 mm round plate with its two hitsu-ana openings, a rolled rim and a raised ring on each face), the fuchi and the
+  kashira.
+- **The grip** (tsuka) is an oval of wood wrapped in ray skin (a lattice of nodules, large among small), a menuki on
+  each face, and the cord (ito) crossing it diagonally, over and under, to leave a column of diamonds on each face
+  (hishimaki). The cord tucks under the kashira and the fuchi. A katana is about 100 000 triangles at the default
+  `detail`, most of them the cord; `detail: 0.5` halves the grip's and the blade's resolution.
+
+```js
+import { createKatana } from 'madness-engine/weapons';
+
+const katana = createKatana(GFX, { bladeMetal: 'steel', hiltMetal: 'brass', guardMetal: 'blackened iron', gripColor: '#17181c' });
+scene.add(katana.group);
+
+katana.setBladeMetal('titanium');     // any METALS finish; the blade is polished to under half the metal's roughness
+katana.setHiltMetal('gold');          // habaki, seppa, fuchi, kashira and menuki
+katana.setGuardMetal('bronze');       // the tsuba: any METALS finish, or the 'blackened iron' it is usually made of
+katana.setGripColor('#7a1f1f');       // the ito (the cord)
+katana.setThreadColor('#f0e6d0');     // the ray skin showing between the cord
+katana.setHamon('gunome');            // suguha, notare (default), gunome, choji, togari, midare; false for a plain blade
+katana.bladeTip;                      // [x, y, z]: where the point is (the blade leans back toward -x, so a game's strike line follows it)
+```
+
+The temper line and the ray skin are painted on canvases, so a katana made where there is none (under Node) has a
+plain blade and a plain grip. The parts are on the object: `blade`, `habaki`, `tsuba`, `seppa`, `fuchi`, `kashira`,
+`handle`, `ito` and `menuki`, with `gripBounds`, `handleBounds` and `guardY` for fitting. `katana.info` reports the
+dimensions, the curve, the temper line and the guard.
+
+A human holds it in both hands, the right by the tsuba and the left at the kashira, and every sword stance and move
+(`kendo`, `hasso`, `jodan`, `iai`, `men`, `nukitsuke`, `chiburi`, `noto`; see [people](people.md#fighting)) suits it.
 
 ## Magic Egg Sword, Dagger and Greatsword
 
