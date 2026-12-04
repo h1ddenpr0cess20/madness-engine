@@ -219,3 +219,23 @@ test('the batter stands side-on with the bat back by his rear shoulder, swings i
   man.release('L');
   man.setStyle({});
 });
+
+test('the batter\'s wrists stay wrists: neither hand folds far back on its forearm through the stance, the swing or the bunt', () => {
+  const man = createHuman(GFX, { detail: 0.5, glasses: null });
+  man.hold(createBaseballBat(GFX));
+  const sk = man.skeleton, pivot = (n) => sk.pivots[sk.index.get(n)];
+  // The angle between the forearm (elbow to wrist) and the hand (wrist to the knuckles), in degrees: 6 or so for a hand at rest.
+  const fold = (S) => {
+    const e = man.point(`fore${S}`, pivot(`fore${S}`)), w = man.point(`hand${S}`, pivot(`hand${S}`)), k = man.point(`hand${S}`, pivot(`middle1${S}`));
+    const a = [w[0] - e[0], w[1] - e[1], w[2] - e[2]], b = [k[0] - w[0], k[1] - w[1], k[2] - w[2]];
+    return Math.acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b))) * 180 / Math.PI;
+  };
+  const worst = [];
+  man.setStyle({ stance: 'batter', armed: 'R' });
+  for (let i = 0; i <= 10; i++) { man.pose({ clip: 'stance', time: i / 10 }); worst.push(['stance', i / 10, fold('R'), fold('L')]); }
+  for (const move of ['swing', 'bunt']) {
+    man.setStyle({ attack: move, stance: 'batter', armed: 'R' });
+    for (let i = 0; i <= 40; i++) { man.pose({ clip: 'attack', t: i / 40, time: 0 }); worst.push([move, i / 40, fold('R'), fold('L')]); }
+  }
+  for (const [what, t, r, l] of worst) assert.ok(Math.max(r, l) < 48, `${what}@${t}: the wrist folds ${Math.max(r, l).toFixed(0)}° (right ${r.toFixed(0)}°, left ${l.toFixed(0)}°)`);
+});

@@ -1,5 +1,6 @@
 import { METALS, studioEnvironment } from './metalglobe.js';
 import { diagonalWrapGeometry, leatherMaps, metalMaterial, shadeHex } from '../weapons/common.js';
+import { HANDS, handlingInfo, handlingOf, reachOf } from '../weapons/categories.js';
 
 /**
  * A putter, built the way the swords are: at real size in meters (one engine unit is one meter), standing on its butt at
@@ -333,17 +334,24 @@ export function createPutter(GFX, options = {}) {
     /** The point of the sole under the shaft, in the club's frame, and the turn about z that lays the club for putting (head down, sole level). */
     get sole() { return state.sole.slice(); },
     get playRotation() { return state.rotation; },
+    /** A putter is held in both hands, and (as a weapon) reaches as far beyond the grip as it is long: short at its standard 34 inches. */
+    get handling() { return handlingOf({ hands: HANDS.TWO, reach: reachOf({ overallLength: length, gripLength: PUTTER_SPEC.gripLength }) }); },
+    /** The lower hand takes the grip this far (meters) below the upper: a hand's breadth and a little. */
+    secondGrip: 0.11,
     get dimensions() {
       return Object.freeze({
         overallLength: length, gripLength: PUTTER_SPEC.gripLength, gripDiameter: PUTTER_SPEC.gripDiameter,
+        reach: reachOf({ overallLength: length, gripLength: PUTTER_SPEC.gripLength }),
         shaftLength: shaft.userData.length, lie, head: { ...PUTTER_HEADS[head] },
         buttCapHeight: spec.buttCapHeight, unit: 'm',
       });
     },
     get info() {
       const h = PUTTER_HEADS[head];
+      const reach = reachOf({ overallLength: length, gripLength: PUTTER_SPEC.gripLength });
       return {
         'Putter length': `${length.toFixed(3)} m (${(length / 0.0254).toFixed(1)} in)`,
+        ...handlingInfo(handlingOf({ hands: HANDS.TWO, reach }), reach),
         'Head': `${h.name}, ${(h.length * 1000).toFixed(0)} × ${(h.depth * 1000).toFixed(0)} mm`,
         'Lie angle': `${lie}°`,
         'Grip length': `${(PUTTER_SPEC.gripLength * 1000).toFixed(0)} mm`,

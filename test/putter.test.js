@@ -213,3 +213,11 @@ test('the putter is in the props library and the asset viewer, with every choice
   assert.equal(made.length, 0.9);
   assert.deepEqual(row('Head metal').options, Object.keys(METALS));
 });
+
+test('a putter is held in both hands: a short weapon whose second hand takes the grip a hand below the first', () => {
+  const putter = createPutter(GFX);
+  assert.deepEqual({ ...putter.handling }, { hands: 'two-handed', range: 'short' });
+  assert.equal(putter.dimensions.reach, putter.dimensions.overallLength - putter.dimensions.gripLength);
+  assert.ok(putter.secondGrip > 0.05 && putter.secondGrip < putter.dimensions.gripLength, 'the second hand is on the grip');
+  assert.equal(putter.info.Hands, 'Two-handed');
+});

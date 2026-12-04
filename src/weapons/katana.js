@@ -527,6 +527,8 @@ export function createKatana(GFX, options = {}) {
   const api = {
     group, blade, hilt, habaki, tsuba, guard: tsuba, seppa, fuchi, kashira, handle, ito, menuki,
     gripBounds, handleBounds, guardY: (Y.tsubaBottom + Y.tsubaTop) / 2,
+    /** Where the point of the blade is, in the katana's own frame: well off the axis of the grip, as the blade leans toward its back. */
+    bladeTip: Object.freeze([LINE[LINE.length - 1][0], OVERALL, 0]),
     /** The left hand takes the grip this far (meters) below the right: a hand's breadth and a little, the length of the grip. */
     secondGrip: 0.17,
     handling,

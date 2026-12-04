@@ -415,6 +415,7 @@ katana.setGuardMetal('bronze');       // the tsuba: any METALS finish, or the 'b
 katana.setGripColor('#7a1f1f');       // the ito (the cord)
 katana.setThreadColor('#f0e6d0');     // the ray skin showing between the cord
 katana.setHamon('gunome');            // suguha, notare (default), gunome, choji, togari, midare; false for a plain blade
+katana.bladeTip;                      // [x, y, z]: where the point is (the blade leans back toward -x, so a game's strike line follows it)
 ```
 
 The temper line and the ray skin are painted on canvases, so a katana made where there is none (under Node) has a

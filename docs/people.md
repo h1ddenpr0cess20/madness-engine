@@ -527,6 +527,10 @@ A hand holding something takes the grip shape.
   does, from the forefinger's root to the heel of the hand), up to about
   30°, so the blade points where the clip aims it and the wrist stays a
   wrist.
+  The second hand on a two-handed grip comes to it by a way a wrist can go: past
+  about 35° of fold between its forearm and its hand the reach is eased (the
+  arm kept clear of him first), so the left wrist does not fold back on itself
+  whatever the clip asks of the right.
 - `'palm'`: a ball (a hero, say) on the upturned palm, out in front, the
   fingers cupped under it.
 - `'pinch'`: a coin between the thumb and forefinger, held up to be looked

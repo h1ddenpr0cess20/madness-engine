@@ -19,6 +19,9 @@ test('a katana is built at real size, standing on its kashira with the point up'
   assert.ok(katana.dimensions.overallLength > 0.95 && katana.dimensions.overallLength < 1.1, `a 70 cm blade in a hilt: ${katana.dimensions.overallLength.toFixed(3)} m`);
   assert.equal(katana.dimensions.bladeLength, 0.7, '2.3 shaku');
   assert.equal(katana.group.name, 'katana display');
+  // Where the point is: the top of the sword, leaning back off the line of the hilt (toward -x) by the curve.
+  const tip = katana.bladeTip;
+  assert.ok(Math.abs(tip[1] - katana.dimensions.overallLength) < 1e-6 && tip[0] < -0.05 && tip[0] > -0.15 && tip[2] === 0, `the blade's point is at ${tip.map((v) => v.toFixed(3))}`);
 });
 
 test('it is a two-handed weapon of medium reach', () => {
