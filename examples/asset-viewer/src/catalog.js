@@ -28,7 +28,7 @@ import { GRANITE_CHOICES } from '../../../src/heroes/rock-granite.js';
 import { JEWEL_CHOICES } from '../../../src/heroes/rock-jewel.js';
 import { dress, extraItems } from './extras.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
-import { RANGE } from '../../../src/weapons/categories.js';
+import { HANDS, RANGE } from '../../../src/weapons/categories.js';
 import { createFreighter, FREIGHTER, FREIGHTER_DRIVE } from '../../../src/vehicles/freighter.js';
 import { createElectricCar, ELECTRIC_CAR, ELECTRIC_CAR_DRIVE } from '../../../src/vehicles/electric-car.js';
 import { createElectricBus, ELECTRIC_BUS, ELECTRIC_BUS_DRIVE } from '../../../src/vehicles/electric-bus.js';
@@ -1145,6 +1145,39 @@ function staffItem() {
   };
 }
 
+/** The baseball bat: the wood and its finish from the option menus, the stain and the tapes from the color pickers. */
+function batItem() {
+  return {
+    id: 'weapons/baseball-bat',
+    category: 'Weapons',
+    group: weaponShelf({ hands: HANDS.TWO }),
+    name: 'Baseball Bat',
+    source: 'weapons/bat',
+    kind: 'object',
+    palette: { kind: 'bat', grip: '#141414', thread: '#e7e2d4', stain: '#6b3d1e' },
+    options: {
+      species: ['ash', ...Object.keys(WOOD_SPECIES).filter((k) => k !== 'ash')],
+      finish: ['lacquered', ...WOOD_FINISHES.filter((k) => k !== 'lacquered')],
+      wear: ['new', 'broken in', 'worn'],
+    },
+    async build({ species = 'ash', finish = 'lacquered', wear = 'new', colors = {} } = {}) {
+      const [{ createBaseballBat }, metals] = await Promise.all([
+        import('../../../src/weapons/bat.js'),
+        import('../../../src/props/metalglobe.js'),
+      ]);
+      const made = createBaseballBat(GFX, {
+        species, finish, wear: { new: 0, 'broken in': 0.45, worn: 1 }[wear] ?? 0,
+        stain: colors.stain ?? null, gripColor: colors.gripColor ?? '#141414', ...(colors.threadColor ? { threadColor: colors.threadColor } : {}),
+      });
+      return {
+        object: made.group,
+        environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
+        info: { Source: 'weapons/bat#createBaseballBat', Set: 'Baseball', ...made.info, ...countOf(made.group) },
+      };
+    },
+  };
+}
+
 /** The same staff in metal: its wooden parts (shaft, roots and head) take one of the metal finishes. */
 function metalStaffItem() {
   return {
@@ -1212,7 +1245,7 @@ export async function loadCatalog(onProgress = () => {}) {
 
   items.push(...HEROES.map(heroItem), ...MOVING.map(movingItem));
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
-  items.push(...weaponItems(), staffItem(), metalStaffItem());
+  items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem());
   items.push(...humanItems(), robotItem());
   items.push(...vehicleItems());
   items.push(...buildingItems());

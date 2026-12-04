@@ -591,6 +591,11 @@ man.pose({ clip: 'attack', t, attack: 'thrust', stance: 'kendo', from: { clip: '
   `waki` (the blade hidden behind the hip), `gedan` (the point low) and `iai` (crouched to draw, the other
   hand on the scabbard).
 - `seiza`: kneeling, sat back on the heels, the hands on the thighs.
+- With a baseball bat (`createBaseballBat`): `batter`, side-on to the pitcher (who is where he faces, +z) with the feet
+  wide and square to the plate, the knees soft, both hands on the handle back by the rear shoulder, the bat up and
+  tilted back toward the catcher, the head turned over the front shoulder at the pitch. It waggles the bat as he waits.
+  It is written for a right-handed batter, as the blade stances are, and a bat in the left hand (`style.armed: 'L'`,
+  `man.hold(bat, { hand: 'L' })`) mirrors it.
 
 A blade stance is written for the right hand and mirrored for a blade in the left; the others are written
 for a left lead, and `style.lead: 'R'` stands him southpaw.
@@ -606,6 +611,11 @@ for a left lead, and `style.lead: 'R'` stands him southpaw.
 - With a blade (`BLADE_MOVES`): the rising cut `rising`, the horizontal `sweep`, the fencing `lunge`, `parry` and
   `riposte` (a parry answered by a lunge), the full-turn `whirl`, and the Japanese `nukitsuke` (the draw cut),
   `chiburi` (the flick that shakes the blood off), `noto` (back into the scabbard) and `men` (the kendo strike to the head).
+- With a bat (`BLADE_MOVES` too, as they need a weapon in the hand), made from `batter`: `swing` (the hands cocked
+  back, a coil, then the hips driven round first, the shoulders after and the hands last: the bat is level and out
+  across the plate at contact, about `t = 0.42`, sweeps round through the pitcher's side, and is carried up and back
+  over the front shoulder; the feet stay put) and `bunt` (squared round to the pitcher, the bat held out level at the
+  top of the zone, contact at about `t = 0.46`).
 
 A move is made from its own stance, or from the one he is in if the move can be made from it (a punch from any
 guard). With a two-handed weapon (or from kendo's, hasso's and jodan's guards) the left hand closes on the grip,

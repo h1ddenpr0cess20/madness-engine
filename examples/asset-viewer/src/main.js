@@ -413,6 +413,13 @@ function colorRows(item) {
       ['Wrap thread', pal.thread, c.threadColor, (v) => { c.threadColor = v; }, () => { delete c.threadColor; }],
     ];
   }
+  if (pal.kind === 'bat') {
+    return [
+      ['Stain (bare wood if unset)', pal.stain, c.stain, (v) => { c.stain = v; }, () => { delete c.stain; }],
+      ['Grip tape', pal.grip, c.gripColor, (v) => { c.gripColor = v; }, () => { delete c.gripColor; }],
+      ['Finishing tape', pal.thread, c.threadColor, (v) => { c.threadColor = v; }, () => { delete c.threadColor; }],
+    ];
+  }
   if (pal.kind === 'morningstar') {
     return [
       ['Leather grip', pal.grip, c.gripColor, (v) => { c.gripColor = v; }, () => { delete c.gripColor; }],
@@ -508,7 +515,8 @@ function colorGroup(item) {
   const isGraniteWeapon = item.palette.kind === 'granite-weapon';
   const isMorningstar = item.palette.kind === 'morningstar';
   const isStaff = item.palette.kind === 'staff';
-  $('colordiverse').style.display = isStaff || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
+  const isBat = item.palette.kind === 'bat';
+  $('colordiverse').style.display = isStaff || isBat || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
   if (isWeapon || isMorningstar) {
     const metalOptions = isMorningstar ? [['metal', 'Head / haft metal']] : [['bladeMetal', 'Blade metal'], ['hiltMetal', 'Hilt metal']];
     for (const [key, label] of metalOptions) {
@@ -553,7 +561,9 @@ function colorGroup(item) {
     row.style.justifyContent = 'space-between'; row.style.width = '100%';
     $('weaponmetalrows').append(row); $('weaponmetalrows').style.display = 'grid';
   }
-  $('colorhint').textContent = isStaff
+  $('colorhint').textContent = isBat
+    ? 'Choose a stain for the wood (its grain shows through), the grip tape and its finishing wraps, then press Apply. Wood, finish and wear are in the options above.'
+    : isStaff
     ? (item.palette.metal
       ? 'Choose the color of the leather wrap on the grip and of its crossed thread, then press Apply. The metal and topper are in the options above.'
       : 'Choose the color of the leather wrap on the grip and of its crossed thread, then press Apply. Wood, finish and topper are in the options above.')
@@ -654,6 +664,16 @@ $('colorcopy').onclick = async () => {
       + "const staff = createStaff(GFX, { " + wood + ", topper: '" + topper + "'" + (planet ? ', planetMaps' : '')
       + ", gripColor: '" + (view.colors.gripColor ?? view.item.palette.grip) + "', threadColor: '"
       + (view.colors.threadColor ?? view.item.palette.thread) + "' });";
+  } else if (view.item.palette?.kind === 'bat') {
+    const wear = { new: 0, 'broken in': 0.45, worn: 1 }[options.wear] ?? 0;
+    code = "import * as GFX from 'madness-engine/gfx';\n"
+      + "import { createBaseballBat } from 'madness-engine/weapons';\n\n"
+      + "const bat = createBaseballBat(GFX, { species: '" + (options.species ?? 'ash') + "', finish: '" + (options.finish ?? 'lacquered') + "'"
+      + (view.colors.stain ? ", stain: '" + view.colors.stain + "'" : '')
+      + ", gripColor: '" + (view.colors.gripColor ?? view.item.palette.grip) + "'"
+      + (view.colors.threadColor ? ", threadColor: '" + view.colors.threadColor + "'" : '')
+      + (wear ? ', wear: ' + wear : '') + ' });\n'
+      + "man.hold(bat); // two-handed, by the tape: man.setStyle({ stance: 'batter', armed: 'R' })";
   } else if (view.item.palette?.kind === 'granite-weapon') {
     const factory = view.item.factory;
     const variable = view.item.name.toLowerCase().replace(/[^a-z0-9]+/g, '');

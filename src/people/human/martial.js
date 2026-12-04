@@ -232,6 +232,24 @@ export const STANCE_DATA = {
       armL: [-0.4, 0.1, 0.4], foreL: [-1.0, -0.3, 0], handL: [0.3, 0, 0],
     }),
   },
+  // The batter's stance: side-on to the pitcher (the pitcher is where he faces, +z), feet wide and square to the plate, the knees
+  // soft, the weight back on the rear foot, both hands on the handle back by the rear shoulder, the bat tilted up behind
+  // the head, the eyes over the lead shoulder at the pitch. A right-handed batter's right hand is the top hand.
+  batter: {
+    lead: 'R', armed: true, both: true, hands: 'fist',
+    pose: stand([0.03, -1.15], { c: 0.6, out: -0.55, knee: 0.65, toe: -1.4 }, { c: 0.6, out: 2.55, knee: 0.7, toe: 1.45 }, {
+      '@root': [0.1, 0, 0],
+      spine: [0.1, -0.15, 0], chest: [0.05, -0.15, 0], neck: [0.05, 0.85, 0], head: [0, 0.4, 0],
+      armR: [-0.48, 0.67, -0.34], foreR: [-2.3, -0.72, -0.3], handR: [1.22, -0.6, -0.78],
+    }),
+    // The waggle: the wrists working the bat's head in a small slow circle as he waits for the pitch, the knees easing with it.
+    animate: (k, T) => {
+      const a = T * 3.1;
+      k.turn('handR', 0.09 * Math.sin(a), 0.07 * Math.cos(a), 0.06 * Math.sin(a + 0.8));
+      k.turn('foreR', 0.04 * Math.sin(a + 0.5), 0, 0);
+      k.move('hips', 0, 0.006 * (Math.sin(a * 0.5) - 1), 0);
+    },
+  },
 };
 
 export const STANCES = Object.freeze(Object.keys(STANCE_DATA));
@@ -415,7 +433,7 @@ export const MOVE_DATA = {
   'front-kick': {
     stance: 'taekwondo', from: ['taekwondo', 'boxing', 'muaythai', 'karate'], hands: 'fist',
     keys: [at(0, {}),
-      at(0.24, { '+thighR': [-1.4, 0, 0], '+shinR': [1.4, 0, 0], '+footR': [0.7, 0, 0], '+spine': [-0.08, 0, 0] }),
+      at(0.24, { '+thighR': [-1.4, 0, 0], '+shinR': [1.4, 0, 0], '+spine': [-0.08, 0, 0] }),
       at(0.38, { '+thighR': [-1.6, 0, 0], '+shinR': [-0.45, 0, 0], '+footR': [-0.2, 0, 0], '+spine': [-0.2, 0, 0], '+chest': [-0.06, 0, 0] }),
       at(0.5, { '+thighR': [-1.6, 0, 0], '+shinR': [-0.45, 0, 0], '+footR': [-0.2, 0, 0], '+spine': [-0.2, 0, 0], '+chest': [-0.06, 0, 0] }),
       at(0.66, { '+thighR': [-1.4, 0, 0], '+shinR': [1.4, 0, 0], '+footR': [0.7, 0, 0] }),
@@ -425,9 +443,9 @@ export const MOVE_DATA = {
   roundhouse: {
     stance: 'muaythai', from: ['muaythai', 'taekwondo', 'boxing'], hands: 'fist', pivot: 'L',
     keys: [at(0, {}),
-      at(0.24, { '@spin': [0.3, 0, 0], '+thighR': [-1.2, 0, -0.5], '+shinR': [1.7, 0, 0], '+footR': [0.5, 0, 0], '+spine': [0, 0, -0.1] }),
-      at(0.4, { '@spin': [0.95, 0, 0], '+thighR': [-1.45, -0.65, -0.3], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [0, 0, -0.3], '+chest': [0, 0.2, 0], '+neck': [0, -0.6, 0], '+head': [0, -0.4, 0] }),
-      at(0.52, { '@spin': [0.95, 0, 0], '+thighR': [-1.45, -0.65, -0.3], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [0, 0, -0.3], '+chest': [0, 0.2, 0], '+neck': [0, -0.6, 0], '+head': [0, -0.4, 0] }),
+      at(0.24, { '@spin': [0.3, 0, 0], '+thighR': [-1.2, 0, -0.5], '+shinR': [1.7, 0, 0], '+spine': [0, 0, -0.1] }),
+      at(0.4, { '@spin': [0.95, 0, 0], '+thighR': [-1.45, -0.65, -0.3], '+shinR': [-0.35, 0, 0], '+spine': [0, 0, -0.3], '+chest': [0, 0.2, 0], '+neck': [0, -0.6, 0], '+head': [0, -0.4, 0] }),
+      at(0.52, { '@spin': [0.95, 0, 0], '+thighR': [-1.45, -0.65, -0.3], '+shinR': [-0.35, 0, 0], '+spine': [0, 0, -0.3], '+chest': [0, 0.2, 0], '+neck': [0, -0.6, 0], '+head': [0, -0.4, 0] }),
       at(0.72, { '@spin': [0.3, 0, 0], '+thighR': [-1.2, 0, -0.5], '+shinR': [1.7, 0, 0], '+footR': [0.5, 0, 0] }),
       at(0.92, {}), at(1, {})],
   },
@@ -604,6 +622,30 @@ export const MOVE_DATA = {
       at(0.6, { '@spin': [-Math.PI * 1.6, 0, 0], '+shinL': [0.3, 0, 0], '+shinR': [0.3, 0, 0], armR: [-1.45, -1.2, -0.05], foreR: [-0.05, 0, 0], handR: [1.25, 0, 0], armL: [-0.4, 0, 0.8] }),
       at(0.85, { '@spin': [-Math.PI * 2, 0, 0], armR: [-1.0, -0.6, -0.05], foreR: [-0.8, 0, 0], handR: [0.8, 0, 0] }),
       at(1, { '@spin': [-Math.PI * 2, 0, 0] })],
+  },
+
+  // The swing: the hands cocked back, a coil and a stride, then the hips driven round first, the shoulders after them and the
+  // hands last, the bat brought through level at the ball (contact is about t = 0.42), and carried round over the front shoulder.
+  swing: {
+    stance: 'batter', armed: true, from: ['batter'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.16, { ...hipTurn(-0.2), '+spine': [0, -0.05, 0], '+chest': [0, -0.1, 0], '+neck': [0, 0.3, 0], '+head': [0, 0.1, 0], '@hips': [0, 0, -0.03] }),
+      at(0.3, { ...hipTurn(0.05), '+chest': [0, -0.06, 0], '+neck': [0, 0.05, 0], '@hips': [0, 0, 0.02] }),
+      at(0.42, { ...hipTurn(0.6), '+spine': [0, 0.1, 0], '+chest': [0.03, 0.1, 0], '+neck': [0, -0.9, 0], '+head': [0, -0.5, 0], '@hips': [0, 0, 0.06], armR: [-1.08, 1.07, -0.38], foreR: [-0.93, -1.17, -0.5], handR: [1.52, -0.48, -0.63], '+thighL': [0.011,-0.829,0], '+shinL': [-0.042,0,0], '+footL': [0.031,0.229,0], '+thighR': [0,-0.929,0], '+shinR': [-0.058,0,0], '+footR': [0.058,0.329,0] }),
+      at(0.5, { ...hipTurn(0.85), '+spine': [0, 0.12, 0], '+chest': [0, 0.2, 0], '+neck': [0, -1.0, 0], '+head': [0, -0.45, 0], '@hips': [0, 0, 0.08], armR: [-0.95, 1.24, 0.02], foreR: [-0.72, -0.61, -0.5], handR: [1.52, 1, -0.6], '+thighL': [0.014,-1.096,0], '+shinL': [0.036,0,0], '+footL': [-0.05,0.246,0], '+thighR': [-0.003,-1.227,0], '+shinR': [-0.212,0,0], '+footR': [0.215,0.377,0] }),
+      at(0.62, { ...hipTurn(1.05), '+spine': [0, 0.15, 0], '+chest': [0, 0.3, 0], '+neck': [0, -1.1, 0], '+head': [0, -0.4, 0], '@hips': [0, 0, 0.1], armR: [-0.48, -0.13, -1.55], foreR: [-2, -0.72, -0.5], handR: [1.22, -0.94, -1.18], '+thighL': [0.018,-1.307,0], '+shinL': [-0.075,0,0], '+footL': [0.056,0.257,0], '+thighR': [-0.005,-1.45,0], '+shinR': [-0.284,0,0], '+footR': [0.289,0.4,0] }),
+      at(0.74, { ...hipTurn(1.05), '+spine': [0, 0.15, 0], '+chest': [0, 0.3, 0], '+neck': [0, -1.1, 0], '+head': [0, -0.4, 0], '@hips': [0, 0, 0.1], armR: [-0.48, -0.13, -1.55], foreR: [-2, -0.72, -0.5], handR: [1.22, -0.94, -1.18], '+thighL': [0.018,-1.307,0], '+shinL': [-0.075,0,0], '+footL': [0.056,0.257,0], '+thighR': [-0.005,-1.45,0], '+shinR': [-0.284,0,0], '+footR': [0.289,0.4,0] }),
+      at(0.84, { ...hipTurn(0.5), '+spine': [0, 0.07, 0], '+chest': [0, 0.14, 0], '+neck': [0, -0.55, 0], '+head': [0, -0.2, 0], '@hips': [0, 0, 0.05], armR: [-0.74, 0.27, -1.25], foreR: [-2.15, -0.72, -0.4], handR: [1.22, -0.77, -0.98], '+thighL': [0.003,-0.704,0], '+shinL': [-0.021,0,0], '+footL': [0.018,0.204,0], '+thighR': [0,-0.794,0], '+shinR': [0.085,0,0], '+footR': [-0.085,0.294,0] }),
+      at(0.94, {}), at(1, {})],
+  },
+  // The bunt: squared round to face the pitcher, the bat held out level and still at the top of the zone, the arms giving as the ball lands on it.
+  bunt: {
+    stance: 'batter', armed: true, from: ['batter'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.3, { ...hipTurn(0.95), '+spine': [0.02, 0.1, 0], '+chest': [0.03, 0.1, 0], '+neck': [0, -0.7, 0], '+head': [0, -0.1, 0], armR: [-0.71, 0.47, -0.25], foreR: [-1.34, -0.53, -0.08], handR: [1.8, -1, -0.47], '+thighL': [-0.006, -0.991, 0], '+shinL': [-0.161, 0, 0], '+footL': [0.167, 0.041, 0], '+thighR': [0.023, -1.321, 0], '+shinR': [0.288, 0, 0], '+footR': [-0.311, 0.371, 0] }),
+      at(0.46, { ...hipTurn(0.95), '+spine': [0.02, 0.1, 0], '+chest': [0.03, 0.1, 0], '+neck': [0, -0.7, 0], '+head': [0, -0.1, 0], armR: [-0.71, 0.47, -0.25], foreR: [-1.34, -0.53, -0.08], handR: [1.8, -1, -0.47], '+thighL': [-0.006, -0.991, 0], '+shinL': [-0.161, 0, 0], '+footL': [0.167, 0.041, 0], '+thighR': [0.023, -1.321, 0], '+shinR': [0.288, 0, 0], '+footR': [-0.311, 0.371, 0] }),
+      at(0.58, { ...hipTurn(0.95), '+spine': [0.02, 0.1, 0], '+chest': [0.03, 0.1, 0], '+neck': [0, -0.7, 0], '+head': [0, -0.1, 0], armR: [-0.71, 0.47, -0.25], foreR: [-1.34, -0.53, -0.08], handR: [1.8, -1, -0.47], '+thighL': [-0.006, -0.991, 0], '+shinL': [-0.161, 0, 0], '+footL': [0.167, 0.041, 0], '+thighR': [0.023, -1.321, 0], '+shinR': [0.288, 0, 0], '+footR': [-0.311, 0.371, 0] }),
+      at(0.85, {}), at(1, {})],
   },
 };
 

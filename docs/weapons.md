@@ -15,6 +15,7 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Default finishes](#default-finishes)
 - [Krystal sword and dagger](#krystal-sword-and-dagger)
 - [Wizard staff](#wizard-staff)
+- [Baseball bat](#baseball-bat)
 - [Magic Egg Sword, Dagger and Greatsword](#magic-egg-sword-dagger-and-greatsword)
 - [Marc's family default finishes](#marcs-family-default-finishes)
 - [Banana dagger](#banana-dagger)
@@ -73,6 +74,7 @@ range follows their own measured reach.
 | Greatsword | two-handed | long | 1.24 m |
 | Morningstar | one-handed | medium | 0.94 m |
 | Wizard staff | two-handed | ranged | not banded |
+| Baseball bat | two-handed | medium | 0.61 m |
 
 ```js
 import * as GFX from 'madness-engine/gfx';
@@ -331,6 +333,52 @@ on the grip, as a quarterstaff is (`man.hold(createStaff(GFX))`).
 
 `staff.info` reports the wood or the metal, and the topper by its name (for
 example `Glass Mars`).
+
+## Baseball bat
+
+`createBaseballBat(GFX, options)` builds a 34 inch (0.864 m) adult bat turned from
+the library's wood (`textures/wood`, the same maps `woodBoardMaterial` gives a
+board), with cloth grip tape round the handle. It is built at real size, as the
+swords are: a 2½ inch (63.5 mm) barrel whose end is a flat face with a tight
+edge, cupped 6 mm; a handle under an inch thick, in a long concave neck from the
+barrel; a flared knob with a flat butt; and the growth rings of the species on
+the end grain of the butt and the barrel. It stands on the butt of its knob at
+the origin, barrel up (+y), as the swords stand on their pommels; the printed
+label faces +z.
+
+It is two-handed and of medium reach (`handling` is `{ hands: 'two-handed',
+range: 'medium' }`, 0.61 m of reach from the grip). Its `gripBounds` are the
+lower tape, where the hands go (the top hand 15 cm up, the other a hand's width
+below it, from `secondGrip`); the rest of the tape, up to `handleBounds.top`,
+is for choking up. `barrelBounds` is where the barrel is, and `sweetSpot` is
+the height (its own y) a ball is best hit at, 16.5 cm from the end. Its weight
+(`bat.mass`, in kilograms) follows the wood's density: about 0.88 kg (31 oz) in
+the default ash.
+
+```js
+import * as GFX from 'madness-engine/gfx';
+import { createBaseballBat } from 'madness-engine/weapons';
+
+const bat = createBaseballBat(GFX, { species: 'maple', finish: 'lacquered', stain: '#2a1a12', gripColor: '#141414' });
+scene.add(bat.group);
+
+bat.setWood('ash', 'raw');                // the wood and its finish (the stain stays)
+bat.setStain('#7a1f1f');                  // a stain over the wood, its grain showing through; null for the bare wood
+bat.setGripColor('#1d3a6b');              // the grip tape (the finishing wraps follow it, unless set)
+bat.setThreadColor('#ffffff');            // the finishing wraps at either end of the tape
+bat.setLabel('Sluggers').setWear(0.5);    // the name on the barrel; how many balls it has hit (0 new to 1 a season)
+```
+
+The options are `species` (any `WOOD_SPECIES`, default `ash`: classic bat wood,
+and its grain reads where maple's is nearly closed), `finish` (`raw`, `sanded`
+or `lacquered`, the default), `stain`, `gripColor`, `threadColor`, `label` (the
+name printed on the barrel, `false` for none), `wear` and `detail`. The label
+and its wear are painted on a canvas, so a bat made where there is none (under
+Node) has no label. `bat.info` reports the dimensions, the wood and the weight.
+
+A human holds it by the tape in both hands, the right above the left, and the
+batter's stance and moves (`batter`, `swing`, `bunt`; see
+[people](people.md#fighting)) are written for it.
 
 ## Magic Egg Sword, Dagger and Greatsword
 
