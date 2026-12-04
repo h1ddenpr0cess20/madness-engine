@@ -383,6 +383,7 @@ function jeans(detail, under = null, sex = 'male', opt = {}) {
   if (cut.fitted) {
     return skinShell(who, material, {
       under,
+      morphFit: true,
       level: detail >= 0.8 ? 1 : 0,
       field: (p, z) => jeansCut(p, z, hemF).f,
       ease: (p) => extra + 0.0035 + 0.0015 * smooth(0.5, 0.2, p[1]) + 0.002 * smooth(WAIST - 0.06, WAIST - 0.03, p[1]),
@@ -400,6 +401,7 @@ function jeans(detail, under = null, sex = 'male', opt = {}) {
   }
   const part = skinShell(who, material, {
     under,
+    morphFit: true,
     level: detail >= 0.8 ? 1 : 0,
     field: (p, z) => jeansCut(p, z, hemF).f,
     ease: (p) => extra + 0.005 + 0.0025 * smooth(WAIST - 0.06, WAIST - 0.03, p[1]),

@@ -189,9 +189,13 @@ function resolveWeights(w, boneIndex) {
 export function assemble(parts, boneNames, materialOrder) {
   const boneIndex = new Map(boneNames.map((n, i) => [n, i]));
   const total = parts.reduce((s, p) => s + p.count, 0);
+  const hasMorph = parts.some((p) => p.morph?.length);
   const position = new Float32Array(total * 3), normal = new Float32Array(total * 3);
   const uv = new Float32Array(total * 2), color = new Float32Array(total * 3);
   const skinIndex = new Uint16Array(total * 4), skinWeight = new Float32Array(total * 4);
+  const morphIndex = hasMorph ? new Uint32Array(total * 2) : null;
+  const morphMix = hasMorph ? new Float32Array(total) : null;
+  const morphLevel = hasMorph ? new Uint8Array(total).fill(255) : null;
   const buckets = materialOrder.map(() => []);
   const zones = [];
   let base = 0;
@@ -206,6 +210,13 @@ export function assemble(parts, boneNames, materialOrder) {
       // (A shade, or a color of its own.)
       if (typeof t === 'number') color[(base + v) * 3] = color[(base + v) * 3 + 1] = color[(base + v) * 3 + 2] = t;
       else color.set(t, (base + v) * 3);
+      const anchor = part.morph?.[v];
+      if (anchor) {
+        morphIndex[(base + v) * 2] = anchor[0];
+        morphIndex[(base + v) * 2 + 1] = anchor[1];
+        morphMix[base + v] = anchor[2];
+        morphLevel[base + v] = part.morphLevel ?? 0;
+      }
       resolveWeights(part.weights[v], boneIndex).forEach(([i, w], k) => {
         skinIndex[(base + v) * 4 + k] = i;
         skinWeight[(base + v) * 4 + k] = w;
@@ -226,7 +237,10 @@ export function assemble(parts, boneNames, materialOrder) {
   });
   // Each material's triangles, kept apart so a garment can hide some of them later.
   const triangles = buckets.map((b) => Uint32Array.from(b));
-  return { position, normal, uv, color, skinIndex, skinWeight, index, groups, triangles, zones, count: total };
+  return {
+    position, normal, uv, color, skinIndex, skinWeight, index, groups, triangles, zones, count: total,
+    ...(hasMorph ? { morphIndex, morphMix, morphLevel } : {}),
+  };
 }
 
 /**

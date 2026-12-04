@@ -15,6 +15,9 @@ import { Part } from './kit.js';
  *
  * `spec`:
  * - `level`: the body's level of detail to cut from (0 or 1).
+ * - `morphFit`: retain each cut vertex's source skin vertex or edge so a garment can use the same
+ *   shape-morph displacement at that exact point. This is useful when nearby skin points move very
+ *   differently across a seam; motion-test its clearance before enabling it for a garment.
  * - `field(p, zone)`: how far inside the garment's outline the skin at `p`
  *   (zone { zone, y, d, x }) is, in meters; ≤ 0 outside, and -1 where it
  *   never goes (the hands, say). The cut follows where it is 0.
@@ -49,6 +52,7 @@ import { Part } from './kit.js';
 export function skinShell(name, material, spec) {
   const { level = 1, field, ease, drape = (p, q) => q, folds = () => 0, edge = () => ({ thick: 0.003, turn: 0.015 }), smooth: passes = 4 } = spec;
   const { under = null, gap = 0.003, bridge = 8, thick: cloth = 0.0015, stiff = 0, shade = 1 } = spec;
+  const morphFit = !!spec.morphFit;
   // The skin's shading in its creases, carried onto the cloth only as far as the cloth follows them.
   const tintOf = (o) => 1 - shade * (1 - (0.45 + 0.55 * Math.pow(o, 0.6)));
   const mesh = bodyLevel(level);
@@ -76,7 +80,7 @@ export function skinShell(name, material, spec) {
 
   // The points it is made of (`nodes`: each a vertex of the skin, or a point on one of its edges) and its
   // pieces (each a ring of corners { i (its node), uv, key (its UV's) }, the way round the skin's quad goes).
-  const { nodes, pieces } = (spec.clip ? clipCut : snapCut)({ faces, uvFaces, uv, weights, occ, F, P, N, zone, under });
+  const { nodes, pieces } = (spec.clip ? clipCut : snapCut)({ faces, uvFaces, uv, weights, occ, F, P, N, zone, under, morphFit });
 
   // A vertex's weights by bone name.
   const named = (w) => {
@@ -215,6 +219,10 @@ export function skinShell(name, material, spec) {
     if (id === undefined) {
       const b = B[c.i];
       id = part.vertex(at[c.i], c.uv, named(b.w), tintOf(b.occ), null, b.zone);
+      if (morphFit) {
+        part.morph ??= [];
+        part.morph[id] = b.from ? b.from.slice() : [b.v, b.v, 0];
+      }
       ids.set(key, id);
     }
     return id;
@@ -292,6 +300,11 @@ export function skinShell(name, material, spec) {
       // Not far up, and well behind, so it never meets the cloth where the cloth curves.
       part.vertex(pt(-Math.min(turn, 0.009), thick * 1.6), u, w, tint * 0.5, null, b.zone),
     ];
+    if (morphFit) {
+      part.morph ??= [];
+      const source = b.from ? b.from.slice() : [b.v, b.v, 0];
+      for (const id of ids3) part.morph[id] = source;
+    }
     rim.set(key, ids3);
     return ids3;
   };
@@ -317,6 +330,7 @@ export function skinShell(name, material, spec) {
     lift[v] = Math.max(lift[v], out);
   });
   part.lift = lift;
+  if (morphFit) part.morphLevel = level;
   return part;
 }
 
@@ -331,7 +345,7 @@ function vertexNode(v, { weights, occ, F, P, N, zone, under }, depth = F[v]) {
  * hem, a cuff, a waist) it is as clean as a cut gets, and the quads stay quads.
  */
 function snapCut(skin) {
-  const { faces, uvFaces, uv, weights, occ, F, P, N } = skin;
+  const { faces, uvFaces, uv, weights, occ, F, P, N, morphFit } = skin;
   const kept = [];
   for (let f = 0; f < faces.length; f += 4) {
     const q = [faces[f], faces[f + 1], faces[f + 2], faces[f + 3]];
@@ -363,7 +377,7 @@ function snapCut(skin) {
       const w = {};
       for (const [bone, x] of Object.entries(weights[v])) w[bone] = (w[bone] ?? 0) + x * (1 - t);
       for (const [bone, x] of Object.entries(weights[u])) w[bone] = (w[bone] ?? 0) + x * t;
-      Object.assign(n, { p: [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * t), n: nn.map((x) => x / l), w, occ: occ[v] + (occ[u] - occ[v]) * t });
+      Object.assign(n, { p: [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * t), n: nn.map((x) => x / l), w, occ: occ[v] + (occ[u] - occ[v]) * t, ...(morphFit ? { from: [v, u, t] } : {}) });
     }
     nodeOf.set(v, nodes.length);
     nodes.push(n);
@@ -383,7 +397,7 @@ function snapCut(skin) {
  * skin's rows (a tank's armholes and straps, a bra's, briefs' legs) the edge is true, not stepped.
  */
 function clipCut(skin) {
-  const { faces, uvFaces, uv, weights, occ, F, P, N, zone, under } = skin;
+  const { faces, uvFaces, uv, weights, occ, F, P, N, zone, under, morphFit } = skin;
   // A vertex the outline passes within a hair's breadth of (a tenth of an edge) is put on it: the cut
   // runs through that vertex instead of leaving a sliver beside it.
   const on = new Set();
@@ -422,13 +436,15 @@ function clipCut(skin) {
       const p = [0, 1, 2].map((k) => pa[k] + (pb[k] - pa[k]) * t);
       const zz = zoneOf(w, p);
       i = nodes.length;
-      nodes.push({
+      const node = {
         p, n: nn.map((x) => x / l), w, occ: occ[vin] + (occ[vout] - occ[vin]) * t,
         // Its zone the inside corner's (the outline was drawn there), measured where it is.
         zone: zz.zone === zone[vin].zone ? zz : { ...zz, zone: zone[vin].zone },
-        depth: 0, from: [vin, vout, t],
+        depth: 0,
         under: under ? under[vin] + (under[vout] - under[vin]) * t : 0,
-      });
+      };
+      node.from = [vin, vout, t];
+      nodes.push(node);
       nodeOf.set(key, i);
     }
     return i;

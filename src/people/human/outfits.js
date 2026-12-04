@@ -136,7 +136,9 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
   const weights = (p, t, th) => {
     const hull = body.at(p[1], th), stand = Math.hypot(p[0], p[2] - SHIRT_Z) - hull;
     const m = smooth(0.03, 0.14, stand);
-    const k = smooth(0, 0.2, t), sL = smooth(-0.09, 0.09, p[0]);
+    // The pelvis carries the middle of the panel; the sides follow the thighs enough for the hem to
+    // lift with a kick, with a wide center blend so crossing legs do not split the seat open.
+    const k = 0.95 * smooth(0.05, 0.62, t), sL = smooth(-0.14, 0.14, p[0]);
     const far = { hips: 1 - k, thighL: k * sL, thighR: k * (1 - sL) };
     if (m >= 1) return far;
     const skin = skinWeightsAt([Math.sin(th) * hull, p[1], SHIRT_Z + Math.cos(th) * hull], { only: zoneIs('trunk', 'leg') });
@@ -463,8 +465,8 @@ export const OUTFIT_HANGS = Object.freeze({
   sweater: shirtHang, hoodie: shirtHang, dressShirt: { down: 0.35, across: 0.35, up: 1.4 }, giTop: shirtHang,
 });
 
-/** Garments that hang from the hips behind, and are kept over what is under them as he sits (see clearTails in human.js). */
-export const TAIL_GARMENTS = Object.freeze(['skirt', 'miniSkirt', 'dress', 'miniDress', 'giTop', 'sweater', 'hoodie', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']);
+/** Garments whose hip and leg fit needs extra posed clearance (see clearTails in human.js). */
+export const TAIL_GARMENTS = Object.freeze(['jeans', 'trousers', 'shorts', 'giPants', 'skirt', 'miniSkirt', 'dress', 'miniDress', 'giTop', 'sweater', 'hoodie', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']);
 
 const SHARED = {
   tank: { layer: 4, slot: 'top', materials: ['tank'], fits: true, build: (detail, { under } = {}) => tag([tank(detail, under)], 'tank'), covers: ({ zone, y, sx = 0, z = 0 }) => (zone === 'trunk' && y > 0.9 + OPEN && y < tankTop(sx, z) - 0.02) || (LEGWEAR.has(zone) && y > 0.9 + OPEN && !seated(z)) || zone === 'bra' },
