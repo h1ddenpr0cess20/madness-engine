@@ -619,8 +619,8 @@ for a left lead, and `style.lead: 'R'` stands him southpaw.
 
 A move is made from its own stance, or from the one he is in if the move can be made from it (a punch from any
 guard). With a two-handed weapon (or from kendo's, hasso's and jodan's guards) the left hand closes on the grip,
-kept out of his body as it goes. The moves are written for any sword: the banana broadsword stands in for the
-katana until there is one, and a two-handed blade is taken in both hands from the guards that call for it.
+kept out of his body as it goes. The moves are written for any sword, the katana ([weapons](weapons.md#katana)) above all, and a two-handed blade is
+taken in both hands from the guards that call for it.
 
 **Bows** (`BOWS`, `style.bow` or `state.bow`): `rei` (a standing bow of about thirty degrees, hands sliding down
 the thighs), `deep` (the formal bow, lower and held longer), `salute` (the fist in the palm at the chest, a nod)

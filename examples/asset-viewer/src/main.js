@@ -385,7 +385,7 @@ function animGroup(built) {
     if (!values.includes(options[name])) options[name] = values.default ?? values[0];
     select.value = options[name];
     select.onchange = () => { options[name] = numeric ? Number(select.value) : select.value; show(view.item); };
-    const label = ({ bladeMetal: 'Blade metal', hiltMetal: 'Hilt metal' })[name] ?? name.replace(/([A-Z])/g, ' $1');
+    const label = ({ bladeMetal: 'Blade metal', hiltMetal: 'Hilt metal', guard: 'Tsuba', hamon: 'Temper line' })[name] ?? name.replace(/([A-Z])/g, ' $1');
     $('detail').parentElement.after(el('div', { className: 'line opt' }, el('label', {}, label), select));
   }
 }
@@ -418,6 +418,12 @@ function colorRows(item) {
       ['Stain (bare wood if unset)', pal.stain, c.stain, (v) => { c.stain = v; }, () => { delete c.stain; }],
       ['Grip tape', pal.grip, c.gripColor, (v) => { c.gripColor = v; }, () => { delete c.gripColor; }],
       ['Finishing tape', pal.thread, c.threadColor, (v) => { c.threadColor = v; }, () => { delete c.threadColor; }],
+    ];
+  }
+  if (pal.kind === 'katana') {
+    return [
+      ['Ito (grip cord)', pal.grip, c.gripColor, (v) => { c.gripColor = v; }, () => { delete c.gripColor; }],
+      ['Ray skin', pal.thread, c.threadColor, (v) => { c.threadColor = v; }, () => { delete c.threadColor; }],
     ];
   }
   if (pal.kind === 'morningstar') {
@@ -516,7 +522,8 @@ function colorGroup(item) {
   const isMorningstar = item.palette.kind === 'morningstar';
   const isStaff = item.palette.kind === 'staff';
   const isBat = item.palette.kind === 'bat';
-  $('colordiverse').style.display = isStaff || isBat || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
+  const isKatana = item.palette.kind === 'katana';
+  $('colordiverse').style.display = isStaff || isBat || isKatana || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
   if (isWeapon || isMorningstar) {
     const metalOptions = isMorningstar ? [['metal', 'Head / haft metal']] : [['bladeMetal', 'Blade metal'], ['hiltMetal', 'Hilt metal']];
     for (const [key, label] of metalOptions) {
@@ -674,6 +681,14 @@ $('colorcopy').onclick = async () => {
       + (view.colors.threadColor ? ", threadColor: '" + view.colors.threadColor + "'" : '')
       + (wear ? ', wear: ' + wear : '') + ' });\n'
       + "man.hold(bat); // two-handed, by the tape: man.setStyle({ stance: 'batter', armed: 'R' })";
+  } else if (view.item.palette?.kind === 'katana') {
+    code = "import * as GFX from 'madness-engine/gfx';\n"
+      + "import { createKatana } from 'madness-engine/weapons';\n\n"
+      + "const katana = createKatana(GFX, { bladeMetal: '" + (options.bladeMetal ?? 'steel') + "', hiltMetal: '" + (options.hiltMetal ?? 'brass')
+      + "', guardMetal: '" + (options.guard ?? 'blackened iron') + "', hamon: " + ((options.hamon ?? 'notare') === 'none' ? 'false' : "'" + (options.hamon ?? 'notare') + "'")
+      + ", gripColor: '" + (view.colors.gripColor ?? view.item.palette.grip) + "'"
+      + (view.colors.threadColor ? ", threadColor: '" + view.colors.threadColor + "'" : '') + ' });\n'
+      + "man.hold(katana); // two-handed: man.setStyle({ stance: 'kendo', armed: 'R' }), then man.setStyle({ attack: 'men' })";
   } else if (view.item.palette?.kind === 'granite-weapon') {
     const factory = view.item.factory;
     const variable = view.item.name.toLowerCase().replace(/[^a-z0-9]+/g, '');

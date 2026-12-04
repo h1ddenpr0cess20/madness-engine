@@ -16,6 +16,7 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Krystal sword and dagger](#krystal-sword-and-dagger)
 - [Wizard staff](#wizard-staff)
 - [Baseball bat](#baseball-bat)
+- [Katana](#katana)
 - [Magic Egg Sword, Dagger and Greatsword](#magic-egg-sword-dagger-and-greatsword)
 - [Marc's family default finishes](#marcs-family-default-finishes)
 - [Banana dagger](#banana-dagger)
@@ -75,6 +76,7 @@ range follows their own measured reach.
 | Morningstar | one-handed | medium | 0.94 m |
 | Wizard staff | two-handed | ranged | not banded |
 | Baseball bat | two-handed | medium | 0.61 m |
+| Katana | two-handed | medium | 0.75 m |
 
 ```js
 import * as GFX from 'madness-engine/gfx';
@@ -379,6 +381,49 @@ Node) has no label. `bat.info` reports the dimensions, the wood and the weight.
 A human holds it by the tape in both hands, the right above the left, and the
 batter's stance and moves (`batter`, `swing`, `bunt`; see
 [people](people.md#fighting)) are written for it.
+
+## Katana
+
+`createKatana(GFX, options)` builds a katana at real size: a 70 cm blade (2.3 shaku) in a 27 cm hilt, 1.02 m
+overall, standing on the bottom of its kashira (the pommel cap) with the point up (+y), like the swords. Its edge is
+on the +x side, on the outside of the curve, and the point leans toward the back (-x), as a hardened edge makes a
+blade lean.
+
+- **The blade** is shinogi-zukuri, as nearly every katana is: a flat back (mune), the ridge (shinogi), the broad side
+  (hira), a bevel to the edge, and a point (kissaki) closed off by the yokote line. It is 30.5 mm wide and 7.2 mm
+  thick at the habaki, tapering to 21 mm and 4.8 mm where the kissaki starts, with a 17 mm sori (curve) that is
+  deepest low down (koshi-zori). Each of its seven faces is its own strip, so the ridge and the edge stay sharp. The
+  temper line (hamon) and the grain of the soft steel above it (ji-hada) are painted on its sides, with the haze
+  (nioi) and a bright thread of grains (nie) along the line and the line turning back at the point (boshi).
+- **The fittings**: the habaki (the collar that locks the blade in the scabbard, ribbed), two seppa, the tsuba (a
+  77 mm round plate with its two hitsu-ana openings, a rolled rim and a raised ring on each face), the fuchi and the
+  kashira.
+- **The grip** (tsuka) is an oval of wood wrapped in ray skin (a lattice of nodules, large among small), a menuki on
+  each face, and the cord (ito) crossing it diagonally, over and under, to leave a column of diamonds on each face
+  (hishimaki). The cord tucks under the kashira and the fuchi. A katana is about 100 000 triangles at the default
+  `detail`, most of them the cord; `detail: 0.5` halves the grip's and the blade's resolution.
+
+```js
+import { createKatana } from 'madness-engine/weapons';
+
+const katana = createKatana(GFX, { bladeMetal: 'steel', hiltMetal: 'brass', guardMetal: 'blackened iron', gripColor: '#17181c' });
+scene.add(katana.group);
+
+katana.setBladeMetal('titanium');     // any METALS finish; the blade is polished to under half the metal's roughness
+katana.setHiltMetal('gold');          // habaki, seppa, fuchi, kashira and menuki
+katana.setGuardMetal('bronze');       // the tsuba: any METALS finish, or the 'blackened iron' it is usually made of
+katana.setGripColor('#7a1f1f');       // the ito (the cord)
+katana.setThreadColor('#f0e6d0');     // the ray skin showing between the cord
+katana.setHamon('gunome');            // suguha, notare (default), gunome, choji, togari, midare; false for a plain blade
+```
+
+The temper line and the ray skin are painted on canvases, so a katana made where there is none (under Node) has a
+plain blade and a plain grip. The parts are on the object: `blade`, `habaki`, `tsuba`, `seppa`, `fuchi`, `kashira`,
+`handle`, `ito` and `menuki`, with `gripBounds`, `handleBounds` and `guardY` for fitting. `katana.info` reports the
+dimensions, the curve, the temper line and the guard.
+
+A human holds it in both hands, the right by the tsuba and the left at the kashira, and every sword stance and move
+(`kendo`, `hasso`, `jodan`, `iai`, `men`, `nukitsuke`, `chiburi`, `noto`; see [people](people.md#fighting)) suits it.
 
 ## Magic Egg Sword, Dagger and Greatsword
 

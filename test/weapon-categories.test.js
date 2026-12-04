@@ -47,6 +47,7 @@ const CASES = [
   ['createMorningstar', 'one-handed', 'medium'],
   ['createStaff', 'two-handed', 'ranged'],
   ['createBaseballBat', 'two-handed', 'medium'],
+  ['createKatana', 'two-handed', 'medium'],
   ['createBananaDagger', 'one-handed', 'short'],
   ['createBananaBroadsword', 'one-handed', 'medium'],
   ['createKrystalDagger', 'one-handed', 'short'],
