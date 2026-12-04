@@ -8,7 +8,8 @@ import { bones } from '../src/people/human/skeleton.js';
 import { moveHuman } from '../src/people/human/motion.js';
 import { BOWS as BOW_DATA, mirrorPose, STANCE_DATA } from '../src/people/human/martial.js';
 import { DANCES, DANCE_DATA } from '../src/people/human/dance.js';
-import { createBaseballBat, createKrystalSword } from '../src/weapons/index.js';
+import { createBaseballBat, createGreatsword, createKatana, createKrystalSword } from '../src/weapons/index.js';
+import { createPutter } from '../src/props/index.js';
 
 const posed = (sex, state, style = {}) => {
   const k = new Skeleton(bones(sex));
@@ -161,6 +162,28 @@ test('no stance, move or bow puts an arm through his body, man or woman, slim or
     for (const move of ['swing', 'bunt']) for (const t of [0.1, 0.22, 0.34, 0.42, 0.5, 0.62, 0.8, 0.9]) check(`${move}@${t} with the bat`, { clip: 'attack', t, time: 0 }, { attack: move });
     who.release('R');
   }
+});
+
+test('a weapon held in both hands keeps both arms out of his body through every swing, thrust and sweep', () => {
+  const worst = [];
+  for (const [sex, features, label] of [['male', { build: 'stocky' }, 'stocky'], ['female', { build: 'athletic' }, 'athletic'], ['female', { build: 'heavy' }, 'heavy']]) {
+    const who = createHuman(GFX, { detail: 0.5, sex, glasses: null, features });
+    for (const [name, make] of [['katana', createKatana], ['greatsword', createGreatsword], ['putter', createPutter]]) {
+      who.hold(make(GFX));
+      for (const move of ['slash', 'thrust', 'chop', 'smite', 'sweep', 'rising', 'men']) {
+        who.setStyle({ attack: move });
+        // Frame after frame, as a game poses it (the second hand follows the grip from one to the next).
+        for (let t = 0.04; t < 0.97; t += 0.04) {
+          who.pose({ clip: 'attack', t, time: 0 });
+          const d = who.armDepth();
+          const in_ = Math.max(d.L, d.R);
+          if (in_ >= 0.005) worst.push(`${sex} ${label} ${name} ${move}@${t.toFixed(2)}: an arm ${(in_ * 1000).toFixed(1)} mm in`);
+        }
+      }
+      who.release('R');
+    }
+  }
+  assert.deepEqual(worst, []);
 });
 
 test('every dance loops exactly, keeps its feet down and moves', () => {

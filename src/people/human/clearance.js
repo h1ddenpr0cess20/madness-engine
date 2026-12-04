@@ -271,14 +271,13 @@ function reachAt(prof, f, ang) {
   const { r, n } = prof;
   const fb = f - 0.5, b0 = Math.floor(fb), wb = fb - b0;
   const fs = ((ang / (Math.PI * 2)) * SECTORS % SECTORS + SECTORS) % SECTORS, s0 = Math.floor(fs), ws = fs - s0;
-  let sum = 0, w = 0;
-  for (const [b, kb] of [[b0, 1 - wb], [b0 + 1, wb]]) {
-    const bb = Math.max(0, Math.min(n - 1, b));
-    for (const [s, ks] of [[s0 % SECTORS, 1 - ws], [(s0 + 1) % SECTORS, ws]]) {
-      const v = r[bb * SECTORS + s], k = kb * ks;
-      if (v > 0 && k > 0) { sum += v * k; w += k; }
-    }
-  }
+  const sa = s0 % SECTORS, sb = (s0 + 1) % SECTORS;
+  const ba = Math.max(0, Math.min(n - 1, b0)) * SECTORS, bb = Math.max(0, Math.min(n - 1, b0 + 1)) * SECTORS;
+  let sum = 0, w = 0, v, k;
+  v = r[ba + sa]; k = (1 - wb) * (1 - ws); if (v > 0 && k > 0) { sum += v * k; w += k; }
+  v = r[ba + sb]; k = (1 - wb) * ws; if (v > 0 && k > 0) { sum += v * k; w += k; }
+  v = r[bb + sa]; k = wb * (1 - ws); if (v > 0 && k > 0) { sum += v * k; w += k; }
+  v = r[bb + sb]; k = wb * ws; if (v > 0 && k > 0) { sum += v * k; w += k; }
   return w > 0 ? sum / w : 0;
 }
 
@@ -414,10 +413,11 @@ export function clearArms(skeleton, body, pivots, sides = ['L', 'R'], most = 0.6
   return moved;
 }
 
-/** How far each arm (by side) of `skeleton`, as posed, is inside `body`, beyond what it may be: 0 when clear. */
-export function armDepth(skeleton, body, { spots = false } = {}) {
+/** How far each arm (by side, or only those in `only`) of `skeleton`, as posed, is inside `body`, beyond what it may be: 0 when clear. */
+export function armDepth(skeleton, body, { spots = false, only = null } = {}) {
   const M = skeleton.matrices, out = {};
   for (const [S, arm] of Object.entries(body.arms)) {
+    if (only && !only.includes(S)) continue;
     const each = arm.spots.map((s) => depth(body, M, apply(M, s.bone, s.p), s.r) - s.allow);
     out[S] = spots ? each : Math.max(0, ...each);
   }
