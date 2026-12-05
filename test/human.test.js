@@ -296,8 +296,10 @@ test('socks are under the sneakers, and the shoes hide them', () => {
 test('sunglasses sit on his face and move with his head', async () => {
   const { SUNGLASSES } = await import('../src/people/index.js');
   const him = createHuman(GFX, { detail: 0.5 });
-  assert.equal(him.glasses, 'aviator', 'he wears aviators unless told otherwise');
+  assert.equal(him.glasses, null, 'he wears no sunglasses unless chosen');
   const mesh = () => him.group.children.find((c) => c.name === 'human sunglasses');
+  assert.equal(mesh(), undefined);
+  him.setGlasses('aviator');
   const b = boundsOf(mesh().geometry.attributes.position);
   assert.ok(b.min[1] > 1.58 && b.max[1] < 1.72, 'at the height of his eyes');
   assert.ok(b.max[2] > 0.16 && b.max[2] < 0.2, 'just in front of his face');

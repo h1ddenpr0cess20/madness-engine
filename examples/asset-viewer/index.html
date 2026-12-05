@@ -11,9 +11,24 @@
       button, select, input, textarea { font: inherit; color: inherit; background: #1d2230; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
       button { cursor: pointer; } button:hover { border-color: var(--accent); }
       button.on { background: var(--accent); color: #0b1020; border-color: var(--accent); }
-      #app { display: grid; grid-template-columns: 280px 1fr 300px; height: 100%; }
+      #app { display: grid; grid-template-columns: clamp(185px, 20vw, 280px) minmax(0, 1fr) 310px; height: 100%; }
       aside { background: var(--panel); display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-      aside.right { border-right: 0; border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; gap: 12px; }
+      aside.right { border-right: 0; border-left: 1px solid var(--line); min-width: 0; }
+      [hidden] { display: none !important; }
+      :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      #librarytoggle { display: none; }
+      .inspector-tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+      .inspector-tabs button { flex: 1; padding: 6px 4px; background: transparent; border-color: transparent; color: var(--dim); }
+      .inspector-tabs button[aria-selected=true] { background: #25304a; border-color: #34456a; color: var(--text); font-weight: 600; }
+      .inspector-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+      .inspector-panel { padding: 12px; display: grid; align-content: start; gap: 14px; }
+      #animgroup { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); }
+      #animgroup select { width: 100%; }
+      #animgroup label { color: var(--dim); }
+      .disclosure { border: 1px solid var(--line); border-radius: 7px; }
+      .disclosure summary { cursor: pointer; padding: 8px 10px; color: var(--text); font-weight: 550; }
+      .disclosure[open] > summary { border-bottom: 1px solid var(--line); }
+      .disclosure-body { display: grid; gap: 7px; padding: 9px 10px; }
       .tools { padding: 10px; display: grid; gap: 6px; border-bottom: 1px solid var(--line); }
       .tools input, .tools select { width: 100%; }
       #list { overflow-y: auto; flex: 1; }
@@ -25,7 +40,7 @@
       #host { position: absolute; inset: 0; } #host canvas { width: 100%; height: 100%; display: block; }
       #title { position: absolute; left: 14px; top: 10px; pointer-events: none; text-shadow: 0 1px 3px #000; }
       #title b { font-size: 18px; } #title span { color: var(--dim); }
-      #views { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; max-width: 94%; }
+      #views { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); }
       #views button { background: #151922cc; backdrop-filter: blur(4px); }
       #busy { position: absolute; inset: 0; display: none; place-items: center; background: #0d0f14aa; font-size: 16px; }
       #sheet { position: absolute; inset: 0; display: none; background: #0d0f14f2; padding: 16px; overflow: auto; }
@@ -47,18 +62,34 @@
       #colorrows input[type=color] { padding: 0; width: 34px; height: 22px; }
       #colorrows .swatchrow button { padding: 0; width: 22px; height: 22px; visibility: hidden; }
       #colorrows .swatchrow.changed button { visibility: visible; }
-      #itemuirows input[type=range] { flex: 1; min-width: 90px; } #itemuirows input[type=text], #itemuirows textarea { flex: 1; min-width: 0; }
-      #itemuirows .line > label:first-child { min-width: 64px; } #itemuirows .heading { margin-top: 8px; color: var(--dim); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; } #itemuirows textarea { min-height: 84px; }
+      .control-list { display: grid; gap: 6px; }
+      .field { display: grid; grid-template-columns: minmax(76px, .8fr) minmax(0, 1.6fr); align-items: center; gap: 8px; }
+      .field > label { color: var(--dim); }
+      .field > select { width: 100%; }
+      .field > input:not([type=checkbox]) { min-width: 0; }
+      .field > input[type=checkbox] { justify-self: start; }
+      .field > .slider-control { display: flex; align-items: center; gap: 5px; min-width: 0; }
+      .slider-control input { flex: 1; min-width: 0; width: 100%; padding: 0; }
+      .control-list .heading { margin: 6px 0 0; color: var(--dim); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+      .control-list textarea { min-height: 84px; }
       kbd { background: #1d2230; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; }
-      @media (max-width: 900px) { #app { grid-template-columns: 1fr; grid-template-rows: 200px 1fr 220px; } aside { border: 0; } aside.right { border-top: 1px solid var(--line); } }
+      @media (max-width: 760px) {
+        #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(145px, 40dvh); }
+        aside { border: 0; }
+        aside.right { border-left: 0; border-top: 1px solid var(--line); }
+        #librarytoggle { display: block; margin: 5px 8px; text-align: left; }
+        #library:not(.expanded) :is(.tools, #list) { display: none; }
+        #library.expanded #list { max-height: 18dvh; }
+      }
     </style>
   </head>
   <body>
     <div id="app">
-      <aside>
-        <div class="tools">
-          <input id="search" type="search" placeholder="Search…  ( / )" />
-          <select id="category"></select>
+      <aside id="library" aria-label="Asset library">
+        <button id="librarytoggle" aria-controls="libraryfilters list" aria-expanded="false">Browse assets</button>
+        <div class="tools" id="libraryfilters">
+          <input id="search" aria-label="Search assets" type="search" placeholder="Search assets…  ( / )" />
+          <select id="category" aria-label="Asset category"></select>
           <div class="line" style="white-space:nowrap"><label><input id="onlyflagged" type="checkbox" /> flagged only</label> </div>
           <div id="count" style="color:var(--dim)"></div>
         </div>
@@ -71,58 +102,89 @@
         <div id="busy">Baking…</div>
         <div id="sheet"></div>
       </main>
-      <aside class="right">
-        <button id="flagbtn">⚑ Flag for fixing (F)</button>
-        <div class="group" id="flagform" style="display:none">
-          <div class="chips" id="reasons"></div>
-          <button id="pin">Pin this angle</button>
-          <div class="group"><h3>Marked areas</h3><div id="marks" style="display:grid;gap:4px"></div><div style="color:var(--dim)" id="markhint">Turn on Mark areas (M), then click the model.</div></div>
-          <textarea id="note" placeholder="What's wrong with it?"></textarea>
+      <aside class="right" aria-label="Asset inspector">
+        <div id="animgroup" hidden>
+          <label for="clip">Preview</label><select id="clip"></select><button id="pause" title="Play or pause (Space)">Pause</button>
         </div>
-        <div class="group"><h3>View</h3>
-          <div class="line"><button id="turn">Turntable (T)</button><button id="sheetbtn">All angles (C)</button><button id="gridbtn">Grid (G)</button></div>
-          <div class="line"><button id="markbtn">Mark areas (M)</button><label>Size</label><input id="marksize" type="range" min="0.02" max="0.5" step="0.01" value="0.12" style="width:90px" /></div>
-          <div class="line"><label>Background</label><select id="bg"><option value="#0b0e1d">Dark</option><option value="#6b7280">Mid gray</option><option value="#d8d8d8">Light</option><option value="#12c24a">Green</option></select></div>
+        <div class="inspector-tabs" role="tablist" aria-label="Inspector">
+          <button id="tab-model" type="button" role="tab" aria-controls="panel-model" aria-selected="true">Model</button>
+          <button id="tab-motion" type="button" role="tab" aria-controls="panel-motion" aria-selected="false" tabindex="-1" hidden>Motion</button>
+          <button id="tab-view" type="button" role="tab" aria-controls="panel-view" aria-selected="false" tabindex="-1">View</button>
+          <button id="tab-review" type="button" role="tab" aria-controls="panel-review" aria-selected="false" tabindex="-1">Review</button>
         </div>
-        <div class="group"><h3>Lighting</h3>
-          <div class="line" id="moodrow"><label>Mood</label><select id="mood" style="max-width:170px"></select></div>
-          <div class="line"><label>Key</label><input id="keyi" type="range" min="0" max="6" step="0.05" value="1" style="width:110px" /><input id="keyc" type="color" value="#ffffff" style="padding:0;width:30px" /></div>
-          <div class="line"><label>Sun turn</label><input id="keyaz" type="range" min="-180" max="180" step="1" value="0" style="width:120px" /></div>
-          <div class="line"><label>Sun height</label><input id="keyel" type="range" min="5" max="90" step="1" value="60" style="width:120px" /></div>
-          <div class="line"><label>Ambient</label><input id="ambi" type="range" min="0" max="3" step="0.05" value="1" style="width:120px" /></div>
-          <div class="line"><label>Fill</label><input id="filli" type="range" min="0" max="2" step="0.05" value="0.5" style="width:120px" /></div>
-          <div class="line"><label><input id="shadows" type="checkbox" checked /> Shadows</label><button id="lightreset">Reset light</button></div>
+        <div id="err" role="alert"></div>
+        <div class="inspector-scroll" id="inspectorscroll">
+          <section class="inspector-panel" id="panel-model" role="tabpanel" aria-labelledby="tab-model" tabindex="0">
+            <div class="group" id="itemui" hidden>
+              <div id="itemuirows" class="control-list"></div>
+              <details class="disclosure" id="modelsettings">
+                <summary>Model settings</summary>
+                <div class="disclosure-body control-list">
+                  <div class="field" id="detailrow"><label for="detail">Detail</label><select id="detail"><option value="1">Near (1×)</option><option value="0.5">Far (0.5×)</option><option value="1.5">Fine (1.5×)</option></select></div>
+                  <div id="itemoptions" class="control-list"></div>
+                  <button id="itemreset" title="Reset this model’s options, colors and controls (R)">Reset model</button>
+                </div>
+              </details>
+            </div>
+            <div class="group" id="togglegroup" style="display:none"><h3>Inside</h3>
+              <div class="line"><label><input id="mistbox" type="checkbox" checked /> Mist</label></div>
+            </div>
+            <div class="group" id="colorgroup" style="display:none"><h3>Colors &amp; design</h3>
+              <label id="bowlingdesignrow" class="line" style="display:none;justify-content:space-between"><span>Surface pattern</span><select id="bowlingdesign"><option value="marble">Classic marble</option><option value="spiral">Spiral ribbons</option><option value="flame">Flame ribbons</option><option value="split">Two-tone split</option><option value="blotch">Blotchy marble</option><option value="solid">Solid</option></select></label>
+              <div id="weaponmetalrows" style="display:none;gap:6px"></div>
+              <div id="colorrows" style="display:grid;gap:5px"></div>
+              <button id="colorapply" disabled style="width:100%;font-weight:600">Applied</button>
+              <div class="line"><button id="colordiverse" title="Randomize skin, hair and eye colors">Randomize</button><button id="colorreset">Reset colors</button><button id="colorcopy">Copy code</button></div>
+              <div style="color:var(--dim)" id="colorhint">Changes take effect when you press Apply.</div>
+            </div>
+          </section>
+          <section class="inspector-panel" id="panel-motion" role="tabpanel" aria-labelledby="tab-motion" tabindex="0" hidden>
+            <div class="group"><h3>Playback</h3>
+              <div class="field"><label for="speed">Speed</label><div class="slider-control"><input id="speed" type="range" min="0" max="2" step="0.05" value="1" /><output id="speedvalue" for="speed">1×</output></div></div>
+            </div>
+            <div id="motionuirows" class="control-list"></div>
+          </section>
+          <section class="inspector-panel" id="panel-view" role="tabpanel" aria-labelledby="tab-view" tabindex="0" hidden>
+            <div class="group"><h3>View</h3>
+              <div class="line"><button id="turn">Turntable (T)</button><button id="sheetbtn">All angles (C)</button><button id="gridbtn">Grid (G)</button></div>
+              <div class="field"><label for="bg">Background</label><select id="bg"><option value="#0b0e1d">Dark</option><option value="#6b7280">Mid gray</option><option value="#d8d8d8">Light</option><option value="#12c24a">Green</option></select></div>
+            </div>
+            <div class="group"><h3>Lighting</h3>
+              <div class="field" id="moodrow"><label for="mood">Mood</label><select id="mood"></select></div>
+              <div class="field"><label for="keyi">Key light</label><div class="slider-control"><input id="keyi" type="range" min="0" max="6" step="0.05" value="1" /><input id="keyc" aria-label="Key light color" type="color" value="#ffffff" style="padding:0;width:30px;flex:none" /></div></div>
+              <div class="field"><label for="keyaz">Sun turn</label><input id="keyaz" type="range" min="-180" max="180" step="1" value="0" /></div>
+              <div class="field"><label for="keyel">Sun height</label><input id="keyel" type="range" min="5" max="90" step="1" value="60" /></div>
+              <div class="field"><label for="ambi">Ambient</label><input id="ambi" type="range" min="0" max="3" step="0.05" value="1" /></div>
+              <div class="field"><label for="filli">Fill</label><input id="filli" type="range" min="0" max="2" step="0.05" value="0.5" /></div>
+              <div class="line"><label><input id="shadows" type="checkbox" checked /> Shadows</label><button id="lightreset">Reset light</button></div>
+            </div>
+            <div class="group" id="capturegroup"><h3>Capture</h3>
+              <div class="line"><button id="shotbtn" title="Save the view as a PNG (P)">Screenshot (P)</button><button id="gifbtn" title="Record an animated GIF (V)">Record GIF (V)</button></div>
+              <div class="field"><label for="capmode">GIF of</label><select id="capmode"><option value="animation">The animation</option><option value="turntable">A full turn</option></select></div>
+              <div class="line"><label for="capsize">Width</label><select id="capsize"><option value="320">320</option><option value="480" selected>480</option><option value="640">640</option><option value="800">800</option></select><label for="capfps">Frames/s</label><select id="capfps"><option value="10">10</option><option value="15" selected>15</option><option value="20">20</option><option value="25">25</option></select></div>
+              <div class="line"><label for="capsecs">Seconds</label><input id="capsecs" type="number" min="0.5" max="12" step="0.1" value="1.6" style="width:72px" /><span style="color:var(--dim)" id="capstatus" role="status"></span></div>
+              <div id="capresult" style="display:none;gap:6px"><img id="capimg" alt="" style="max-width:100%;border-radius:6px;border:1px solid var(--line)" /><div class="line"><a id="capsave" style="color:var(--accent)">Save</a><span style="color:var(--dim)" id="capinfo"></span></div></div>
+            </div>
+            <details class="disclosure"><summary>Keyboard shortcuts</summary><div class="disclosure-body" style="color:var(--dim)"><kbd>J</kbd>/<kbd>K</kbd> next / previous · <kbd>1</kbd>–<kbd>8</kbd> views · <kbd>Space</kbd> play / pause · <kbd>F</kbd> flag · <kbd>T</kbd> turntable · <kbd>C</kbd> all angles · <kbd>P</kbd> screenshot · <kbd>V</kbd> record a GIF · <kbd>M</kbd> mark areas · <kbd>R</kbd> reset the model · <kbd>/</kbd> search. Drag to orbit, wheel to zoom, right-drag to pan.</div></details>
+          </section>
+          <section class="inspector-panel" id="panel-review" role="tabpanel" aria-labelledby="tab-review" tabindex="0" hidden>
+            <div class="group"><h3>Current asset</h3>
+              <button id="flagbtn">⚑ Flag for fixing (F)</button>
+              <div class="line"><button id="markbtn" aria-pressed="false">Mark areas (M)</button><label for="marksize">Size</label><input id="marksize" type="range" min="0.02" max="0.5" step="0.01" value="0.12" style="width:90px" /></div>
+              <div class="group" id="flagform" style="display:none">
+                <div class="chips" id="reasons"></div>
+                <button id="pin">Pin this angle</button>
+                <div class="group"><h3>Marked areas</h3><div id="marks" style="display:grid;gap:4px"></div><div style="color:var(--dim)" id="markhint">Turn on Mark areas (M), then click the model.</div></div>
+                <textarea id="note" aria-label="Flag notes" placeholder="What's wrong with it?"></textarea>
+              </div>
+            </div>
+            <div class="group"><h3>Flags</h3>
+              <div class="line"><button id="copyflags">Copy flags</button><button id="dlflags">Download JSON</button></div>
+              <div id="flagsummary" style="color:var(--dim)"></div>
+            </div>
+            <details class="disclosure"><summary>Asset info</summary><div class="disclosure-body"><dl class="stats" id="stats"></dl></div></details>
+          </section>
         </div>
-        <div class="group" id="togglegroup" style="display:none"><h3>Inside</h3>
-          <div class="line"><label><input id="mistbox" type="checkbox" checked /> Mist</label></div>
-        </div>
-        <div class="group" id="colorgroup" style="display:none"><h3>Colors &amp; design</h3>
-          <label id="bowlingdesignrow" class="line" style="display:none;justify-content:space-between"><span>Surface pattern</span><select id="bowlingdesign"><option value="marble">Classic marble</option><option value="spiral">Spiral ribbons</option><option value="flame">Flame ribbons</option><option value="split">Two-tone split</option><option value="blotch">Blotchy marble</option><option value="solid">Solid</option></select></label>
-          <div id="weaponmetalrows" style="display:none;gap:6px"></div>
-          <div id="colorrows" style="display:grid;gap:5px"></div>
-          <button id="colorapply" disabled style="width:100%;font-weight:600">Applied</button>
-          <div class="line"><button id="colordiverse" title="A skin tone, hair and eyes from the palettes (diverse() in characters/person.js)">Randomize</button><button id="colorreset">Reset</button><button id="colorcopy">Copy code</button></div>
-          <div style="color:var(--dim)" id="colorhint">The same model in other colors: <code>variant()</code>. Choices are applied (re-baked) when you press Apply. Hair also dyes beards and crests.</div>
-        </div>
-        <div class="group" id="itemui" style="display:none"><h3>Item</h3><div class="line" style="margin-bottom:6px"><button id="itemreset" title="Everything about this model as it first came: its options, colors, metals and controls (R)">Reset to defaults</button></div><div id="itemuirows" style="display:grid;gap:6px"></div></div>
-        <div class="group" id="animgroup"><h3>Animation</h3>
-          <div class="line"><select id="clip"></select><button id="pause">Pause (Space)</button></div>
-          <div class="line"><label>Speed</label><input id="speed" type="range" min="0" max="2" step="0.05" value="1" /></div>
-          <div class="line"><label>Detail</label><select id="detail"><option value="1">1 (near)</option><option value="0.5">0.5 (far)</option><option value="1.5">1.5 (fine)</option></select></div>
-        </div>
-        <div class="group" id="capturegroup"><h3>Capture</h3>
-          <div class="line"><button id="shotbtn" title="Save the view as a PNG (P)">Screenshot (P)</button><button id="gifbtn" title="Record an animated GIF (V)">Record GIF (V)</button></div>
-          <div class="line"><label>GIF of</label><select id="capmode"><option value="animation">the animation</option><option value="turntable">a full turn</option></select></div>
-          <div class="line"><label>Width</label><select id="capsize"><option value="320">320</option><option value="480" selected>480</option><option value="640">640</option><option value="800">800</option></select><label>Frames/s</label><select id="capfps"><option value="10">10</option><option value="15" selected>15</option><option value="20">20</option><option value="25">25</option></select></div>
-          <div class="line"><label>Seconds</label><input id="capsecs" type="number" min="0.5" max="12" step="0.1" value="1.6" style="width:72px" /><span style="color:var(--dim)" id="capstatus"></span></div>
-          <div id="capresult" style="display:none;gap:6px"><img id="capimg" alt="" style="max-width:100%;border-radius:6px;border:1px solid var(--line)" /><div class="line"><a id="capsave" style="color:var(--accent)">Save</a><span style="color:var(--dim)" id="capinfo"></span></div></div>
-        </div>
-        <div class="group"><h3>Info</h3><dl class="stats" id="stats"></dl><div id="err"></div></div>
-        <div class="group"><h3>Flags</h3>
-          <div class="line"><button id="copyflags">Copy for Claude</button><button id="dlflags">Download JSON</button></div>
-          <div id="flagsummary" style="color:var(--dim)"></div>
-        </div>
-        <div class="group"><h3>Keys</h3><div style="color:var(--dim)"><kbd>J</kbd>/<kbd>K</kbd> next / previous · <kbd>1</kbd>–<kbd>8</kbd> views · <kbd>F</kbd> flag · <kbd>T</kbd> turntable · <kbd>C</kbd> all angles · <kbd>P</kbd> screenshot · <kbd>V</kbd> record a GIF · <kbd>M</kbd> mark areas · <kbd>R</kbd> reset the model · <kbd>/</kbd> search. Drag to orbit, wheel to zoom, right-drag to pan.</div></div>
       </aside>
     </div>
     <script type="module" src="/src/main.js"></script>
