@@ -1,5 +1,6 @@
 import { Skeleton, skinDual } from '../models/rig.js';
-import { assemble, cross, len, Part, sub } from './human/kit.js';
+import { assemble, caster, cross, len, Part, sub } from './human/kit.js';
+import { SHIRT_Z } from './human/clothes.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
 import { fitData, fitPoint, hang, wrap } from './human/fit.js';
 import { buildEyes, buildMouth, withLipCorners } from './human/head.js';
@@ -234,14 +235,12 @@ function fitted(key, sex, make) {
   return builds.get(k);
 }
 
-/** The garments worn on the trunk, which hang off a bust: how freely each does (the bra, close, is wrapped over it instead: see wrap). */
-// (Her t-shirt and bomber are fitted: under the bust they come back in to her waist, bridging only just below it;
-// the bomber never comes in faster than the shirt under it.)
+/** How garments bridge the contours of the female torso. */
 const HANGS = {
   bra: { ball: 0.05, hem: 0.015 },
-  tshirt: { down: 0.35, across: 0.35, up: 1.4 },
-  jacket: { down: 0.35, across: 0.3, up: 1.2 },
-  jacketZipped: { down: 0.35, across: 0.3, up: 1.2 },
+  tshirt: { ball: 0.06 },
+  jacket: { ball: 0.06 },
+  jacketZipped: { ball: 0.06 },
   ...OUTFIT_HANGS,
 };
 
@@ -290,7 +289,8 @@ const DEFAULT_LOOK = Object.freeze({
  * edges, and whether it is rough-woven (it takes the t-shirt's weave for its bump).
  */
 const FABRICS = Object.freeze({
-  wool: { rough: 0.85, sheen: 0.3, weave: 'twill', stripe: true }, poplin: { rough: 0.8, sheen: 0.5, weave: 'plain' }, tie: { rough: 0.45, sheen: 0.9, weave: 'twill' }, tank: { rough: 0.9, sheen: 0.7, weave: 'knit', scale: 0.00015 },
+  wool: { rough: 0.85, sheen: 0.3, weave: 'twill', stripe: true }, poplin: { rough: 0.8, sheen: 0.5, weave: 'plain' }, tie: { rough: 0.5, sheen: 0.55, weave: 'twill', scale: 0.00015 }, tank: { rough: 0.9, sheen: 0.7, weave: 'knit', scale: 0.00015 },
+  woolFacing: { of: 'wool', rough: 0.8, sheen: 0.25, weave: 'twill', scale: 0.00012 },
   knit: { rough: 0.95, sheen: 0.8, weave: 'knit', scale: 0.0007 }, knitRib: { of: 'knit', rough: 0.95, sheen: 0.8 }, knitRibTrim: { of: 'knit', rough: 0.95, sheen: 0.8, tile: true },
   hoodie: { rough: 0.95, sheen: 0.7, weave: 'felt', scale: 0.0006 }, hoodieRib: { of: 'hoodie', rough: 0.95, sheen: 0.7 }, hoodieRibTrim: { of: 'hoodie', rough: 0.95, sheen: 0.7, tile: true },
   gi: { rough: 0.9, sheen: 0.5, weave: 'coarse', scale: 0.0005 }, canvas: { rough: 0.9, sheen: 0.3, weave: 'coarse', scale: 0.0005 }, dress: { rough: 0.5, sheen: 0.8, weave: 'plain', scale: 0.0002 }, belt: { rough: 0.8, sheen: 0.4, weave: 'coarse' },
@@ -824,7 +824,23 @@ export function createHuman(GFX, options = {}) {
     else {
       const start = kind === 'brows' ? thickenBrows(src.position, shape.browThickness) : src.position.slice();
       const k = kind === 'glasses' ? 24 : kind === 'hair' ? 6 : 4;
-      m.data = { ...src, position: carried(src, shape.delta, { k, into: start, sex, trunk: kind === 'hair' }) };
+      let position = start;
+      if (src.morphIndex && src.morphLevel) {
+        // A skinShell point knows which skin vertex (or edge) it came from. Carry it with that exact
+        // surface point, rather than averaging unrelated nearby vertices across a crease or seam.
+        if (src.morphLevel.some((level) => level === 255)) {
+          position = carried(src, shape.delta, { k, into: start, sex, trunk: kind === 'hair' });
+        }
+        const offsets = new Map([[0, shape.delta]]);
+        for (let v = 0; v < src.count; v++) {
+          const level = src.morphLevel[v];
+          if (level === 255) continue;
+          if (!offsets.has(level)) offsets.set(level, levelOffsets(shape.delta, level));
+          const delta = offsets.get(level), a = src.morphIndex[v * 2], b = src.morphIndex[v * 2 + 1], t = src.morphMix[v], o = v * 3;
+          for (let axis = 0; axis < 3; axis++) position[o + axis] = start[o + axis] + delta[a * 3 + axis] * (1 - t) + delta[b * 3 + axis] * t;
+        }
+      } else position = carried(src, shape.delta, { k, into: start, sex, trunk: kind === 'hair' });
+      m.data = { ...src, position };
     }
     m.position.array.set(m.data.position);
     m.normal.array.set(m.data.normal);
@@ -1007,6 +1023,7 @@ export function createHuman(GFX, options = {}) {
     worn.set(name, { garment: g, mesh: make(name, g) });
     refitOver(g.layer);
     refit();
+    correctFlowingRest();
     if (last) pose(last);
     return api;
   }
@@ -1029,12 +1046,14 @@ export function createHuman(GFX, options = {}) {
     for (const kind of ['hair', 'beard', 'brows']) if (groomed[kind]) fit(groomed[kind].mesh, kind);
     if (glasses) fit(glasses.mesh, 'glasses');
     for (const [name, w] of worn) fit(w.mesh, name);
+    correctFlowingRest();
     if (last) pose(last);
   }
 
   function remove(name) {
     if (!unwear(name)) return api;
     refit();
+    correctFlowingRest();
     if (last) pose(last);
     return api;
   }
@@ -1440,27 +1459,133 @@ export function createHuman(GFX, options = {}) {
   }
   const drawnOf = new WeakMap();
 
-  /**
-   * What is worn over his seat kept outside what is under it. A shirt's or a
-   * jacket's tail hangs from his hips (clothes.js: hangFromHips), but as he
-   * sits, or lifts a knee high, the seat and the tops of his thighs swell out
-   * under it: each tail's cloth there that would be under the cloth beneath
-   * it is pushed back out over it, by as little as it takes.
-   */
+  /** Keep fitted cloth outside the posed skin where the seat and legs press against it. */
   function clearTails() {
-    const bend = Math.max(...['thighL', 'thighR'].map((n) => Math.abs(skeleton.pose[skeleton.index.get(n)].rot[0])));
-    if (bend < TAIL.bend) return;
-    tailLayers(clearTail);
+    const turn = Math.max(...['thighL', 'thighR'].map((n) => Math.hypot(...skeleton.pose[skeleton.index.get(n)].rot)));
+    const hipTurn = Math.hypot(...skeleton.pose[skeleton.index.get('hips')].rot);
+    tailLayers((m, list, under, outermost) => {
+      const flowing = /(?:skirt|dress)/i.test(m.mesh.name);
+      if (turn >= TAIL.bend || (flowing && hipTurn >= 0.12)) clearTail(m, list, under, outermost);
+    });
+  }
+
+  const uncorrectedRest = new WeakMap();
+
+  /** Correct the skirt and dress shape at rest from the original fitted pattern. */
+  function correctFlowingRest() {
+    if (![...worn.values()].some(({ mesh }) => /(?:skirt|dress)/i.test(mesh.mesh.name))) return;
+    skeleton.reset();
+    skeleton.compute();
+    for (const m of [body, ...[...worn.values()].map((w) => w.mesh)]) {
+      // Rebuilding the outfit starts from the fit before the last clearance pass.
+      m.data = uncorrectedRest.get(m.data) ?? m.data;
+      skinDual(m.data, skeleton, m.position.array, m.normal.array, drawn(m));
+      m.position.needsUpdate = true;
+      m.normal.needsUpdate = true;
+    }
+    tailLayers((m, list, under, outermost) => {
+      if (!/(?:skirt|dress)/i.test(m.mesh.name)) return;
+      const original = m.data;
+      if (/skirt$/i.test(m.mesh.name)) {
+        clearSkirtRest(m, list, under);
+        closeSkirtSeams(m);
+      } else clearTail(m, list, under, outermost);
+      // Freeze the corrected rest shape in its own buffer. Posing writes into m.position each frame.
+      const position = original.position.slice();
+      const posed = m.position.array;
+      for (const v of list) {
+        const i = v * 3;
+        position[i] = posed[i];
+        position[i + 1] = posed[i + 1];
+        position[i + 2] = posed[i + 2];
+      }
+      m.data = { ...original, position };
+      uncorrectedRest.set(m.data, original);
+    });
+  }
+
+  const skirtSeams = new WeakMap();
+
+  /** The two copies of a texture seam can receive different collision pushes. Keep them at one position. */
+  function closeSkirtSeams(m) {
+    const source = m.source;
+    let seam = skirtSeams.get(source);
+    if (!seam) {
+      const left = new Map();
+      seam = [];
+      const { uv, position } = source;
+      const at = (i) => `${position[i]},${position[i + 1]},${position[i + 2]}`;
+      for (let v = 0; v < source.count; v++) if (uv[v * 2] === 0) left.set(at(v * 3), v * 3);
+      for (let v = 0; v < source.count; v++) {
+        if (uv[v * 2] !== 1) continue;
+        const i = v * 3, j = left.get(at(i));
+        if (j !== undefined) seam.push(i, j);
+      }
+      skirtSeams.set(source, seam);
+    }
+    const P = m.position.array;
+    for (let n = 0; n < seam.length; n += 2) {
+      const a = seam[n], b = seam[n + 1];
+      for (let axis = 0; axis < 3; axis++) P[a + axis] = P[b + axis] = (P[a + axis] + P[b + axis]) * 0.5;
+    }
+  }
+
+  /** At rest, measure the outside of the hips and underlayers along each bearing of the skirt. */
+  function clearSkirtRest(m, list, under) {
+    const surfaces = under.map((layer) => {
+      const idx = [], source = layer.geometry.index.array;
+      const zones = layer.data.zones;
+      for (let i = 0; i < source.length; i += 3) {
+        const a = source[i], z = zones[a]?.on ?? zones[a]?.zone;
+        if (z !== 'arm' && z !== 'hand') idx.push(a, source[i + 1], source[i + 2]);
+      }
+      return caster({ pos: layer.position.array, idx, weights: Array(layer.data.count).fill({}) });
+    });
+    const P = m.position.array, outer = 0.6, gap = 0.007;
+    const lift = new Float32Array(list.length);
+    list.forEach((v, n) => {
+      const i = v * 3, x = P[i], y = P[i + 1], z = P[i + 2] - SHIRT_Z;
+      const r = Math.hypot(x, z);
+      if (!r || r >= outer) return;
+      const dx = x / r, dz = z / r;
+      for (const cast of surfaces) {
+        const hit = cast([dx * outer, y, SHIRT_Z + dz * outer], [-dx, 0, -dz], outer - r + gap);
+        if (hit) lift[n] = Math.max(lift[n], outer - hit.dist + gap - r);
+      }
+    });
+    // Ease the lift into neighboring cloth without reducing clearance at the points we measured.
+    const { start, ring } = ringsOf(m, list);
+    for (let pass = 0; pass < 4; pass++) {
+      const previous = lift.slice();
+      for (let n = 0; n < list.length; n++) {
+        const count = start[n + 1] - start[n];
+        if (!count) continue;
+        let sum = 0;
+        for (let j = start[n]; j < start[n + 1]; j++) sum += previous[ring[j]];
+        lift[n] = Math.max(previous[n], sum / count);
+      }
+    }
+    list.forEach((v, n) => {
+      if (!lift[n]) return;
+      const i = v * 3, r = Math.hypot(P[i], P[i + 2] - SHIRT_Z);
+      const scale = lift[n] / r;
+      P[i] += P[i] * scale;
+      P[i + 2] += (P[i + 2] - SHIRT_Z) * scale;
+    });
   }
 
   /** The skin and what is worn over it that fits, from the inside out: `each(mesh, its tail, what is under it)` for each tail over something. */
   function tailLayers(each) {
     // (The skin first, where it shows: between a waistband and a hem.)
     const layers = [{ mesh: body, garment: null }, ...[...worn.values()].filter((w) => w.garment.fits).sort((a, b) => a.garment.layer - b.garment.layer)];
+    const briefs = worn.get('briefs')?.mesh;
     const under = [];
     for (const w of layers) {
       const m = w.mesh, list = tailOf(m);
-      if (tails.has(w.garment) && under.length) each(m, list, under, w === layers[layers.length - 1]);
+      if (tails.has(w.garment) && under.length) {
+        const support = briefs && /(?:skirt|dress)/i.test(m.mesh.name) ? [under[0], briefs, ...under.slice(1)] : under;
+        each(m, list, support, w === layers[layers.length - 1]);
+      }
       // What it is, as it is now, for those over it.
       under.push(m);
     }
@@ -1476,26 +1601,57 @@ export function createHuman(GFX, options = {}) {
 
   /** Tail `m`'s cloth (`list`) pushed back out over what is `under` it, where it has gone in. */
   function clearTail(m, list, under, outermost) {
+    const name = m.mesh.name;
+    const pants = /(?:jeans|trousers|shorts|giPants)$/i.test(name);
+    const legwearUnder = under.some((u) => /human\s+(?:jeans|trousers|shorts|giPants)$/i.test(u.mesh.name));
+    const seatShirt = legwearUnder && /^human\s+tshirt$/i.test(name);
+    const flowing = /(?:skirt|dress)/i.test(name);
+    if (!flowing && last?.clip !== 'sit') return;
     const P = m.position.array, N = m.normal.array;
     const { stand, near } = standOf(m, list, under);
     const L = under.length, at = new Int32Array(L);
     const Ps = under.map((u) => u.position.array), Ns = under.map((u) => u.normal.array);
     const graphs = under.map((u) => graphOf(u, tailOf(u)));
     const D = new Float32Array(list.length * 3);
+    const exact = flowing || (seatShirt && last?.clip === 'sit'), directExact = flowing, reach = TAIL.reach;
+    const exactPoint = (v) => !seatShirt || (P[v * 3 + 1] < 0.75 && P[v * 3 + 2] < -0.08);
+    const queryList = seatShirt ? list.filter(exactPoint) : list;
+    let field = (directExact || (seatShirt && exact)) && queryList.length ? trianglesUnder(under, reach, P, queryList) : null;
+    const best = new Float64Array(L), hit = new Float32Array(L * 6);
+    const inside = { distance: new Float64Array(L), height: new Float64Array(L), at: new Int32Array(L), hit: new Float32Array(L * 6) };
     let moved = false;
     list.forEach((v, n) => {
-      follow(graphs, Ps, Ns, P, N, v, near, n * L, at);
+      if ((directExact || (seatShirt && exact)) && exactPoint(v)) {
+        // Most garment vertices are well away from the body. A nearby surface-vertex query is a cheap broad
+        // phase; the exact triangle search handles only cloth that could be touching the posed surface.
+        if (nearbySurface(field, Ps, P, v, 0.06)) nearbyTriangles(field, under, Ps, Ns, P, N, v, best, at, hit, inside, reach);
+        else at.fill(-1);
+      } else follow(graphs, Ps, Ns, P, N, v, near, n * L, at);
       // Out over each, from the innermost, to stand off it at least as far as it does at rest.
       let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
       for (let l = 0; l < L; l++) {
         const u = at[l];
         if (u < 0) continue;
-        const Q = Ps[l], M = Ns[l];
-        const nx = M[u * 3], ny = M[u * 3 + 1], nz = M[u * 3 + 2];
-        const h = (x - Q[u * 3]) * nx + (y - Q[u * 3 + 1]) * ny + (z - Q[u * 3 + 2]) * nz;
-        const want = stand[n * L + l];
+        let qx, qy, qz, nx, ny, nz;
+        if (exact) {
+          const o = l * 6, a = hit[o], b = hit[o + 1], c = hit[o + 2], u = hit[o + 3], v = hit[o + 4], w = hit[o + 5];
+          qx = Ps[l][a * 3] * u + Ps[l][b * 3] * v + Ps[l][c * 3] * w;
+          qy = Ps[l][a * 3 + 1] * u + Ps[l][b * 3 + 1] * v + Ps[l][c * 3 + 1] * w;
+          qz = Ps[l][a * 3 + 2] * u + Ps[l][b * 3 + 2] * v + Ps[l][c * 3 + 2] * w;
+          nx = Ns[l][a * 3] * u + Ns[l][b * 3] * v + Ns[l][c * 3] * w;
+          ny = Ns[l][a * 3 + 1] * u + Ns[l][b * 3 + 1] * v + Ns[l][c * 3 + 1] * w;
+          nz = Ns[l][a * 3 + 2] * u + Ns[l][b * 3 + 2] * v + Ns[l][c * 3 + 2] * w;
+          const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+        } else {
+          const Q = Ps[l], M = Ns[l];
+          qx = Q[u * 3]; qy = Q[u * 3 + 1]; qz = Q[u * 3 + 2];
+          nx = M[u * 3]; ny = M[u * 3 + 1]; nz = M[u * 3 + 2];
+        }
+        const h = (x - qx) * nx + (y - qy) * ny + (z - qz) * nz;
+        const rest = stand[n * L + l], extra = pants ? 0.003 : 0;
+        const want = Number.isFinite(rest) ? rest + extra : exact ? TAIL.gap + extra : rest;
         if (h >= want) continue;
-        const push = Math.min(want - h, TAIL.push);
+        const push = Math.min(want - h, exact ? 0.02 : TAIL.push);
         x += nx * push; y += ny * push; z += nz * push;
         moved = true;
       }
@@ -1509,9 +1665,9 @@ export function createHuman(GFX, options = {}) {
       // from further round), so all of an edge, inside and out, goes out together; then the push is eased over
       // the cloth round it.
       const own = D.slice();
-      const grows = outermost ? TAIL.spread : 1;
-      for (let pass = 0; pass < grows + TAIL.spread; pass++) {
-        const E = D.slice(), grow = pass < grows;
+      const grows = pants ? 0 : outermost ? TAIL.spread : 1, spread = pants ? 1 : grows + TAIL.spread;
+      for (let pass = 0; pass < spread; pass++) {
+        const E = D.slice(), grow = !pants && pass < grows;
         for (let n = 0; n < list.length; n++) {
           if (start[n + 1] === start[n]) continue;
           if (grow) {
@@ -1534,7 +1690,53 @@ export function createHuman(GFX, options = {}) {
       }
       list.forEach((v, n) => { P[v * 3] += D[n * 3]; P[v * 3 + 1] += D[n * 3 + 1]; P[v * 3 + 2] += D[n * 3 + 2]; });
     }
-    if (moved) m.position.needsUpdate = true;
+    if (exact && moved) {
+      let active = new Uint32Array(list.length), next = new Uint32Array(list.length);
+      let activeCount = 0;
+      for (let n = 0; n < list.length; n++) if ((D[n * 3] || D[n * 3 + 1] || D[n * 3 + 2]) && exactPoint(list[n])) active[activeCount++] = n;
+      if (!field && activeCount) field = trianglesUnder(under, reach, P, queryList);
+      // Spreading a panel's push keeps it from puckering, but can carry a neighboring point back through a
+      // moving leg. Recheck only points still in contact, until the eased cloth clears the posed skin.
+      for (let pass = 0; pass < 8; pass++) {
+        let nextCount = 0;
+        for (let j = 0; j < activeCount; j++) {
+          const n = active[j];
+          const v = list[n];
+          nearbyTriangles(field, under, Ps, Ns, P, N, v, best, at, hit, inside, reach);
+          let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+          let corrected = false;
+          for (let solve = 0; solve < 4; solve++) {
+            let changed = false;
+            for (let l = 0; l < L; l++) {
+              if (at[l] < 0) continue;
+              const o = l * 6, a = hit[o], b = hit[o + 1], c = hit[o + 2], u = hit[o + 3], v = hit[o + 4], w = hit[o + 5];
+              const qx = Ps[l][a * 3] * u + Ps[l][b * 3] * v + Ps[l][c * 3] * w;
+              const qy = Ps[l][a * 3 + 1] * u + Ps[l][b * 3 + 1] * v + Ps[l][c * 3 + 1] * w;
+              const qz = Ps[l][a * 3 + 2] * u + Ps[l][b * 3 + 2] * v + Ps[l][c * 3 + 2] * w;
+              let nx = Ns[l][a * 3] * u + Ns[l][b * 3] * v + Ns[l][c * 3] * w;
+              let ny = Ns[l][a * 3 + 1] * u + Ns[l][b * 3 + 1] * v + Ns[l][c * 3 + 1] * w;
+              let nz = Ns[l][a * 3 + 2] * u + Ns[l][b * 3 + 2] * v + Ns[l][c * 3 + 2] * w;
+              const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+              const h = (x - qx) * nx + (y - qy) * ny + (z - qz) * nz;
+              const rest = stand[n * L + l], want = (Number.isFinite(rest) ? rest : TAIL.gap) + (pants ? 0.003 : 0);
+              if (h >= want) continue;
+              const push = Math.min(want - h, 0.02);
+              x += nx * push; y += ny * push; z += nz * push;
+              corrected = changed = true;
+            }
+            if (!changed) break;
+          }
+          P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z;
+          if (corrected) next[nextCount++] = n;
+        }
+        if (!nextCount) break;
+        const previous = active; active = next; next = previous; activeCount = nextCount;
+      }
+    }
+    if (moved) {
+      if (flowing) closeSkirtSeams(m);
+      m.position.needsUpdate = true;
+    }
   }
 
   const tails = new Set(['tshirt', 'jacket', 'jacketZipped', ...TAIL_GARMENTS].map((n) => wardrobe[n]).filter(Boolean));
@@ -1547,6 +1749,160 @@ export function createHuman(GFX, options = {}) {
       if (!near) cells.set(k, (near = []));
       near.push(l, v);
     }
+  }
+  /** Posed skin triangles close to a hanging panel: vertex samples miss folds when a leg turns across the cloth. */
+  function trianglesUnder(under, size, cloth, list) {
+    const cellSize = Math.min(0.06, size);
+    const bounds = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+    for (const v of list) for (let axis = 0; axis < 3; axis++) {
+      const p = cloth[v * 3 + axis], k = axis * 2;
+      bounds[k] = Math.min(bounds[k], p); bounds[k + 1] = Math.max(bounds[k + 1], p);
+    }
+    for (let axis = 0; axis < 3; axis++) { bounds[axis * 2] -= size; bounds[axis * 2 + 1] += size; }
+    const origin = [bounds[0], bounds[2], bounds[4]];
+    const dims = [0, 1, 2].map((axis) => Math.ceil((bounds[axis * 2 + 1] - origin[axis]) / cellSize) + 1);
+    const cells = new Array(dims[0] * dims[1] * dims[2]), points = new Array(dims[0] * dims[1] * dims[2]), triangles = under.map(() => []), offsets = new Uint32Array(under.length);
+    const cell = (x, y, z) => (x * dims[1] + y) * dims[2] + z;
+    let count = 0;
+    under.forEach((m, l) => {
+      offsets[l] = count;
+      const P = m.position.array, index = m.geometry.index.array;
+      const used = new Uint8Array(m.data.count);
+      for (const v of index) {
+        if (used[v]) continue;
+        used[v] = 1;
+        const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+        if (x < bounds[0] || x > bounds[1] || y < bounds[2] || y > bounds[3] || z < bounds[4] || z > bounds[5]) continue;
+        const key = cell(Math.floor((x - origin[0]) / cellSize), Math.floor((y - origin[1]) / cellSize), Math.floor((z - origin[2]) / cellSize));
+        let bucket = points[key];
+        if (!bucket) points[key] = bucket = [];
+        bucket.push(l, v);
+      }
+      for (let i = 0; i < index.length; i += 3) {
+        const a = index[i], b = index[i + 1], c = index[i + 2];
+        if ([0, 1, 2].some((axis) => Math.max(P[a * 3 + axis], P[b * 3 + axis], P[c * 3 + axis]) < bounds[axis * 2] || Math.min(P[a * 3 + axis], P[b * 3 + axis], P[c * 3 + axis]) > bounds[axis * 2 + 1])) continue;
+        const t = triangles[l].length / 3;
+        triangles[l].push(a, b, c);
+        count++;
+        const loX = Math.max(0, Math.floor((Math.min(P[a * 3], P[b * 3], P[c * 3]) - origin[0]) / cellSize)), hiX = Math.min(dims[0] - 1, Math.floor((Math.max(P[a * 3], P[b * 3], P[c * 3]) - origin[0]) / cellSize));
+        const loY = Math.max(0, Math.floor((Math.min(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1]) - origin[1]) / cellSize)), hiY = Math.min(dims[1] - 1, Math.floor((Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1]) - origin[1]) / cellSize));
+        const loZ = Math.max(0, Math.floor((Math.min(P[a * 3 + 2], P[b * 3 + 2], P[c * 3 + 2]) - origin[2]) / cellSize)), hiZ = Math.min(dims[2] - 1, Math.floor((Math.max(P[a * 3 + 2], P[b * 3 + 2], P[c * 3 + 2]) - origin[2]) / cellSize));
+        for (let x = loX; x <= hiX; x++) for (let y = loY; y <= hiY; y++) for (let z = loZ; z <= hiZ; z++) {
+          const key = cell(x, y, z);
+          let bucket = cells[key];
+          if (!bucket) cells[key] = bucket = [];
+          bucket.push(l, t);
+        }
+      }
+    });
+    return { cells, points, triangles, offsets, seen: new Uint32Array(count), close: new Float64Array(6), origin, dims, cellSize, stamp: 0 };
+  }
+  /** Whether any posed under-layer vertex lies close enough to justify an exact panel collision query. */
+  function nearbySurface(field, Ps, P, v, reach) {
+    const size = field.cellSize, r2 = reach * reach;
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+    const cx = Math.floor((x - field.origin[0]) / size), cy = Math.floor((y - field.origin[1]) / size), cz = Math.floor((z - field.origin[2]) / size);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const ix = cx + i, iy = cy + j, iz = cz + k;
+      if (ix < 0 || iy < 0 || iz < 0 || ix >= field.dims[0] || iy >= field.dims[1] || iz >= field.dims[2]) continue;
+      const bucket = field.points[(ix * field.dims[1] + iy) * field.dims[2] + iz];
+      if (!bucket) continue;
+      for (let e = 0; e < bucket.length; e += 2) {
+        const l = bucket[e], v = bucket[e + 1], Q = Ps[l], dx = x - Q[v * 3], dy = y - Q[v * 3 + 1], dz = z - Q[v * 3 + 2];
+        if (dx * dx + dy * dy + dz * dz < r2) return true;
+      }
+    }
+    return false;
+  }
+  /** The nearest posed triangle under each panel point, with exact barycentrics and an outward-facing skin normal. */
+  function nearestTriangles(field, under, Ps, Ns, P, N, v, best, at, hit, inside, reach) {
+    const size = field.cellSize, radius = Math.ceil(reach / size), limit = reach * reach;
+    best.fill(limit); at.fill(-1);
+    inside.distance.fill(Infinity); inside.height.fill(0); inside.at.fill(-1);
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
+    const cx = Math.floor((x - field.origin[0]) / size), cy = Math.floor((y - field.origin[1]) / size), cz = Math.floor((z - field.origin[2]) / size);
+    const stamp = field.stamp = (field.stamp + 1) >>> 0 || 1;
+    for (let i = -radius; i <= radius; i++) for (let j = -radius; j <= radius; j++) for (let k = -radius; k <= radius; k++) {
+      const ix = cx + i, iy = cy + j, iz = cz + k;
+      if (ix < 0 || iy < 0 || iz < 0 || ix >= field.dims[0] || iy >= field.dims[1] || iz >= field.dims[2]) continue;
+      const bucket = field.cells[(ix * field.dims[1] + iy) * field.dims[2] + iz];
+      if (!bucket) continue;
+      for (let e = 0; e < bucket.length; e += 2) {
+        const l = bucket[e], t = bucket[e + 1], id = field.offsets[l] + t;
+        if (field.seen[id] === stamp) continue;
+        field.seen[id] = stamp;
+        const tri = field.triangles[l], a = tri[t * 3], b = tri[t * 3 + 1], c = tri[t * 3 + 2], Q = Ps[l], M = Ns[l];
+        // Most triangles in a nearby cell face away from this cloth point. Cull those before the
+        // closest-point calculation, then use the interpolated normal for the actual contact test.
+        const avgx = (M[a * 3] + M[b * 3] + M[c * 3]) / 3;
+        const avgy = (M[a * 3 + 1] + M[b * 3 + 1] + M[c * 3 + 1]) / 3;
+        const avgz = (M[a * 3 + 2] + M[b * 3 + 2] + M[c * 3 + 2]) / 3;
+        if (nx * avgx + ny * avgy + nz * avgz <= 0.2) continue;
+        const d2 = closestTriangle(x, y, z, Q, a, b, c, field.close), close = field.close;
+        const o = l * 6, u = close[3], v = close[4], w = close[5];
+        const nnx = M[a * 3] * u + M[b * 3] * v + M[c * 3] * w;
+        const nny = M[a * 3 + 1] * u + M[b * 3 + 1] * v + M[c * 3 + 1] * w;
+        const nnz = M[a * 3 + 2] * u + M[b * 3 + 2] * v + M[c * 3 + 2] * w;
+        if (nx * nnx + ny * nny + nz * nnz <= 0.3) continue;
+        const dx = x - close[0], dy = y - close[1], dz = z - close[2];
+        if (d2 >= limit) continue;
+        const h = dx * nnx + dy * nny + dz * nnz;
+        if (d2 < best[l]) {
+          best[l] = d2; at[l] = t;
+          hit[o] = a; hit[o + 1] = b; hit[o + 2] = c; hit[o + 3] = u; hit[o + 4] = v; hit[o + 5] = w;
+        }
+        if (h < inside.height[l]) {
+          inside.height[l] = h; inside.distance[l] = d2; inside.at[l] = t;
+          inside.hit[o] = a; inside.hit[o + 1] = b; inside.hit[o + 2] = c;
+          inside.hit[o + 3] = u; inside.hit[o + 4] = v; inside.hit[o + 5] = w;
+        }
+      }
+    }
+    for (let l = 0; l < at.length; l++) if (inside.at[l] >= 0 && inside.distance[l] <= best[l] + 0.06 * 0.06) {
+      const o = l * 6;
+      at[l] = inside.at[l];
+      for (let k = 0; k < 6; k++) hit[o + k] = inside.hit[o + k];
+    }
+  }
+  /** Search the near cells first; only expand for a panel point that crossed farther inside. */
+  function nearbyTriangles(field, under, Ps, Ns, P, N, v, best, at, hit, inside, reach) {
+    const local = Math.min(reach, TAIL.reach);
+    nearestTriangles(field, under, Ps, Ns, P, N, v, best, at, hit, inside, local);
+    if (local < reach && !at.some((layer) => layer >= 0)) nearestTriangles(field, under, Ps, Ns, P, N, v, best, at, hit, inside, reach);
+  }
+  /** Exact point-to-triangle closest point and barycentrics, from Real-Time Collision Detection. */
+function closestTriangle(x, y, z, P, a, b, c, out) {
+    const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], abx = P[b * 3] - ax, aby = P[b * 3 + 1] - ay, abz = P[b * 3 + 2] - az, acx = P[c * 3] - ax, acy = P[c * 3 + 1] - ay, acz = P[c * 3 + 2] - az;
+    const apx = x - ax, apy = y - ay, apz = z - az, d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
+    let u, v, w;
+    if (d1 <= 0 && d2 <= 0) { out[0] = ax; out[1] = ay; out[2] = az; u = 1; v = 0; w = 0; }
+    else {
+    const bpx = x - P[b * 3], bpy = y - P[b * 3 + 1], bpz = z - P[b * 3 + 2], d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
+    if (d3 >= 0 && d4 <= d3) { out[0] = P[b * 3]; out[1] = P[b * 3 + 1]; out[2] = P[b * 3 + 2]; u = 0; v = 1; w = 0; }
+    else {
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) { v = d1 / (d1 - d3); u = 1 - v; w = 0; out[0] = ax + abx * v; out[1] = ay + aby * v; out[2] = az + abz * v; }
+    else {
+    const cpx = x - P[c * 3], cpy = y - P[c * 3 + 1], cpz = z - P[c * 3 + 2], d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
+    if (d6 >= 0 && d5 <= d6) { out[0] = P[c * 3]; out[1] = P[c * 3 + 1]; out[2] = P[c * 3 + 2]; u = 0; v = 0; w = 1; }
+    else {
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) { w = d2 / (d2 - d6); u = 1 - w; v = 0; out[0] = ax + acx * w; out[1] = ay + acy * w; out[2] = az + acz * w; }
+    else {
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { w = (d4 - d3) / (d4 - d3 + d5 - d6); u = 0; v = 1 - w; out[0] = P[b * 3] + (P[c * 3] - P[b * 3]) * w; out[1] = P[b * 3 + 1] + (P[c * 3 + 1] - P[b * 3 + 1]) * w; out[2] = P[b * 3 + 2] + (P[c * 3 + 2] - P[b * 3 + 2]) * w; }
+    else {
+      const inv = 1 / (va + vb + vc); v = vb * inv; w = vc * inv; u = 1 - v - w;
+      out[0] = ax + abx * v + acx * w; out[1] = ay + aby * v + acy * w; out[2] = az + abz * v + acz * w;
+    }
+    }
+    }
+    }
+    }
+    }
+    out[3] = u; out[4] = v; out[5] = w;
+    const dx = x - out[0], dy = y - out[1], dz = z - out[2];
+    return dx * dx + dy * dy + dz * dz;
   }
   /**
    * For vertex `v` (at `P`, facing `N`), the nearest vertex of each layer in `cells` within reach facing
@@ -1571,11 +1927,14 @@ export function createHuman(GFX, options = {}) {
     const index = m.geometry.index;
     const key = tailsOf.get(index);
     if (key?.data === m.data) return key.list;
-    const hip = JOINTS.hip, P = m.data.position, Z = m.data.zones, list = [];
+    const hips = skeleton.pivots[skeleton.index.get('hips')] ?? JOINTS.hip;
+    const name = m.mesh.name.replace(/^human\s+/, '');
+    const below = name === 'body' ? 1.0 : ({ jeans: 0.95, trousers: 0.95, shorts: 0.52, giPants: 0.95, skirt: 0.65, dress: 0.65, miniSkirt: 0.5, miniDress: 0.5 })[name] ?? TAIL.below;
+    const P = m.data.position, Z = m.data.zones, list = [];
     for (const v of drawn(m) ?? Array.from({ length: m.data.count }, (_, i) => i)) {
-      const y = P[v * 3 + 1] - hip[1], on = Z?.[v]?.on ?? Z?.[v]?.zone;
+      const y = P[v * 3 + 1] - hips[1], on = Z?.[v]?.on ?? Z?.[v]?.zone;
       // (Not the arms, hanging by the hips at rest.)
-      if (y > -TAIL.below && y < TAIL.above && on !== 'arm' && on !== 'hand') list.push(v);
+      if (y > -below && y < TAIL.above && on !== 'arm' && on !== 'hand') list.push(v);
     }
     tailsOf.set(index, { data: m.data, list });
     return list;
@@ -1614,9 +1973,9 @@ export function createHuman(GFX, options = {}) {
    * cloth moves little from one frame to the next, so a step or two finds it, where searching all the cloth round it
    * every frame cost more than all the rest of posing him did.
    */
-  function follow(graphs, Ps, Ns, P, N, v, near, base, at) {
+  function follow(graphs, Ps, Ns, P, N, v, near, base, at, maxReach = TAIL.reach) {
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
-    const reach = TAIL.reach * TAIL.reach;
+    const reach = maxReach * maxReach;
     for (let l = 0; l < at.length; l++) {
       let u = near[base + l];
       if (u < 0) { at[l] = -1; continue; }
@@ -1855,7 +2214,7 @@ export function createHuman(GFX, options = {}) {
     const other = S === 'L' ? 'R' : 'L';
     if (held[other]?.how === 'grip' && (hands === 'two-handed' || held[other].hands === 'two-handed')) release(other);
     held[S] = { thing, object, rest, second, frame, hands, how: 'grip', radius, blade };
-    if (last) pose(last);
+    if (last) { correctFlowingRest(); pose(last); }
     return api;
   }
 
@@ -1927,7 +2286,7 @@ export function createHuman(GFX, options = {}) {
     group.add(object);
     held[S] = { thing, object, how, hands: 'none', middle, radius, size, scale: object.scale.clone(), solved: {} };
     if (how === 'tome') Object.assign(held[S], tomeGrip(S, size[1]));
-    if (last) pose(last);
+    if (last) { correctFlowingRest(); pose(last); }
     return api;
   }
 
@@ -2153,7 +2512,7 @@ export function createHuman(GFX, options = {}) {
     trimHair();
     tex = humanTextures(GFX, paintFor());
     if (tex) Object.assign(mats.skin, { map: tex.skin.map }), mats.skin.needsUpdate = true;
-    if (last) pose(last);
+    if (last) { correctFlowingRest(); pose(last); }
     return api;
   }
 
@@ -2245,6 +2604,7 @@ export function createHuman(GFX, options = {}) {
   // Put on from the inside out, so nothing is fitted twice.
   const layerOf = (n) => (wardrobe[n]?.layer ?? 0);
   for (const name of [...outfit].sort((a, b) => layerOf(a) - layerOf(b))) wear(name);
+  correctFlowingRest();
   pose({ clip: 'idle', t: 0, time: 0 });
   prepareTails();
   return api;

@@ -296,8 +296,10 @@ test('socks are under the sneakers, and the shoes hide them', () => {
 test('sunglasses sit on his face and move with his head', async () => {
   const { SUNGLASSES } = await import('../src/people/index.js');
   const him = createHuman(GFX, { detail: 0.5 });
-  assert.equal(him.glasses, 'aviator', 'he wears aviators unless told otherwise');
+  assert.equal(him.glasses, null, 'he wears no sunglasses unless chosen');
   const mesh = () => him.group.children.find((c) => c.name === 'human sunglasses');
+  assert.equal(mesh(), undefined);
+  him.setGlasses('aviator');
   const b = boundsOf(mesh().geometry.attributes.position);
   assert.ok(b.min[1] > 1.58 && b.max[1] < 1.72, 'at the height of his eyes');
   assert.ok(b.max[2] > 0.16 && b.max[2] < 0.2, 'just in front of his face');
@@ -729,6 +731,28 @@ test('a jacket over a shirt hides what it covers, and stands outside it', () => 
   assert.ok(radius(him.garment('blazerButtoned')) > shirtR + 0.005, 'and stands outside where the shirt was');
 });
 
+test('both business suits keep the tie in the blazer opening and the belt below its closed front', () => {
+  for (const sex of ['male', 'female']) {
+    const outfit = ['briefs', 'socks', 'dressShirt', 'trousers', 'dressBelt', 'tie', 'dressShoes'];
+    if (sex === 'female') outfit.push('bra');
+    const model = createHuman(GFX, { detail: 0.5, sex, outfit, glasses: null });
+    const triangles = (name) => model.garment(name).geometry.index.count;
+    const fullTie = triangles('tie');
+    model.wear('blazer');
+    assert.equal(triangles('tie'), fullTie, `${sex}: the open blazer shows the full tie`);
+    const openBelt = triangles('dressBelt');
+    model.wear('blazerButtoned');
+    const buttonedTie = triangles('tie');
+    assert.ok(buttonedTie > fullTie * 0.5 && buttonedTie < fullTie, `${sex}: the V shows the upper tie`);
+    assert.ok(triangles('dressBelt') < openBelt * 0.25, `${sex}: the fastened front covers the belt`);
+    for (const pose of [{ clip: 'idle', t: 0 }, { clip: 'walk', t: 0.35 }, { clip: 'sit', t: 0.5 }, { clip: 'attack', attack: 'side-kick', t: 0.4 }]) {
+      model.pose({ ...pose, time: pose.t });
+      const position = model.garment('blazerButtoned').geometry.attributes.position.array;
+      assert.ok(position.every((x) => Number.isFinite(x) && Math.abs(x) < 2), `${sex} ${pose.clip}: the blazer stays on the model`);
+    }
+  }
+});
+
 test('a hat hides the hair it covers, and gives it back when it comes off', () => {
   for (const sex of ['male', 'female']) {
     const who = createHuman(GFX, { detail: 0.5, sex, hair: 'afro', glasses: null });
@@ -759,6 +783,52 @@ test('the skirt moves with the legs and stays out of the briefs under it', () =>
   her.setStyle({});
 });
 
+test('skirts and dresses return to the same fit after repeated poses', () => {
+  const her = createHuman(GFX, { detail: 0.5, sex: 'female', glasses: null, outfit: ['briefs', 'bra', 'tank'] });
+  const idle = { clip: 'idle', t: 0, time: 0 };
+  const kick = { clip: 'attack', attack: 'side-kick', t: 0.5, time: 0.5 };
+  for (const name of ['skirt', 'miniSkirt', 'dress', 'miniDress']) {
+    her.wear(name);
+    const positions = her.garment(name).geometry.attributes.position.array;
+    her.pose(idle);
+    const atRest = positions.slice();
+    her.pose(kick);
+    const inMotion = positions.slice();
+    for (let frame = 0; frame < 4; frame++) {
+      her.pose(kick);
+      assert.ok(positions.every((x, i) => x === inMotion[i]), `${name}: the same kick frame must not accumulate deformation`);
+    }
+    her.pose(idle);
+    assert.ok(positions.every((x, i) => x === atRest[i]), `${name}: returning to idle restores the skirt shape`);
+    her.wear('sneakers').remove('sneakers');
+    assert.ok(positions.every((x, i) => x === atRest[i]), `${name}: changing unrelated layers must not accumulate clearance`);
+    her.remove(name);
+  }
+});
+
+test('both skirt seams stay closed when the cloth is posed', () => {
+  const her = createHuman(GFX, { detail: 0.5, sex: 'female', outfit: ['briefs', 'bra', 'tank'] });
+  for (const name of ['skirt', 'miniSkirt']) {
+    her.wear(name);
+    const { position, uv } = her.garment(name).geometry.attributes;
+    const left = [], right = [];
+    for (let v = 0; v < uv.count; v++) {
+      if (uv.getX(v) === 0) left.push(v);
+      if (uv.getX(v) === 1) right.push(v);
+    }
+    assert.ok(left.length > 0 && left.length === right.length);
+    for (const pose of [{ clip: 'idle', t: 0 }, { clip: 'attack', attack: 'side-kick', t: 0.4 }]) {
+      her.pose({ ...pose, time: pose.t });
+      for (let row = 0; row < left.length; row++) {
+        const a = left[row], b = right[row];
+        const gap = Math.hypot(position.getX(a) - position.getX(b), position.getY(a) - position.getY(b), position.getZ(a) - position.getZ(b));
+        assert.ok(gap < 0.002, `${name}: seam opens by ${(gap * 1000).toFixed(1)} mm in ${pose.clip}`);
+      }
+    }
+    her.remove(name);
+  }
+});
+
 test('a dress shirt is tucked in (under the trousers, which the belt goes over); a t-shirt hangs over the belt', async () => {
   const { garmentsFor } = await import('../src/people/index.js');
   const w = garmentsFor('male');
@@ -768,6 +838,21 @@ test('a dress shirt is tucked in (under the trousers, which the belt goes over);
   const belt = him.garment('dressBelt').geometry.index.count;
   him.wear('tshirt');
   assert.ok(him.garment('dressBelt').geometry.index.count < belt, 'the t-shirt hides the belt under it');
+});
+
+test('both belts follow the waist at the upper edge instead of flaring to the middle profile', () => {
+  const features = { build: 'heavy', weight: 3, buttocks: 1, legs: 1 };
+  const meanRadius = (mesh, row) => {
+    const P = mesh.geometry.attributes.position.array, stride = 97;
+    let total = 0;
+    for (let k = 0; k <= 96; k++) total += Math.hypot(P[(row * stride + k) * 3], P[(row * stride + k) * 3 + 2] - 0.028);
+    return total / 97;
+  };
+  for (const sex of ['male', 'female']) for (const belt of ['belt', 'dressBelt']) {
+    const who = createHuman(GFX, { detail: 0.5, sex, features, outfit: ['briefs', 'jeans', belt], glasses: null });
+    const mesh = who.garment(belt), top = meanRadius(mesh, 2), middle = meanRadius(mesh, 1);
+    assert.ok(top < middle - 0.006, `${sex} ${belt}: upper edge ${top.toFixed(3)} m, middle ${middle.toFixed(3)} m`);
+  }
 });
 
 test('a state can name its own attack and stance, so a crossfade between two moves starts from the first', () => {

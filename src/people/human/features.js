@@ -227,7 +227,7 @@ export const CUSTOMIZATION = Object.freeze([
     slider('stubble', 'Stubble', { min: 0, max: 1, value: 0.5 }),
   ] },
   { group: 'Accessories', slots: [
-    choice('glasses', 'Sunglasses', ['none', ...Object.keys(SUNGLASSES)], { ready: true, value: 'aviator' }),
+    choice('glasses', 'Sunglasses', ['none', ...Object.keys(SUNGLASSES)], { ready: true, value: 'none' }),
   ] },
 ]);
 
