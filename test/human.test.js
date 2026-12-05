@@ -731,6 +731,64 @@ test('a jacket over a shirt hides what it covers, and stands outside it', () => 
   assert.ok(radius(him.garment('blazerButtoned')) > shirtR + 0.005, 'and stands outside where the shirt was');
 });
 
+test('both business suits keep the tie in the blazer opening and the belt below its closed front', () => {
+  for (const sex of ['male', 'female']) {
+    const outfit = ['briefs', 'socks', 'dressShirt', 'trousers', 'dressBelt', 'tie', 'dressShoes'];
+    if (sex === 'female') outfit.push('bra');
+    const model = createHuman(GFX, { detail: 0.5, sex, outfit, glasses: null });
+    const triangles = (name) => model.garment(name).geometry.index.count;
+    const fullTie = triangles('tie');
+    model.wear('blazer');
+    assert.equal(triangles('tie'), fullTie, `${sex}: the open blazer shows the full tie`);
+    const openBelt = triangles('dressBelt');
+    model.wear('blazerButtoned');
+    const buttonedTie = triangles('tie');
+    assert.ok(buttonedTie > fullTie * 0.5 && buttonedTie < fullTie, `${sex}: the V shows the upper tie`);
+    assert.ok(triangles('dressBelt') < openBelt * 0.25, `${sex}: the fastened front covers the belt`);
+    for (const pose of [{ clip: 'idle', t: 0 }, { clip: 'walk', t: 0.35 }, { clip: 'sit', t: 0.5 }, { clip: 'attack', attack: 'side-kick', t: 0.4 }]) {
+      model.pose({ ...pose, time: pose.t });
+      const position = model.garment('blazerButtoned').geometry.attributes.position.array;
+      assert.ok(position.every((x) => Number.isFinite(x) && Math.abs(x) < 2), `${sex} ${pose.clip}: the blazer stays on the model`);
+    }
+  }
+});
+
+test('female suit fairing smooths the front panel without moving its sleeves or changing its pattern', async () => {
+  const { GARMENTS_FEMALE } = await import('../src/people/human/outfits.js');
+  const { assemble } = await import('../src/people/human/kit.js');
+  const { bones } = await import('../src/people/human/skeleton.js');
+  const { fitData, fairJacket } = await import('../src/people/human/fit.js');
+  const garment = GARMENTS_FEMALE.blazerButtoned;
+  const raw = fitData(assemble(garment.build(0.5), bones().map(([name]) => name), garment.materials), 'female', { surface: true });
+  const before = raw.position.slice(), result = fairJacket(raw, 'female');
+  assert.deepEqual(raw.position, before, 'the input pattern remains intact');
+  assert.equal(result.index, raw.index, 'no seams are opened or triangles removed');
+  assert.equal(result.skinWeight, raw.skinWeight, 'the animation weights remain intact');
+  let changed = 0, sleeves = 0;
+  for (let v = 0; v < raw.count; v++) {
+    const a = before.subarray(v * 3, v * 3 + 3), b = result.position.subarray(v * 3, v * 3 + 3);
+    if (raw.zones[v]?.on === 'arm') { assert.deepEqual(b, a, 'the sleeves stay in place'); sleeves++; }
+    else if (Math.hypot(...b.map((x, axis) => x - a[axis])) > 0.001) changed++;
+  }
+  assert.ok(sleeves > 100 && changed > 100, 'the repair is confined to the jacket panel');
+  const neighbors = Array.from({ length: raw.count }, () => new Set());
+  const faces = raw.triangles[0];
+  for (let t = 0; t < faces.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = faces[t + k], b = faces[t + (k + 1) % 3]; neighbors[a].add(b); neighbors[b].add(a);
+  }
+  const roughness = (P) => {
+    let total = 0;
+    for (let v = 0; v < raw.count; v++) {
+      if (before[v * 3 + 1] < 1.08 || before[v * 3 + 1] > 1.3 || before[v * 3 + 2] < 0.07 || !neighbors[v].size || raw.zones[v]?.on === 'arm') continue;
+      const mean = [0, 0, 0];
+      for (const j of neighbors[v]) for (let axis = 0; axis < 3; axis++) mean[axis] += P[j * 3 + axis] / neighbors[v].size;
+      total += Math.hypot(...mean.map((x, axis) => x - P[v * 3 + axis]));
+    }
+    return total;
+  };
+  assert.ok(roughness(result.position) < roughness(before) * 0.8, 'the chest panel loses its sharp surface ridges');
+});
+
 test('a hat hides the hair it covers, and gives it back when it comes off', () => {
   for (const sex of ['male', 'female']) {
     const who = createHuman(GFX, { detail: 0.5, sex, hair: 'afro', glasses: null });

@@ -1,6 +1,70 @@
 import { baseMesh, bodyLevel } from './basemesh.js';
 import { BONES as BAKED_BONES } from './data/base.js';
 import { bones, figureOf } from './skeleton.js';
+import { caster } from './kit.js';
+
+/** Fair the front of a woven jacket after fitting, keeping its cut edges and sleeves fixed. */
+export function fairJacket(data, sex) {
+  if (sex === 'male') return data;
+  const P = data.position.slice(), n = data.count, ids = new Int32Array(n).fill(-1);
+  const weld = new Map(), points = [], neighbors = [], weights = [];
+  const apex = bustOf(sex), front = figureOf(sex).joints.chest[2] - 0.02;
+  const ramp = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+  const faces = data.triangles[0], edges = new Map();
+  for (const v of faces) {
+    if (ids[v] >= 0) continue;
+    const p = Array.from(P.subarray(v * 3, v * 3 + 3));
+    const key = p.map(x => Math.round(x * 2e4)).join(',');
+    let id = weld.get(key);
+    if (id === undefined) {
+      id = points.length; weld.set(key, id); points.push(p); neighbors.push(new Set());
+      weights.push((data.zones[v]?.on === 'arm' ? 0 : 1)
+        * ramp((p[1] - apex[1] + 0.19) / 0.05) * ramp((apex[1] + 0.2 - p[1]) / 0.07)
+        * ramp((p[2] - front) / 0.05));
+    }
+    ids[v] = id;
+  }
+  for (let t = 0; t < faces.length; t += 3) {
+    const tri = [ids[faces[t]], ids[faces[t + 1]], ids[faces[t + 2]]];
+    for (let k = 0; k < 3; k++) {
+      const a = tri[k], b = tri[(k + 1) % 3];
+      if (a === b) continue;
+      neighbors[a].add(b); neighbors[b].add(a);
+      const key = Math.min(a, b) * points.length + Math.max(a, b);
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    }
+  }
+  // The outline, including the V opening, stays exactly where the pattern put it.
+  for (const [key, count] of edges) if (count === 1) {
+    weights[Math.floor(key / points.length)] = weights[key % points.length] = 0;
+  }
+  let current = points;
+  for (let pass = 0; pass < 20; pass++) {
+    current = current.map((p, i) => {
+      if (!weights[i] || !neighbors[i].size) return p;
+      const average = [0, 0, 0];
+      for (const j of neighbors[i]) for (let axis = 0; axis < 3; axis++) average[axis] += current[j][axis] / neighbors[i].size;
+      return p.map((x, axis) => x + 0.5 * weights[i] * (average[axis] - x));
+    });
+  }
+  const moved = new Float32Array(n);
+  for (let v = 0; v < n; v++) if (ids[v] >= 0) {
+    const p = current[ids[v]];
+    moved[v] = Math.hypot(...p.map((x, axis) => x - P[v * 3 + axis]));
+    P.set(p, v * 3);
+  }
+  // Independently fitted lapels follow the finished panel instead of cutting through it.
+  const cast = caster({ pos: P, idx: faces, weights: new Array(n).fill({}) });
+  for (const v of new Set(data.triangles[1])) {
+    const x = P[v * 3], y = P[v * 3 + 1];
+    if (y < apex[1] - 0.1 || y > apex[1] + 0.25 || P[v * 3 + 2] < front) continue;
+    const hit = cast([x, y, 0.6], [0, 0, -1], 0.6);
+    if (!hit || hit.p[2] < front) continue;
+    const z = hit.p[2] + 0.003;
+    moved[v] = Math.abs(z - P[v * 3 + 2]); P[v * 3 + 2] = z;
+  }
+  return { ...data, position: P, normal: reshade(data, P, moved) };
+}
 
 /**
  * Fitting what was made for the man onto the woman.

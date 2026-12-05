@@ -45,6 +45,7 @@ import { Part } from './kit.js';
  * - `clip`: cut along the outline itself (clipCut), for one that runs across
  *   the skin's rows (a tank's armholes and straps); else by whole quads of
  *   the skin (snapCut), cleanest for one that runs along them (a hem).
+ * - `edgeSmooth`: how many times to soften the cut edge (less for pointed cloth).
  *
  * The part it returns carries `lift`: how far off the skin its outside is,
  * by skin vertex (0 where it does not go), for the garments over it.
@@ -172,7 +173,7 @@ export function skinShell(name, material, spec) {
     along.get(a).push(b); along.get(b).push(a);
   }
   // The cut made fair: each point on it eased toward the middle of its two neighbors along it.
-  for (let pass = 0; pass < 16; pass++) {
+  for (let pass = 0; pass < (spec.edgeSmooth ?? 16); pass++) {
     const next = new Map();
     for (const [i, list] of along) {
       if (list.length !== 2) continue;

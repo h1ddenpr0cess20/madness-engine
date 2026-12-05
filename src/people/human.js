@@ -2,7 +2,7 @@ import { Skeleton, skinDual } from '../models/rig.js';
 import { assemble, caster, cross, len, Part, sub } from './human/kit.js';
 import { SHIRT_Z } from './human/clothes.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
-import { fitData, fitPoint, hang, wrap } from './human/fit.js';
+import { fairJacket, fitData, fitPoint, hang, wrap } from './human/fit.js';
 import { buildEyes, buildMouth, withLipCorners } from './human/head.js';
 import { bodyLevel } from './human/basemesh.js';
 import { zoneOf } from './human/body.js';
@@ -260,6 +260,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
     data = fitData(data, sex, { surface: true });
     const h = garment.hang ?? HANGS[name];
     if (h) data = h.ball ? wrap(data, sex, h) : hang(data, sex, h);
+    if (name === 'blazer' || name === 'blazerButtoned') data = fairJacket(data, sex);
   }
   // How far off the skin it stands, by skin vertex, for what goes over it.
   for (const part of parts) {
@@ -289,7 +290,8 @@ const DEFAULT_LOOK = Object.freeze({
  * edges, and whether it is rough-woven (it takes the t-shirt's weave for its bump).
  */
 const FABRICS = Object.freeze({
-  wool: { rough: 0.85, sheen: 0.3, weave: 'twill', stripe: true }, poplin: { rough: 0.8, sheen: 0.5, weave: 'plain' }, tie: { rough: 0.45, sheen: 0.9, weave: 'twill' }, tank: { rough: 0.9, sheen: 0.7, weave: 'knit', scale: 0.00015 },
+  wool: { rough: 0.85, sheen: 0.3, weave: 'twill', stripe: true }, poplin: { rough: 0.8, sheen: 0.5, weave: 'plain' }, tie: { rough: 0.5, sheen: 0.55, weave: 'twill', scale: 0.00015 }, tank: { rough: 0.9, sheen: 0.7, weave: 'knit', scale: 0.00015 },
+  woolFacing: { of: 'wool', rough: 0.8, sheen: 0.25, weave: 'twill', scale: 0.00012 },
   knit: { rough: 0.95, sheen: 0.8, weave: 'knit', scale: 0.0007 }, knitRib: { of: 'knit', rough: 0.95, sheen: 0.8 }, knitRibTrim: { of: 'knit', rough: 0.95, sheen: 0.8, tile: true },
   hoodie: { rough: 0.95, sheen: 0.7, weave: 'felt', scale: 0.0006 }, hoodieRib: { of: 'hoodie', rough: 0.95, sheen: 0.7 }, hoodieRibTrim: { of: 'hoodie', rough: 0.95, sheen: 0.7, tile: true },
   gi: { rough: 0.9, sheen: 0.5, weave: 'coarse', scale: 0.0005 }, canvas: { rough: 0.9, sheen: 0.3, weave: 'coarse', scale: 0.0005 }, dress: { rough: 0.5, sheen: 0.8, weave: 'plain', scale: 0.0002 }, belt: { rough: 0.8, sheen: 0.4, weave: 'coarse' },

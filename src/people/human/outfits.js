@@ -29,12 +29,19 @@ export const LEGWEAR = new Set(['jeans', 'briefs', 'trousers', 'shorts', 'giPant
 
 // ———————————————————————————————————————————————— jackets, shirts and pullovers
 
+const BLAZER = {
+  tailored: 'blazer', material: 'wool', ribTrim: 'woolFacing', trim: 'woolFacing',
+  hem: 0.915, band: 0, cuffBand: 0, cuff: WRIST - 0.026, collar: 0.012, zip: false,
+  over: 0.014, loose: 0.014, stiffness: 0.9, shade: 0.25, blouse: 0, pockets: 'blazer',
+  buttons: 2, buttonTop: 1.125, buttonBottom: 1.057, buttonSize: 0.007, puff: 0.001,
+};
+
 /** Measures (see JACKET) for each, as cut for him; hers are a little shorter and closer. */
 const COATS = {
   denimJacket: { open: true, layer: 5, slot: 'outer', materials: ['denim', 'metal'], j: { material: 'denim', rib: 'denim', ribTrim: 'denim', trim: 'denim', hem: 0.962, band: 0, cuffBand: 0, cuff: WRIST - 0.014, collar: 0.034, gap: 0.045, over: 0.012, loose: 0.008, stiffness: 0.4, shade: 0.7, blouse: 0, puff: 0.002 } },
   denimJacketButtoned: { open: false, layer: 5, slot: 'outer', materials: ['denim', 'metal'], j: { material: 'denim', rib: 'denim', ribTrim: 'denim', trim: 'denim', hem: 0.962, band: 0, cuffBand: 0, cuff: WRIST - 0.014, collar: 0.034, gap: 0.045, over: 0.012, loose: 0.008, stiffness: 0.4, shade: 0.7, blouse: 0, puff: 0.002, buttons: 6, buttonSize: 0.0065, placket: true } },
-  blazer: { open: true, layer: 5, slot: 'outer', materials: ['wool', 'metal'], j: { material: 'wool', rib: 'wool', ribTrim: 'wool', trim: 'wool', hem: 0.845, band: 0, cuffBand: 0, cuff: WRIST - 0.028, collar: 0.024, gap: 0.012, vgap: 0.075, vlow: 1.1, over: 0.014, loose: 0.014, stiffness: 0.9, shade: 0.5, blouse: 0, pockets: 'blazer', lapel: 0.3, lapelWide: 0.072, puff: 0.002 }, crop: 0.06 },
-  blazerButtoned: { open: false, layer: 5, slot: 'outer', materials: ['wool', 'metal'], j: { material: 'wool', rib: 'wool', ribTrim: 'wool', trim: 'wool', hem: 0.845, band: 0, cuffBand: 0, cuff: WRIST - 0.028, collar: 0.024, gap: 0.012, vgap: 0.075, vlow: 1.1, over: 0.014, loose: 0.014, stiffness: 0.9, shade: 0.5, blouse: 0, pockets: 'blazer', lapel: 0.3, lapelWide: 0.072, puff: 0.002, buttons: 2, buttonTop: 1.17, buttonBottom: 1.04, buttonSize: 0.0075 }, crop: 0.06 },
+  blazer: { open: true, layer: 5, slot: 'outer', materials: ['wool', 'woolFacing'], j: BLAZER, crop: 0.035 },
+  blazerButtoned: { open: false, layer: 5, slot: 'outer', materials: ['wool', 'woolFacing'], j: BLAZER, crop: 0.035 },
   sweater: { open: false, layer: 4.5, slot: 'mid', materials: ['knit', 'knitRib', 'knitRibTrim'], j: { material: 'knit', rib: 'knitRib', ribTrim: 'knitRibTrim', trim: 'knitRibTrim', hem: 0.915, band: 0.06, cuffBand: 0.05, cuff: WRIST - 0.004, collar: 0.028, zip: false, pockets: false, gap: 0.05, over: 0.012, loose: 0.006, stiffness: 0.5, shade: 0.6, blouse: 0.5, puff: 0.004 } },
   hoodie: { open: false, layer: 4.5, slot: 'mid', materials: ['hoodie', 'hoodieRib', 'hoodieRibTrim'], j: { material: 'hoodie', rib: 'hoodieRib', ribTrim: 'hoodieRibTrim', trim: 'hoodieRibTrim', hem: 0.91, band: 0.065, cuffBand: 0.05, cuff: WRIST - 0.004, collar: 0.042, hood: 1, zip: false, pockets: false, gap: 0.05, over: 0.016, loose: 0.008, stiffness: 0.5, shade: 0.6, blouse: 0.7, puff: 0.006 } },
   // (Tucked in: under the trousers, its hem inside their waistband.)
@@ -46,8 +53,8 @@ const COATS = {
 function coat(name, women = false) {
   // (Hers are cut a little shorter, `crop`: not a shirt, which is cut to be tucked in.)
   const { open, layer, slot, materials, j, crop = 0.045, tail } = COATS[name];
-  const made = women ? { ...j, hem: j.hem + crop, over: Math.min(j.over, 0.006), loose: (j.loose ?? 0) * 0.8 } : j;
-  const c = { ...(women ? WOMENS_CUT : MENS_CUT), jacket: Object.freeze({ ...JACKET, ...made }) };
+  const made = women ? { ...j, hem: j.hem + crop, over: j.tailored === 'blazer' ? j.over : Math.min(j.over, 0.006), loose: (j.loose ?? 0) * 0.8 } : j;
+  const c = { ...(women ? WOMENS_CUT : MENS_CUT), ...(j.tailored === 'blazer' ? { fitted: false } : {}), jacket: Object.freeze({ ...JACKET, ...made }) };
   const base = bomber(open, c, { name, layer, slot, materials });
   // A shirt (or the gi) is not tucked in: its tail's under-layers are hidden the way a t-shirt's are, not the jacket's.
   const covers = !tail ? base.covers : (z) => base.covers(z) && !(LEGWEAR.has(z.zone) && seated(z.z ?? 0));
@@ -284,21 +291,27 @@ function belt(detail, under, name, material, buckle) {
 
 /** A tie, cut from the skin down the front of the chest and fitted over the shirt: a knot at the collar, widening to a pointed end above the waist. */
 function tie(detail, under) {
-  const half = (y) => 0.0105 + 0.0165 * smooth(1.42, 1.13, y);
+  const top = 1.463, knot = 1.425, tip = 1.03;
+  const half = (y) => y >= knot ? 0.0105 + 0.0095 * clamp((y - knot) / (top - knot))
+    : 0.0105 + 0.020 * clamp((knot - y) / (knot - tip));
   const cut = (p, z) => {
     if (z.zone !== 'trunk' || p[2] < SHIRT_Z + 0.02) return -1;
     const w = half(p[1]), s = Math.abs(p[0]);
-    return Math.min(w - s, 1.462 - p[1], p[1] - (1.03 + 0.075 * (s / w)));
+    return Math.min(w - s, top - p[1], p[1] - (tip + 0.041 * (s / w)));
   };
   return skinShell('tie', 'tie', {
     under,
-    gap: 0.006,
+    gap: 0.009,
     level: detail >= 0.8 ? 1 : 0,
+    clip: true,
     field: cut,
-    ease: (p) => 0.0035 + 0.0045 * smooth(1.405, 1.455, p[1]),
-    edge: () => ({ thick: 0.003, turn: 0.007 }),
-    smooth: 4,
-    thick: 0.003,
+    ease: (p) => 0.005 + 0.011 * smooth(1.419, 1.432, p[1]),
+    folds: (p) => 0.006 * smooth(1.419, 1.437, p[1]) * (1 - clamp(Math.abs(p[0]) / half(p[1])) ** 2),
+    edge: () => ({ thick: 0.002, turn: 0.005 }),
+    edgeSmooth: 3,
+    smooth: 3,
+    shade: 0.25,
+    thick: 0.0015,
   });
 }
 
@@ -455,7 +468,7 @@ function legwear(name, layer, opt, { hem, shoes = false, slim = false, materials
 }
 
 const PANTS = {
-  trousers: legwear('trousers', 3, { hemAt: () => 0.058, flare: (y) => 0.004 + 0.011 * smooth(0.6, 0.06, y), ease: 0.0025, folds: 0.5, material: 'wool' }, { hem: 0.058, shoes: true, slim: true, materials: ['wool'] }),
+  trousers: legwear('trousers', 3, { hemAt: () => 0.058, flare: (y) => 0.006 + 0.011 * smooth(0.65, 0.06, y), ease: 0.0035, folds: 0.15, crease: true, material: 'wool' }, { hem: 0.058, shoes: true, slim: true, materials: ['wool'] }),
   shorts: legwear('shorts', 3, { hemAt: () => 0.5, flare: (y) => 0.01 * smooth(0.75, 0.5, y), ease: 0.003, folds: 0.7, material: 'canvas' }, { hem: 0.5, materials: ['canvas'] }),
   giPants: legwear('giPants', 3, { hemAt: () => 0.3, flare: (y) => 0.02 + 0.03 * smooth(0.9, 0.3, y), ease: 0.006, folds: 1.5, material: 'gi' }, { hem: 0.3, materials: ['gi'] }),
 };
@@ -478,7 +491,9 @@ export const OUTFIT_HANGS = Object.freeze({
   tank: { ball: 0.06, hem: 0.03 },
   dress: { ball: 0.06, hem: 0.03 },
   miniDress: { ball: 0.06, hem: 0.03 },
-  denimJacket: bustWrap, denimJacketButtoned: bustWrap, blazer: bustWrap, blazerButtoned: bustWrap,
+  denimJacket: bustWrap, denimJacketButtoned: bustWrap,
+  // Woven suit panels are faired after fitting; the knit wrap would restore a tight under-bust fold.
+  blazer: null, blazerButtoned: null,
   sweater: bustWrap, hoodie: bustWrap, dressShirt: bustWrap, giTop: bustWrap,
 });
 
