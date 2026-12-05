@@ -2,7 +2,7 @@ import { Skeleton, skinDual } from '../models/rig.js';
 import { assemble, caster, cross, len, Part, sub } from './human/kit.js';
 import { SHIRT_Z } from './human/clothes.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
-import { fairJacket, fitData, fitPoint, hang, wrap } from './human/fit.js';
+import { fitData, fitPoint, hang, wrap } from './human/fit.js';
 import { buildEyes, buildMouth, withLipCorners } from './human/head.js';
 import { bodyLevel } from './human/basemesh.js';
 import { zoneOf } from './human/body.js';
@@ -260,7 +260,6 @@ function garmentData(name, garment, detail, below, sex = 'male') {
     data = fitData(data, sex, { surface: true });
     const h = garment.hang ?? HANGS[name];
     if (h) data = h.ball ? wrap(data, sex, h) : hang(data, sex, h);
-    if (name === 'blazer' || name === 'blazerButtoned') data = fairJacket(data, sex);
   }
   // How far off the skin it stands, by skin vertex, for what goes over it.
   for (const part of parts) {

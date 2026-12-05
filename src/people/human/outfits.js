@@ -53,8 +53,8 @@ const COATS = {
 function coat(name, women = false) {
   // (Hers are cut a little shorter, `crop`: not a shirt, which is cut to be tucked in.)
   const { open, layer, slot, materials, j, crop = 0.045, tail } = COATS[name];
-  const made = women ? { ...j, hem: j.hem + crop, over: j.tailored === 'blazer' ? j.over : Math.min(j.over, 0.006), loose: (j.loose ?? 0) * 0.8 } : j;
-  const c = { ...(women ? WOMENS_CUT : MENS_CUT), ...(j.tailored === 'blazer' ? { fitted: false } : {}), jacket: Object.freeze({ ...JACKET, ...made }) };
+  const made = women ? { ...j, hem: j.hem + crop, over: Math.min(j.over, 0.006), loose: (j.loose ?? 0) * 0.8 } : j;
+  const c = { ...(women ? WOMENS_CUT : MENS_CUT), jacket: Object.freeze({ ...JACKET, ...made }) };
   const base = bomber(open, c, { name, layer, slot, materials });
   // A shirt (or the gi) is not tucked in: its tail's under-layers are hidden the way a t-shirt's are, not the jacket's.
   const covers = !tail ? base.covers : (z) => base.covers(z) && !(LEGWEAR.has(z.zone) && seated(z.z ?? 0));
@@ -492,8 +492,7 @@ export const OUTFIT_HANGS = Object.freeze({
   dress: { ball: 0.06, hem: 0.03 },
   miniDress: { ball: 0.06, hem: 0.03 },
   denimJacket: bustWrap, denimJacketButtoned: bustWrap,
-  // Woven suit panels are faired after fitting; the knit wrap would restore a tight under-bust fold.
-  blazer: null, blazerButtoned: null,
+  blazer: bustWrap, blazerButtoned: bustWrap,
   sweater: bustWrap, hoodie: bustWrap, dressShirt: bustWrap, giTop: bustWrap,
 });
 
