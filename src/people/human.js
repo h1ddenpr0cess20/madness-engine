@@ -234,14 +234,12 @@ function fitted(key, sex, make) {
   return builds.get(k);
 }
 
-/** The garments worn on the trunk, which hang off a bust: how freely each does (the bra, close, is wrapped over it instead: see wrap). */
-// (Her t-shirt and bomber are fitted: under the bust they come back in to her waist, bridging only just below it;
-// the bomber never comes in faster than the shirt under it.)
+/** How garments bridge the contours of the female torso. */
 const HANGS = {
   bra: { ball: 0.05, hem: 0.015 },
-  tshirt: { down: 0.35, across: 0.35, up: 1.4 },
-  jacket: { down: 0.35, across: 0.3, up: 1.2 },
-  jacketZipped: { down: 0.35, across: 0.3, up: 1.2 },
+  tshirt: { ball: 0.06 },
+  jacket: { ball: 0.06 },
+  jacketZipped: { ball: 0.06 },
   ...OUTFIT_HANGS,
 };
 

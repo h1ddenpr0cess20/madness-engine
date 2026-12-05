@@ -455,14 +455,14 @@ const footwear = (name, layer, opts) => ({
 
 // ———————————————————————————————————————————————— the wardrobes
 
-const shirtHang = { down: 0.35, across: 0.3, up: 1.2 };
-/** How each one that is worn on the trunk hangs off her bust (see HANGS in human.js). */
+const bustWrap = { ball: 0.06 };
+/** How additional garments bridge the contours of the female torso (see HANGS in human.js). */
 export const OUTFIT_HANGS = Object.freeze({
   tank: { ball: 0.06, hem: 0.03 },
   dress: { ball: 0.06, hem: 0.03 },
   miniDress: { ball: 0.06, hem: 0.03 },
-  denimJacket: shirtHang, denimJacketButtoned: shirtHang, blazer: shirtHang, blazerButtoned: shirtHang,
-  sweater: shirtHang, hoodie: shirtHang, dressShirt: { down: 0.35, across: 0.35, up: 1.4 }, giTop: shirtHang,
+  denimJacket: bustWrap, denimJacketButtoned: bustWrap, blazer: bustWrap, blazerButtoned: bustWrap,
+  sweater: bustWrap, hoodie: bustWrap, dressShirt: bustWrap, giTop: bustWrap,
 });
 
 /** Garments whose hip and leg fit needs extra posed clearance (see clearTails in human.js). */
