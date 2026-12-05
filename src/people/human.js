@@ -1600,24 +1600,27 @@ export function createHuman(GFX, options = {}) {
 
   /** Tail `m`'s cloth (`list`) pushed back out over what is `under` it, where it has gone in. */
   function clearTail(m, list, under, outermost) {
+    const name = m.mesh.name;
+    const pants = /(?:jeans|trousers|shorts|giPants)$/i.test(name);
+    const legwearUnder = under.some((u) => /human\s+(?:jeans|trousers|shorts|giPants)$/i.test(u.mesh.name));
+    const seatShirt = legwearUnder && /^human\s+tshirt$/i.test(name);
+    const flowing = /(?:skirt|dress)/i.test(name);
+    if (!flowing && last?.clip !== 'sit') return;
     const P = m.position.array, N = m.normal.array;
     const { stand, near } = standOf(m, list, under);
     const L = under.length, at = new Int32Array(L);
     const Ps = under.map((u) => u.position.array), Ns = under.map((u) => u.normal.array);
     const graphs = under.map((u) => graphOf(u, tailOf(u)));
     const D = new Float32Array(list.length * 3);
-    const flowing = /(?:skirt|dress)/i.test(m.mesh.name), pants = /(?:jeans|trousers|shorts|giPants)$/i.test(m.mesh.name);
-    const legwearUnder = under.some((u) => /human\s+(?:jeans|trousers|shorts|giPants)$/i.test(u.mesh.name));
-    const seatShirt = legwearUnder && /^human\s+tshirt$/i.test(m.mesh.name), exact = flowing || pants || seatShirt, directExact = flowing || pants, reach = TAIL.reach;
-    const exactPush = flowing ? 0.02 : 0.08;
+    const exact = flowing || (seatShirt && last?.clip === 'sit'), directExact = flowing, reach = TAIL.reach;
     const exactPoint = (v) => !seatShirt || (P[v * 3 + 1] < 0.75 && P[v * 3 + 2] < -0.08);
     const queryList = seatShirt ? list.filter(exactPoint) : list;
-    let field = (directExact || seatShirt) && queryList.length ? trianglesUnder(under, reach, P, queryList) : null;
+    let field = (directExact || (seatShirt && exact)) && queryList.length ? trianglesUnder(under, reach, P, queryList) : null;
     const best = new Float64Array(L), hit = new Float32Array(L * 6);
     const inside = { distance: new Float64Array(L), height: new Float64Array(L), at: new Int32Array(L), hit: new Float32Array(L * 6) };
     let moved = false;
     list.forEach((v, n) => {
-      if ((directExact || seatShirt) && exactPoint(v)) {
+      if ((directExact || (seatShirt && exact)) && exactPoint(v)) {
         // Most garment vertices are well away from the body. A nearby surface-vertex query is a cheap broad
         // phase; the exact triangle search handles only cloth that could be touching the posed surface.
         if (nearbySurface(field, Ps, P, v, 0.06)) nearbyTriangles(field, under, Ps, Ns, P, N, v, best, at, hit, inside, reach);
@@ -1647,7 +1650,7 @@ export function createHuman(GFX, options = {}) {
         const rest = stand[n * L + l], extra = pants ? 0.003 : 0;
         const want = Number.isFinite(rest) ? rest + extra : exact ? TAIL.gap + extra : rest;
         if (h >= want) continue;
-        const push = Math.min(want - h, exact ? exactPush : TAIL.push);
+        const push = Math.min(want - h, exact ? 0.02 : TAIL.push);
         x += nx * push; y += ny * push; z += nz * push;
         moved = true;
       }
@@ -1716,7 +1719,7 @@ export function createHuman(GFX, options = {}) {
               const h = (x - qx) * nx + (y - qy) * ny + (z - qz) * nz;
               const rest = stand[n * L + l], want = (Number.isFinite(rest) ? rest : TAIL.gap) + (pants ? 0.003 : 0);
               if (h >= want) continue;
-              const push = Math.min(want - h, exactPush);
+              const push = Math.min(want - h, 0.02);
               x += nx * push; y += ny * push; z += nz * push;
               corrected = changed = true;
             }

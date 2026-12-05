@@ -829,14 +829,15 @@ function leatherMaps() {
  * as a tile for the collar, whose UVs run along it.
  */
 function ribMaps() {
-  const rib = (a) => 205 + 32 * Math.cos(a) - 10 * Math.max(0, Math.cos(a)) ** 6;
+  // A rib-knit read should survive at model scale without turning into hard, aliasing stripes.
+  const rib = (a) => 205 + 10 * Math.cos(a) - 3.125 * Math.max(0, Math.cos(a)) ** 6;
   const map = canvasOf(bodyPixels(1024, (p, n, zone) => {
     let a;
     if (zone === 'arm') {
       const m = p[0] >= 0 ? 1 : -1, el = [JOINTS.elbow[0] * m, JOINTS.elbow[1], JOINTS.elbow[2]];
       a = Math.atan2(p[0] - el[0], p[2] - el[2]) * 34;
     } else a = Math.atan2(p[0], p[2] - SHIRT_Z) * 150;
-    const c = rib(a) + 8 * noise3(p[0] * 600, p[1] * 600, p[2] * 600);
+    const c = rib(a) + 2 * noise3(p[0] * 600, p[1] * 600, p[2] * 600);
     return [c, c, c];
   }, [200, 200, 200]), 1024);
   const tile = paint(64, 64, (u, v) => { const c = rib(v * Math.PI * 2 * 4); return [c, c, c]; });

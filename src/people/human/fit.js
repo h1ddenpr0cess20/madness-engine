@@ -416,8 +416,6 @@ export function wrap(data, sex, { ball = 0.05, hem = 0, ease = 0.0025, fall = 1.
   // (Over the bust: elsewhere it lies on him much as on her.)
   const P = clear(data, sex, ease, (v) => only(data.zones[v] ?? {}) && data.position[v * 3 + 2] > joints.chest[2] - 0.02
     && Math.abs(Math.abs(data.position[v * 3]) - apex[0]) < 0.05 && Math.abs(data.position[v * 3 + 1] - apex[1]) < 0.07);
-  const pushed = new Float32Array(data.count);
-  for (let v = 0; v < data.count; v++) pushed[v] = Math.hypot(P[v * 3] - data.position[v * 3], P[v * 3 + 1] - data.position[v * 3 + 1], P[v * 3 + 2] - data.position[v * 3 + 2]);
   const front = joints.chest[2] - 0.02;
   let Y0 = Infinity, Y1 = -Infinity;
   const take = (v) => P[v * 3 + 2] > front && only(data.zones[v] ?? {}) && Math.abs(P[v * 3]) < -X0;
@@ -498,6 +496,8 @@ export function wrap(data, sex, { ball = 0.05, hem = 0, ease = 0.0025, fall = 1.
   const low = Y0 + pad * C;
   const position = P.slice();
   const moved = new Float32Array(data.count);
+  const pushed = new Float32Array(data.count);
+  for (let v = 0; v < data.count; v++) pushed[v] = Math.hypot(P[v * 3] - data.position[v * 3], P[v * 3 + 1] - data.position[v * 3 + 1], P[v * 3 + 2] - data.position[v * 3 + 2]);
   for (let v = 0; v < data.count; v++) {
     if (!take(v)) continue;
     const fade = Math.min(1, Math.max(0, (P[v * 3 + 2] - front) / 0.03))

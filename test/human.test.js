@@ -818,6 +818,21 @@ test('a dress shirt is tucked in (under the trousers, which the belt goes over);
   assert.ok(him.garment('dressBelt').geometry.index.count < belt, 'the t-shirt hides the belt under it');
 });
 
+test('both belts follow the waist at the upper edge instead of flaring to the middle profile', () => {
+  const features = { build: 'heavy', weight: 3, buttocks: 1, legs: 1 };
+  const meanRadius = (mesh, row) => {
+    const P = mesh.geometry.attributes.position.array, stride = 97;
+    let total = 0;
+    for (let k = 0; k <= 96; k++) total += Math.hypot(P[(row * stride + k) * 3], P[(row * stride + k) * 3 + 2] - 0.028);
+    return total / 97;
+  };
+  for (const sex of ['male', 'female']) for (const belt of ['belt', 'dressBelt']) {
+    const who = createHuman(GFX, { detail: 0.5, sex, features, outfit: ['briefs', 'jeans', belt], glasses: null });
+    const mesh = who.garment(belt), top = meanRadius(mesh, 2), middle = meanRadius(mesh, 1);
+    assert.ok(top < middle - 0.006, `${sex} ${belt}: upper edge ${top.toFixed(3)} m, middle ${middle.toFixed(3)} m`);
+  }
+});
+
 test('a state can name its own attack and stance, so a crossfade between two moves starts from the first', () => {
   const fighter = createHuman(GFX, { detail: 0.5, glasses: null });
   fighter.hold(createKrystalSword(GFX));
