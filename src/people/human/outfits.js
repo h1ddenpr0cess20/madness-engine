@@ -123,8 +123,8 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
   };
   // The hem turned up inside: two more rows after the last, in and up.
   const FOLD = [[0.0015, 0.004], [0.016, 0.0035]];
-  const at = (i, k) => {
-    const th = (k / cols) * TAU, t = Math.min(1, i / rows);
+  const at = (i, th) => {
+    const t = Math.min(1, i / rows);
     const y = top + (hem - top) * t + 0.006 * t * Math.sin(th * 9);
     const [up, inset] = i > rows ? FOLD[i - rows - 1] : [0, 0];
     const r = radius(y, th, t) - inset;
@@ -148,8 +148,9 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
     return out;
   };
   part.grid(rows + 2, cols, (i, k) => {
-    const p = at(i, k), t = Math.min(1, i / rows);
-    return { p, uv: [k / cols, t], w: weights(p, t, (k / cols) * TAU), tint: (i > rows ? 0.6 : 1) * (1 - 0.25 * smooth(0.9, 1, t)) };
+    const th = (k % cols) / cols * TAU, t = Math.min(1, i / rows);
+    const p = at(i, th);
+    return { p, uv: [k / cols, t], w: weights(p, t, th), tint: (i > rows ? 0.6 : 1) * (1 - 0.25 * smooth(0.9, 1, t)) };
   }, { flip: true });
   return [part];
 }

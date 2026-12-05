@@ -1,5 +1,6 @@
 import { Skeleton, skinDual } from '../models/rig.js';
-import { assemble, cross, len, Part, sub } from './human/kit.js';
+import { assemble, caster, cross, len, Part, sub } from './human/kit.js';
+import { SHIRT_Z } from './human/clothes.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
 import { fitData, fitPoint, hang, wrap } from './human/fit.js';
 import { buildEyes, buildMouth, withLipCorners } from './human/head.js';
@@ -1467,25 +1468,108 @@ export function createHuman(GFX, options = {}) {
     });
   }
 
-  /** Correct the skirt and dress shape once at rest; pants stay fitted to their pattern until a pose bends a leg. */
+  const uncorrectedRest = new WeakMap();
+
+  /** Correct the skirt and dress shape at rest from the original fitted pattern. */
   function correctFlowingRest() {
     if (![...worn.values()].some(({ mesh }) => /(?:skirt|dress)/i.test(mesh.mesh.name))) return;
     skeleton.reset();
     skeleton.compute();
     for (const m of [body, ...[...worn.values()].map((w) => w.mesh)]) {
+      // Rebuilding the outfit starts from the fit before the last clearance pass.
+      m.data = uncorrectedRest.get(m.data) ?? m.data;
       skinDual(m.data, skeleton, m.position.array, m.normal.array, drawn(m));
       m.position.needsUpdate = true;
       m.normal.needsUpdate = true;
     }
     tailLayers((m, list, under, outermost) => {
       if (!/(?:skirt|dress)/i.test(m.mesh.name)) return;
-      // Static clearance belongs to this shaped instance, never the shared garment template.
-      if (m.data.position === m.source?.position) {
-        m.data = { ...m.data, position: m.data.position.slice() };
-        m.position.array = m.data.position;
+      const original = m.data;
+      if (/skirt$/i.test(m.mesh.name)) {
+        clearSkirtRest(m, list, under);
+        closeSkirtSeams(m);
+      } else clearTail(m, list, under, outermost);
+      // Freeze the corrected rest shape in its own buffer. Posing writes into m.position each frame.
+      const position = original.position.slice();
+      const posed = m.position.array;
+      for (const v of list) {
+        const i = v * 3;
+        position[i] = posed[i];
+        position[i + 1] = posed[i + 1];
+        position[i + 2] = posed[i + 2];
       }
-      clearTail(m, list, under, outermost);
-      m.data.position.set(m.position.array);
+      m.data = { ...original, position };
+      uncorrectedRest.set(m.data, original);
+    });
+  }
+
+  const skirtSeams = new WeakMap();
+
+  /** The two copies of a texture seam can receive different collision pushes. Keep them at one position. */
+  function closeSkirtSeams(m) {
+    const source = m.source;
+    let seam = skirtSeams.get(source);
+    if (!seam) {
+      const left = new Map();
+      seam = [];
+      const { uv, position } = source;
+      const at = (i) => `${position[i]},${position[i + 1]},${position[i + 2]}`;
+      for (let v = 0; v < source.count; v++) if (uv[v * 2] === 0) left.set(at(v * 3), v * 3);
+      for (let v = 0; v < source.count; v++) {
+        if (uv[v * 2] !== 1) continue;
+        const i = v * 3, j = left.get(at(i));
+        if (j !== undefined) seam.push(i, j);
+      }
+      skirtSeams.set(source, seam);
+    }
+    const P = m.position.array;
+    for (let n = 0; n < seam.length; n += 2) {
+      const a = seam[n], b = seam[n + 1];
+      for (let axis = 0; axis < 3; axis++) P[a + axis] = P[b + axis] = (P[a + axis] + P[b + axis]) * 0.5;
+    }
+  }
+
+  /** At rest, measure the outside of the hips and underlayers along each bearing of the skirt. */
+  function clearSkirtRest(m, list, under) {
+    const surfaces = under.map((layer) => {
+      const idx = [], source = layer.geometry.index.array;
+      const zones = layer.data.zones;
+      for (let i = 0; i < source.length; i += 3) {
+        const a = source[i], z = zones[a]?.on ?? zones[a]?.zone;
+        if (z !== 'arm' && z !== 'hand') idx.push(a, source[i + 1], source[i + 2]);
+      }
+      return caster({ pos: layer.position.array, idx, weights: Array(layer.data.count).fill({}) });
+    });
+    const P = m.position.array, outer = 0.6, gap = 0.007;
+    const lift = new Float32Array(list.length);
+    list.forEach((v, n) => {
+      const i = v * 3, x = P[i], y = P[i + 1], z = P[i + 2] - SHIRT_Z;
+      const r = Math.hypot(x, z);
+      if (!r || r >= outer) return;
+      const dx = x / r, dz = z / r;
+      for (const cast of surfaces) {
+        const hit = cast([dx * outer, y, SHIRT_Z + dz * outer], [-dx, 0, -dz], outer - r + gap);
+        if (hit) lift[n] = Math.max(lift[n], outer - hit.dist + gap - r);
+      }
+    });
+    // Ease the lift into neighboring cloth without reducing clearance at the points we measured.
+    const { start, ring } = ringsOf(m, list);
+    for (let pass = 0; pass < 4; pass++) {
+      const previous = lift.slice();
+      for (let n = 0; n < list.length; n++) {
+        const count = start[n + 1] - start[n];
+        if (!count) continue;
+        let sum = 0;
+        for (let j = start[n]; j < start[n + 1]; j++) sum += previous[ring[j]];
+        lift[n] = Math.max(previous[n], sum / count);
+      }
+    }
+    list.forEach((v, n) => {
+      if (!lift[n]) return;
+      const i = v * 3, r = Math.hypot(P[i], P[i + 2] - SHIRT_Z);
+      const scale = lift[n] / r;
+      P[i] += P[i] * scale;
+      P[i + 2] += (P[i + 2] - SHIRT_Z) * scale;
     });
   }
 
@@ -1493,10 +1577,14 @@ export function createHuman(GFX, options = {}) {
   function tailLayers(each) {
     // (The skin first, where it shows: between a waistband and a hem.)
     const layers = [{ mesh: body, garment: null }, ...[...worn.values()].filter((w) => w.garment.fits).sort((a, b) => a.garment.layer - b.garment.layer)];
+    const briefs = worn.get('briefs')?.mesh;
     const under = [];
     for (const w of layers) {
       const m = w.mesh, list = tailOf(m);
-      if (tails.has(w.garment) && under.length) each(m, list, under, w === layers[layers.length - 1]);
+      if (tails.has(w.garment) && under.length) {
+        const support = briefs && /(?:skirt|dress)/i.test(m.mesh.name) ? [under[0], briefs, ...under.slice(1)] : under;
+        each(m, list, support, w === layers[layers.length - 1]);
+      }
       // What it is, as it is now, for those over it.
       under.push(m);
     }
@@ -1520,7 +1608,8 @@ export function createHuman(GFX, options = {}) {
     const D = new Float32Array(list.length * 3);
     const flowing = /(?:skirt|dress)/i.test(m.mesh.name), pants = /(?:jeans|trousers|shorts|giPants)$/i.test(m.mesh.name);
     const legwearUnder = under.some((u) => /human\s+(?:jeans|trousers|shorts|giPants)$/i.test(u.mesh.name));
-    const seatShirt = legwearUnder && /^human\s+tshirt$/i.test(m.mesh.name), exact = flowing || pants || seatShirt, directExact = flowing || pants, reach = flowing ? 0.12 : TAIL.reach;
+    const seatShirt = legwearUnder && /^human\s+tshirt$/i.test(m.mesh.name), exact = flowing || pants || seatShirt, directExact = flowing || pants, reach = TAIL.reach;
+    const exactPush = flowing ? 0.02 : 0.08;
     const exactPoint = (v) => !seatShirt || (P[v * 3 + 1] < 0.75 && P[v * 3 + 2] < -0.08);
     const queryList = seatShirt ? list.filter(exactPoint) : list;
     let field = (directExact || seatShirt) && queryList.length ? trianglesUnder(under, reach, P, queryList) : null;
@@ -1558,7 +1647,7 @@ export function createHuman(GFX, options = {}) {
         const rest = stand[n * L + l], extra = pants ? 0.003 : 0;
         const want = Number.isFinite(rest) ? rest + extra : exact ? TAIL.gap + extra : rest;
         if (h >= want) continue;
-        const push = Math.min(want - h, exact ? 0.08 : TAIL.push);
+        const push = Math.min(want - h, exact ? exactPush : TAIL.push);
         x += nx * push; y += ny * push; z += nz * push;
         moved = true;
       }
@@ -1627,7 +1716,7 @@ export function createHuman(GFX, options = {}) {
               const h = (x - qx) * nx + (y - qy) * ny + (z - qz) * nz;
               const rest = stand[n * L + l], want = (Number.isFinite(rest) ? rest : TAIL.gap) + (pants ? 0.003 : 0);
               if (h >= want) continue;
-              const push = Math.min(want - h, 0.08);
+              const push = Math.min(want - h, exactPush);
               x += nx * push; y += ny * push; z += nz * push;
               corrected = changed = true;
             }
@@ -1640,7 +1729,10 @@ export function createHuman(GFX, options = {}) {
         const previous = active; active = next; next = previous; activeCount = nextCount;
       }
     }
-    if (moved) m.position.needsUpdate = true;
+    if (moved) {
+      if (flowing) closeSkirtSeams(m);
+      m.position.needsUpdate = true;
+    }
   }
 
   const tails = new Set(['tshirt', 'jacket', 'jacketZipped', ...TAIL_GARMENTS].map((n) => wardrobe[n]).filter(Boolean));
