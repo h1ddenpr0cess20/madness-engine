@@ -44,7 +44,7 @@ scene.add(city.group);
 // The mission: reach the door of one kind of building that the city has few of.
 const counts = new Map();
 for (const b of city.buildings) counts.set(b.name, (counts.get(b.name) ?? 0) + 1);
-const wanted = [...counts].filter(([n, c]) => c >= 1 && !['house', 'cottage'].includes(n)).sort((a, b) => a[1] - b[1]);
+const wanted = [...counts].filter(([n, c]) => c >= 1 && !['house', 'cottage', 'castle'].includes(n)).sort((a, b) => a[1] - b[1]);
 const target = wanted[(seed >>> 3) % Math.min(3, wanted.length)][0];
 let reached = false;
 
@@ -152,7 +152,7 @@ stage.run((dt) => {
 
   // --- the mission ---
   if (!reached) for (const b of city.buildings) {
-    if (b.name === target && Math.hypot(b.door.x - P.x, b.door.z - P.z) < 2.6) { reached = true; S.caption = `Arrived at the ${target}.`; }
+    if (b.name === target && Math.hypot(b.door.x - P.x, b.door.z - P.z) < 3.2) { reached = true; S.caption = `Arrived at the ${target}.`; }
   }
 
   // --- the city's life ---
