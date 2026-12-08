@@ -420,6 +420,24 @@ function colorRows(item) {
       ['Finishing tape', pal.thread, c.threadColor, (v) => { c.threadColor = v; }, () => { delete c.threadColor; }],
     ];
   }
+  if (pal.kind === 'baseball') {
+    return [
+      ['Leather', pal.leather, c.leather, (v) => { c.leather = v; }, () => { delete c.leather; }],
+      ['Second cover (same leather if unset)', pal.cover2, c.cover2, (v) => { c.cover2 = v; }, () => { delete c.cover2; }],
+      ['Stitches', pal.stitches, c.stitches, (v) => { c.stitches = v; }, () => { delete c.stitches; }],
+      ['Second thread (split / alternate)', pal.stitches2, c.stitches2, (v) => { c.stitches2 = v; }, () => { delete c.stitches2; }],
+      ['Stamp ink', pal.ink, c.ink, (v) => { c.ink = v; }, () => { delete c.ink; }],
+    ];
+  }
+  if (pal.kind === 'football') {
+    return [
+      ['Leather', pal.leather, c.leather, (v) => { c.leather = v; }, () => { delete c.leather; }],
+      ['Second leather (every other panel)', pal.leather2, c.leather2, (v) => { c.leather2 = v; }, () => { delete c.leather2; }],
+      ['Laces', pal.laces, c.laces, (v) => { c.laces = v; }, () => { delete c.laces; }],
+      ['Stripes', pal.stripes, c.stripes, (v) => { c.stripes = v; }, () => { delete c.stripes; }],
+      ['Stamp ink', pal.ink, c.ink, (v) => { c.ink = v; }, () => { delete c.ink; }],
+    ];
+  }
   if (pal.kind === 'katana') {
     return [
       ['Ito (grip cord)', pal.grip, c.gripColor, (v) => { c.gripColor = v; }, () => { delete c.gripColor; }],
@@ -523,7 +541,9 @@ function colorGroup(item) {
   const isStaff = item.palette.kind === 'staff';
   const isBat = item.palette.kind === 'bat';
   const isKatana = item.palette.kind === 'katana';
-  $('colordiverse').style.display = isStaff || isBat || isKatana || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
+  const isBaseball = item.palette.kind === 'baseball';
+  const isFootball = item.palette.kind === 'football';
+  $('colordiverse').style.display = isBaseball || isFootball || isStaff || isBat || isKatana || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
   if (isWeapon || isMorningstar) {
     const metalOptions = isMorningstar ? [['metal', 'Head / haft metal']] : [['bladeMetal', 'Blade metal'], ['hiltMetal', 'Hilt metal']];
     for (const [key, label] of metalOptions) {
@@ -568,7 +588,11 @@ function colorGroup(item) {
     row.style.justifyContent = 'space-between'; row.style.width = '100%';
     $('weaponmetalrows').append(row); $('weaponmetalrows').style.display = 'grid';
   }
-  $('colorhint').textContent = isBat
+  $('colorhint').textContent = isFootball
+    ? 'Choose the leather, a second leather for every other panel (two-tone), the laces, the stripes and the stamp ink, then press Apply. The look, where the stripes go, how many laces and the dirt are in the options above.'
+    : isBaseball
+    ? 'Choose the leather of each cover, the two threads (the second shows with the split and alternate patterns) and the stamp ink, then press Apply. The look, the stitch count, the pattern, the seam and the dirt are in the options above.'
+    : isBat
     ? 'Choose a stain for the wood (its grain shows through), the grip tape and its finishing wraps, then press Apply. Wood, finish and wear are in the options above.'
     : isStaff
     ? (item.palette.metal
@@ -671,6 +695,19 @@ $('colorcopy').onclick = async () => {
       + "const staff = createStaff(GFX, { " + wood + ", topper: '" + topper + "'" + (planet ? ', planetMaps' : '')
       + ", gripColor: '" + (view.colors.gripColor ?? view.item.palette.grip) + "', threadColor: '"
       + (view.colors.threadColor ?? view.item.palette.thread) + "' });";
+  } else if (view.item.palette?.kind === 'football') {
+    code = "import * as GFX from 'madness-engine/gfx';\n"
+      + "import { createFootball } from 'madness-engine/props/football';\n\n"
+      + "const ball = createFootball(GFX, { palette: '" + (options.look ?? 'pro') + "', laces: " + (options.laces ?? '8')
+      + (options.stripes && options.stripes !== 'palette' ? ", stripes: '" + options.stripes + "'" : '')
+      + ", colors: " + JSON.stringify(view.colors) + " });";
+  } else if (view.item.palette?.kind === 'baseball') {
+    code = "import * as GFX from 'madness-engine/gfx';\n"
+      + "import { createBaseball } from 'madness-engine/props/baseball';\n\n"
+      + "const ball = createBaseball(GFX, { palette: '" + (options.look ?? 'official') + "', stitches: " + (options.stitches ?? '108')
+      + (options.pattern && options.pattern !== 'palette' ? ", pattern: '" + options.pattern + "'" : '')
+      + (options.seam && options.seam !== 'palette' ? ", style: '" + options.seam + "'" : '')
+      + ", colors: " + JSON.stringify(view.colors) + " });";
   } else if (view.item.palette?.kind === 'bat') {
     const wear = { new: 0, 'broken in': 0.45, worn: 1 }[options.wear] ?? 0;
     code = "import * as GFX from 'madness-engine/gfx';\n"

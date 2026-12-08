@@ -36,6 +36,7 @@ import { split } from './split.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Engine-authored library assets are kept when the game-built library is regenerated.
 const ENGINE_OWNED = ['props/bowling-ball.js', 'props/book.js', 'props/book-art.js', 'props/bookcase.js', 'props/wood-table.js', 'props/wood-chair.js', 'props/track-light.js', 'props/glass-entry.js'];
+ENGINE_OWNED.push('props/baseball.js', 'props/football.js');
 const SRC = join(HERE, '..', '..', 'src');
 export const KINDS = ['characters', 'props', 'heroes', 'scenery', 'textures', 'music'];
 export const ORIGINS = join(HERE, 'origins.json');
@@ -447,6 +448,8 @@ function contents(places, moods) {
     }
     if (kind === 'props') lines.push('| `props/dice` | `DICE` (engine) | Eight standalone dice props: D4 (a numeral at each corner, read at the top vertex), numbered and pip D6, D8, D10, percentile D% (the same ten-sided shape as D10, numbered 00–90 with each numeral pointing toward its nearest tip), D12 and D20. Resin, number/pip ink and the D20\'s highlighted 20 can be colored independently. |');
     if (kind === 'props') lines.push('| `props/bowling-ball` | `createBowlingBall` (engine) | A high-resolution glossy resin bowling ball with three true recessed finger wells and five seamless surface designs (marble, spiral, flame, split and blotch). Colors and designs are changeable at runtime. |');
+    if (kind === 'props') lines.push('| `props/baseball` | `createBaseball` (engine) | A regulation baseball (9⅛ in, 5⅛ oz): two figure-eight covers of pebble-pored leather meeting in a real seam groove, 108 double stitches of twisted two-ply thread laid in V\'s from punched holes, and a maker\'s stamp and signature. The leather (each cover), both threads, the ink, the stitch count, the pattern (`solid`, `split`, `alternate`), the seam (`raised`, `flat`), the mud and the wear change at runtime; `BASEBALL_PALETTES` has finished looks, and `axes` gives the four-seam and two-seam spin axes. |');
+    if (kind === 'props') lines.push('| `props/football` | `createFootball` (engine) | A regulation American football (11⅛ in long, 28¼ by 21⅛ in round): four puffed panels of pebble-grain leather with grooved seams, a laced slit with cross laces over a long lace through punched holes, the valve and the maker\'s stamps. Leather, laces, stripes and ink colors, the stripes (`none`, `laces`, `around`), the lace count, the mud and the wear change at runtime; `FOOTBALL_PALETTES` has finished looks. Long axis (the spiral) on z, laces up. |');
     lines.push('');
   }
   lines.push('## moods', '', ABOUT.moods, '', '| Path | Versions (games) | What it is |', '|---|---|---|');
