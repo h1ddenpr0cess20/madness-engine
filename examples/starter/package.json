@@ -10,6 +10,6 @@
     "madness-engine": "file:../.."
   },
   "devDependencies": {
-    "vite": "^7.1.0"
+    "vite": "^8.4.1"
   }
 }
