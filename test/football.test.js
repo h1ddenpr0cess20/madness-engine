@@ -70,6 +70,18 @@ test('palettes, colors and dirt change in place; bad choices are refused', () =>
   }
   ball.setColors({ laces: '#000000' });
   assert.equal(ball.colors.laces, '#000000');
+  ball.setPalette('pro').setColors({ leather: '#123456' });
+  assert.equal(ball.colors.leather2, '#123456', 'one leather recolors every panel');
+  ball.setColors({ leather2: '#ffcc00' });
+  const c = ball.leather.geometry.getAttribute('color'), { coords } = ball.leather.geometry.userData;
+  let top = 0, side = 0;
+  for (let i = 0; i < c.count; i++) {
+    if (Math.abs(coords[i * 2]) > 0.02) continue;
+    const phi = coords[i * 2 + 1];
+    if (Math.abs(phi - Math.PI * 0.25) < 0.05) side = c.getX(i);
+    if (Math.abs(phi - Math.PI * 0.75) < 0.05) top = c.getX(i);
+  }
+  assert.ok(top > side * 3, 'the panels alternate leathers');
   ball.setMud(0.5).setWear(0.5);
   assert.equal(ball.mud, 0.5);
   assert.throws(() => small({ laces: 3 }), RangeError);

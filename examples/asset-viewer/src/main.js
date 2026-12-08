@@ -432,6 +432,7 @@ function colorRows(item) {
   if (pal.kind === 'football') {
     return [
       ['Leather', pal.leather, c.leather, (v) => { c.leather = v; }, () => { delete c.leather; }],
+      ['Second leather (every other panel)', pal.leather2, c.leather2, (v) => { c.leather2 = v; }, () => { delete c.leather2; }],
       ['Laces', pal.laces, c.laces, (v) => { c.laces = v; }, () => { delete c.laces; }],
       ['Stripes', pal.stripes, c.stripes, (v) => { c.stripes = v; }, () => { delete c.stripes; }],
       ['Stamp ink', pal.ink, c.ink, (v) => { c.ink = v; }, () => { delete c.ink; }],
@@ -588,7 +589,7 @@ function colorGroup(item) {
     $('weaponmetalrows').append(row); $('weaponmetalrows').style.display = 'grid';
   }
   $('colorhint').textContent = isFootball
-    ? 'Choose the leather, the laces, the stripes and the stamp ink, then press Apply. The look, where the stripes go, how many laces and the dirt are in the options above.'
+    ? 'Choose the leather, a second leather for every other panel (two-tone), the laces, the stripes and the stamp ink, then press Apply. The look, where the stripes go, how many laces and the dirt are in the options above.'
     : isBaseball
     ? 'Choose the leather of each cover, the two threads (the second shows with the split and alternate patterns) and the stamp ink, then press Apply. The look, the stitch count, the pattern, the seam and the dirt are in the options above.'
     : isBat

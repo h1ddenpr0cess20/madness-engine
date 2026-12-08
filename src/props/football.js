@@ -3,7 +3,7 @@
  * between two puffed panels; along one seam a slit laced shut, eight cross laces over a long lace that runs under them
  * along the slit, through punched holes; the inflation valve; the maker's stamp; and, for the college look, a white
  * stripe round each end. The leather, the laces, the stripes, the ink, the number of laces, the stripes' layout, the
- * mud and the wear all change at any time.
+ * mud and the wear all change at any time; the panels can be two-toned (`leather2` on every other panel).
  *
  *     const ball = createFootball(GFX);                                     // the pro ball: brown, white laces
  *     scene.add(ball.group);
@@ -41,6 +41,7 @@ export const FOOTBALL_PALETTES = Object.freeze({
   neon: Object.freeze({ leather: '#e9ff3b', laces: '#141414', stripes: '#141414', ink: '#141414', stripeLayout: 'laces' }),
   white: Object.freeze({ leather: '#eeeae0', laces: '#1d2f6b', stripes: '#b3202a', ink: '#1d2f6b', stripeLayout: 'laces' }),
   chrome: Object.freeze({ leather: '#3d4350', laces: '#39d0ff', stripes: '#39d0ff', ink: '#39d0ff', stripeLayout: 'around' }),
+  team: Object.freeze({ leather: '#1d2f6b', leather2: '#e2b21c', laces: '#ffffff', stripes: '#ffffff', ink: '#ffffff', stripeLayout: 'none' }),
 });
 
 const MM = 0.001;
@@ -385,7 +386,8 @@ function paintStamp(GFX, { text, sub, ink, rub }) {
  * @param {object} GFX The engine's graphics API.
  * @param {object} [options]
  * @param {string} [options.palette] One of `FOOTBALL_PALETTES` (default 'pro'); the options below override it.
- * @param {object} [options.colors] `{ leather, laces, stripes, ink }`, six-digit hex colors.
+ * @param {object} [options.colors] `{ leather, leather2, laces, stripes, ink }`, six-digit hex colors; `leather2` is every
+ *   other panel (default the same leather).
  * @param {string} [options.stripes] `FOOTBALL_STRIPES`: none, laces (the two panels by the laces) or around.
  * @param {number} [options.laces] How many cross laces, 6 to 12 (default 8).
  * @param {string|false} [options.label] The maker's name stamped on a side panel (default 'Madness'); false for none.
@@ -400,7 +402,9 @@ export function createFootball(GFX, options = {}) {
   const P = FOOTBALL_PALETTES[preset];
   const given = options.colors ?? {};
   const colors = {
-    leather: hex(given.leather ?? P.leather, 'leather'), laces: hex(given.laces ?? P.laces, 'laces'),
+    leather: hex(given.leather ?? P.leather, 'leather'),
+    leather2: hex(given.leather2 ?? P.leather2 ?? given.leather ?? P.leather, 'leather2'),
+    laces: hex(given.laces ?? P.laces, 'laces'),
     stripes: hex(given.stripes ?? P.stripes, 'stripes'), ink: hex(given.ink ?? P.ink, 'ink'),
   };
   let layout = options.stripes ?? P.stripeLayout;
@@ -442,7 +446,7 @@ export function createFootball(GFX, options = {}) {
   const look = {};
   function colorLeather() {
     Object.assign(look, {
-      leather: toLinear(GFX, colors.leather), stripe: toLinear(GFX, colors.stripes), mud: toLinear(GFX, MUD),
+      leather: toLinear(GFX, colors.leather), leather2: toLinear(GFX, colors.leather2), stripe: toLinear(GFX, colors.stripes), mud: toLinear(GFX, MUD),
       scuff: toLinear(GFX, SCUFF), grass: toLinear(GFX, GRASS),
     });
     const g = leather.geometry, c = g.getAttribute('color'), { coords } = g.userData, p = g.getAttribute('position');
@@ -450,7 +454,9 @@ export function createFootball(GFX, options = {}) {
     for (let i = 0; i < c.count; i++) {
       const z = coords[i * 2], phi = coords[i * 2 + 1];
       const x = p.getX(i) / RMAX, y = p.getY(i) / RMAX, zz = p.getZ(i) / RMAX;
-      let [r, gg, b] = look.leather;
+      // Panels 0 and 2 (either side of the seam at +x / −x) are the leather; 1 and 3 the second leather.
+      const panel = Math.floor((((phi % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 2)) % 4;
+      let [r, gg, b] = panel % 2 ? look.leather2 : look.leather;
       const mottle = 0.93 + 0.14 * ballNoise(x * 6 + 1, y * 6 + 4, zz * 6);
       r *= mottle; gg *= mottle; b *= mottle;
       const s = stripeAt(z, phi, layout);
@@ -537,13 +543,15 @@ export function createFootball(GFX, options = {}) {
         'Weight': `${(FOOTBALL_DIMENSIONS.mass * 1000).toFixed(0)} g (${(FOOTBALL_DIMENSIONS.mass * 35.274).toFixed(1)} oz)`,
         'Laces': `${count} cross laces over one long lace`,
         'Stripes': layout,
-        'Leather': colors.leather,
+        'Leather': colors.leather === colors.leather2 ? colors.leather : `${colors.leather} / ${colors.leather2}`,
         'Scale': '1 world unit = 1 meter',
       };
     },
-    /** Any of `{ leather, laces, stripes, ink }`. */
+    /** Any of `{ leather, leather2, laces, stripes, ink }`; `leather` alone recolors every panel unless they are two-toned. */
     setColors(next = {}) {
-      for (const key of ['leather', 'laces', 'stripes', 'ink']) if (next[key] !== undefined) colors[key] = hex(next[key], key);
+      const two = colors.leather2 !== colors.leather;
+      for (const key of ['leather', 'leather2', 'laces', 'stripes', 'ink']) if (next[key] !== undefined) colors[key] = hex(next[key], key);
+      if (next.leather !== undefined && next.leather2 === undefined && !two) colors.leather2 = colors.leather;
       colorLeather();
       if (next.ink !== undefined) paintStamps();
       return api;
@@ -558,7 +566,7 @@ export function createFootball(GFX, options = {}) {
     setPalette(name) {
       const p = FOOTBALL_PALETTES[name];
       if (!p) throw new RangeError(`football: no palette called ${name}; choose ${Object.keys(FOOTBALL_PALETTES).join(', ')}`);
-      Object.assign(colors, { leather: p.leather, laces: p.laces, stripes: p.stripes, ink: p.ink });
+      Object.assign(colors, { leather: p.leather, leather2: p.leather2 ?? p.leather, laces: p.laces, stripes: p.stripes, ink: p.ink });
       layout = p.stripeLayout;
       colorLeather();
       paintStamps();

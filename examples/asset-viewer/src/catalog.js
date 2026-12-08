@@ -1191,9 +1191,9 @@ function footballItem() {
     name: 'Football',
     source: 'props/football',
     kind: 'object',
-    palette: { kind: 'football', leather: '#6e3a1c', laces: '#f4f1e8', stripes: '#f4f1e8', ink: '#d9b44a' },
+    palette: { kind: 'football', leather: '#6e3a1c', leather2: '#6e3a1c', laces: '#f4f1e8', stripes: '#f4f1e8', ink: '#d9b44a' },
     options: {
-      look: ['pro', 'college', 'vintage', 'night', 'youth', 'neon', 'white', 'chrome'],
+      look: ['pro', 'college', 'vintage', 'night', 'youth', 'neon', 'white', 'chrome', 'team'],
       stripes: ['palette', 'none', 'laces', 'around'],
       laces: ['8', '6', '10', '12'],
       dirt: ['new', 'practice', 'muddy'],
