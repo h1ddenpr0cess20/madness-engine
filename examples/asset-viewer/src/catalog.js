@@ -1149,6 +1149,70 @@ function staffItem() {
   };
 }
 
+/** A baseball: the look, the stitches and the dirt from the option menus, the leathers, threads and ink from the color pickers. */
+function baseballItem() {
+  return {
+    id: 'props/baseball',
+    category: 'Props',
+    group: 'balls',
+    name: 'Baseball',
+    source: 'props/baseball',
+    kind: 'object',
+    palette: { kind: 'baseball', leather: '#f3efe4', cover2: '#f3efe4', stitches: '#c41e2a', stitches2: '#1f3f9e', ink: '#16233f' },
+    options: {
+      look: ['official', 'vintage', 'college', 'optic', 'allstar', 'midnight', 'twotone', 'chrome'],
+      stitches: ['108', '88', '72', '132'],
+      pattern: ['palette', 'solid', 'split', 'alternate'],
+      seam: ['palette', 'raised', 'flat'],
+      dirt: ['new', 'rubbed up', 'game used', 'batting practice'],
+    },
+    async build({ look = 'official', stitches = '108', pattern = 'palette', seam = 'palette', dirt = 'new', colors = {} } = {}) {
+      const { createBaseball, BASEBALL_PALETTES } = await import('../../../src/props/baseball.js');
+      const p = BASEBALL_PALETTES[look];
+      const [mud, wear] = { new: [0, 0], 'rubbed up': [0.55, 0], 'game used': [0.6, 0.45], 'batting practice': [0.35, 1] }[dirt] ?? [0, 0];
+      const made = createBaseball(GFX, {
+        palette: look, colors, stitches: Number(stitches), mud, wear,
+        pattern: pattern === 'palette' ? p.pattern : pattern, style: seam === 'palette' ? p.style : seam,
+      });
+      return {
+        object: made.group,
+        info: { Source: 'props/baseball#createBaseball', Set: 'Baseball', ...made.info, ...countOf(made.group) },
+      };
+    },
+  };
+}
+
+/** An American football: the look, the stripes, the laces and the dirt from the option menus, the colors from the pickers. */
+function footballItem() {
+  return {
+    id: 'props/football',
+    category: 'Props',
+    group: 'balls',
+    name: 'Football',
+    source: 'props/football',
+    kind: 'object',
+    palette: { kind: 'football', leather: '#6e3a1c', laces: '#f4f1e8', stripes: '#f4f1e8', ink: '#d9b44a' },
+    options: {
+      look: ['pro', 'college', 'vintage', 'night', 'youth', 'neon', 'white', 'chrome'],
+      stripes: ['palette', 'none', 'laces', 'around'],
+      laces: ['8', '6', '10', '12'],
+      dirt: ['new', 'practice', 'muddy'],
+    },
+    async build({ look = 'pro', stripes = 'palette', laces = '8', dirt = 'new', colors = {} } = {}) {
+      const { createFootball, FOOTBALL_PALETTES } = await import('../../../src/props/football.js');
+      const [mud, wear] = { new: [0, 0], practice: [0.15, 0.6], muddy: [0.85, 0.4] }[dirt] ?? [0, 0];
+      const made = createFootball(GFX, {
+        palette: look, colors, laces: Number(laces), mud, wear,
+        stripes: stripes === 'palette' ? FOOTBALL_PALETTES[look].stripeLayout : stripes,
+      });
+      return {
+        object: made.group,
+        info: { Source: 'props/football#createFootball', Set: 'Football', ...made.info, ...countOf(made.group) },
+      };
+    },
+  };
+}
+
 /** The baseball bat: the wood and its finish from the option menus, the stain and the tapes from the color pickers. */
 function batItem() {
   return {
@@ -1283,6 +1347,7 @@ export async function loadCatalog(onProgress = () => {}) {
 
   items.push(...HEROES.map(heroItem), ...MOVING.map(movingItem));
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
+  items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(...humanItems(), robotItem());
   items.push(...vehicleItems());
