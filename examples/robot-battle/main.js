@@ -448,5 +448,5 @@ window.warmUp = (t) => {
 };
 
 window.FPS = FPS; window.DURATION = DURATION;
-window.stage = stage;
+window.stage = stage; window.arena = arena;
 window.__ok = 'ready';

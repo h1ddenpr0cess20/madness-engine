@@ -235,46 +235,144 @@ export function createDungeonMeshes(GFX, built) {
 }
 
 /**
- * The torches: an iron cup on each wall top with a flame in it and a halo
- * round the flame, all flickering. Returns where each flame is, for the
- * lights that follow the die about (`stage.js`).
+ * A flame tongue: a smooth teardrop, round at the base and drawn out to a point, `h` tall and `w` across.
+ * `lean` bends the tip sideways a little so a tongue is never a symmetric cone.
+ */
+function flameGeometry(GFX, w, h, segments = 14) {
+  const points = [];
+  const rings = 12;
+  for (let i = 0; i <= rings; i++) {
+    const u = i / rings;
+    // Fullest low down, narrowing in an S to a fine tip.
+    const r = w * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.62)), 0.9) * (1 - 0.25 * u);
+    points.push(new GFX.Vector2(Math.max(r, i === rings ? 0 : 0.0005), u * h));
+  }
+  return new GFX.LatheGeometry(points, segments);
+}
+
+/**
+ * The torches: a turned-iron stand with a flared brazier bowl on each wall top, a pitch-wrapped
+ * brand in it on a bed of coals, and a flame of three layered tongues (orange, yellow, white-hot)
+ * with embers rising off it and a halo round it, all flickering. Returns where each flame is, for
+ * the lights that follow the die about (`stage.js`).
  */
 export function createTorches(GFX, dungeon) {
   const group = new GFX.Group();
   group.name = 'torches';
-  const iron = new GFX.MeshStandardMaterial({ name: 'sconce', color: new GFX.Color('#3b3936'), roughness: 0.5, metalness: 0.8 });
-  const outer = new GFX.MeshBasicMaterial({ name: 'flame', color: new GFX.Color('#ff8a2a'), transparent: true, opacity: 0.9, toneMapped: false });
-  const inner = new GFX.MeshBasicMaterial({ name: 'flame-core', color: new GFX.Color('#fff0a8'), toneMapped: false });
+  const iron = new GFX.MeshStandardMaterial({ name: 'sconce', color: new GFX.Color('#34312e'), roughness: 0.42, metalness: 0.9 });
+  const bronze = new GFX.MeshStandardMaterial({ name: 'sconce-band', color: new GFX.Color('#8a6a3c'), roughness: 0.35, metalness: 0.95 });
+  const pitch = new GFX.MeshStandardMaterial({ name: 'brand', color: new GFX.Color('#1c1511'), roughness: 0.95, metalness: 0 });
+  const rope = new GFX.MeshStandardMaterial({ name: 'brand-wrap', color: new GFX.Color('#6b5638'), roughness: 0.9, metalness: 0 });
+  const coalMaterial = new GFX.MeshBasicMaterial({ name: 'coals', color: new GFX.Color('#ff5a14'), toneMapped: false });
+  // Ordinary alpha blending, so the layers keep their colors and stack from orange to white-hot (additive ones blow out to white).
+  const tongue = (name, color, opacity) => new GFX.MeshBasicMaterial({
+    name, color: new GFX.Color(color), transparent: true, opacity, toneMapped: false, depthWrite: false, side: GFX.DoubleSide,
+  });
+  const outer = tongue('flame', '#ff4a0c', 0.6);
+  const middle = tongue('flame-mid', '#ff9a22', 0.8);
+  const inner = tongue('flame-core', '#ffe28a', 0.9);
+  const emberMaterial = new GFX.MeshBasicMaterial({ name: 'ember', color: new GFX.Color('#ffa040'), toneMapped: false });
   const halo = glowTexture(GFX).map;
   const haloMaterial = halo ? new GFX.SpriteMaterial({ name: 'halo', map: halo, color: new GFX.Color('#ffb070'), blending: GFX.AdditiveBlending, depthWrite: false, opacity: 0.7 }) : null;
-  const cupGeometry = new GFX.CylinderGeometry(0.13, 0.06, 0.16, 10, 1, true);
-  const postGeometry = new GFX.CylinderGeometry(0.035, 0.05, 0.3, 8);
-  const flameGeometry = new GFX.ConeGeometry(0.1, 0.34, 10);
-  const coreGeometry = new GFX.ConeGeometry(0.05, 0.18, 8);
+
+  // The stand: a lathe-turned post with a foot, collars and a swell, then the bowl.
+  const V = (r, y) => new GFX.Vector2(r, y);
+  const standGeometry = new GFX.LatheGeometry([
+    V(0.0, 0), V(0.085, 0), V(0.085, 0.025), V(0.05, 0.05), V(0.04, 0.07), V(0.04, 0.12), V(0.058, 0.14), V(0.058, 0.155),
+    V(0.04, 0.17), V(0.034, 0.22), V(0.04, 0.26), V(0.052, 0.285), V(0.036, 0.305), V(0.03, 0.32),
+  ], 16);
+  const collarGeometry = new GFX.TorusGeometry(0.046, 0.011, 8, 18);
+  const bowlGeometry = new GFX.LatheGeometry([
+    V(0.0, 0.0), V(0.03, 0.0), V(0.075, 0.025), V(0.115, 0.07), V(0.14, 0.12), V(0.152, 0.165), V(0.158, 0.185),
+    V(0.15, 0.195), V(0.138, 0.19), V(0.13, 0.17), V(0.118, 0.125), V(0.085, 0.085), V(0.05, 0.06), V(0.0, 0.05),
+  ], 20);
+  const lipGeometry = new GFX.TorusGeometry(0.152, 0.012, 8, 28);
+  const prongGeometry = new GFX.CylinderGeometry(0.009, 0.014, 0.17, 6);
+  const brandGeometry = new GFX.CylinderGeometry(0.052, 0.04, 0.2, 12);
+  const wrapGeometry = new GFX.TorusGeometry(0.048, 0.008, 6, 14);
+  const coalGeometry = new GFX.IcosahedronGeometry(0.028, 0);
+  const emberGeometry = new GFX.IcosahedronGeometry(0.009, 0);
+  const tongues = [
+    { order: 2, geo: flameGeometry(GFX, 0.105, 0.36), mat: outer, y: 0.0, h: 1.0, lean: 0.0, rate: 1.0 },
+    { order: 3, geo: flameGeometry(GFX, 0.07, 0.27), mat: middle, y: 0.01, h: 1.0, lean: 0.0, rate: 1.3 },
+    { order: 4, geo: flameGeometry(GFX, 0.038, 0.17), mat: inner, y: 0.01, h: 1.0, lean: 0.0, rate: 1.7 },
+    // Two smaller licks off the side, so the outline is never a single cone.
+    { order: 2, geo: flameGeometry(GFX, 0.045, 0.2), mat: outer, y: 0.0, h: 1.0, lean: 0.065, rate: 1.9, off: [0.05, 0.02] },
+    { order: 2, geo: flameGeometry(GFX, 0.04, 0.17), mat: outer, y: 0.0, h: 1.0, lean: -0.06, rate: 2.3, off: [-0.04, -0.04] },
+  ];
+  const N_EMBERS = 7;
+
   const flames = dungeon.torches.map(({ x, z }, i) => {
     const c = dungeon.cell(x, z);
     const y = c ? Math.max(...c.h) : 0;
     const torch = new GFX.Group();
     torch.position.set(x + 0.5, y, z + 0.5);
-    const post = new GFX.Mesh(postGeometry, iron);
-    post.position.y = 0.15;
-    const cup = new GFX.Mesh(cupGeometry, iron);
-    cup.position.y = 0.36;
-    cup.material.side = GFX.DoubleSide;
-    const flame = new GFX.Mesh(flameGeometry, outer);
-    flame.position.y = 0.55;
-    const core = new GFX.Mesh(coreGeometry, inner);
-    core.position.y = 0.5;
-    torch.add(post, cup, flame, core);
-    post.castShadow = cup.castShadow = true;
+    const post = new GFX.Mesh(standGeometry, iron);
+    for (const cy of [0.115, 0.285]) {
+      const collar = new GFX.Mesh(collarGeometry, bronze);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = cy;
+      torch.add(collar);
+    }
+    const bowl = new GFX.Mesh(bowlGeometry, iron);
+    bowl.position.y = 0.32;
+    bowl.material.side = GFX.DoubleSide;
+    const lip = new GFX.Mesh(lipGeometry, bronze);
+    lip.rotation.x = Math.PI / 2;
+    lip.position.y = 0.32 + 0.19;
+    torch.add(post, bowl, lip);
+    // Three prongs holding the brand.
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + 0.5;
+      const prong = new GFX.Mesh(prongGeometry, iron);
+      prong.position.set(Math.cos(a) * 0.07, 0.32 + 0.2, Math.sin(a) * 0.07);
+      prong.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+      torch.add(prong);
+    }
+    // The brand: a pitch-soaked head bound with rope, rising out of the coals.
+    const brand = new GFX.Mesh(brandGeometry, pitch);
+    brand.position.y = 0.32 + 0.2;
+    torch.add(brand);
+    for (let k = 0; k < 4; k++) {
+      const wrap = new GFX.Mesh(wrapGeometry, rope);
+      wrap.rotation.x = Math.PI / 2;
+      wrap.position.y = 0.32 + 0.12 + k * 0.045;
+      wrap.scale.setScalar(1 - k * 0.04);
+      torch.add(wrap);
+    }
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      const coal = new GFX.Mesh(coalGeometry, coalMaterial);
+      coal.position.set(Math.cos(a) * 0.09 * (k % 2 ? 1 : 0.6), 0.32 + 0.17 + (k % 3) * 0.01, Math.sin(a) * 0.09 * (k % 2 ? 1 : 0.6));
+      coal.scale.set(1, 0.7, 1);
+      coal.rotation.set(k, k * 2, 0);
+      torch.add(coal);
+    }
+    post.castShadow = bowl.castShadow = true;
+
+    const fire = new GFX.Group();
+    fire.position.y = 0.32 + 0.3;
+    const parts = tongues.map((t) => {
+      const m = new GFX.Mesh(t.geo, t.mat);
+      m.position.set(t.off?.[0] ?? 0, t.y, t.off?.[1] ?? 0);
+      m.renderOrder = t.order;
+      fire.add(m);
+      return { mesh: m, t };
+    });
+    torch.add(fire);
+    const embers = Array.from({ length: N_EMBERS }, (_, k) => {
+      const e = new GFX.Mesh(emberGeometry, emberMaterial);
+      fire.add(e);
+      return { mesh: e, phase: k / N_EMBERS, drift: (k * 2.399) % (Math.PI * 2) };
+    });
     if (haloMaterial) {
       const glow = new GFX.Sprite(haloMaterial);
-      glow.position.y = 0.58;
-      glow.scale.set(1.3, 1.3, 1);
+      glow.position.y = 0.32 + 0.36;
+      glow.scale.set(1.5, 1.5, 1);
       torch.add(glow);
     }
     group.add(torch);
-    return { flame, core, at: [x + 0.5, y + 0.6, z + 0.5], seed: i * 1.91 };
+    return { fire, parts, embers, at: [x + 0.5, y + 0.6, z + 0.5], seed: i * 1.91 };
   });
   return {
     group,
@@ -282,10 +380,20 @@ export function createTorches(GFX, dungeon) {
     update(time) {
       for (const f of flames) {
         const t = time * 9 + f.seed;
-        const k = 1 + 0.18 * Math.sin(t) + 0.1 * Math.sin(t * 2.7 + 1);
-        f.flame.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k));
-        f.flame.rotation.z = Math.sin(t * 0.7) * 0.12;
-        f.core.scale.set(1, 0.9 + 0.15 * Math.sin(t * 1.3), 1);
+        for (const { mesh, t: spec } of f.parts) {
+          const r = t * spec.rate;
+          const k = 1 + 0.2 * Math.sin(r) + 0.1 * Math.sin(r * 2.7 + 1) + 0.05 * Math.sin(r * 5.3 + 2);
+          mesh.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k));
+          mesh.rotation.z = spec.lean + Math.sin(r * 0.7) * 0.13;
+          mesh.rotation.x = Math.sin(r * 0.55 + 1.3) * 0.1;
+          mesh.rotation.y = r * 0.3;
+        }
+        // Embers: each rises, drifting and shrinking, and starts again.
+        for (const e of f.embers) {
+          const u = (time * 0.55 + e.phase) % 1;
+          e.mesh.position.set(Math.cos(e.drift) * 0.05 * u + Math.sin(t * 0.4 + e.drift) * 0.02, 0.05 + u * 0.6, Math.sin(e.drift) * 0.05 * u);
+          e.mesh.scale.setScalar(Math.max(0.01, 1 - u * u) * (0.7 + 0.5 * Math.sin(t + e.drift)));
+        }
       }
     },
   };
