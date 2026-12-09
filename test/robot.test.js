@@ -92,3 +92,107 @@ test('by default the robot is white resin with black trim', () => {
   assert.equal(bot.materials.plate.color.getHexString(), RESIN_COLORS.white.slice(1));
   assert.equal(bot.materials.trim.color.getHexString(), RESIN_COLORS.black.slice(1));
 });
+
+// ——— gear, and the hands
+
+import { robotParts } from '../src/people/robot-build.js';
+import { ROBOT_GEAR } from '../src/people/robot-gear.js';
+import { FINGER_NAMES, fingerJoints } from '../src/people/human/skeleton.js';
+
+/** The rest-pose points bound to each bone, by material: { material: { bone: [[x, y, z], ...] } }. */
+function byBone(parts) {
+  const out = {};
+  for (const p of parts) {
+    const m = (out[p.material] ??= {});
+    for (let i = 0; i < p.count; i++) {
+      const bone = Object.keys(p.weights[i])[0];
+      (m[bone] ??= []).push([p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2]]);
+    }
+  }
+  return out;
+}
+const pointsOn = (b, bone) => Object.values(b).flatMap((m) => m[bone] ?? []);
+
+test('football gear: a helmet on the head, pads on the chest with the number lit in them, cleats under the feet', () => {
+  assert.deepEqual([...ROBOT_GEAR], ['football', 'referee']);
+  for (const build of ['standard', 'heavy']) {
+    const bare = byBone(robotParts(build)), geared = byBone(robotParts(build, { gear: 'football', number: 12 }));
+    assert.ok(pointsOn(geared, 'head').length > pointsOn(bare, 'head').length * 2, `${build}: a helmet`);
+    // The helmet is wider than the head it goes over.
+    const span = (pts) => Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]));
+    assert.ok(span(geared.plate.head) > span(bare.plate.head) + 0.04, `${build}: the helmet's shell round the head`);
+    assert.ok(geared.metal.head?.length > 0, `${build}: a facemask`);
+    assert.ok(geared.glass.head?.length > 0, `${build}: a visor`);
+    // The number in the glow, front and back; the bare robot has only its status light there.
+    const lit = geared.glow.chest;
+    assert.ok(lit.some((p) => p[2] > 0.05) && lit.some((p) => p[2] < -0.1), `${build}: the number front and back`);
+    assert.ok(lit.length > bare.glow.chest.length * 10);
+    // Cleats: studs under the soles.
+    assert.ok(geared.metal.footL.some((p) => p[1] < 0) && geared.metal.footR.some((p) => p[1] < 0), `${build}: cleats`);
+  }
+  // Each number its own.
+  const glowOf = (n) => byBone(robotParts('standard', { gear: 'football', number: n })).glow.chest.length;
+  assert.notEqual(glowOf(11), glowOf(88));
+  assert.notEqual(glowOf(1), glowOf(10));
+});
+
+test('the robot puts gear on and takes it off, keeping its finish; the number is 0 to 99', () => {
+  const bot = createRobot(GFX, { detail: 0.5, color: 'red' });
+  const count = () => bot.garment('robot').geometry.attributes.position.count;
+  const bare = count();
+  bot.setGear('football', { number: 54 });
+  assert.equal(bot.finish.gear, 'football');
+  assert.equal(bot.finish.number, 54);
+  assert.ok(count() > bare);
+  bot.setNumber(7);
+  assert.equal(bot.finish.number, 7);
+  bot.setBuild('heavy');
+  assert.equal(bot.finish.gear, 'football', 'a new build keeps its gear');
+  bot.setBuild('standard').setGear(null);
+  assert.equal(count(), bare);
+  assert.equal(bot.materials.plate.color.getHexString(), RESIN_COLORS.red.slice(1));
+  bot.pose({ clip: 'run', t: 0.3, time: 0.3 });
+  assert.throws(() => bot.setGear('scuba'), /gear/);
+  assert.throws(() => bot.setNumber(100), /number/);
+  assert.throws(() => bot.setNumber(-1), /number/);
+  assert.throws(() => bot.setNumber(4.5), /number/);
+  assert.throws(() => createRobot(GFX, { gear: 'scuba' }), /gear/);
+  const fb = createRobot(GFX, { detail: 0.5, gear: 'football', number: 99 });
+  assert.equal(fb.finish.number, 99);
+});
+
+test('referee gear: a striped shirt over the chest, black pants, a cap, a whistle, and the flag', () => {
+  const bare = byBone(robotParts('standard')), ref = byBone(robotParts('standard', { gear: 'referee' }));
+  // The shirt: the shell and the trim both all the way round the chest, outside it.
+  const round = (pts) => new Set(pts.map((p) => Math.round((Math.atan2(p[2], p[0]) / Math.PI) * 4)));
+  assert.ok(round(ref.trim.chest).size >= 8 && round(ref.plate.chest).size >= 8, 'stripes all the way round');
+  // The pants: the thighs and the pelvis of the trim, none of the shell.
+  assert.ok(ref.trim.thighL.length > 100 && !ref.plate.thighL, 'black pants');
+  assert.ok(ref.trim.hips.length > bare.trim.hips.length && !ref.plate.hips?.some((p) => p[1] > 0.95), 'a black pelvis');
+  // No status light on the chest under the shirt; the glow is the flag at the hip.
+  assert.ok(!ref.glow.chest, 'no status light');
+  assert.ok(ref.glow.hips.length > 0, 'the flag');
+  // The cap over the head, and the whistle on the chest of the frame's metal, hanging clear of the shirt.
+  assert.ok(ref.plate.head.length > bare.plate.head.length);
+  const front = Math.max(...ref.plate.chest.map((p) => p[2]));
+  assert.ok(Math.max(...ref.metal.chest.map((p) => p[2])) > front + 0.02, 'the whistle hangs out in front of the shirt');
+});
+
+test('every finger is whole: the palm reaches the knuckles, and the parts of a finger meet at each joint', () => {
+  // (At rest each joint's pivot is inside what is built on both bones it joins, so the finger is in one piece; and each
+  // joint has a ball round its pivot on the bone that turns there, so it stays in one piece however it bends.)
+  const inside = (pts, q, pad = 0.002) => [0, 1, 2].every((i) => q[i] >= Math.min(...pts.map((p) => p[i])) - pad && q[i] <= Math.max(...pts.map((p) => p[i])) + pad);
+  for (const [build, gear] of [['standard', null], ['heavy', null], ['standard', 'football']]) {
+    const b = byBone(robotParts(build, { gear }));
+    for (const [S, m] of [['L', 1], ['R', -1]]) for (const name of FINGER_NAMES) {
+      const j = fingerJoints(name, m), chain = [`hand${S}`, `${name}1${S}`, `${name}2${S}`, `${name}3${S}`];
+      for (let k = 0; k < 3; k++) {
+        assert.ok(inside(pointsOn(b, chain[k]), j[k]), `${build}: ${chain[k]} does not reach the joint with ${chain[k + 1]}`);
+        assert.ok(inside(pointsOn(b, chain[k + 1]), j[k]), `${build}: ${chain[k + 1]} does not reach the joint with ${chain[k]}`);
+        // The ball: points of the turning bone's metal all round the pivot.
+        const ball = (b.metal[chain[k + 1]] ?? []).filter((p) => Math.hypot(p[0] - j[k][0], p[1] - j[k][1], p[2] - j[k][2]) < 0.015);
+        assert.ok(ball.some((p) => p[1] > j[k][1] + 0.005) && ball.some((p) => p[1] < j[k][1] - 0.005), `${build}: no ball at the ${name}'s joint ${k}`);
+      }
+    }
+  }
+});

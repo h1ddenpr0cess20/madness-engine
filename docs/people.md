@@ -142,7 +142,30 @@ bot.setTrim('orange');
 bot.setFrame('gold');
 bot.setAccent('#39d0ff');
 bot.setBuild('heavy');                         // a stouter, armored build
+bot.setGear('football', { number: 12 });       // helmet, pads with the number in LEDs, cleats
 bot.finish;                                    // what it is made of now
+```
+
+Its hands are whole: the palm reaches down to the knuckles, and every finger turns on a metal ball at each joint, so
+a finger stays in one piece however it bends.
+
+Gear (`ROBOT_GEAR`, `createRobot(GFX, { gear, number })` or `bot.setGear(name, { number })`, `bot.setNumber(n)`;
+`null` takes it off) is built over the machine from the same rigid parts, in the robot's own finish, and kept through
+`setBuild`. Under gear the chest's black panel and status light are left off.
+
+- `football`: a helmet (a shell of the finish over the head, a stripe of the trim down the crown, a smoked visor, rubber
+  edging and ear holes, and a facemask of the frame's metal: two bars on the standard build, a lineman's cage on the
+  heavy), shoulder pads (a shell of the finish over the chest, rubber edged, a collar, a cap over each shoulder) with
+  the robot's `number` (0 to 99) in LEDs set into them front and back, lit in its accent and following the pads round,
+  and metal cleats under the feet.
+- `referee`: a shirt striped in the shell and the trim (in a white shell with black trim, the referee's), with a black
+  collar and hem and short striped sleeves over the shoulders; black pants (the pelvis and thighs made of the trim); a
+  ball cap of the shell piped in the trim; a whistle of the frame's metal on a lanyard; and a penalty flag tucked in the
+  belt, in the accent (make it yellow).
+
+```js
+const lineman = createRobot(GFX, { build: 'heavy', gear: 'football', number: 99, color: '#b3202a', accent: '#ffffff' });
+const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215', frame: 'silver', accent: '#ffd21f' });
 ```
 
 ## Use
