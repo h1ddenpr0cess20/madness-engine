@@ -2,6 +2,9 @@ import { createHuman } from './human.js';
 import { METALS } from '../props/metalglobe.js';
 import { WOOD_SPECIES, woodTexture } from '../textures/wood.js';
 import { robotParts, ROBOT_BUILDS, ROBOT_MATERIALS } from './robot-build.js';
+import { ROBOT_GEAR } from './robot-gear.js';
+
+export { ROBOT_GEAR };
 import { tag } from './human/clothes.js';
 
 /**
@@ -21,6 +24,7 @@ import { tag } from './human/clothes.js';
  *     bot.setShell('wood', { wood: 'walnut' });      // or any WOOD_SPECIES
  *     bot.setTrim('black'); bot.setFrame('gold'); bot.setAccent('#39d0ff');
  *     bot.setBuild('heavy');                         // a stouter, armored build
+ *     bot.setGear('football', { number: 12 });      // helmet, pads with the number lit on them, cleats
  */
 
 /** The resin colors on offer, by name (any #rrggbb works too). */
@@ -73,9 +77,11 @@ const colorOf = (c) => RESIN_COLORS[c] ?? c;
  * @param {string} [options.trim]   the trim panels' resin color (default 'black')
  * @param {string} [options.frame]  the metal of the frame inside, from `METALS` (default 'titanium')
  * @param {string} [options.accent] the eyes' and lamps' glow
+ * @param {string} [options.gear]   gear worn over the machine, from `ROBOT_GEAR` ('football': helmet, pads, cleats), or null (default)
+ * @param {number} [options.number] the number lit on the gear's pads, 0..99
  * @param {number} [options.detail] the human guide's level of detail, as createHuman's
  */
-export function createRobot(GFX, { build = 'standard', shell = 'resin', color = 'white', metal = 'steel', wood = 'walnut', trim = 'black', frame = 'titanium', accent = '#39d0ff', detail = 1 } = {}) {
+export function createRobot(GFX, { build = 'standard', shell = 'resin', color = 'white', metal = 'steel', wood = 'walnut', trim = 'black', frame = 'titanium', accent = '#39d0ff', gear = null, number = 0, detail = 1 } = {}) {
   const human = createHuman(GFX, { detail, outfit: [], glasses: null, hair: null, beard: null, brows: null });
   const mats = human.materials;
   const M = (name, o) => new GFX.MeshPhysicalMaterial({ name: `robot ${name}`, vertexColors: true, ...o });
@@ -91,7 +97,12 @@ export function createRobot(GFX, { build = 'standard', shell = 'resin', color = 
     if (!grains.has(name)) grains.set(name, grainMap(GFX, 0.7));
     return grains.get(name);
   };
-  const state = { build, shell, color, metal, wood, trim, frame, accent };
+  const checkNumber = (n) => {
+    if (!Number.isInteger(n) || n < 0 || n > 99) throw new Error(`robot: number is a whole number from 0 to 99, not ${n}`);
+    return n;
+  };
+  if (gear !== null && !ROBOT_GEAR.includes(gear)) throw new Error(`robot: gear is one of ${ROBOT_GEAR.join(', ')} (or null), not ${gear}`);
+  const state = { build, shell, color, metal, wood, trim, frame, accent, gear, number: checkNumber(number) };
 
   /** A metal finish on material `m`. */
   function metalOn(m, name) {
@@ -154,33 +165,48 @@ export function createRobot(GFX, { build = 'standard', shell = 'resin', color = 
 
   // The man is only the guide: his skin, eyes and mouth are not shown.
   human.body.visible = false;
-  const garment = (name) => ({
+  const garment = () => ({
     layer: 3,
     materials: [...ROBOT_MATERIALS],
     covers: () => false,
-    build: () => tag(robotParts(name), 'robot'),
+    build: () => tag(robotParts(state.build, { gear: state.gear, number: state.number }), 'robot'),
   });
-  human.wear('robot', garment(build));
+  human.wear('robot', garment());
+  const rebuild = () => { human.remove('robot'); human.wear('robot', garment()); return api; };
 
-  /** Rebuilds the machine in build `name` (one of `ROBOT_BUILDS`), keeping its finish. */
+  /** Rebuilds the machine in build `name` (one of `ROBOT_BUILDS`), keeping its finish and its gear. */
   function setBuild(name) {
     if (!ROBOT_BUILDS[name]) throw new Error(`robot: build is one of ${Object.keys(ROBOT_BUILDS).join(', ')}, not ${name}`);
     if (name === state.build) return api;
-    human.remove('robot');
-    human.wear('robot', garment(name));
     state.build = name;
-    return api;
+    return rebuild();
   }
+
+  /** Puts gear on it (one of `ROBOT_GEAR`), or takes it off (null); `number` is the number on it, 0..99. */
+  function setGear(name, { number = state.number } = {}) {
+    if (name !== null && !ROBOT_GEAR.includes(name)) throw new Error(`robot: gear is one of ${ROBOT_GEAR.join(', ')} (or null), not ${name}`);
+    checkNumber(number);
+    if (name === state.gear && number === state.number) return api;
+    state.gear = name;
+    state.number = number;
+    return rebuild();
+  }
+
+  /** The number on its gear, 0..99. */
+  const setNumber = (n) => setGear(state.gear, { number: n });
 
   const api = Object.assign(Object.create(human), {
     human,
     setBuild,
+    setGear,
+    setNumber,
     setShell,
     setTrim,
     setFrame,
     setAccent,
     shells: SHELLS,
     builds: Object.keys(ROBOT_BUILDS),
+    gears: [...ROBOT_GEAR],
     colors: Object.keys(RESIN_COLORS),
     metals: Object.keys(METALS),
     woods: Object.keys(WOOD_SPECIES),
