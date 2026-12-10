@@ -117,6 +117,9 @@ export const TSUBA_FINISHES = Object.freeze({ ...METALS, 'blackened iron': { col
 export const KATANA_HANDLE_STYLES = Object.freeze(['plain', 'banded']);
 const HANDLE_STYLES = KATANA_HANDLE_STYLES;
 
+/** The menuki the grip may carry: the coiled creature, or a puffy cloud in the accent color. */
+export const KATANA_MENUKI_STYLES = Object.freeze(['creature', 'cloud']);
+
 /** The blade's station at arclength `s` from its root: how wide and thick it is, and where its ridge and bevel are. */
 function sectionAt(s) {
   const a = Math.max(0, s - HIDDEN);
@@ -430,6 +433,38 @@ const menukiGeometry = (GFX, length = 0.027, around = 20, along = 40) => {
   return g;
 };
 
+/**
+ * A cloud menuki: overlapping flattened puffs on a flat base, long along the grip (y) with the puffs rising toward +x,
+ * bent to lie on the oval grip's face (the face at z = `b`, the grip `TSUKA_RATIO` times as wide in x) and standing
+ * `lift` proud of the ray skin, so it sits over the cord. One geometry per puff, all in the mesh's own frame.
+ */
+function cloudMenukiGeometries(GFX, b, lift = 0.0016, size = 1.4) {
+  // [y, x, radius] in meters at size 1: a flat bar for the base and four puffs, the largest off center.
+  const puffs = [[-0.009, -0.0012, 0.0046], [-0.0015, 0.0018, 0.0062], [0.0075, 0.0008, 0.0052], [0.0128, -0.0022, 0.0034]]
+    .map((v) => v.map((n) => n * size));
+  const base = -0.0055 * size, a = b * TSUKA_RATIO;
+  const bend = (g, flat) => {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = Math.max(p.getX(i), base), z = Math.max(p.getZ(i) * flat, 0);
+      p.setXYZ(i, x, p.getY(i), b * Math.sqrt(1 - (x / a) ** 2) - b + lift + z);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  const geometries = puffs.map(([y, x, r]) => {
+    const g = new GFX.SphereGeometry(r, 28, 18);
+    g.translate(x, y, 0);
+    return bend(g, 0.42);
+  });
+  // The base: a long, low pill under the puffs, so the bottom edge is one straight line.
+  const bar = new GFX.SphereGeometry(1, 32, 16);
+  bar.scale(0.0032 * size, 0.0155 * size, 0.0032 * size);
+  bar.translate(base + 0.0022 * size, 0.0012 * size, 0);
+  geometries.push(bend(bar, 0.5));
+  return geometries;
+}
+
 // ———————————————————————————————————————————————— the katana
 
 /**
@@ -442,13 +477,15 @@ const menukiGeometry = (GFX, length = 0.027, around = 20, along = 40) => {
  * @param {string} [options.threadColor] The ray skin showing between the ito, a six-digit hex color (default its natural cream).
  * @param {string} [options.handleStyle] 'plain' (default: the cord alone) or 'banded', which adds two flat accent bands (menuki-ate
  *   rings) round the grip, one by the fuchi and one by the kashira, and a ring round the kashira's shoulder.
- * @param {string} [options.accentColor] The color of those bands and ring, a six-digit hex color (default a light gold).
+ * @param {string} [options.accentColor] The color of those bands and ring, and of a cloud menuki, a six-digit hex color (default a light gold).
+ * @param {string} [options.menukiStyle] 'creature' (default: a coiled creature in the hilt metal) or 'cloud' (a puffy cloud in the accent color).
  * @param {string} [options.hamon] The temper line, one of `KATANA_HAMON`, or `false` for a plain blade (default 'notare').
  * @param {number} [options.detail] A multiple of the blade's and grip's resolution (default 1).
  */
 export function createKatana(GFX, options = {}) {
   if (!GFX?.Group || !GFX?.Mesh || !GFX?.MeshPhysicalMaterial) throw new TypeError('createKatana requires the Madness Engine GFX module');
-  let { bladeMetal = 'steel', hiltMetal = 'brass', guardMetal = 'blackened iron', gripColor = '#17181c', threadColor, hamon = 'notare', detail = 1, handleStyle = 'plain', accentColor = '#c9a24a' } = options;
+  let { bladeMetal = 'steel', hiltMetal = 'brass', guardMetal = 'blackened iron', gripColor = '#17181c', threadColor, hamon = 'notare', detail = 1, handleStyle = 'plain', accentColor = '#c9a24a', menukiStyle = 'creature' } = options;
+  if (!KATANA_MENUKI_STYLES.includes(menukiStyle)) throw new Error(`no menuki style called ${menukiStyle}; choose ${KATANA_MENUKI_STYLES.join(', ')}`);
   if (!HANDLE_STYLES.includes(handleStyle)) throw new Error(`no handle style called ${handleStyle}; choose ${HANDLE_STYLES.join(', ')}`);
   hex(accentColor, 'accentColor');
   if (!METALS[bladeMetal]) throw new Error(`no metal called ${bladeMetal}`);
@@ -529,20 +566,35 @@ export function createKatana(GFX, options = {}) {
   const menuki = new GFX.Group();
   menuki.name = 'menuki';
   hilt.add(menuki);
-  const menukiGeom = menukiGeometry(GFX);
-  for (const [face, name] of [[1, 'omote'], [-1, 'ura']]) {
-    const m = mesh(`menuki (${name})`, menukiGeom, fittingMaterial, menuki);
+  // The accent color's material: the banded handle's bands and ring, and a cloud menuki.
+  const accentMaterial = new GFX.MeshPhysicalMaterial({ name: 'accent bands', color: accentColor, roughness: 0.5, metalness: 0.2 });
+  if (menukiStyle === 'cloud') {
     const b = tsukaRadius(menukiY);
-    m.position.set(0, menukiY, face * (b + 0.0004));
-    if (face < 0) m.rotation.y = Math.PI;
-    m.rotation.z = face * 0.35;
+    const parts = cloudMenukiGeometries(GFX, b);
+    for (const [face, name] of [[1, 'omote'], [-1, 'ura']]) {
+      // One group per face; the ura's turned end over end, so its puffs still rise the same way.
+      const cloud = new GFX.Group();
+      cloud.name = `menuki (${name}, cloud)`;
+      cloud.position.set(0, menukiY, 0);
+      if (face < 0) cloud.rotation.x = Math.PI;
+      menuki.add(cloud);
+      parts.forEach((g, i) => { mesh(`cloud puff ${i + 1}`, g, accentMaterial, cloud).position.z = b; });
+    }
+  } else {
+    const menukiGeom = menukiGeometry(GFX);
+    for (const [face, name] of [[1, 'omote'], [-1, 'ura']]) {
+      const m = mesh(`menuki (${name})`, menukiGeom, fittingMaterial, menuki);
+      const b = tsukaRadius(menukiY);
+      m.position.set(0, menukiY, face * (b + 0.0004));
+      if (face < 0) m.rotation.y = Math.PI;
+      m.rotation.z = face * 0.35;
+    }
   }
 
   // The banded handle: two flat bands over the cord, one low by the kashira and one high by the fuchi, and a ring on the kashira.
   const accents = new GFX.Group();
   accents.name = 'handle accents';
   hilt.add(accents);
-  const accentMaterial = new GFX.MeshPhysicalMaterial({ name: 'accent bands', color: accentColor, roughness: 0.5, metalness: 0.2 });
   if (handleStyle === 'banded') {
     mesh('accent band (low)', accentBandGeometry(GFX, 0.05), accentMaterial, accents);
     mesh('accent band (high)', accentBandGeometry(GFX, 0.238), accentMaterial, accents);
@@ -587,6 +639,7 @@ export function createKatana(GFX, options = {}) {
     get hamon() { return hamon; },
     get handleStyle() { return handleStyle; },
     get accentColor() { return accentColor; },
+    get menukiStyle() { return menukiStyle; },
     /** The color of the accent bands (they exist only in the 'banded' handle style). */
     setAccentColor(color) {
       hex(color, 'accentColor');

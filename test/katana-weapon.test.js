@@ -175,16 +175,21 @@ test('dispose frees the textures and geometry without throwing, and twice', () =
   assert.doesNotThrow(() => katana.dispose());
 });
 
-test("Matthew's Katana is the katana in Cloudflare orange and charcoal with banded accents on the grip", async () => {
-  const { createMatthewsKatana, MATTHEWS_KATANA_COLORS, KATANA_HANDLE_STYLES } = await import('../src/weapons/index.js');
+test("Matthew's Katana is the katana with an orange and white grip, banded accents and a cloud menuki", async () => {
+  const { createMatthewsKatana, MATTHEWS_KATANA_COLORS, KATANA_HANDLE_STYLES, KATANA_MENUKI_STYLES } = await import('../src/weapons/index.js');
   const blade = createMatthewsKatana(GFX), stock = createKatana(GFX);
   assert.equal(blade.name, "Matthew's Katana");
   assert.equal(blade.group.name, 'matthew-s-katana display');
   assert.deepEqual([...KATANA_HANDLE_STYLES], ['plain', 'banded']);
   assert.equal(blade.gripColor, '#F38020');
-  assert.equal(blade.threadColor, '#404041');
-  assert.equal(blade.accentColor, '#FAAE40');
+  assert.equal(blade.threadColor, '#FFFFFF');
+  assert.equal(blade.accentColor, '#FFFFFF');
   assert.equal(blade.handleStyle, 'banded');
+  assert.deepEqual([...KATANA_MENUKI_STYLES], ['creature', 'cloud']);
+  assert.equal(blade.menukiStyle, 'cloud');
+  assert.equal(stock.menukiStyle, 'creature');
+  assert.equal(blade.menuki.children.length, 2, 'a cloud on each face of the grip');
+  assert.ok(blade.menuki.children.every((c) => c.name.includes('cloud') && c.children.length === 5), 'each cloud is four puffs on a base');
   assert.equal(blade.hiltMetal, 'gold');
   assert.equal(blade.guardMetal, 'blackened iron');
   assert.equal(MATTHEWS_KATANA_COLORS.white, '#FFFFFF');
@@ -194,9 +199,11 @@ test("Matthew's Katana is the katana in Cloudflare orange and charcoal with band
   assert.deepEqual({ ...blade.gripBounds }, { ...stock.gripBounds });
   assert.equal(blade.dimensions.overallLength, stock.dimensions.overallLength);
   assert.deepEqual({ ...blade.handling }, { ...stock.handling });
-  blade.setAccentColor('#ffffff');
-  assert.equal(blade.accentColor, '#ffffff');
+  blade.setAccentColor('#FAAE40');
+  assert.equal(blade.accentColor, '#FAAE40');
   assert.throws(() => createKatana(GFX, { handleStyle: 'nope' }), /no handle style/);
+  assert.throws(() => createKatana(GFX, { menukiStyle: 'nope' }), /no menuki style/);
+  blade.dispose();
 });
 
 test('the stock katana is unchanged by default: a plain handle with no accents', () => {

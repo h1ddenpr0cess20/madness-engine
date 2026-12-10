@@ -225,9 +225,10 @@ export function createBananaBroadsword(GFX, options = {}) {
 }
 
 /**
- * Matthew's Katana: the katana in Cloudflare's colors. Orange ito (#F38020) over charcoal ray skin (#404041), the
- * 'banded' handle (two light-orange bands and a kashira ring, #FAAE40) and gold fittings on a blackened-iron tsuba.
- * The grip's dimensions are the stock katana's, so it is held the same way.
+ * Matthew's Katana: the katana in Cloudflare's colors. The grip is orange and white: orange ito (#F38020) over white
+ * ray skin, the 'banded' handle (two white bands and a kashira ring) and a white cloud menuki on each face in place
+ * of the coiled creature. Gold fittings on a blackened-iron tsuba. The grip's dimensions are the stock katana's,
+ * so it is held the same way.
  */
 export const MATTHEWS_KATANA_COLORS = Object.freeze({ orange: '#F38020', lightOrange: '#FAAE40', charcoal: '#404041', white: '#FFFFFF' });
 
@@ -236,9 +237,10 @@ export function createMatthewsKatana(GFX, options = {}) {
     hiltMetal: 'gold',
     guardMetal: 'blackened iron',
     gripColor: MATTHEWS_KATANA_COLORS.orange,
-    threadColor: MATTHEWS_KATANA_COLORS.charcoal,
-    accentColor: MATTHEWS_KATANA_COLORS.lightOrange,
+    threadColor: MATTHEWS_KATANA_COLORS.white,
+    accentColor: MATTHEWS_KATANA_COLORS.white,
     handleStyle: 'banded',
+    menukiStyle: 'cloud',
     ...options,
   }), "Matthew's Katana");
 }

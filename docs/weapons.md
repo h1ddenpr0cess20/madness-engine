@@ -426,12 +426,18 @@ dimensions, the curve, the temper line and the guard.
 
 ### Matthew's Katana
 
-`createMatthewsKatana(GFX, options)` is the katana in Cloudflare's colors: an orange ito (`#F38020`) over charcoal ray
-skin (`#404041`), gold fittings on a blackened-iron tsuba, and the `'banded'` handle style. That style is a new katana
-option (`handleStyle: 'plain' | 'banded'`, default `'plain'`, so the stock katana is unchanged): it adds two flat
-accent bands over the cord, one by the kashira and one by the fuchi, and a ring on the kashira's shoulder, in a light
-orange (`#FAAE40`, `accentColor` / `setAccentColor()`). The grip's dimensions are the katana's, so it is held the
-same way. Its `name` is "Matthew's Katana"; any `createKatana` option overrides its defaults.
+`createMatthewsKatana(GFX, options)` is the katana in Cloudflare's colors, with an orange and white grip: an orange
+ito (`#F38020`) over white ray skin, the `'banded'` handle style and the `'cloud'` menuki, all in white, on gold
+fittings and a blackened-iron tsuba. Both are katana options, and the stock katana keeps its defaults:
+
+- `handleStyle: 'plain' | 'banded'` (default `'plain'`): `'banded'` adds two flat accent bands over the cord, one by
+  the kashira and one by the fuchi, and a ring on the kashira's shoulder.
+- `menukiStyle: 'creature' | 'cloud'` (default `'creature'`): `'cloud'` puts a puffy cloud on each face of the grip in
+  place of the coiled creature, four puffs on a flat base, bent to the grip and standing over the cord.
+
+The bands, ring and cloud take `accentColor` (`setAccentColor()` changes them). The grip's dimensions are the
+katana's, so it is held the same way. Its `name` is "Matthew's Katana"; any `createKatana` option overrides its
+defaults.
 
 A human holds it in both hands, the right by the tsuba and the left at the kashira, and every sword stance and move
 (`kendo`, `hasso`, `jodan`, `iai`, `men`, `nukitsuke`, `chiburi`, `noto`; see [people](people.md#fighting)) suits it.
