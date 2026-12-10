@@ -178,7 +178,7 @@ async function show(item) {
     if (token !== view.token) return;
     view.built = built;
     scene.add(built.object);
-    renderItemUi(built.ui ?? []);
+    renderItemUi(built.ui ?? [], built.motionUi);
     // What an item can switch on and off (the glass globe's mist).
     $('togglegroup').style.display = built.mist ? '' : 'none';
     if (built.mist) $('mistbox').checked = built.mist.get();
@@ -222,6 +222,7 @@ async function show(item) {
   } catch (err) {
     console.error(err);
     view.built = null;
+    setMotionAvailable(false);
     $('err').textContent = `Could not build it:\n${err.message}`;
     $('stats').replaceChildren();
   } finally {
@@ -237,60 +238,117 @@ async function show(item) {
 
 let uiTimer = null;
 
+const inspectorTabs = [...document.querySelectorAll('.inspector-tabs [role="tab"]')];
+
+function showInspector(tab, { focus = false } = {}) {
+  if (tab.hidden) return;
+  for (const item of inspectorTabs) {
+    const active = item === tab;
+    item.setAttribute('aria-selected', String(active));
+    item.tabIndex = active ? 0 : -1;
+    $(item.getAttribute('aria-controls')).hidden = !active;
+  }
+  const scroll = $('inspectorscroll');
+  scroll.scrollTop = 0;
+  if (focus) tab.focus();
+}
+
+for (const tab of inspectorTabs) {
+  tab.onclick = () => showInspector(tab);
+  tab.onkeydown = (event) => {
+    const available = inspectorTabs.filter((item) => !item.hidden);
+    const index = available.indexOf(tab);
+    const next = ({
+      ArrowLeft: available[(index - 1 + available.length) % available.length],
+      ArrowRight: available[(index + 1) % available.length],
+      Home: available[0],
+      End: available.at(-1),
+    })[event.key];
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showInspector(next, { focus: true });
+  };
+}
+
+function setLibraryOpen(open) {
+  $('library').classList.toggle('expanded', open);
+  $('librarytoggle').setAttribute('aria-expanded', String(open));
+}
+$('librarytoggle').onclick = () => setLibraryOpen($('librarytoggle').getAttribute('aria-expanded') !== 'true');
+
 /**
  * An item can hand over `ui`, a list of controls for itself: { type: 'buttons', items: [{ label, onClick }] },
  * { type: 'range', label, min, max, step, get, set }, { type: 'select', label, options, get, set },
  * { type: 'color' | 'text', label, get, set }, { type: 'check', label, get, set }, { type: 'textarea', label, apply, onApply }
- * and { type: 'heading', label }. Those with a `get` follow the item while it moves on its own; `disabled` grays a
+ * { type: 'heading', label } and { type: 'section', label, items, open }. Controls with a `get` follow the item; `disabled` grays a
  * control out (its `title` saying why).
  */
-function renderItemUi(specs) {
+function renderItemUi(specs, motionSpecs = []) {
   clearInterval(uiTimer);
   const rows = $('itemuirows');
   rows.replaceChildren();
-  // Shown for any model (its reset is there), with whatever controls it hands over.
-  $('itemui').style.display = specs === null ? 'none' : '';
-  if (!specs?.length) return;
+  $('motionuirows').replaceChildren();
+  $('itemui').hidden = specs === null;
+  if (!specs) return;
+  $('modelsettings').open = !specs.length;
   const syncs = [];
-  for (const sp of specs) {
-    if (sp.type === 'heading') {
-      rows.append(el('div', { className: 'heading' }, sp.label));
-    } else if (sp.type === 'buttons') {
-      rows.append(el('div', { className: 'line' }, ...sp.items.map((b) => el('button', { title: b.title ?? '', onclick: () => b.onClick() }, b.label))));
-    } else if (sp.type === 'textarea') {
-      const area = el('textarea', { placeholder: sp.placeholder ?? '' });
-      const status = el('div', { style: 'color:var(--dim)' });
-      area.value = sp.value ?? '';
-      rows.append(el('div', { className: 'group' }, el('label', { style: 'color:var(--dim)' }, sp.label), area, el('div', { className: 'line' }, el('button', { onclick: () => { status.textContent = sp.onApply(area.value) ?? ''; } }, sp.apply ?? 'Apply')), status));
-    } else {
-      let input;
-      const readout = el('span', { style: 'min-width:34px;text-align:right;color:var(--dim)' });
-      if (sp.type === 'range') {
-        input = el('input', { type: 'range', min: sp.min, max: sp.max, step: sp.step });
-        input.oninput = () => { sp.set(Number(input.value)); readout.textContent = Number(input.value).toFixed(2); };
-        syncs.push(() => { if (document.activeElement !== input || !sp.get) { if (sp.get) { input.value = sp.get(); readout.textContent = Number(input.value).toFixed(2); } } });
-      } else if (sp.type === 'select') {
-        input = el('select', {}, ...sp.options.map((o) => (Array.isArray(o) ? el('option', { value: o[0] }, o[1]) : el('option', { value: o }, o))));
-        input.onchange = () => sp.set(input.value);
-        syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
-      } else if (sp.type === 'color') {
-        input = el('input', { type: 'color', style: 'padding:0;width:34px;height:22px' });
-        input.onchange = () => sp.set(input.value);
-        syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
-      } else if (sp.type === 'text') {
-        input = el('input', { type: 'text' });
-        input.onchange = () => sp.set(input.value);
-        syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
-      } else if (sp.type === 'check') {
-        input = el('input', { type: 'checkbox' });
-        input.onchange = () => sp.set(input.checked);
-        syncs.push(() => { if (sp.get) input.checked = !!sp.get(); });
+  let fieldCount = 0;
+  function renderControls(specs, rows) {
+    for (const sp of specs) {
+      if (sp.type === 'section') {
+        if (!sp.items.length) continue;
+        const body = el('div', { className: 'disclosure-body control-list' });
+        renderControls(sp.items, body);
+        rows.append(el('details', { className: 'disclosure', open: sp.open ?? false }, el('summary', {}, sp.label), body));
+      } else if (sp.type === 'heading') {
+        rows.append(el('h3', { className: 'heading' }, sp.label));
+      } else if (sp.type === 'buttons') {
+        rows.append(el('div', { className: 'line' }, ...sp.items.map((b) => el('button', { title: b.title ?? '', onclick: () => b.onClick() }, b.label))));
+      } else if (sp.type === 'textarea') {
+        const area = el('textarea', { placeholder: sp.placeholder ?? '' });
+        area.id = `item-field-${++fieldCount}`;
+        const status = el('div', { style: 'color:var(--dim)' });
+        area.value = sp.value ?? '';
+        rows.append(el('div', { className: 'group' }, el('label', { htmlFor: area.id }, sp.label), area, el('div', { className: 'line' }, el('button', { onclick: () => { status.textContent = sp.onApply(area.value) ?? ''; } }, sp.apply ?? 'Apply')), status));
+      } else {
+        let input;
+        const readout = el('span', { style: 'min-width:34px;text-align:right;color:var(--dim)' });
+        if (sp.type === 'range') {
+          input = el('input', { type: 'range', min: sp.min, max: sp.max, step: sp.step });
+          input.oninput = () => { sp.set(Number(input.value)); readout.textContent = Number(input.value).toFixed(2); };
+          syncs.push(() => { if (document.activeElement !== input || !sp.get) { if (sp.get) { input.value = sp.get(); readout.textContent = Number(input.value).toFixed(2); } } });
+        } else if (sp.type === 'select') {
+          input = el('select', {}, ...sp.options.map((o) => (Array.isArray(o) ? el('option', { value: o[0] }, o[1]) : el('option', { value: o }, o))));
+          input.onchange = () => {
+            sp.set(input.value);
+            if (sp.previewClip) selectPreviewClip(sp.previewClip);
+          };
+          syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
+        } else if (sp.type === 'color') {
+          input = el('input', { type: 'color', style: 'padding:0;width:34px;height:22px' });
+          input.onchange = () => sp.set(input.value);
+          syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
+        } else if (sp.type === 'text') {
+          input = el('input', { type: 'text' });
+          input.onchange = () => sp.set(input.value);
+          syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
+        } else if (sp.type === 'check') {
+          input = el('input', { type: 'checkbox' });
+          input.onchange = () => sp.set(input.checked);
+          syncs.push(() => { if (sp.get) input.checked = !!sp.get(); });
+        }
+        if (!input) continue;
+        input.id = `item-field-${++fieldCount}`;
+        if (sp.disabled) Object.assign(input, { disabled: true, title: sp.title ?? '' });
+        const control = sp.type === 'range' ? el('div', { className: 'slider-control' }, input, readout) : input;
+        rows.append(el('div', { className: 'field', title: sp.title ?? '', style: sp.disabled ? 'opacity:0.5' : '' }, el('label', { htmlFor: input.id }, sp.label), control));
       }
-      if (!input) continue;
-      if (sp.disabled) Object.assign(input, { disabled: true, title: sp.title ?? '' });
-      rows.append(el('div', { className: 'line', title: sp.title ?? '', style: sp.disabled ? 'opacity:0.5' : '' }, el('label', {}, sp.label), input, sp.type === 'range' ? readout : ''));
     }
   }
+  renderControls(specs, rows);
+  renderControls(motionSpecs, $('motionuirows'));
+  if (!syncs.length) return;
   const sync = () => { for (const f of syncs) f(); };
   sync();
   uiTimer = setInterval(sync, 200);
@@ -365,28 +423,44 @@ function stats(item, built, b) {
   if (built.info.warn) dl.append(el('dt', { className: 'warn' }, '⚠'), el('dd', { className: 'warn' }, built.info.warn));
 }
 
+function setMotionAvailable(available) {
+  const tab = $('tab-motion');
+  tab.hidden = !available;
+  $('animgroup').hidden = !available;
+  if (!available && tab.getAttribute('aria-selected') === 'true') showInspector($('tab-model'));
+}
+
+const clipLabel = (clip) => clip ? clip[0].toUpperCase() + clip.slice(1).replaceAll('-', ' ') : '';
+
+function selectPreviewClip(value) {
+  if (!view.built?.clips?.includes(value)) return;
+  $('clip').value = view.clip = value;
+  view.clipStart = view.clock;
+  $('capsecs').value = loopSeconds(value).toFixed(1);
+  poseNow();
+}
+
 function animGroup(built) {
-  $('animgroup').style.display = built.pose || view.item.options || view.item.build.length ? '' : 'none';
+  setMotionAvailable(Boolean(built.pose));
   const clip = $('clip');
-  clip.style.display = built.clips ? '' : 'none';
-  $('pause').style.display = built.pose ? '' : 'none';
-  $('speed').parentElement.style.display = built.pose ? '' : 'none';
+  clip.hidden = !built.clips?.length;
   if (built.clips) {
-    clip.replaceChildren(...built.clips.map((c) => el('option', { value: c }, c)));
+    clip.replaceChildren(...built.clips.map((c) => el('option', { value: c }, clipLabel(c))));
     clip.value = view.clip = built.clips.includes(view.clip) ? view.clip : built.clips[0];
     $('capsecs').value = loopSeconds(view.clip).toFixed(1);
   }
   // Extra per-item options (a building's level, variant, how far built).
-  document.querySelectorAll('.opt').forEach((n) => n.remove());
+  $('detailrow').hidden = !built.pose && !view.item.build.length;
+  $('itemoptions').replaceChildren();
   for (const [name, values] of Object.entries(view.item.options ?? {})) {
-    const select = el('select', { className: 'opt' }, ...values.map((v) => el('option', { value: v }, String(v))));
+    const select = el('select', { id: `model-option-${name}` }, ...values.map((v) => el('option', { value: v }, String(v))));
     // Named choices (a metal) are kept as names; numbers (a building's level) as numbers.
     const numeric = values.every((v) => typeof v === 'number');
     if (!values.includes(options[name])) options[name] = values.default ?? values[0];
     select.value = options[name];
     select.onchange = () => { options[name] = numeric ? Number(select.value) : select.value; show(view.item); };
-    const label = ({ bladeMetal: 'Blade metal', hiltMetal: 'Hilt metal', guard: 'Tsuba', hamon: 'Temper line' })[name] ?? name.replace(/([A-Z])/g, ' $1');
-    $('detail').parentElement.after(el('div', { className: 'line opt' }, el('label', {}, label), select));
+    const label = ({ bladeMetal: 'Blade metal', hiltMetal: 'Hilt metal', guard: 'Tsuba', hamon: 'Temper line' })[name] ?? clipLabel(name.replace(/([A-Z])/g, ' $1'));
+    $('itemoptions').append(el('div', { className: 'field' }, el('label', { htmlFor: select.id }, label), select));
   }
 }
 
@@ -806,6 +880,8 @@ function renderMarks() {
 function setMarking(on) {
   marking = on;
   $('markbtn').classList.toggle('on', on);
+  $('markbtn').setAttribute('aria-pressed', String(on));
+  if (on) showInspector($('tab-review'));
   renderer.domElement.style.cursor = on ? 'crosshair' : '';
   // A moving model would slide out from under its marks.
   if (on && view.built?.pose && !view.paused) $('pause').click();
@@ -937,7 +1013,7 @@ function applyFilter() {
     if (g !== group) { group = g; list.append(el('h4', {}, g)); }
     const row = el('div', { className: 'row', title: item.source }, el('span', {}, item.name), el('span', { className: 'flagmark' }, flags[item.id] ? '⚑' : ''));
     row.dataset.id = item.id;
-    row.onclick = () => show(item);
+    row.onclick = () => { setLibraryOpen(false); show(item); };
     list.append(row);
   }
   $('count').textContent = `${filtered.length} shown · ${Object.keys(flags).length} flagged`;
@@ -1019,7 +1095,10 @@ function toggleFlag() {
   renderFlag();
   drawMarks();
   applyFilter();
-  if (flags[item.id] && !marking) $('note').focus();
+  if (flags[item.id] && !marking) {
+    showInspector($('tab-review'));
+    $('note').focus();
+  }
 }
 
 // ———————————————————————————————————————————————— all angles
@@ -1168,12 +1247,18 @@ $('turn').onclick = () => { controls.autoRotate = !controls.autoRotate; $('turn'
 $('sheetbtn').onclick = contactSheet;
 $('shotbtn').onclick = screenshot;
 $('gifbtn').onclick = () => recordGif();
-// A clip that repeats on its own is recorded for as long as it takes to come round; the others, for the viewer's loop.
-$('clip').addEventListener('change', () => { $('capsecs').value = loopSeconds($('clip').value).toFixed(1); });
 $('gridbtn').onclick = () => { floor.visible = !floor.visible; $('gridbtn').classList.toggle('on', floor.visible); };
-$('pause').onclick = () => { view.paused = !view.paused; $('pause').classList.toggle('on', view.paused); };
-$('speed').oninput = () => { view.speed = Number($('speed').value); };
-$('clip').onchange = () => { view.clip = $('clip').value; view.clipStart = view.clock; };
+$('pause').onclick = () => {
+  if (!view.built?.pose) return;
+  view.paused = !view.paused;
+  $('pause').classList.toggle('on', view.paused);
+  $('pause').textContent = view.paused ? 'Play' : 'Pause';
+};
+$('speed').oninput = () => {
+  view.speed = Number($('speed').value);
+  $('speedvalue').value = `${view.speed}×`;
+};
+$('clip').onchange = () => selectPreviewClip($('clip').value);
 $('detail').onchange = () => { options.detail = Number($('detail').value); show(view.item); };
 for (const id of ['keyi', 'keyc', 'ambi', 'filli', 'keyaz', 'keyel', 'shadows']) $(id).oninput = applyLights;
 $('mood').replaceChildren(el('option', { value: '' }, 'None'), ...Object.keys(MOODS).map((n) => el('option', { value: n }, n)));
@@ -1198,6 +1283,7 @@ $('dlflags').onclick = () => {
 
 addEventListener('keydown', (e) => {
   if (e.target.matches?.('input, textarea, select') && e.key !== 'Escape') return;
+  if (e.key === ' ' && e.target.matches?.('button, summary, a')) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (view.built?.key?.(e.key)) { e.preventDefault(); return; }
   const k = e.key.toLowerCase();
@@ -1210,10 +1296,10 @@ addEventListener('keydown', (e) => {
   else if (k === 'r') resetItem();
   else if (k === 'c') contactSheet();
   else if (k === 'p') screenshot();
-  else if (k === 'v') recordGif();
+  else if (k === 'v') { showInspector($('tab-view')); recordGif(); }
   else if (k === 'g') $('gridbtn').click();
   else if (k === ' ') { e.preventDefault(); $('pause').click(); }
-  else if (k === '/') { e.preventDefault(); $('search').focus(); }
+  else if (k === '/') { e.preventDefault(); setLibraryOpen(true); $('search').focus(); }
   else if (/^[1-8]$/.test(k)) frame(VIEWS[k - 1][1], VIEWS[k - 1][2]);
 });
 

@@ -865,7 +865,6 @@ function humanItem(sex) {
       ]);
       const man = createHuman(GFX, female ? { sex } : { beard: 'full' });
       let weapon = 'none', weaponL = 'none', attack = 'slash', handL = 'relaxed';
-      let pair = man.glasses ?? 'aviator';
       const style = {};
       // (A staff, coin or hero may load first: only the latest choice for each hand is put in it.)
       const arming = { R: 0, L: 0 };
@@ -884,18 +883,16 @@ function humanItem(sex) {
       };
       const face = (key) => ({ type: 'range', label: key[0].toUpperCase() + key.slice(1), min: key === 'smile' || key === 'brows' ? -1 : 0, max: 1, step: 0.01, get: () => man.faceState[key], set: (v) => man.face({ [key]: v }) });
       const wardrobe = garmentsFor(sex);
-      const WARDROBE_GROUPS = [
-        ['Underneath', [['Briefs', ['briefs']], ['Sports bra', ['bra']], ['Socks', ['socks']]]],
-        ['Clothes', [
-          ['Top', ['tshirt', 'dressShirt', 'tank', 'giTop']],
-          ['Sweater', ['sweater', 'hoodie']],
-          ['Legs', ['jeans', 'trousers', 'shorts', 'giPants', 'skirt', 'miniSkirt']],
-          ['Dress', ['dress', 'miniDress']],
-          ['Jacket', ['jacket', 'jacketZipped', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']],
-        ]],
-        ['Shoes and hat', [['Shoes', ['sneakers', 'dressShoes', 'boots']], ['Hat', ['cap', 'beanie', 'fedora', 'cowboy', 'topHat']]]],
-        ['Extras', [['Tie', ['tie']], ['Belt', ['belt', 'dressBelt']]]],
+      const clothing = [
+        ['Top', ['tshirt', 'dressShirt', 'tank', 'giTop']],
+        ['Sweater or hoodie', ['sweater', 'hoodie']],
+        ['Bottoms', ['jeans', 'trousers', 'shorts', 'giPants', 'skirt', 'miniSkirt']],
+        ['Dress', ['dress', 'miniDress']],
+        ['Jacket', ['jacket', 'jacketZipped', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']],
+        ['Shoes', ['sneakers', 'dressShoes', 'boots']],
       ];
+      const accessory = [['Hat', ['cap', 'beanie', 'fedora', 'cowboy', 'topHat']], ['Belt', ['belt', 'dressBelt']], ['Tie', ['tie']]];
+      const baseLayers = [['Briefs', ['briefs']], ['Sports bra', ['bra']], ['Socks', ['socks']]];
       // (A dress takes a top and legs off itself: see slots.)
       const presets = {
         Default: sex === 'female' ? DEFAULT_OUTFIT_FEMALE : DEFAULT_OUTFIT,
@@ -907,36 +904,38 @@ function humanItem(sex) {
         Western: [...(sex === 'female' ? ['bra'] : []), 'briefs', 'socks', 'dressShirt', 'jeans', 'dressBelt', 'boots', 'cowboy'],
         'Bare': [],
       };
-      const ui = [
-        // The wardrobe by what it is worn as: a whole outfit at a click, then one choice for each place on the body
-        // (wearing one takes off what it replaces), then the small things that are worn or not.
-        { type: 'heading', label: 'Outfit' },
-        { type: 'select', label: 'Preset', options: ['(choose)', ...Object.keys(presets)], get: () => '(choose)', set: (v) => { if (presets[v]) man.dress(presets[v]); } },
-        ...WARDROBE_GROUPS.flatMap(([heading, rows]) => [
-          { type: 'heading', label: heading },
-          ...rows.flatMap(([label, names]) => {
-            const have = names.filter((n) => n in wardrobe);
-            if (!have.length) return [];
-            const own = () => have.find((n) => man.outfit.includes(n)) ?? 'none';
-            const nice = (n) => n.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
-            // One thing, on or off, as a checkbox; several, one at a time, as a menu.
-            if (have.length === 1) return [{ type: 'check', label: label, get: () => man.outfit.includes(have[0]), set: (on) => (on ? man.wear(have[0]) : man.remove(have[0])) }];
-            return [{ type: 'select', label, options: [['none', 'None'], ...have.map((n) => [n, nice(n)])], get: own, set: (v) => { const was = own(); if (was !== 'none') man.remove(was); if (v !== 'none') man.wear(v); } }];
-          }),
-        ]),
-        // The sunglasses on or off at a click (which pair is chosen under Accessories, below).
-        { type: 'check', label: 'Glasses', get: () => man.glasses !== null, set: (on) => { if (man.glasses) pair = man.glasses; man.customize({ glasses: on ? pair : 'none' }); } },
-        { type: 'select', label: 'Holds', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
-        // The left hand's own: a second weapon to wield both, a hero or a coin (not while reading a book).
-        { type: 'select', label: 'Left holds', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; man.release('R'); } rearm('L'); } },
-        { type: 'select', label: 'Attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
-        // The fighting clips: `stance` holds this form, `attack` makes the move from it, `bow` the bow.
-        { type: 'select', label: 'Stance', options: ['(the move\'s own)', ...STANCES], get: () => style.stance ?? '(the move\'s own)', set: (v) => { style.stance = STANCES.includes(v) ? v : undefined; } },
-        { type: 'select', label: 'Lead foot', options: ['as written', 'L', 'R'], get: () => style.lead ?? 'as written', set: (v) => { style.lead = v === 'as written' ? undefined : v; } },
-        { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
-        { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
-        { type: 'select', label: 'Left hand', options: Object.keys(HAND_POSES), get: () => handL, set: (v) => { handL = v; man.hands(v, { hand: 'L' }); } },
-        { type: 'heading', label: 'Colors' },
+      const nice = (name) => name === 'tshirt' ? 'T-shirt' : name === 'giTop' ? 'Gi top' : name === 'giPants' ? 'Gi pants'
+        : name.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+      const wardrobeFields = (fields) => fields.flatMap(([label, names]) => {
+        const have = names.filter((name) => name in wardrobe);
+        if (!have.length) return [];
+        const own = () => have.find((name) => man.outfit.includes(name)) ?? 'none';
+        if (have.length === 1) {
+          const [name] = have;
+          return [{ type: 'check', label, get: () => man.outfit.includes(name), set: (on) => (on ? man.wear(name) : man.remove(name)) }];
+        }
+        return [{
+          type: 'select', label, options: [['none', 'None'], ...have.map((name) => [name, nice(name)])], get: own,
+          set: (value) => {
+            if (value !== 'none') man.wear(value);
+            else if (own() !== 'none') man.remove(own());
+          },
+        }];
+      });
+      const field = (slot) => ({
+        type: slot.type === 'choice' ? 'select' : slot.type, label: slot.label,
+        options: slot.key === 'glasses' ? slot.options.map((value) => [value, nice(value)]) : slot.options,
+        min: slot.min, max: slot.max, step: 0.01, disabled: !slot.ready,
+        title: slot.ready ? '' : 'This control is not available yet',
+        get: () => man.features[slot.key], set: (value) => man.customize({ [slot.key]: value }),
+      });
+      const customization = customizationFor(sex);
+      const glasses = customization.find(({ group }) => group === 'Accessories')?.slots.find(({ key }) => key === 'glasses');
+      const currentPreset = () => Object.keys(presets).find((name) => {
+        const outfit = presets[name];
+        return outfit.length === man.outfit.length && outfit.every((garment) => man.outfit.includes(garment));
+      }) ?? 'custom';
+      const colors = [
         { type: 'color', label: 'T-shirt', get: () => man.look.shirt, set: (c) => man.setShirtColor(c) },
         { type: 'color', label: 'Jeans tint', get: () => man.look.denim, set: (c) => man.setJeansColor(c) },
         { type: 'color', label: 'Sneakers', get: () => man.look.shoe, set: (c) => man.setShoeColor(c) },
@@ -959,18 +958,36 @@ function humanItem(sex) {
         { type: 'color', label: 'Hat band', get: () => man.look.hatBand, set: (c) => man.setLook({ hatBand: c }) },
         { type: 'color', label: 'Beanie', get: () => man.look.beanie, set: (c) => man.setLook({ beanie: c }) },
         { type: 'color', label: 'Felt hats', get: () => man.look.felt, set: (c) => man.setLook({ felt: c }) },
-        face('jaw'), face('blink'), face('smile'), face('brows'),
-        // The character creator, slot by slot: those not built yet are shown, kept, and grayed out.
-        ...customizationFor(sex).flatMap(({ group, slots }) => [
-          { type: 'heading', label: group },
-          ...slots.map((s) => ({
-            type: s.type === 'choice' ? 'select' : s.type, label: s.label, options: s.options, min: s.min, max: s.max, step: 0.01,
-            // (The figure is chosen when the human is made: each has an item of its own.)
-            disabled: !s.ready || s.key === 'sex', title: s.key === 'sex' ? 'Each figure is an item of its own' : s.ready ? '' : 'Not built yet: kept, and shown once it is',
-            get: () => man.features[s.key], set: (v) => man.customize({ [s.key]: v }),
-          })),
-        ]),
-        { type: 'range', label: 'Look', min: -0.6, max: 0.6, step: 0.01, get: () => man.faceState.look[0], set: (v) => man.face({ look: [v, man.faceState.look[1]] }) },
+      ];
+      const ui = [
+        { type: 'heading', label: 'Outfit' },
+        { type: 'select', label: 'Preset', options: [['custom', 'Custom'], ...Object.keys(presets)], get: currentPreset,
+          set: (name) => { if (presets[name]) man.dress(presets[name]); } },
+        ...wardrobeFields(clothing),
+        { type: 'section', label: 'Accessories', items: [...wardrobeFields(accessory), ...(glasses ? [field(glasses)] : [])] },
+        { type: 'section', label: 'Base layers', items: wardrobeFields(baseLayers) },
+        { type: 'section', label: 'Clothing colors', items: colors },
+        { type: 'section', label: 'Appearance', items: customization.filter(({ group }) => group !== 'Accessories').map(({ group, slots }) => ({
+          type: 'section', label: group, items: slots.filter(({ key }) => key !== 'sex').map(field),
+        })) },
+      ];
+      const motionUi = [
+        { type: 'heading', label: 'Held items' },
+        { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
+        // The left hand's own: a second weapon to wield both, a hero or a coin (not while reading a book).
+        { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; man.release('R'); } rearm('L'); } },
+        { type: 'heading', label: 'Moves and poses' },
+        { type: 'select', label: 'Attack move', previewClip: 'attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
+        // The fighting clips: `stance` holds this form, `attack` makes the move from it, `bow` the bow.
+        { type: 'select', label: 'Stance', options: ['(the move\'s own)', ...STANCES], get: () => style.stance ?? '(the move\'s own)', set: (v) => { style.stance = STANCES.includes(v) ? v : undefined; } },
+        { type: 'select', label: 'Lead foot', options: ['as written', 'L', 'R'], get: () => style.lead ?? 'as written', set: (v) => { style.lead = v === 'as written' ? undefined : v; } },
+        { type: 'select', label: 'Dance', previewClip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
+        { type: 'select', label: 'Bow', previewClip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
+        { type: 'select', label: 'Left hand pose', options: Object.keys(HAND_POSES), get: () => handL, set: (v) => { handL = v; man.hands(v, { hand: 'L' }); } },
+        { type: 'section', label: 'Face pose', items: [
+          face('jaw'), face('blink'), face('smile'), face('brows'),
+          { type: 'range', label: 'Look', min: -0.6, max: 0.6, step: 0.01, get: () => man.faceState.look[0], set: (v) => man.face({ look: [v, man.faceState.look[1]] }) },
+        ] },
       ];
       // The weapon's ready stance and swing come from the style the human is posed with.
       const pose = (s) => man.pose(s);
@@ -980,6 +997,7 @@ function humanItem(sex) {
         pose,
         clips,
         ui,
+        motionUi,
         environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         info: { Source: 'people/human', Height: `${man.dimensions.height} m`, Outfit: man.outfit.join(', '), Bones: man.skeleton.names.length, ...countOf(man.group) },
       };

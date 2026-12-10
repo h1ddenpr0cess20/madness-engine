@@ -29,12 +29,19 @@ export const LEGWEAR = new Set(['jeans', 'briefs', 'trousers', 'shorts', 'giPant
 
 // ———————————————————————————————————————————————— jackets, shirts and pullovers
 
+const BLAZER = {
+  tailored: 'blazer', material: 'wool', ribTrim: 'woolFacing', trim: 'woolFacing',
+  hem: 0.915, band: 0, cuffBand: 0, cuff: WRIST - 0.026, collar: 0.012, zip: false,
+  over: 0.014, loose: 0.014, stiffness: 0.9, shade: 0.25, blouse: 0, pockets: 'blazer',
+  buttons: 2, buttonTop: 1.125, buttonBottom: 1.057, buttonSize: 0.007, puff: 0.001,
+};
+
 /** Measures (see JACKET) for each, as cut for him; hers are a little shorter and closer. */
 const COATS = {
   denimJacket: { open: true, layer: 5, slot: 'outer', materials: ['denim', 'metal'], j: { material: 'denim', rib: 'denim', ribTrim: 'denim', trim: 'denim', hem: 0.962, band: 0, cuffBand: 0, cuff: WRIST - 0.014, collar: 0.034, gap: 0.045, over: 0.012, loose: 0.008, stiffness: 0.4, shade: 0.7, blouse: 0, puff: 0.002 } },
   denimJacketButtoned: { open: false, layer: 5, slot: 'outer', materials: ['denim', 'metal'], j: { material: 'denim', rib: 'denim', ribTrim: 'denim', trim: 'denim', hem: 0.962, band: 0, cuffBand: 0, cuff: WRIST - 0.014, collar: 0.034, gap: 0.045, over: 0.012, loose: 0.008, stiffness: 0.4, shade: 0.7, blouse: 0, puff: 0.002, buttons: 6, buttonSize: 0.0065, placket: true } },
-  blazer: { open: true, layer: 5, slot: 'outer', materials: ['wool', 'metal'], j: { material: 'wool', rib: 'wool', ribTrim: 'wool', trim: 'wool', hem: 0.845, band: 0, cuffBand: 0, cuff: WRIST - 0.028, collar: 0.024, gap: 0.012, vgap: 0.075, vlow: 1.1, over: 0.014, loose: 0.014, stiffness: 0.9, shade: 0.5, blouse: 0, pockets: 'blazer', lapel: 0.3, lapelWide: 0.072, puff: 0.002 }, crop: 0.06 },
-  blazerButtoned: { open: false, layer: 5, slot: 'outer', materials: ['wool', 'metal'], j: { material: 'wool', rib: 'wool', ribTrim: 'wool', trim: 'wool', hem: 0.845, band: 0, cuffBand: 0, cuff: WRIST - 0.028, collar: 0.024, gap: 0.012, vgap: 0.075, vlow: 1.1, over: 0.014, loose: 0.014, stiffness: 0.9, shade: 0.5, blouse: 0, pockets: 'blazer', lapel: 0.3, lapelWide: 0.072, puff: 0.002, buttons: 2, buttonTop: 1.17, buttonBottom: 1.04, buttonSize: 0.0075 }, crop: 0.06 },
+  blazer: { open: true, layer: 5, slot: 'outer', materials: ['wool', 'woolFacing'], j: BLAZER, crop: 0.035 },
+  blazerButtoned: { open: false, layer: 5, slot: 'outer', materials: ['wool', 'woolFacing'], j: BLAZER, crop: 0.035 },
   sweater: { open: false, layer: 4.5, slot: 'mid', materials: ['knit', 'knitRib', 'knitRibTrim'], j: { material: 'knit', rib: 'knitRib', ribTrim: 'knitRibTrim', trim: 'knitRibTrim', hem: 0.915, band: 0.06, cuffBand: 0.05, cuff: WRIST - 0.004, collar: 0.028, zip: false, pockets: false, gap: 0.05, over: 0.012, loose: 0.006, stiffness: 0.5, shade: 0.6, blouse: 0.5, puff: 0.004 } },
   hoodie: { open: false, layer: 4.5, slot: 'mid', materials: ['hoodie', 'hoodieRib', 'hoodieRibTrim'], j: { material: 'hoodie', rib: 'hoodieRib', ribTrim: 'hoodieRibTrim', trim: 'hoodieRibTrim', hem: 0.91, band: 0.065, cuffBand: 0.05, cuff: WRIST - 0.004, collar: 0.042, hood: 1, zip: false, pockets: false, gap: 0.05, over: 0.016, loose: 0.008, stiffness: 0.5, shade: 0.6, blouse: 0.7, puff: 0.006 } },
   // (Tucked in: under the trousers, its hem inside their waistband.)
@@ -123,8 +130,8 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
   };
   // The hem turned up inside: two more rows after the last, in and up.
   const FOLD = [[0.0015, 0.004], [0.016, 0.0035]];
-  const at = (i, k) => {
-    const th = (k / cols) * TAU, t = Math.min(1, i / rows);
+  const at = (i, th) => {
+    const t = Math.min(1, i / rows);
     const y = top + (hem - top) * t + 0.006 * t * Math.sin(th * 9);
     const [up, inset] = i > rows ? FOLD[i - rows - 1] : [0, 0];
     const r = radius(y, th, t) - inset;
@@ -136,7 +143,9 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
   const weights = (p, t, th) => {
     const hull = body.at(p[1], th), stand = Math.hypot(p[0], p[2] - SHIRT_Z) - hull;
     const m = smooth(0.03, 0.14, stand);
-    const k = smooth(0, 0.2, t), sL = smooth(-0.09, 0.09, p[0]);
+    // The pelvis carries the middle of the panel; the sides follow the thighs enough for the hem to
+    // lift with a kick, with a wide center blend so crossing legs do not split the seat open.
+    const k = 0.95 * smooth(0.05, 0.62, t), sL = smooth(-0.14, 0.14, p[0]);
     const far = { hips: 1 - k, thighL: k * sL, thighR: k * (1 - sL) };
     if (m >= 1) return far;
     const skin = skinWeightsAt([Math.sin(th) * hull, p[1], SHIRT_Z + Math.cos(th) * hull], { only: zoneIs('trunk', 'leg') });
@@ -146,8 +155,9 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
     return out;
   };
   part.grid(rows + 2, cols, (i, k) => {
-    const p = at(i, k), t = Math.min(1, i / rows);
-    return { p, uv: [k / cols, t], w: weights(p, t, (k / cols) * TAU), tint: (i > rows ? 0.6 : 1) * (1 - 0.25 * smooth(0.9, 1, t)) };
+    const th = (k % cols) / cols * TAU, t = Math.min(1, i / rows);
+    const p = at(i, th);
+    return { p, uv: [k / cols, t], w: weights(p, t, th), tint: (i > rows ? 0.6 : 1) * (1 - 0.25 * smooth(0.9, 1, t)) };
   }, { flip: true });
   return [part];
 }
@@ -155,10 +165,9 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
 // ———————————————————————————————————————————————— belt and tie
 
 /**
- * A belt: fitted over what is under it as a garment is (cut from the skin), and then made from that fit as the stiff
- * band it is: at each bearing as far out as the fit goes anywhere across its width (and over its neighbors', so it
- * bridges a seam or a fold under it rather than dipping into it), with straight edges and its own thickness. Its knot
- * (or buckle) is laid on it.
+ * A belt: fitted over what is under it as a garment is (cut from the skin), then made into a band whose top, middle,
+ * and bottom follow the waist's changing circumference. Each profile bridges nearby seams and folds; its small outer
+ * envelope keeps the next layer clear of the belt. Its knot (or buckle) is laid on it.
  */
 function belt(detail, under, name, material, buckle) {
   const lo = 0.975, hi = 1.015;
@@ -173,27 +182,36 @@ function belt(detail, under, name, material, buckle) {
     thick: 0.004,
   });
   const reachOf = caster(fit);
-  const cols = Math.round(72 + 48 * detail), ys = [lo + 0.002, (lo + hi) / 2, hi - 0.002];
-  // How far out the fit is at each bearing (read from outside in, at its top, middle and bottom), and the weights there.
-  const raw = new Float64Array(cols), w = new Array(cols).fill(null);
+  const cols = Math.round(72 + 48 * detail), mid = (lo + hi) / 2, ys = [lo + 0.002, mid, hi - 0.002];
+  // Fit each horizontal edge at its own height. Taking one maximum across the whole width makes the band
+  // flare away from the waist wherever its lower edge sits over wider hips or layered cloth.
+  const raw = ys.map(() => new Float64Array(cols)), w = new Array(cols).fill(null);
   for (let k = 0; k < cols; k++) {
     const th = (k / cols) * TAU, out = [Math.sin(th), 0, Math.cos(th)];
-    for (const y of ys) {
-      const h = reachOf([out[0] * 0.6, y, SHIRT_Z + out[2] * 0.6], [-out[0], 0, -out[2]], 0.6);
+    for (let j = 0; j < ys.length; j++) {
+      const h = reachOf([out[0] * 0.6, ys[j], SHIRT_Z + out[2] * 0.6], [-out[0], 0, -out[2]], 0.6);
       if (!h) continue;
-      raw[k] = Math.max(raw[k], Math.hypot(h.p[0], h.p[2] - SHIRT_Z));
-      if (y === ys[1] || !w[k]) w[k] = h.w;
+      raw[j][k] = Math.hypot(h.p[0], h.p[2] - SHIRT_Z);
+      if (j === 1 || !w[k]) w[k] = h.w;
     }
   }
-  // (A bearing it missed, between ones it met: as far as those.)
-  for (let k = 0; k < cols; k++) {
-    if (raw[k]) continue;
-    let a = 1, b = 1;
-    while (a < cols && !raw[(k - a + cols) % cols]) a++;
-    while (b < cols && !raw[(k + b) % cols]) b++;
-    const ra = raw[(k - a + cols) % cols], rb = raw[(k + b) % cols];
-    raw[k] = (ra * b + rb * a) / (a + b) || 0.15;
-    w[k] = w[(k - a + cols) % cols] ?? w[(k + b) % cols] ?? { hips: 1 };
+  // Fill missed bearings on each horizontal slice from the nearest fitted samples around the circumference.
+  for (const radius of raw) {
+    const measured = Uint8Array.from(radius, (v) => v > 0 ? 1 : 0);
+    if (!measured.some(Boolean)) radius.fill(0.15);
+    else for (let k = 0; k < cols; k++) {
+      if (measured[k]) continue;
+      let a = 1, b = 1;
+      while (a < cols && !measured[(k - a + cols) % cols]) a++;
+      while (b < cols && !measured[(k + b) % cols]) b++;
+      const ra = radius[(k - a + cols) % cols], rb = radius[(k + b) % cols];
+      radius[k] = (ra * b + rb * a) / (a + b) || 0.15;
+    }
+  }
+  for (let k = 0; k < cols; k++) if (!w[k]) {
+    let d = 1;
+    while (d < cols && !w[(k - d + cols) % cols] && !w[(k + d) % cols]) d++;
+    w[k] = w[(k - d + cols) % cols] ?? w[(k + d) % cols] ?? { hips: 1 };
   }
   // (A belt rides on the hips: what the skin there gives the thighs, it gives them only a little of, so a kick does
   // not drag it down with the leg.)
@@ -208,21 +226,29 @@ function belt(detail, under, name, material, buckle) {
     if (moved) out.hips = (out.hips ?? 0) + moved;
     w[k] = out;
   }
-  // Stiff: over its neighbors' reach (a few centimeters each way), smoothed round, never in from the fit.
+  // Smooth each height around the waist, bridging its neighbors without widening the whole band to one profile.
   const span = Math.max(1, Math.round(cols * 0.02));
-  let r = Array.from(raw, (_, k) => {
-    let m = 0;
-    for (let d = -span; d <= span; d++) m = Math.max(m, raw[(k + d + cols) % cols]);
-    return m;
+  const profiles = raw.map((profile) => {
+    let r = Array.from(profile, (_, k) => {
+      let m = 0;
+      for (let d = -span; d <= span; d++) m = Math.max(m, profile[(k + d + cols) % cols]);
+      return m;
+    });
+    for (let pass = 0; pass < 4; pass++) r = r.map((v, k) => Math.max(profile[k], (r[(k - 1 + cols) % cols] + 2 * v + r[(k + 1) % cols]) / 4));
+    return Float64Array.from(r);
   });
-  for (let pass = 0; pass < 4; pass++) r = r.map((v, k) => Math.max(raw[k], (r[(k - 1 + cols) % cols] + 2 * v + r[(k + 1) % cols]) / 4));
+  const outer = Float64Array.from({ length: cols }, (_, k) => Math.max(...profiles.map((profile) => profile[k])));
+  const radiusAt = (k, y) => {
+    const t = clamp((y - ys[0]) / (ys[2] - ys[0]), 0, 1) * (profiles.length - 1), i = Math.min(profiles.length - 2, Math.floor(t)), f = t - i;
+    return profiles[i][k] * (1 - f) + profiles[i + 1][k] * f;
+  };
   const T = buckle ? 0.0045 : 0.006, GAP = 0.0015;
-  // Round its section: inside, top, outside, bottom, each face with its own normal so its edges are crisp.
-  const section = [[0, lo, -1, 0], [0, hi, -1, 0], [0, hi, 0, 1], [T, hi, 0, 1], [T, hi, 1, 0], [T, lo, 1, 0], [T, lo, 0, -1], [0, lo, 0, -1]];
+  // Round its section: inside and outside follow their own fitted waist curves; the edges stay crisp.
+  const section = [[0, lo, -1, 0], [0, mid, -1, 0], [0, hi, -1, 0], [0, hi, 0, 1], [T, hi, 0, 1], [T, hi, 1, 0], [T, mid, 1, 0], [T, lo, 1, 0], [T, lo, 0, -1], [0, lo, 0, -1]];
   const band = new Part(name, material);
-  const length = r.reduce((s, v) => s + v, 0) * (TAU / cols);
+  const length = outer.reduce((s, v) => s + v, 0) * (TAU / cols);
   band.grid(section.length - 1, cols, (i, k) => {
-    const [o, y, nOut, nUp] = section[i], th = (k / cols) * TAU, R = r[k % cols] + GAP + o;
+    const [o, y, nOut, nUp] = section[i], th = (k / cols) * TAU, R = radiusAt(k % cols, y) + GAP + o;
     const out = [Math.sin(th), 0, Math.cos(th)];
     return {
       p: [out[0] * R, y, SHIRT_Z + out[2] * R],
@@ -239,7 +265,7 @@ function belt(detail, under, name, material, buckle) {
     if (!(v > 0)) return 0;
     const x = skin[i * 3], z = skin[i * 3 + 2] - SHIRT_Z, th = (Math.atan2(x, z) + TAU) % TAU;
     const f = (th / TAU) * cols, k = Math.floor(f) % cols, t = f - Math.floor(f);
-    const outside = r[k] * (1 - t) + r[(k + 1) % cols] * t + GAP + T;
+    const outside = outer[k] * (1 - t) + outer[(k + 1) % cols] * t + GAP + T;
     return Math.max(v + T + GAP, outside - Math.hypot(x, z));
   });
   const cast = caster(band), hit = (x, y) => cast([x, y, 0.6], [0, 0, -1], 0.6);
@@ -265,21 +291,27 @@ function belt(detail, under, name, material, buckle) {
 
 /** A tie, cut from the skin down the front of the chest and fitted over the shirt: a knot at the collar, widening to a pointed end above the waist. */
 function tie(detail, under) {
-  const half = (y) => 0.0105 + 0.0165 * smooth(1.42, 1.13, y);
+  const top = 1.463, knot = 1.425, tip = 1.03;
+  const half = (y) => y >= knot ? 0.0105 + 0.0095 * clamp((y - knot) / (top - knot))
+    : 0.0105 + 0.020 * clamp((knot - y) / (knot - tip));
   const cut = (p, z) => {
     if (z.zone !== 'trunk' || p[2] < SHIRT_Z + 0.02) return -1;
     const w = half(p[1]), s = Math.abs(p[0]);
-    return Math.min(w - s, 1.462 - p[1], p[1] - (1.03 + 0.075 * (s / w)));
+    return Math.min(w - s, top - p[1], p[1] - (tip + 0.041 * (s / w)));
   };
   return skinShell('tie', 'tie', {
     under,
-    gap: 0.006,
+    gap: 0.009,
     level: detail >= 0.8 ? 1 : 0,
+    clip: true,
     field: cut,
-    ease: (p) => 0.0035 + 0.0045 * smooth(1.405, 1.455, p[1]),
-    edge: () => ({ thick: 0.003, turn: 0.007 }),
-    smooth: 4,
-    thick: 0.003,
+    ease: (p) => 0.005 + 0.011 * smooth(1.419, 1.432, p[1]),
+    folds: (p) => 0.006 * smooth(1.419, 1.437, p[1]) * (1 - clamp(Math.abs(p[0]) / half(p[1])) ** 2),
+    edge: () => ({ thick: 0.002, turn: 0.005 }),
+    edgeSmooth: 3,
+    smooth: 3,
+    shade: 0.25,
+    thick: 0.0015,
   });
 }
 
@@ -436,7 +468,7 @@ function legwear(name, layer, opt, { hem, shoes = false, slim = false, materials
 }
 
 const PANTS = {
-  trousers: legwear('trousers', 3, { hemAt: () => 0.058, flare: (y) => 0.004 + 0.011 * smooth(0.6, 0.06, y), ease: 0.0025, folds: 0.5, material: 'wool' }, { hem: 0.058, shoes: true, slim: true, materials: ['wool'] }),
+  trousers: legwear('trousers', 3, { hemAt: () => 0.058, flare: (y) => 0.006 + 0.011 * smooth(0.65, 0.06, y), ease: 0.0035, folds: 0.15, crease: true, material: 'wool' }, { hem: 0.058, shoes: true, slim: true, materials: ['wool'] }),
   shorts: legwear('shorts', 3, { hemAt: () => 0.5, flare: (y) => 0.01 * smooth(0.75, 0.5, y), ease: 0.003, folds: 0.7, material: 'canvas' }, { hem: 0.5, materials: ['canvas'] }),
   giPants: legwear('giPants', 3, { hemAt: () => 0.3, flare: (y) => 0.02 + 0.03 * smooth(0.9, 0.3, y), ease: 0.006, folds: 1.5, material: 'gi' }, { hem: 0.3, materials: ['gi'] }),
 };
@@ -453,18 +485,19 @@ const footwear = (name, layer, opts) => ({
 
 // ———————————————————————————————————————————————— the wardrobes
 
-const shirtHang = { down: 0.35, across: 0.3, up: 1.2 };
-/** How each one that is worn on the trunk hangs off her bust (see HANGS in human.js). */
+const bustWrap = { ball: 0.06 };
+/** How additional garments bridge the contours of the female torso (see HANGS in human.js). */
 export const OUTFIT_HANGS = Object.freeze({
   tank: { ball: 0.06, hem: 0.03 },
   dress: { ball: 0.06, hem: 0.03 },
   miniDress: { ball: 0.06, hem: 0.03 },
-  denimJacket: shirtHang, denimJacketButtoned: shirtHang, blazer: shirtHang, blazerButtoned: shirtHang,
-  sweater: shirtHang, hoodie: shirtHang, dressShirt: { down: 0.35, across: 0.35, up: 1.4 }, giTop: shirtHang,
+  denimJacket: bustWrap, denimJacketButtoned: bustWrap,
+  blazer: bustWrap, blazerButtoned: bustWrap,
+  sweater: bustWrap, hoodie: bustWrap, dressShirt: bustWrap, giTop: bustWrap,
 });
 
-/** Garments that hang from the hips behind, and are kept over what is under them as he sits (see clearTails in human.js). */
-export const TAIL_GARMENTS = Object.freeze(['skirt', 'miniSkirt', 'dress', 'miniDress', 'giTop', 'sweater', 'hoodie', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']);
+/** Garments whose hip and leg fit needs extra posed clearance (see clearTails in human.js). */
+export const TAIL_GARMENTS = Object.freeze(['jeans', 'trousers', 'shorts', 'giPants', 'skirt', 'miniSkirt', 'dress', 'miniDress', 'giTop', 'sweater', 'hoodie', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']);
 
 const SHARED = {
   tank: { layer: 4, slot: 'top', materials: ['tank'], fits: true, build: (detail, { under } = {}) => tag([tank(detail, under)], 'tank'), covers: ({ zone, y, sx = 0, z = 0 }) => (zone === 'trunk' && y > 0.9 + OPEN && y < tankTop(sx, z) - 0.02) || (LEGWEAR.has(zone) && y > 0.9 + OPEN && !seated(z)) || zone === 'bra' },
