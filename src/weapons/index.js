@@ -15,7 +15,7 @@ export {
   createRegularSword, createRegularDagger, createRegularGreatsword, createRegularMorningstar,
   createMarcsSword, createMarcsDagger, createMarcsGreatsword, createMarcsMorningstar,
   createKrystalSword, createKrystalDagger,
-  createMatthewsBlade, MATTHEWS_BLADE_COLORS,
+  createMatthewsKatana, MATTHEWS_KATANA_COLORS,
   createMagicEggSword, createMagicEggDagger, createMagicEggGreatsword,
   createBananaDagger, createBananaBroadsword,
   createGraniteSword, createGraniteDagger,
