@@ -174,3 +174,35 @@ test('dispose frees the textures and geometry without throwing, and twice', () =
   katana.dispose();
   assert.doesNotThrow(() => katana.dispose());
 });
+
+test("Matthew's Blade is the katana in Cloudflare orange and charcoal with banded accents on the grip", async () => {
+  const { createMatthewsBlade, MATTHEWS_BLADE_COLORS, KATANA_HANDLE_STYLES } = await import('../src/weapons/index.js');
+  const blade = createMatthewsBlade(GFX), stock = createKatana(GFX);
+  assert.equal(blade.name, "Matthew's Blade");
+  assert.equal(blade.group.name, 'matthew-s-blade display');
+  assert.deepEqual([...KATANA_HANDLE_STYLES], ['plain', 'banded']);
+  assert.equal(blade.gripColor, '#F38020');
+  assert.equal(blade.threadColor, '#404041');
+  assert.equal(blade.accentColor, '#FAAE40');
+  assert.equal(blade.handleStyle, 'banded');
+  assert.equal(blade.hiltMetal, 'gold');
+  assert.equal(blade.guardMetal, 'blackened iron');
+  assert.equal(MATTHEWS_BLADE_COLORS.white, '#FFFFFF');
+  assert.equal(blade.accents.children.length, 3, 'two bands and a kashira ring');
+  // Same grip dimensions, so it is held the same way.
+  assert.deepEqual({ ...blade.handleBounds }, { ...stock.handleBounds });
+  assert.deepEqual({ ...blade.gripBounds }, { ...stock.gripBounds });
+  assert.equal(blade.dimensions.overallLength, stock.dimensions.overallLength);
+  assert.deepEqual({ ...blade.handling }, { ...stock.handling });
+  blade.setAccentColor('#ffffff');
+  assert.equal(blade.accentColor, '#ffffff');
+  assert.throws(() => createKatana(GFX, { handleStyle: 'nope' }), /no handle style/);
+});
+
+test('the stock katana is unchanged by default: a plain handle with no accents', () => {
+  const stock = createKatana(GFX);
+  assert.equal(stock.handleStyle, 'plain');
+  assert.equal(stock.accents.children.length, 0);
+  assert.equal(stock.gripColor, '#17181c');
+  assert.equal(stock.hiltMetal, 'brass');
+});

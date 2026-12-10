@@ -113,6 +113,10 @@ export const KATANA_HAMON = Object.freeze(['suguha', 'notare', 'gunome', 'choji'
 /** The finishes the tsuba may be given: the engine's metals, and the blackened iron they are usually made of. */
 export const TSUBA_FINISHES = Object.freeze({ ...METALS, 'blackened iron': { color: '#34302d', roughness: 0.5 } });
 
+/** The handle styles: the cord alone, or the cord with accent bands. */
+export const KATANA_HANDLE_STYLES = Object.freeze(['plain', 'banded']);
+const HANDLE_STYLES = KATANA_HANDLE_STYLES;
+
 /** The blade's station at arclength `s` from its root: how wide and thick it is, and where its ridge and bevel are. */
 function sectionAt(s) {
   const a = Math.max(0, s - HIDDEN);
@@ -391,6 +395,18 @@ function itoGeometry(GFX, { from = 0.0205, to = 0.2685, around = 144, along = 47
   return { geometry: g, pitch, from };
 }
 
+/**
+ * A flat accent band round the grip from `y` up `width`, standing a little proud of the cord, and a ring round the
+ * kashira's shoulder: the 'banded' handle style's contrast pieces.
+ */
+function accentBandGeometry(GFX, y, width = 0.007) {
+  const r = (v) => tsukaRadius(v) + 0.0023, h = width, e = 0.0008;
+  return ovalLathe(GFX, [[r(y) - 0.0006, y], [r(y), y + e], [r(y + h / 2), y + h / 2], [r(y + h), y + h - e], [r(y + h) - 0.0006, y + h]], TSUKA_RATIO, 72);
+}
+function kashiraRingGeometry(GFX) {
+  return ovalLathe(GFX, [[0.0128, 0.0075], [0.0136, 0.0082], [0.0138, 0.0092], [0.0136, 0.0102], [0.0128, 0.0109]], 1.32, 72);
+}
+
 /** A menuki: a small ornament in the form of a coiled, tapering creature, an S along its length with a swell at the head, flat on the back. */
 const menukiGeometry = (GFX, length = 0.027, around = 20, along = 40) => {
   const positions = [], indices = [];
@@ -424,12 +440,17 @@ const menukiGeometry = (GFX, length = 0.027, around = 20, along = 40) => {
  * @param {string} [options.guardMetal] The tsuba: one of `TSUBA_FINISHES` (default 'blackened iron').
  * @param {string} [options.gripColor] The ito, a six-digit hex color (default a near black).
  * @param {string} [options.threadColor] The ray skin showing between the ito, a six-digit hex color (default its natural cream).
+ * @param {string} [options.handleStyle] 'plain' (default: the cord alone) or 'banded', which adds two flat accent bands (menuki-ate
+ *   rings) round the grip, one by the fuchi and one by the kashira, and a ring round the kashira's shoulder.
+ * @param {string} [options.accentColor] The color of those bands and ring, a six-digit hex color (default a light gold).
  * @param {string} [options.hamon] The temper line, one of `KATANA_HAMON`, or `false` for a plain blade (default 'notare').
  * @param {number} [options.detail] A multiple of the blade's and grip's resolution (default 1).
  */
 export function createKatana(GFX, options = {}) {
   if (!GFX?.Group || !GFX?.Mesh || !GFX?.MeshPhysicalMaterial) throw new TypeError('createKatana requires the Madness Engine GFX module');
-  let { bladeMetal = 'steel', hiltMetal = 'brass', guardMetal = 'blackened iron', gripColor = '#17181c', threadColor, hamon = 'notare', detail = 1 } = options;
+  let { bladeMetal = 'steel', hiltMetal = 'brass', guardMetal = 'blackened iron', gripColor = '#17181c', threadColor, hamon = 'notare', detail = 1, handleStyle = 'plain', accentColor = '#c9a24a' } = options;
+  if (!HANDLE_STYLES.includes(handleStyle)) throw new Error(`no handle style called ${handleStyle}; choose ${HANDLE_STYLES.join(', ')}`);
+  hex(accentColor, 'accentColor');
   if (!METALS[bladeMetal]) throw new Error(`no metal called ${bladeMetal}`);
   if (!METALS[hiltMetal]) throw new Error(`no metal called ${hiltMetal}`);
   const checkGuard = (name) => { if (!TSUBA_FINISHES[name]) throw new Error(`no tsuba finish called ${name}; choose ${Object.keys(TSUBA_FINISHES).join(', ')}`); };
@@ -517,6 +538,17 @@ export function createKatana(GFX, options = {}) {
     m.rotation.z = face * 0.35;
   }
 
+  // The banded handle: two flat bands over the cord, one low by the kashira and one high by the fuchi, and a ring on the kashira.
+  const accents = new GFX.Group();
+  accents.name = 'handle accents';
+  hilt.add(accents);
+  const accentMaterial = new GFX.MeshPhysicalMaterial({ name: 'accent bands', color: accentColor, roughness: 0.5, metalness: 0.2 });
+  if (handleStyle === 'banded') {
+    mesh('accent band (low)', accentBandGeometry(GFX, 0.05), accentMaterial, accents);
+    mesh('accent band (high)', accentBandGeometry(GFX, 0.238), accentMaterial, accents);
+    mesh('kashira ring', kashiraRingGeometry(GFX), accentMaterial, accents);
+  }
+
   // Where the hands take it: the right by the tsuba, the left at the kashira.
   const gripBounds = Object.freeze({ bottom: 0.03, top: 0.276 });
   const handleBounds = Object.freeze({ bottom: Y.tsukaBottom, top: Y.tsukaTop, length: Y.tsukaTop - Y.tsukaBottom });
@@ -525,7 +557,7 @@ export function createKatana(GFX, options = {}) {
   const mm = (m) => `${(m * 1000).toFixed(0)} mm`;
 
   const api = {
-    group, blade, hilt, habaki, tsuba, guard: tsuba, seppa, fuchi, kashira, handle, ito, menuki,
+    group, blade, hilt, habaki, tsuba, guard: tsuba, seppa, fuchi, kashira, handle, ito, menuki, accents,
     gripBounds, handleBounds, guardY: (Y.tsubaBottom + Y.tsubaTop) / 2,
     /** Where the point of the blade is, in the katana's own frame: well off the axis of the grip, as the blade leans toward its back. */
     bladeTip: Object.freeze([LINE[LINE.length - 1][0], OVERALL, 0]),
@@ -553,6 +585,15 @@ export function createKatana(GFX, options = {}) {
     get gripColor() { return gripColor; },
     get threadColor() { return threadColor ?? '#e8e3d3'; },
     get hamon() { return hamon; },
+    get handleStyle() { return handleStyle; },
+    get accentColor() { return accentColor; },
+    /** The color of the accent bands (they exist only in the 'banded' handle style). */
+    setAccentColor(color) {
+      hex(color, 'accentColor');
+      accentMaterial.color.set(color);
+      accentColor = color;
+      return api;
+    },
     setBladeMetal(name) {
       const f = METALS[name];
       if (!f) throw new Error(`no metal called ${name}`);
@@ -598,7 +639,7 @@ export function createKatana(GFX, options = {}) {
     },
     dispose() {
       group.traverse((o) => o.geometry?.dispose?.());
-      for (const m of [bladeMaterial, fittingMaterial, tsubaMaterial, skinMaterial, itoMaterial]) { m.dispose?.(); }
+      for (const m of [bladeMaterial, fittingMaterial, tsubaMaterial, skinMaterial, itoMaterial, accentMaterial]) { m.dispose?.(); }
     },
   };
   return api;
