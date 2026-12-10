@@ -31,6 +31,7 @@ export const WEAPON_ASSETS = [
   { id: 'weapons/marcs-dagger', factory: 'createMarcsDagger', name: "Marc's Dagger", set: "Marc's Set", hands: ONE, paletteKind: 'weapon', bladeMetal: 'gold', hiltMetal: 'gold', grip: '#101010' },
   { id: 'weapons/marcs-greatsword', factory: 'createMarcsGreatsword', name: "Marc's Greatsword", set: "Marc's Set", hands: TWO, paletteKind: 'weapon', bladeMetal: 'gold', hiltMetal: 'gold', grip: '#101010' },
   { id: 'weapons/marcs-morningstar', factory: 'createMarcsMorningstar', name: "Marc's Morningstar", set: "Marc's Set", hands: ONE, paletteKind: 'morningstar', metal: 'gold', grip: '#101010' },
+  { id: 'weapons/matthews-blade', factory: 'createMatthewsBlade', name: "Matthew's Blade", set: "Matthew's Set", hands: TWO, paletteKind: 'weapon', bladeMetal: 'steel', hiltMetal: 'gold', grip: '#F38020', thread: '#FFFFFF' },
 ];
 
 /**

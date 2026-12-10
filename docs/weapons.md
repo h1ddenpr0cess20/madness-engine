@@ -17,6 +17,7 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Wizard staff](#wizard-staff)
 - [Baseball bat](#baseball-bat)
 - [Katana](#katana)
+- [Matthew's Blade](#matthews-blade)
 - [Magic Egg Sword, Dagger and Greatsword](#magic-egg-sword-dagger-and-greatsword)
 - [Marc's family default finishes](#marcs-family-default-finishes)
 - [Banana dagger](#banana-dagger)
@@ -422,6 +423,21 @@ The temper line and the ray skin are painted on canvases, so a katana made where
 plain blade and a plain grip. The parts are on the object: `blade`, `habaki`, `tsuba`, `seppa`, `fuchi`, `kashira`,
 `handle`, `ito` and `menuki`, with `gripBounds`, `handleBounds` and `guardY` for fitting. `katana.info` reports the
 dimensions, the curve, the temper line and the guard.
+
+### Matthew's Blade
+
+`createMatthewsBlade(GFX, options)` is the katana in Cloudflare's colors, with an orange and white grip: an orange
+ito (`#F38020`) over white ray skin, the `'banded'` handle style and the `'cloud'` menuki, all in white, on gold
+fittings and a blackened-iron tsuba. Both are katana options, and the stock katana keeps its defaults:
+
+- `handleStyle: 'plain' | 'banded'` (default `'plain'`): `'banded'` adds two flat accent bands over the cord, one by
+  the kashira and one by the fuchi, and a ring on the kashira's shoulder.
+- `menukiStyle: 'creature' | 'cloud'` (default `'creature'`): `'cloud'` puts a puffy cloud on each face of the grip in
+  place of the coiled creature, four puffs on a flat base, bent to the grip and standing over the cord.
+
+The bands, ring and cloud take `accentColor` (`setAccentColor()` changes them). The grip's dimensions are the
+katana's, so it is held the same way. Its `name` is "Matthew's Blade"; any `createKatana` option overrides its
+defaults.
 
 A human holds it in both hands, the right by the tsuba and the left at the kashira, and every sword stance and move
 (`kendo`, `hasso`, `jodan`, `iai`, `men`, `nukitsuke`, `chiburi`, `noto`; see [people](people.md#fighting)) suits it.
