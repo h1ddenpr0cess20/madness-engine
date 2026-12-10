@@ -175,11 +175,11 @@ test('dispose frees the textures and geometry without throwing, and twice', () =
   assert.doesNotThrow(() => katana.dispose());
 });
 
-test("Matthew's Katana is the katana with an orange and white grip, banded accents and a cloud menuki", async () => {
-  const { createMatthewsKatana, MATTHEWS_KATANA_COLORS, KATANA_HANDLE_STYLES, KATANA_MENUKI_STYLES } = await import('../src/weapons/index.js');
-  const blade = createMatthewsKatana(GFX), stock = createKatana(GFX);
-  assert.equal(blade.name, "Matthew's Katana");
-  assert.equal(blade.group.name, 'matthew-s-katana display');
+test("Matthew's Blade is the katana with an orange and white grip, banded accents and a cloud menuki", async () => {
+  const { createMatthewsBlade, MATTHEWS_BLADE_COLORS, KATANA_HANDLE_STYLES, KATANA_MENUKI_STYLES } = await import('../src/weapons/index.js');
+  const blade = createMatthewsBlade(GFX), stock = createKatana(GFX);
+  assert.equal(blade.name, "Matthew's Blade");
+  assert.equal(blade.group.name, 'matthew-s-blade display');
   assert.deepEqual([...KATANA_HANDLE_STYLES], ['plain', 'banded']);
   assert.equal(blade.gripColor, '#F38020');
   assert.equal(blade.threadColor, '#FFFFFF');
@@ -192,7 +192,7 @@ test("Matthew's Katana is the katana with an orange and white grip, banded accen
   assert.ok(blade.menuki.children.every((c) => c.name.includes('cloud') && c.children.length === 5), 'each cloud is four puffs on a base');
   assert.equal(blade.hiltMetal, 'gold');
   assert.equal(blade.guardMetal, 'blackened iron');
-  assert.equal(MATTHEWS_KATANA_COLORS.white, '#FFFFFF');
+  assert.equal(MATTHEWS_BLADE_COLORS.white, '#FFFFFF');
   assert.equal(blade.accents.children.length, 3, 'two bands and a kashira ring');
   // Same grip dimensions, so it is held the same way.
   assert.deepEqual({ ...blade.handleBounds }, { ...stock.handleBounds });

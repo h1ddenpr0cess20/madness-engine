@@ -17,7 +17,7 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Wizard staff](#wizard-staff)
 - [Baseball bat](#baseball-bat)
 - [Katana](#katana)
-- [Matthew's Katana](#matthews-katana)
+- [Matthew's Blade](#matthews-blade)
 - [Magic Egg Sword, Dagger and Greatsword](#magic-egg-sword-dagger-and-greatsword)
 - [Marc's family default finishes](#marcs-family-default-finishes)
 - [Banana dagger](#banana-dagger)
@@ -424,9 +424,9 @@ plain blade and a plain grip. The parts are on the object: `blade`, `habaki`, `t
 `handle`, `ito` and `menuki`, with `gripBounds`, `handleBounds` and `guardY` for fitting. `katana.info` reports the
 dimensions, the curve, the temper line and the guard.
 
-### Matthew's Katana
+### Matthew's Blade
 
-`createMatthewsKatana(GFX, options)` is the katana in Cloudflare's colors, with an orange and white grip: an orange
+`createMatthewsBlade(GFX, options)` is the katana in Cloudflare's colors, with an orange and white grip: an orange
 ito (`#F38020`) over white ray skin, the `'banded'` handle style and the `'cloud'` menuki, all in white, on gold
 fittings and a blackened-iron tsuba. Both are katana options, and the stock katana keeps its defaults:
 
@@ -436,7 +436,7 @@ fittings and a blackened-iron tsuba. Both are katana options, and the stock kata
   place of the coiled creature, four puffs on a flat base, bent to the grip and standing over the cord.
 
 The bands, ring and cloud take `accentColor` (`setAccentColor()` changes them). The grip's dimensions are the
-katana's, so it is held the same way. Its `name` is "Matthew's Katana"; any `createKatana` option overrides its
+katana's, so it is held the same way. Its `name` is "Matthew's Blade"; any `createKatana` option overrides its
 defaults.
 
 A human holds it in both hands, the right by the tsuba and the left at the kashira, and every sword stance and move
