@@ -177,3 +177,47 @@ test('seated hems, raised sleeves and bent knees stay continuous through poses a
     for (const v of idx) for (let i = 3 * v; i < 3 * v + 3; i++) assert.equal(p[i], rest[i]);
   }
 });
+
+test('the tank stays inside the waistband, including when the cropped jacket is worn', () => {
+  const h = createHuman(GFX, { detail: 0.5, sex: 'female', hair: null, glasses: null,
+    outfit: ['bra', 'briefs', 'tank', 'skirt', 'denimJacket'] });
+  for (const clip of ['idle', 'walk', 'wave']) {
+    h.pose({ clip, t: 0.23, time: 0.23 });
+    const skirt = h.garment('skirt').geometry, pos = skirt.attributes.position.array;
+    const cast = caster({ pos, idx: skirt.index.array, weights: new Array(pos.length / 3).fill({ hips: 1 }) });
+    const top = h.garment('tank').geometry, p = top.attributes.position.array;
+    let checked = 0;
+    for (const v of new Set(top.index.array)) {
+      const [x, y, z] = p.subarray(3 * v, 3 * v + 3);
+      if (y < 0.92 || y > 0.965 || z < 0.05 || Math.abs(x) > 0.108) continue;
+      const hit = cast([x, y, 0.5], [0, 0, -1], 0.5);
+      assert.ok(hit && hit.p[2] > z, `tank outside skirt in ${clip} at ${v}`);
+      checked++;
+    }
+    assert.ok(checked > 10);
+  }
+  h.dress(['bra', 'briefs', 'sweater', 'jeans']);
+  assert.equal(h.garment('briefs').geometry.index.count, 0);
+  h.remove('jeans');
+  assert.ok(h.garment('briefs').geometry.index.count > 0);
+});
+
+test('raising the arms does not pull long spikes out of the blazer sleeve', () => {
+  for (const sex of ['female', 'male']) {
+    const h = createHuman(GFX, { sex, detail: 0.5, hair: null, glasses: null,
+      outfit: ['briefs', 'dressShirt', 'tie', 'blazer', 'trousers', 'dressBelt'] });
+    h.pose({ clip: 'idle', t: 0, time: 0 });
+    const g = h.garment('blazer').geometry, idx = g.index.array;
+    const p = g.attributes.position.array, rest = p.slice();
+    for (const clip of ['win', 'wave']) {
+      h.pose({ clip, t: 0.5, time: 1 });
+      let worst = 0;
+      for (let i = 0; i < idx.length; i++) {
+        const a = idx[i] * 3, b = idx[i % 3 === 2 ? i - 2 : i + 1] * 3;
+        const distance = (q) => Math.hypot(q[a] - q[b], q[a + 1] - q[b + 1], q[a + 2] - q[b + 2]);
+        worst = Math.max(worst, distance(p) - distance(rest));
+      }
+      assert.ok(worst < (sex === 'female' ? 0.043 : 0.056), `${sex} ${clip} edge extension ${worst}`);
+    }
+  }
+});

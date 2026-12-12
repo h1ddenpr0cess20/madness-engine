@@ -18,6 +18,18 @@ function build(data, index) {
       flexible[a] = flexible[b] = 1;
     }
   }
+  // The underarm is a concave fold. Edge lengths alone cannot detect
+  // neighboring rows folding over each other when the arm rotates.
+  const strength = new Map(), rings = new Map(), shoulders = [];
+  for (let v = 0; v < (data.sleeveShell ?? 0); v++) {
+    const x = Math.abs(p[3 * v]), y = p[3 * v + 1], z = p[3 * v + 2];
+    const k = Math.min(1, (x - 0.102) / 0.043, (0.27 - x) / 0.06,
+      (y - 1.085) / 0.095, (1.445 - y) / 0.09, (0.142 - Math.abs(z)) / 0.055);
+    if (k > 0) {
+      flexible[v] = 1;
+      strength.set(v * 3, k);
+    }
+  }
   const canonical = new Int32Array(data.count).fill(-1);
   const weld = new Map(), seams = [], edges = [], seen = new Set();
   const point = (v) => {
@@ -39,13 +51,52 @@ function build(data, index) {
     const id = a * p.length + b;
     if (a === b || seen.has(id)) continue;
     seen.add(id);
+    if (strength.size) {
+      for (const x of [a, b]) if (strength.has(x)) {
+        if (!rings.has(x)) rings.set(x, []);
+        rings.get(x).push(x === a ? b : a);
+      }
+    }
     const length = Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]);
     // Permit ordinary skin extension and small wrinkles. Catch long spikes
     // without flattening the rest of the elbow, knee or shoulder.
     const limit = length + Math.min(0.022, 0.006 + 0.55 * length);
     edges.push(a, b, limit * limit);
+    if (strength.has(a) || strength.has(b)) shoulders.push(a, b, limit * limit);
   }
-  return { data, edges: Float32Array.from(edges), seams: Uint32Array.from(seams) };
+  const patch = Array.from(rings, ([i, near]) => ({ i, near, k: strength.get(i) }));
+  return { data, patch, shoulders: Float32Array.from(shoulders), work: new Float32Array(patch.length * 6), edges: Float32Array.from(edges), seams: Uint32Array.from(seams) };
+}
+
+// Smooth the small patch in posed space. Include both sides of the UV
+// seam through the welded one-ring, but leave pockets and lapels separate.
+function settleSleeves({ patch, work }, p, n) {
+  for (let pass = 0; pass < 8; pass++) {
+    for (let j = 0; j < patch.length; j++) {
+      const { i, near, k } = patch[j];
+      let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0;
+      for (const b of near) {
+        x += p[b]; y += p[b + 1]; z += p[b + 2];
+        nx += n[b]; ny += n[b + 1]; nz += n[b + 2];
+      }
+      const a = 6 * j, f = 0.52 * k, w = f / near.length;
+      work[a] = p[i] * (1 - f) + w * x;
+      work[a + 1] = p[i + 1] * (1 - f) + w * y;
+      work[a + 2] = p[i + 2] * (1 - f) + w * z;
+      nx = n[i] * (1 - f) + w * nx;
+      ny = n[i + 1] * (1 - f) + w * ny;
+      nz = n[i + 2] * (1 - f) + w * nz;
+      const r = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      work[a + 3] = nx / r; work[a + 4] = ny / r; work[a + 5] = nz / r;
+    }
+    for (let j = 0; j < patch.length; j++) {
+      const i = patch[j].i;
+      for (let k = 0; k < 3; k++) {
+        p[i + k] = work[j * 6 + k];
+        n[i + k] = work[j * 6 + 3 + k];
+      }
+    }
+  }
 }
 
 export function relaxStretch(mesh) {
@@ -55,17 +106,22 @@ export function relaxStretch(mesh) {
     cached = build(mesh.data, index.array);
     constraints.set(index, cached);
   }
-  const { edges, seams } = cached, p = mesh.position.array;
+  const { seams } = cached, p = mesh.position.array;
+  if (cached.patch.length) settleSleeves(cached, p, mesh.normal.array);
   // A correction can stretch a neighboring edge. Recheck in both
   // directions to avoid favoring the first side of a seam.
-  for (let pass = 0; pass < 6; pass++) {
+  // High arm lifts can leave residual strain along the sleeve seam.
+  // Additional passes stay local and stop at submillimeter corrections.
+  const passes = cached.patch.length ? 32 : 6;
+  for (let pass = 0; pass < passes; pass++) {
+    const edges = pass < 6 ? cached.edges : cached.shoulders;
     let changed = false;
     for (let j = 0; j < edges.length; j += 3) {
       const i = pass % 2 ? edges.length - j - 3 : j;
       const a = edges[i], b = edges[i + 1];
       const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2];
       const d = x * x + y * y + z * z;
-      if (d <= edges[i + 2]) continue;
+      if (d <= edges[i + 2] * (pass < 6 ? 1 : 1.025)) continue;
       const k = 0.5 * (1 - Math.sqrt(edges[i + 2] / d));
       p[a] += k * x; p[b] -= k * x;
       p[a + 1] += k * y; p[b + 1] -= k * y;
@@ -73,12 +129,15 @@ export function relaxStretch(mesh) {
       changed = true;
     }
     if (!changed) {
-      if (!pass) return;
+      if (!pass && !cached.patch.length) return;
       break;
     }
   }
   for (let i = 0; i < seams.length; i += 2) {
     const a = seams[i], b = seams[i + 1];
-    for (let k = 0; k < 3; k++) p[a + k] = p[b + k];
+    for (let k = 0; k < 3; k++) {
+      p[a + k] = p[b + k];
+      if (cached.patch.length && b < mesh.data.sleeveShell * 3) mesh.normal.array[a + k] = mesh.normal.array[b + k];
+    }
   }
 }

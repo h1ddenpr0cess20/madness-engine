@@ -2,7 +2,7 @@ import { relaxStretch } from './human/strain.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { assemble, cross, len, Part, smooth, sub } from './human/kit.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
-import { fairChest, fitData, fitPoint, hang, wrap } from './human/fit.js';
+import { fairChest, fitWaist, fitData, fitPoint, hang, wrap } from './human/fit.js';
 import { buildEyes, buildLashes, buildMouth, withLipCorners } from './human/head.js';
 import { bodyLevel } from './human/basemesh.js';
 import { zoneOf } from './human/body.js';
@@ -257,6 +257,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
   if (key && builds.has(key)) return builds.get(key);
   const parts = garment.build(detail, { under: over ? below.lift : null, layers: below.names, sex });
   let data = assemble(parts, NAMES, garment.materials);
+  if (parts[0]?.sleeves) data.sleeveShell = parts[0].count;
   // Made on him, worn by her: carried onto her, and hung from her bust.
   if (sex !== 'male') {
     const pattern = data;
@@ -265,8 +266,12 @@ function garmentData(name, garment, detail, below, sex = 'male') {
     if (h) data = h.ball ? wrap(data, sex, h) : hang(data, sex, h);
     if ((h && name !== 'bra') || name === 'tie') {
       const closeCut = name === 'jacket' || name === 'tshirt' || name === 'jacketZipped';
-      data = fairChest(pattern, data, sex, { closeCut, sleeveless: !!h?.ball });
+      const hemEase = name === 'denimJacket' || name === 'denimJacketButtoned' ? 0.014
+        : name === 'sweater' || name === 'hoodie' ? 0.012 : 0;
+      data = fairChest(pattern, data, sex, { closeCut, sleeveless: !!h?.ball, hemEase });
     }
+    const tucked = name === 'tank' && below.names.some((n) => n === 'skirt' || n === 'miniSkirt');
+    if (tucked || ['skirt', 'miniSkirt', 'dress', 'miniDress'].includes(name)) data = fitWaist(data, NAMES.indexOf('hips'));
   }
   // How far off the skin it stands, by skin vertex, for what goes over it.
   for (const part of parts) {

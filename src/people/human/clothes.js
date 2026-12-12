@@ -266,7 +266,7 @@ function shirt(detail, under = null) {
   // The women's: fitted, close over the body and the arms (it hangs off her bust once on her: fit.js).
   if (cut.fitted) {
     return [skinShell('shirt', 'shirt', {
-      under,
+      under, sleeves: true,
       level: detail >= 0.8 ? 1 : 0,
       field: (p, z) => shirtCut(p, z).f,
       ease: (p, z) => (z.zone === 'arm' ? 0.0045 : 0.004 + 0.0025 * smooth(1.06, cut.hem, p[1])),
@@ -279,7 +279,7 @@ function shirt(detail, under = null) {
     })];
   }
   const part = skinShell('shirt', 'shirt', {
-    under,
+    under, sleeves: true,
     level: detail >= 0.8 ? 1 : 0,
     field: (p, z) => shirtCut(p, z).f,
     // Level the front over the fly. Keep the seat and side seams on
@@ -417,7 +417,7 @@ function jeans(detail, under = null, sex = 'male', opt = {}) {
       under,
       level: detail >= 0.8 ? 1 : 0,
       field: (p, z) => jeansCut(p, z, hemF).f, finish: rise, relax, shade: 0.26,
-      ease: (p) => extra + 0.0035 + 0.0015 * smooth(0.5, 0.2, p[1]) + 0.002 * smooth(WAIST - 0.06, WAIST - 0.03, p[1]),
+      ease: (p) => extra + 0.0035 + 0.005 * smooth(0.865, 0.96, p[1]) * smooth(0.02, -0.065, p[2]) + 0.0015 * smooth(0.5, 0.2, p[1]) + 0.002 * smooth(WAIST - 0.06, WAIST - 0.03, p[1]),
       folds: (p) => 0.0012 * (0.5 + 0.5 * Math.sin(p[1] * 70 + Math.atan2(p[0], p[2]) * 3)) * smooth(0.3, 0.12, p[1]),
       drape: (p, q) => {
         if (q[1] > 1.04 || q[1] < 0.03) return q;
@@ -1128,6 +1128,7 @@ function coatTail(q, p, z, edge) {
 function jacketShell(detail, under, open) {
   const tucked = J.material === 'poplin';
   return skinShell('jacket', J.material ?? 'leather', {
+    sleeves: true,
     level: detail >= 0.8 ? 1 : 0,
     field: (p, z) => jacketCut(p, z, open, 'leather').f,
     clip: !!J.lapel,
@@ -1204,7 +1205,7 @@ function ribShell(detail, under, open, part) {
 }
 
 /** A strip laid along `path` (points on a surface, each { p, n, w }), `width` across, raised by `rise(s, across)`; its UVs run along it. */
-function strip(part, path, width, rise, { tint = 1 } = {}) {
+function strip(part, path, width, rise, { tint = 1, surface } = {}) {
   const C = 4;
   const L = [0];
   for (let i = 1; i < path.length; i++) L.push(L[i - 1] + len(sub(path[i].p, path[i - 1].p)));
@@ -1213,7 +1214,15 @@ function strip(part, path, width, rise, { tint = 1 } = {}) {
     const t = norm(sub(b.p, c.p));
     const side = norm(cross(a.n, t));
     const x = (j / C - 0.5) * 2;
-    const p = add(add(a.p, scale(side, x * width / 2)), scale(a.n, rise(L[i], x)));
+    const edge = add(a.p, scale(side, x * width / 2));
+    // A flat ribbon cuts through curved panels at both edges. Sample the
+    // fabric across the width and carry its local joint weights as well.
+    const h = surface?.(edge[0], edge[1]);
+    if (h && Math.abs(h.p[2] - edge[2]) < 0.025) {
+      const p = add(h.p, scale(h.n, 0.002 + rise(L[i], x)));
+      return { p, uv: [0.5 + p[0], p[1] - 0.78], w: h.w, tint };
+    }
+    const p = add(edge, scale(a.n, rise(L[i], x)));
     return { p, uv: [j / C, L[i] * 20], w: a.w, tint };
   });
 }
@@ -1271,12 +1280,14 @@ function jacketTrims(shell, open) {
   const along = (n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(i / n)).filter(Boolean);
 
   // The collar: round the neckline from one front to the other, standing up the neck, its top rolled.
+  // Keep the blazer collar clear of the dress shirt at the nape.
+  const stand = J.material === 'wool' ? 0.009 : 0;
   const ring = [];
   // On the neck's skin at the neckline, out past the t-shirt's collar and the leather.
   const base = (th) => {
     const y = jacketNeck(th), out = [Math.sin(th), 0, Math.cos(th)];
     const r = castBody([0, y, SHIRT_Z], out, { only: zoneIs('neck', 'trunk'), far: 0.2 });
-    return r === null ? null : { y, out, r, p: [out[0] * (r + 0.011), y, SHIRT_Z + out[2] * (r + 0.011)] };
+    return r === null ? null : { y, out, r, p: [out[0] * (r + 0.011 + stand), y, SHIRT_Z + out[2] * (r + 0.011 + stand)] };
   };
   // Open, it runs from one front's edge round to the other's: from the angle where it reaches the edge.
   let a0 = 0;
@@ -1293,9 +1304,9 @@ function jacketTrims(shell, open) {
     const { y, out, r, p } = b;
     // Its top closes on the neck itself, a finger's width off it.
     // (A hood, down, stands higher behind the neck, where it bunches.)
-    const high = J.collar * (1 + (J.hood ?? 0) * 0.7 * smooth(0.2, -0.7, out[2]));
+    const high = J.collar * (J.material === 'wool' ? 0.56 : 1) * (1 + (J.hood ?? 0) * 0.7 * smooth(0.2, -0.7, out[2]));
     const rt = castBody([0, y + high, SHIRT_Z], out, { only: zoneIs('neck', 'head'), far: 0.2 }) ?? r;
-    const top = [out[0] * (rt + 0.009), y + high, SHIRT_Z + out[2] * (rt + 0.009)];
+    const top = [out[0] * (rt + 0.009 + stand), y + high, SHIRT_Z + out[2] * (rt + 0.009 + stand)];
     ring.push({ p, top, n: out, w: clothWeights(zoneIs('neck', 'trunk'))(p), th, out });
   }
   if (!open && ring.length) ring.push(ring[0]);
@@ -1330,12 +1341,12 @@ function jacketTrims(shell, open) {
     for (let i = 0; i < n; i++) {
       const h = front(0, n > 1 ? y0 + (y1 - y0) * (i / (n - 1)) : y0);
       // (Standing on the placket, when there is one, not sunk in it.)
-      if (h) button(metal, h, J.buttonSize, J.placket ? 0.004 : 0.001);
+      if (h) button(metal, h, J.buttonSize, J.placket ? 0.005 : 0.001);
     }
     if (J.placket) {
       const fz = along(40, (t) => front(0, J.hem + 0.01 + (jacketNeck(0) - J.hem - 0.02) * t));
       // (Clear of the cloth under it all the way to its edges, so the two never fight.)
-      strip(tape, fz.map((h) => ({ ...h, p: add(h.p, scale(h.n, 0.002)) })), 0.026, (u, x) => 0.0006 + 0.0008 * (1 - x ** 4));
+      strip(tape, fz, 0.026, (u, x) => 0.0006 + 0.0008 * (1 - x ** 4), { surface: front });
     }
   } else if (J.zip === false) {
     // (nothing down the front)
@@ -1430,8 +1441,8 @@ function jacketTrims(shell, open) {
   }
   if (J.material === 'denim') for (const s of [-1, 1]) {
     const flap = along(24, (t) => front(s * (0.068 + 0.082 * t), 1.303 + 0.022 * Math.abs(t - 0.5)));
-    strip(welts, flap, 0.025, (u, x) => 0.006 - 0.003 * x ** 4, { tint: 0.72 });
-    if (flap.length) button(metal, flap[Math.floor(flap.length / 2)], 0.006, 0.006);
+    strip(welts, flap, 0.025, (u, x) => 0.004 - 0.003 * x ** 4, { tint: 0.72, surface: front });
+    if (flap.length) button(metal, flap[Math.floor(flap.length / 2)], 0.006, 0.0075);
     if (open && s > 0) for (let i = 0; i < 6; i++) {
       const h = front(J.gap + 0.016, J.hem + 0.028 + i * 0.081);
       if (h) button(metal, h);
@@ -1443,14 +1454,14 @@ function jacketTrims(shell, open) {
     for (const s of [-1, 1]) {
       const a = [s * 0.077, 1.017], b = [s * 0.155, 1.024];
       const pts = along(24, (t) => front(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
-      strip(welts, pts.map((h) => ({ ...h, p: add(h.p, scale(h.n, 0.0004)) })), 0.032, (u, x) => 0.0042 * (x < 0 ? 0.5 + 0.5 * (x + 1) : 1) * Math.sqrt(Math.max(0, 1 - x ** 4)));
+      strip(welts, pts, 0.032, (u, x) => 0.0042 * (x < 0 ? 0.5 + 0.5 * (x + 1) : 1) * Math.sqrt(Math.max(0, 1 - x ** 4)), { surface: front });
     }
     const pts = along(20, (t) => front(0.097 + 0.054 * t, 1.292 + 0.006 * t));
-    strip(welts, pts.map((h) => ({ ...h, p: add(h.p, scale(h.n, 0.0004)) })), 0.012, (u, x) => 0.0014 * Math.sqrt(Math.max(0, 1 - x ** 4)));
+    strip(welts, pts, 0.012, (u, x) => 0.0014 * Math.sqrt(Math.max(0, 1 - x ** 4)), { surface: front });
   } else if (J.pockets !== false) for (const s of [-1, 1]) {
     const a = [s * 0.075, leatherHem() + 0.025], b = [s * 0.125, leatherHem() + 0.15];
     const pts = along(30, (t) => front(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
-    strip(welts, pts.map((h) => ({ ...h, p: add(h.p, scale(h.n, 0.0004)) })), 0.012, (u, x) => 0.0016 * Math.sqrt(Math.max(0, 1 - x ** 4)));
+    strip(welts, pts, 0.012, (u, x) => 0.0016 * Math.sqrt(Math.max(0, 1 - x ** 4)), { surface: front });
   }
   return [collar, tape, metal, welts, lapel].filter((part) => part.idx.length);
 }
@@ -1644,7 +1655,7 @@ export const GARMENTS_FEMALE = Object.freeze({
     // Slim, they lie close on the leg itself, not stepped out over the socks' cuffs or the briefs' hems:
     // those are hidden under them instead.
     build: (detail, { sex, layers = [] } = {}) => inCut(WOMENS_CUT, () => tag([jeans(detail, null, sex, { boots: layers.includes('boots') })], 'jeans')),
-    covers: (z) => GARMENTS.jeans.covers(z) || (z.zone === 'socks' && z.y > HEM_FRONT + 0.05),
+    covers: (z) => z.zone === 'briefs' || GARMENTS.jeans.covers(z) || (z.zone === 'socks' && z.y > HEM_FRONT + 0.05),
   },
   jacket: bomber(true, WOMENS_CUT),
   jacketZipped: bomber(false, WOMENS_CUT),

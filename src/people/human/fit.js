@@ -701,7 +701,7 @@ function reshade(data, P, moved, facing = data.normal) {
  * in pattern space, shared by the fabric and its pockets, buttons and seams.
  * Fade into the ordinary fit across the shoulders, waist and back.
  */
-export function fairChest(pattern, fitted, sex, { closeCut, sleeveless }) {
+export function fairChest(pattern, fitted, sex, { closeCut, sleeveless, hemEase }) {
   const P = pattern.position, Q = fitted.position, position = Q.slice();
   const moved = new Float32Array(fitted.count);
   const apex = bustOf(sex);
@@ -717,6 +717,16 @@ export function fairChest(pattern, fitted, sex, { closeCut, sleeveless }) {
     const shoulder = smooth(1.447 - armhole, 1.355 - armhole, y);
     const fade = waist * shoulder
       * smooth(0.202, 0.155, side) * smooth(-0.063, 0.012, z);
+    // Leave room for the shirt underneath a cropped jacket and for the
+    // hips under a ribbed band. Keep the adjoining sleeve at its own width.
+    if (hemEase && pattern.zones[v]?.on !== 'arm') {
+      const ease = hemEase * smooth(1.182, 1.03, y) * smooth(0.217, 0.17, side);
+      const dx = Q[i], dz = Q[i + 2] - 0.03;
+      const r = Math.max(0.09, Math.hypot(dx, dz));
+      position[i] += ease * dx / r;
+      position[i + 2] += ease * dz / r;
+      moved[v] = ease;
+    }
     if (!fade) continue;
     // Near the shoulder the armhole narrows. Keep the seam on the outer
     // curve by applying the same scale to every point at that height.
@@ -730,9 +740,41 @@ export function fairChest(pattern, fitted, sex, { closeCut, sleeveless }) {
     position[i] += fade * (x * width - Q[i]);
     position[i + 1] += fade * (height - Q[i + 1]);
     position[i + 2] += fade * (z + front * (drape + bridge) * (closeCut ? 0.32 : 1) - Q[i + 2]);
-    moved[v] = fade;
+    moved[v] = Math.max(moved[v], fade);
   }
   // Use the original pattern for facing. The intermediate projection can
   // flip individual normals where adjacent rows had crossed.
   return { ...fitted, position, normal: reshade(fitted, position, moved, pattern.normal) };
+}
+
+/**
+ * The waist seam has two mating surfaces. Transfer both to the same
+ * oval in the fitted figure, with the blouse just inside the waistband.
+ * The back blends out below the band to leave room for the seat.
+ */
+export function fitWaist(data, hips) {
+  const position = data.position.slice(), moved = new Float32Array(data.count);
+  const skinIndex = data.skinIndex.slice(), skinWeight = data.skinWeight.slice();
+  for (let v = 0; v < data.count; v++) {
+    const i = v * 3, x = position[i], y = position[i + 1], z = position[i + 2];
+    const panel = data.zones[v]?.on === 'skirtPanel';
+    const k = smooth(0.895, 0.951, y) * smooth(1.065, 0.997, y);
+    if (!k) continue;
+    const down = smooth(0.993, 0.892, y);
+    const a = 0.139 + 0.035 * down, b = 0.109 + 0.021 * down;
+    const dz = z - (0.039 - 0.016 * down);
+    const r = Math.hypot(x / a, dz / b);
+    if (r < 0.3) continue;
+    const offset = panel ? 0.005 : -0.004 - 0.012 * smooth(0.982, 0.922, y);
+    position[i] += k * ((a + offset) * x / (a * r) - x);
+    position[i + 2] += k * ((b + offset) * dz / (b * r) - dz);
+    moved[v] = k;
+    // Bind the tucked edge and waistband together at the pelvis.
+    if (y < 0.998 && !panel) {
+      skinIndex[4 * v] = hips;
+      skinWeight.fill(0, 4 * v, 4 * v + 4);
+      skinWeight[4 * v] = 1;
+    }
+  }
+  return { ...data, position, skinIndex, skinWeight, normal: reshade(data, position, moved) };
 }
