@@ -305,10 +305,15 @@ function tie(detail, under) {
     return { p: [x, y, z + roll - (edge ? 0.002 : 0)], uv: [j / 14, i / rows], w: sample.w, tint: edge ? 0.58 : 1 };
   });
   const hit = line[1] ?? line[0];
-  const knot = [[1.469, 0.017], [1.462, 0.021], [1.452, 0.02], [1.431, 0.013], [1.427, 0.01]];
+  // The top folds under the collar points. Close both ends so that
+  // looking down at the tie never exposes a hollow cut through the knot.
+  const knot = [[1.481, 0], [1.481, 0.016], [1.479, 0.021], [1.475, 0.022],
+    [1.466, 0.021], [1.445, 0.014], [1.439, 0.012], [1.437, 0.009], [1.437, 0]];
   blade.grid(knot.length - 1, 24, (i, j) => {
     const a = TAU * j / 24, [y, r] = knot[i];
-    return { p: [r * Math.sin(a), y, hit.p[2] + 0.014 * Math.cos(a) - (y - 1.436) * 0.37], w: hit.w, tint: i === 4 ? 0.62 : 1 };
+    const depth = r ? 0.014 : 0;
+    const z = hit.p[2] + depth * Math.cos(a) - (y - 1.436) * 0.37;
+    return { p: [r * Math.sin(a), y, z], w: hit.w, tint: i >= 7 ? 0.62 : 1 };
   });
   return blade;
 }

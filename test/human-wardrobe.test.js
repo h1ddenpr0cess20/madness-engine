@@ -265,3 +265,35 @@ test('closed tops cover shoulder straps and removing them restores the full unde
   h.wear('jacket');
   assert.ok(count() > 0 && count() < original);
 });
+
+test('folded collars run from one point around the nape to the other point', () => {
+  for (const sex of ['male', 'female']) {
+    for (const name of ['dressShirt', 'denimJacket', 'denimJacketButtoned']) {
+      const parts = garmentsFor(sex)[name].build(0.5, { sex });
+      const leaf = parts.find(p => p.name === 'lapels');
+      const edges = Array.from({ length: leaf.count }, () => []);
+      for (let i = 0; i < leaf.idx.length; i++) {
+        const a = leaf.idx[i], b = leaf.idx[i % 3 === 2 ? i - 2 : i + 1];
+        edges[a].push(b);
+        edges[b].push(a);
+      }
+      const connected = new Set([0]);
+      for (const a of connected) for (const b of edges[a]) connected.add(b);
+      assert.equal(connected.size, leaf.count);
+      assert.ok(leaf.zones.some(z => z.z < -0.02 && z.y > 1.5), name);
+      for (const side of [-1, 1]) {
+        const points = leaf.zones.filter(z => z.sx * side > 0.035 && z.z > 0.1);
+        const tip = Math.min(...points.map(z => z.y));
+        assert.ok(tip > 1.39 && tip < 1.43, name);
+      }
+    }
+  }
+});
+
+test('open denim covers tank straps on the shoulder while preserving the front opening', () => {
+  const { denimJacket, tank } = garmentsFor('female');
+  const straps = tank.build(0.5, { layers: ['skirt'] })[0].zones.filter(z => z.y > 1.46 && Math.abs(z.sx) > 0.07);
+  assert.ok(straps.length > 10);
+  assert.ok(straps.every(denimJacket.covers));
+  assert.equal(denimJacket.covers({ zone: 'tank', on: 'trunk', y: 1.41, z: 0.11, sx: 0.02 }), false);
+});
