@@ -256,8 +256,8 @@ function skinColor(tone, L, groom = {}) {
     if (zone === 'head' || zone === 'neck') {
       const front = smooth(-0.2, 0.4, n[2]);
       // Flush: cheeks, the nose (its tip most), the ears.
-      let flush = 0.12 * G(Math.hypot(s - 0.045, y - (E[1] - 0.03)) / 0.022) * front;
-      flush += 0.15 * G(Math.hypot(x - nose[0], (y - nose[1]) * 1.3, z - nose[2]) / 0.016);
+      let flush = 0.32 * G(Math.hypot(s - 0.045, y - (E[1] - 0.03)) / 0.022) * front;
+      flush += 0.3 * G(Math.hypot(x - nose[0], (y - nose[1]) * 1.3, z - nose[2]) / 0.016);
       flush += 0.18 * smooth(0.068, 0.078, s) * smooth(E[1] + 0.03, E[1] + 0.01, y) * smooth(M[1] - 0.03, M[1] - 0.01, y);
       c = mixc(c, red, clamp(flush));
       // Shaved: the beard's shadow on the jaw, chin and upper lip; and the scalp's.
@@ -274,7 +274,9 @@ function skinColor(tone, L, groom = {}) {
         // Stippled, as short hair is, and thinning toward the hairline at the neck, as a taper does.
         const stipple = 0.8 + 0.2 * noise3(x * 4000, y * 4000, z * 4000);
         const taper = groom.style ? 0.65 + 0.35 * smooth(1.615, 1.69, y) : 1;
-        if (cover > 0) c = mixc(c, grown.map((v) => v * shade * (0.9 + 0.3 * noise3(x * 1800, y * 240, z * 1800))), clamp(cover * taper * stipple));
+        const density = groom.style === 'sidePart' ? 1 + 0.45 * smooth(1.60, 1.655, y)
+          : groom.style === 'long' ? 1 + 0.45 * smooth(1.64, 1.67, y) : 1;
+        if (cover > 0) c = mixc(c, grown.map((v) => v * shade * (0.9 + 0.3 * noise3(x * 1800, y * 240, z * 1800))), clamp(cover * taper * stipple * density));
       }
       // The lips: their own red, deepest at their middles, lined with their fine creases, darker and
       // wetter into the slit between them; a paler rim where they meet the skin.
@@ -304,7 +306,7 @@ function skinColor(tone, L, groom = {}) {
         const b = fill * ends * smooth(E[2] - 0.03, E[2] - 0.01, z);
         // (Under the brows' own hairs, when he has them: in his hair's color, softer; hers a shade darker, as her brows are.)
         const browC = grown ? grown.map((v) => v * (female ? 0.45 : 0.7)) : hair;
-        c = mixc(c, browC, clamp(b) * (grown ? 0.4 : 0.55));
+        c = mixc(c, browC, clamp(b) * (grown ? 0.76 : 0.55));
       }
       // The lash line round each eye: the lids' rims, darkest along the upper.
       const e = [E[0] * (x >= 0 ? 1 : -1), E[1], E[2]];
@@ -554,7 +556,7 @@ function poreTile(size = 512, cells = 56) {
  * them.
  */
 function eyeMap(iris, size = 1024) {
-  const ic = hex(iris), white = hex('#e6e1dc'), pinkish = hex('#d2a79e'), gold = hex('#b9914a');
+  const ic = hex(iris), white = hex('#d6cbc1'), pinkish = hex('#d2a79e'), gold = hex('#b9914a');
   const deep = ic.map((x) => x * 0.42), bright = ic.map((x) => Math.min(255, x * 1.5 + 14));
   const lines = (a, b, c, sharp) => Math.max(0, 1 - Math.abs(noise3(a, b, c)) * sharp);
   return paint(size, size, (u, v) => {
@@ -569,8 +571,8 @@ function eyeMap(iris, size = 1024) {
     const reach = smooth(0.45, 1.1, a);
     const vessels = Math.max(lines(ang * 5 + 0.6 * noise3(a * 5, ang * 2, 1), a * 0.9, 3, 9) * reach, 0.7 * lines(ang * 13 + noise3(a * 9, ang * 5, 5), a * 2.2, 11, 12) * smooth(0.6, 1.2, a));
     c = mixc(c, hex('#b8504c'), 0.4 * vessels);
-    if (a < 0.44) {
-      const t = (a - 0.115) / 0.265;
+    if (a < 0.46) {
+      const t = (a - 0.149) / 0.251;
       // Fibers: coarse ones bent by noise, fine ones between; brighter strands over a darker ground.
       const warp = noise3(ca * 3, sa * 3, t * 2.5) * 2.2;
       const coarse = 0.5 + 0.5 * Math.sin(ang * 46 + warp * 3);
@@ -590,13 +592,70 @@ function eyeMap(iris, size = 1024) {
       k = mixc(k, [22, 18, 16], smooth(0.74, 1, t) * 0.88);
       c = mixc(k, c, smooth(0.92, 1.2, t));
     }
-    return c;
+    // Occlusion under the upper lid and toward the corners of the globe.
+    const shade = 1 - 0.34 * smooth(0.02, 0.36, sa * a) - 0.26 * smooth(0.4, 0.83, a);
+    return c.map((v) => v * shade);
   });
 }
 
 // ———————————————————————————————————————————————— the shirt
 
-/** The shirt: off-white to be tinted, flecked like a heather jersey, with its seams and the hems' double stitching. */
+/** Relief in the rest pose, shared by garments cut from the body. Each ridge
+ * has a narrower hollow beside it. Angle offsets let folds die into seams. */
+export function foldPixels(size) {
+  const elbow = armDistance(JOINTS.elbow, 1);
+  const fold = (d, w) => G(d / w) - 0.64 * G((d / w + 1.2) * 1.6);
+  return bodyPixels(size, (p, n, zone) => {
+    const x = Math.abs(p[0]), y = p[1], z = p[2], side = Math.sign(p[0]);
+    const warp = noise3(p[0] * 13, y * 17, z * 13);
+    let h = 0;
+    if (zone === 'arm') {
+      // A continuous sleeve coordinate across the elbow. Switching between
+      // the two bone axes there would put a step in the height map.
+      const { shoulder, wrist } = JOINTS;
+      const dx = wrist[0] - shoulder[0], dy = wrist[1] - shoulder[1], dz = wrist[2] - shoulder[2];
+      const d = ((x - shoulder[0]) * dx + (y - shoulder[1]) * dy + (z - shoulder[2]) * dz) / Math.hypot(dx, dy, dz);
+      const t = d - elbow;
+      const across = n[0] * side, front = n[2];
+      const bend = t + 0.009 * warp + side * 0.005;
+      h += (0.65 + 0.35 * front) * (
+        0.24 * fold(bend + 0.06 - 0.032 * across, 0.019) +
+        0.32 * fold(bend + 0.012 + 0.016 * across, 0.012) +
+        0.21 * fold(bend - 0.026 + 0.024 * across, 0.014) +
+        0.16 * fold(bend - 0.072 - 0.029 * across, 0.02));
+      const cuff = d - JACKET.cuff + JACKET.cuffBand;
+      h += 0.23 * fold(cuff + 0.038 + 0.021 * front + 0.012 * warp, 0.016);
+      h += 0.16 * fold(d - 0.11 - 0.04 * across + 0.012 * warp, 0.023);
+      h -= 0.065 * G((d - 0.03) / 0.005);
+      h *= smooth(0, 0.065, d);
+    } else if (y < 0.92 && zone !== 'hand') {
+      const { th } = legAngle(p);
+      const a = Math.sin(th), front = Math.cos(th), k = y + 0.011 * warp + 0.004 * side;
+      // Asymmetrical stacks over the shoe, compression behind the knee and
+      // diagonal pulls from the inseam, fading toward the outer thigh.
+      h += 0.31 * fold(k - 0.128 + 0.024 * a, 0.015);
+      h += 0.24 * fold(k - 0.174 - 0.03 * front, 0.018);
+      h += 0.16 * fold(k - 0.224 + 0.036 * a, 0.022);
+      h += (0.7 - 0.3 * front) * (0.29 * fold(k - 0.435 - 0.031 * a, 0.016)
+        + 0.25 * fold(k - 0.488 + 0.023 * a, 0.013) + 0.16 * fold(k - 0.535 + 0.035 * a, 0.019));
+      h += smooth(-0.3, 0.7, front) * (0.19 * fold(k - 0.755 - 0.04 * a, 0.017)
+        + 0.21 * fold(k - 0.812 - 0.021 * a, 0.012));
+      h -= 0.09 * G(front / 0.09) * smooth(0.92, 0.87, y);
+    } else if (zone === 'trunk' || zone === 'leg') {
+      const t = Math.atan2(p[0], z - SHIRT_Z);
+      const v = y + 0.015 * warp + 0.018 * Math.sin(3 * t);
+      h += 0.24 * fold(v - 1.058 - 0.02 * Math.sin(5 * t), 0.019);
+      h += 0.2 * fold(v - 1.13 + 0.044 * Math.cos(3 * t), 0.026);
+      h += smooth(0.035, 0.14, x) * 0.19 * fold(v - 1.185 - 0.78 * x, 0.023);
+      h += 0.15 * Math.sin(t * 14 + y * 8 + warp) * G((y - 1.06) / 0.09);
+      h -= 0.09 * G((x - 0.108 - 0.1 * (y - 1.2)) / 0.004) * smooth(1.42, 1.36, y);
+      h *= smooth(0.92, 0.99, y) * smooth(1.4, 1.32, y);
+    }
+    return [128 + 240 * h, 128 + 10 * warp - 24 * h, 230];
+  }, [128, 128, 230]);
+}
+
+/** Heather jersey, including the seams and double stitching at the hems. */
 function shirtMaps() {
   // Painted on the body's own layout (the shirt is cut from the skin), by where each texel is on him.
   const size = 1024;
@@ -680,7 +739,7 @@ function denimMaps() {
     // Wear: whiskers across the tops of the thighs, a pale knee, honeycombs behind it, lighter down the shins.
     let fade = 0.18 + 0.1 * fbm(x * 30, y * 30, z * 30, 3);
     fade += 0.3 * smooth(0.2, 0.8, front) * G((y - 0.54) / 0.07);
-    fade += 0.25 * smooth(0.3, 0.9, front) * G((y - 0.8) / 0.06) * Math.max(0, Math.sin((y * 1.4 + (x - 0.05) * 3) * 70)) ** 3;
+    fade += 0.13 * smooth(0.3, 0.9, front) * G((y - 0.8) / 0.06) * Math.max(0, Math.sin(y * 176 + x * 38 + 2 * Math.sin(th))) ** 3;
     fade += 0.22 * smooth(-0.3, -0.9, front) * G((y - 0.49) / 0.025) * Math.max(0, Math.sin(th * 14)) ** 4;
     fade += 0.12 * smooth(0.3, 0.9, front) * smooth(0.98, 0.8, y) * smooth(0.65, 0.85, y);
     let c = mixc(indigo, faded, clamp(fade));
@@ -894,6 +953,7 @@ export function humanTextures(GFX, { skin = '#c08a6c', iris = '#5a4632', size = 
     const fabrics = fabricTiles(), suit = woolMap();
     const shirt = shirtMaps(), denim = denimMaps(), shoes = shoeMaps(), sock = sockMaps(), hide = leatherMaps(), ribs = ribMaps();
     const g = {
+      folds: texture(GFX, canvasOf(foldPixels(1024), 1024), { color: false }),
       shirt: { map: texture(GFX, shirt.map), bump: texture(GFX, shirt.bump, { color: false, repeat: [140, 140] }) },
       denim: { map: texture(GFX, denim.map), bump: texture(GFX, denim.bump, { color: false, repeat: [150, 150] }) },
       sock: { map: texture(GFX, sock.map), bump: texture(GFX, sock.bump, { color: false, repeat: [160, 160] }) },

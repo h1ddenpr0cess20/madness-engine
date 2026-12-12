@@ -1,5 +1,6 @@
 import { baseMesh, bodyLevel } from './basemesh.js';
 import { BONES as BAKED_BONES } from './data/base.js';
+import { smooth } from './kit.js';
 import { bones, figureOf } from './skeleton.js';
 
 /**
@@ -207,7 +208,7 @@ export function fitPoint(p, sex, bone = null) {
  * normals are turned as the surface is (by the move's own gradient). The
  * eyes go whole, to where hers are and at her size. All else is shared.
  */
-export function fitData(data, sex, { surface = false } = {}) {
+export function fitData(data, sex, { surface = false, levelHem = false } = {}) {
   if (sex === 'male') return data;
   const F = fitter(sex);
   const { figure: fig, male } = F;
@@ -241,6 +242,22 @@ export function fitData(data, sex, { surface = false } = {}) {
     }
     const { s, J } = hit;
     position[v * 3] = q[0] + s[0]; position[v * 3 + 1] = q[1] + s[1]; position[v * 3 + 2] = q[2] + s[2];
+    // The side of the hip maps several centimeters higher than the front.
+    // Keep a sewn band level across both, including its zip and pocket trim.
+    // Blend into the local fit above the waist and leave sleeves alone.
+    if (levelHem && data.zones[v]?.on !== 'arm') {
+      const k = 0.72 * smooth(1.22, 1.075, q[1]) * smooth(0.22, 0.17, Math.abs(q[0]));
+      const shift = fig.joints.hips[1] - male.joints.hips[1];
+      const drop = (s[1] - shift) * k;
+      position[v * 3 + 1] -= drop;
+      // Lowering the cloth brings it over the wider part of the hips.
+      // Allow for that slope and flare the free edge over the jeans.
+      const flare = 0.28 * Math.max(0, drop) + 0.008 * smooth(1.05, 0.945, q[1]);
+      const x = position[v * 3], z = position[v * 3 + 2] - fig.joints.hips[2];
+      const r = Math.max(0.08, Math.hypot(x, z));
+      position[v * 3] += flare * x / r;
+      position[v * 3 + 2] += flare * z / r;
+    }
     // The normal by the move's inverse transpose: the cofactor matrix's rows times n, the same direction.
     const c0 = [J[1][1] * J[2][2] - J[1][2] * J[2][1], J[1][2] * J[2][0] - J[1][0] * J[2][2], J[1][0] * J[2][1] - J[1][1] * J[2][0]];
     const c1 = [J[0][2] * J[2][1] - J[0][1] * J[2][2], J[0][0] * J[2][2] - J[0][2] * J[2][0], J[0][1] * J[2][0] - J[0][0] * J[2][1]];

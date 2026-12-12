@@ -1128,7 +1128,7 @@ function strip(part, path, width, rise, { tint = 1 } = {}) {
     const x = (j / C - 0.5) * 2;
     const p = add(add(a.p, scale(side, x * width / 2)), scale(a.n, rise(L[i], x)));
     return { p, uv: [j / C, L[i] * 20], w: a.w, tint };
-  }, { flip: true });
+  });
 }
 
 /** A zip's teeth along `path`: a ridged metal chain on its dark tape, and its slider at the top. */
@@ -1138,6 +1138,7 @@ function zip(tape, teeth, path, { pull = true } = {}) {
   for (let pass = 0; pass < 6; pass++) {
     path = path.map((q, i) => (i === 0 || i === path.length - 1 ? q : { ...q, p: [0, 1, 2].map((a) => (path[i - 1].p[a] + 2 * q.p[a] + path[i + 1].p[a]) / 4), n: norm([0, 1, 2].map((a) => path[i - 1].n[a] + 2 * q.n[a] + path[i + 1].n[a])) }));
   }
+  path = path.map((h) => ({ ...h, p: add(h.p, scale(h.n, 0.001)) }));
   strip(tape, path, 0.013, (s, x) => 0.0007 * (1 - x * x), { tint: 0.6 });
   strip(teeth, path, 0.0072, (s, x) => (0.0014 + 0.0013 * Math.abs(Math.sin(s * Math.PI / 0.0019))) * Math.sqrt(Math.max(0, 1 - x * x * 0.8)));
   if (!pull) return;
@@ -1255,7 +1256,7 @@ function jacketTrims(shell, open) {
         }
         return null;
       });
-      zip(tape, metal, fz, { pull: false });
+      zip(tape, metal, fz, { pull: s > 0 });
     }
   }
   // Lapels: each front's top turned back, widest at the collar, running down to a point.

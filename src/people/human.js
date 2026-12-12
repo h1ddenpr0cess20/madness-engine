@@ -1,8 +1,8 @@
 import { Skeleton, skinDual } from '../models/rig.js';
-import { assemble, cross, len, Part, sub } from './human/kit.js';
+import { assemble, cross, len, Part, smooth, sub } from './human/kit.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
 import { fitData, fitPoint, hang, wrap } from './human/fit.js';
-import { buildEyes, buildMouth, withLipCorners } from './human/head.js';
+import { buildEyes, buildLashes, buildMouth, withLipCorners } from './human/head.js';
 import { bodyLevel } from './human/basemesh.js';
 import { zoneOf } from './human/body.js';
 import { BONES as BAKED_BONES } from './human/data/base.js';
@@ -152,12 +152,12 @@ function bodyData(detail, sex = 'male') {
   if (!builds.has(key)) {
     const part = skinPart(level, sex), eyes = buildEyes(detail);
     const skin = assemble([part], NAMES, BODY_MATERIALS);
-    const rest = fitData(assemble([eyes, ...buildMouth(detail)], NAMES, BODY_MATERIALS), sex);
+    const rest = fitData(assemble([eyes, ...buildMouth(detail), buildLashes(detail)], NAMES, BODY_MATERIALS), sex);
     const data = joinData(skin, rest, BODY_MATERIALS.length);
     // Where each of its parts is, for reshaping: the skin (and which vertex of the level each of its
-    // vertices is), the eyes, and the mouth's teeth, gums and tongue.
+    // vertices is), the eyes, and the other parts carried with the skin, including lashes.
     const e = skin.count + eyes.count;
-    data.skin = { src: part.src, level, eyes: [skin.count, e], mouth: [e, data.count] };
+    data.skin = { src: part.src, level, eyes: [skin.count, e], helpers: [e, data.count] };
     builds.set(key, { data });
   }
   return builds.get(key);
@@ -216,7 +216,7 @@ function glassesData(name, detail, sex = 'male') {
  */
 const TOME = Object.freeze({ edge: 0.035, past: 0.012, pad: 0.008, clear: 0.03 });
 
-const TAIL = Object.freeze({ bend: 0.45, below: 0.2, above: 0.2, gap: 0.002, most: 0.005, push: 0.03, facing: 0.7, reach: 0.06, spread: 2, steps: 24 });
+const TAIL = Object.freeze({ bend: 0.08, fullBend: 0.26, below: 0.2, above: 0.2, gap: 0.002, most: 0.005, push: 0.03, facing: 0.7, reach: 0.06, spread: 2, steps: 24 });
 
 /**
  * A wrist bends toward the little finger (`ulnar`, a hand's +x turn) only so far, in radians. A sword
@@ -258,7 +258,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
   let data = assemble(parts, NAMES, garment.materials);
   // Made on him, worn by her: carried onto her, and hung from her bust.
   if (sex !== 'male') {
-    data = fitData(data, sex, { surface: true });
+    data = fitData(data, sex, { surface: true, levelHem: name === 'jacket' || name === 'jacketZipped' || name === 'tshirt' });
     const h = garment.hang ?? HANGS[name];
     if (h) data = h.ball ? wrap(data, sex, h) : hang(data, sex, h);
   }
@@ -316,7 +316,7 @@ function hairLook(GFX, look, tex, more) {
 /** What the jacket's two leathers share. */
 function leather(GFX, look, tex, more) {
   return {
-    color: look.jacket, bumpMap: tex?.leather.bump ?? null, bumpScale: 0.0012, roughness: 0.58, clearcoat: 0.22, clearcoatRoughness: 0.5,
+    color: look.jacket, bumpMap: tex?.leather.bump ?? null, bumpScale: 0.00085, roughness: 0.47, clearcoat: 0.22, clearcoatRoughness: 0.5,
     sheen: 0.25, sheenColor: new GFX.Color('#8a7a70'), sheenRoughness: 0.5, side: GFX.DoubleSide, ...more,
   };
 }
@@ -326,16 +326,16 @@ function makeMaterials(GFX, look, tex) {
   const M = (name, o) => new GFX.MeshPhysicalMaterial({ name: `human ${name}`, vertexColors: true, ...o });
   const mats = {
     skin: M('skin', {
-      color: tex ? '#ffffff' : look.skin, map: tex?.skin.map ?? null, bumpMap: tex?.skin.bump ?? null, bumpScale: 0.00016, roughness: 0.52,
+      color: tex ? '#ffffff' : look.skin, map: tex?.skin.map ?? null, bumpMap: tex?.skin.bump ?? null, bumpScale: 0.00023, roughness: 0.52,
       // Its detail: creases and folds, where it is glossier or rougher, where its pores are open.
-      detailMap: tex?.skin.detail ?? null, detailScale: 0.0011,
+      detailMap: tex?.skin.detail ?? null, detailScale: 0.00085,
       // Light carried under the skin and back out: red furthest, so the edge of every shadow warms.
       subsurface: 1, subsurfaceColor: new GFX.Color().setRGB(0.42, 0.16, 0.09),
       // The oil on it: a second, thin shine over the skin's own broad one; and the soft light off its down at the edges.
       sheen: 0.22, sheenColor: new GFX.Color('#e8a090'), sheenRoughness: 0.4, clearcoat: 0.1, clearcoatRoughness: 0.3, specularIntensity: 0.8,
     }),
     // The eye: wet and mirror-smooth over a soft white that light sinks into.
-    eye: M('eyes', { color: '#ffffff', map: tex?.eye ?? null, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.02, subsurface: 0.7, subsurfaceColor: new GFX.Color().setRGB(0.4, 0.3, 0.26) }),
+    eye: M('eyes', { color: '#ffffff', map: tex?.eye ?? null, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.18, subsurface: 0.7, subsurfaceColor: new GFX.Color().setRGB(0.4, 0.3, 0.26) }),
     // Enamel: glossy, wet, a little light let into it. The gums and tongue wet too, and soft with blood.
     teeth: M('teeth', { color: '#efe7d6', roughness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.1, sheen: 0.25, sheenColor: new GFX.Color('#fff8ea'), subsurface: 0.6, subsurfaceColor: new GFX.Color().setRGB(0.3, 0.26, 0.2) }),
     gums: M('gums', { color: '#cf7a78', roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.14, subsurface: 0.8, subsurfaceColor: new GFX.Color().setRGB(0.45, 0.15, 0.1) }),
@@ -345,15 +345,15 @@ function makeMaterials(GFX, look, tex) {
     // blended over. Its highlights run across the strands (`strands`), the way hair's do.
     hair: M('hair', hairLook(GFX, look, tex, { alphaTest: 0.5 })),
     hairEdge: M('hair edges', hairLook(GFX, look, tex, { alphaTest: 0.04, transparent: true, depthWrite: false })),
-    lash: M('lashes', { color: '#1a1412', roughness: 0.7, side: GFX.DoubleSide }),
+    lash: M('lashes', { color: '#241811', transparent: true, depthWrite: false, opacity: 0.52, roughness: 0.82, side: GFX.DoubleSide }),
     briefs: M('briefs', { color: look.briefs, roughness: 0.8, sheen: 0.5, sheenColor: new GFX.Color('#9aa0aa'), sheenRoughness: 0.5 }),
-    shirt: M('t-shirt', { color: look.shirt, map: tex?.shirt.map ?? null, bumpMap: tex?.shirt.bump ?? null, bumpScale: 0.0003, roughness: 0.9, sheen: 0.7, sheenColor: new GFX.Color('#ffffff'), sheenRoughness: 0.55, side: GFX.DoubleSide }),
-    denim: M('denim', { color: tex ? look.denim : '#2c4a78', map: tex?.denim.map ?? null, bumpMap: tex?.denim.bump ?? null, bumpScale: 0.0004, roughness: 0.86, sheen: 0.35, sheenColor: new GFX.Color('#9db4d8'), sheenRoughness: 0.6, side: GFX.DoubleSide }),
+    shirt: M('t-shirt', { color: look.shirt, detailMap: tex?.folds ?? null, detailScale: 0.009, map: tex?.shirt.map ?? null, bumpMap: tex?.shirt.bump ?? null, bumpScale: 0.0003, roughness: 0.9, sheen: 0.7, sheenColor: new GFX.Color('#ffffff'), sheenRoughness: 0.55, side: GFX.DoubleSide }),
+    denim: M('denim', { color: tex ? look.denim : '#2c4a78', detailMap: tex?.folds ?? null, detailScale: 0.016, map: tex?.denim.map ?? null, bumpMap: tex?.denim.bump ?? null, bumpScale: 0.0004, roughness: 0.86, sheen: 0.35, sheenColor: new GFX.Color('#9db4d8'), sheenRoughness: 0.6, side: GFX.DoubleSide }),
     shoe: M('sneakers', { color: look.shoe, map: tex?.shoe ?? null, roughness: 0.62, clearcoat: 0.04 }),
     sole: M('soles', { color: look.sole, map: tex?.sole ?? null, roughness: 0.65 }),
     sock: M('socks', { color: look.socks, map: tex?.sock.map ?? null, bumpMap: tex?.sock.bump ?? null, bumpScale: 0.0004, roughness: 0.95, sheen: 0.8, sheenColor: new GFX.Color('#ffffff'), sheenRoughness: 0.6, side: GFX.DoubleSide }),
     // Leather: dark, a soft gloss worn into it, its grain in the bump; the trims the same hide without the panels' seams.
-    leather: M('leather', leather(GFX, look, tex, { map: tex?.leather.map ?? null })),
+    leather: M('leather', leather(GFX, look, tex, { map: tex?.leather.map ?? null, detailMap: tex?.folds ?? null, detailScale: 0.012 })),
     leatherTrim: M('leather trims', leather(GFX, look, tex, {})),
     // The knit rib of the collar, cuffs and waistband: matte, a soft sheen across its ribs.
     rib: M('rib knit', { color: look.rib, map: tex?.rib.map ?? null, roughness: 0.92, sheen: 0.6, sheenColor: new GFX.Color('#8a8a90'), sheenRoughness: 0.6, side: GFX.DoubleSide }),
@@ -739,8 +739,8 @@ function poseFace(k, f, time, said = null) {
   for (const S of ['L', 'R']) {
     const b = f[`blink${S}`] ?? blink;
     // At rest the upper lids are lifted a little off the iris: awake, not drowsy.
-    k.turn(`lidUp${S}`, 0.62 * b - (0.1 + 0.08 * f.brows + 0.12 * glare) * (1 - b), 0, 0);
-    k.turn(`lidLow${S}`, -0.18 * b - 0.04 * Math.max(0, f.smile), 0, 0);
+    k.turn(`lidUp${S}`, 0.62 * b - (0.036 + 0.08 * f.brows + 0.12 * glare) * (1 - b), 0, 0);
+    k.turn(`lidLow${S}`, -0.18 * b - 0.038 * (1 - b) - 0.04 * Math.max(0, f.smile), 0, 0);
     k.turn(`eye${S}`, -look[1], look[0], 0);
     const m = S === 'L' ? 1 : -1;
     k.move(`brow${S}`, 0, 0.004 * f.brows, 0.001 * Math.max(0, f.brows));
@@ -750,9 +750,11 @@ function poseFace(k, f, time, said = null) {
     if (f.brows < 0) { k.move(`brow${S}`, m * 0.0035 * f.brows, 0.0025 * f.brows, 0); k.turn(`brow${S}`, 0, 0, -m * 0.45 * f.brows); }
     k.move(`lipCorner${S}`, m * (0.0035 * f.smile + 0.0055 * f.wide - 0.0045 * f.pucker), 0.004 * f.smile - 0.004 * f.wide * f.lipDown, -0.002 * Math.abs(f.smile) + 0.0025 * f.pucker - 0.0015 * f.wide);
   }
-  k.move('lipUpper', 0, 0.0065 * f.lipUp, 0.0018 * f.lipUp + 0.0035 * f.pucker);
+  // Bring the vermilion edges together at rest, releasing them for speech.
+  const seal = Math.max(0, 1 - 5 * (f.jaw + f.lipUp + f.lipDown));
+  k.move('lipUpper', 0, 0.0065 * f.lipUp - 0.001 * seal, 0.0018 * f.lipUp + 0.0035 * f.pucker);
   k.turn('lipUpper', -0.18 * f.lipUp, 0, 0);
-  k.move('lipLower', 0, -0.0045 * f.lipDown, 0.0012 * f.lipDown + 0.0035 * f.pucker);
+  k.move('lipLower', 0, -0.0045 * f.lipDown + 0.0011 * seal, 0.0012 * f.lipDown + 0.0035 * f.pucker);
   k.turn('lipLower', 0.18 * f.lipDown, 0, 0);
   k.turn('jaw', 0.36 * f.jaw, 0, 0);
   k.move('tongue', 0, 0, 0.03 * f.tongue);
@@ -808,7 +810,7 @@ export function createHuman(GFX, options = {}) {
       normal[o] = n[v] / l; normal[o + 1] = n[v + 1] / l; normal[o + 2] = n[v + 2] / l;
     }
     placeEyes(position, skin.eyes[0], skin.eyes[1], shape);
-    carried(src, shape.delta, { k: 8, from: skin.mouth[0], to: skin.mouth[1], into: position, sex });
+    carried(src, shape.delta, { k: 8, from: skin.helpers[0], to: skin.helpers[1], into: position, sex });
     return { position, normal };
   }
 
@@ -1450,7 +1452,29 @@ export function createHuman(GFX, options = {}) {
   function clearTails() {
     const bend = Math.max(...['thighL', 'thighR'].map((n) => Math.abs(skeleton.pose[skeleton.index.get(n)].rot[0])));
     if (bend < TAIL.bend) return;
-    tailLayers(clearTail);
+    // Reach full clearance before the peak of a walking stride. Ease the
+    // correction in as the legs pass so the hem cannot pop between steps.
+    const strength = smooth(TAIL.bend, TAIL.fullBend, bend);
+    // At small bends, the fitted waist stretches with the hip. Keep the
+    // full local correction for deep bends where the seat pushes through.
+    const local = strength * (sex === 'female' ? 0.38 + 0.62 * smooth(0.45, 0.7, bend) : 1);
+    tailLayers((m, list, under, outermost) => clearTail(m, list, under, outermost, local));
+    // The rib knit is a separate, turned strip. Its inner and outer faces
+    // must travel together when the shirt underneath is lifted by a thigh.
+    const jacket = worn.get('jacket') ?? worn.get('jacketZipped');
+    if (jacket && worn.has('tshirt')) {
+      const m = jacket.mesh, P = m.position.array, rest = m.data.position;
+      const hip = skeleton.pivots[skeleton.index.get('hips')], M = boneAt(skeleton, 'hips');
+      for (const v of tailOf(m)) {
+        const i = v * 3, h = rest[i + 1] - hip[1];
+        const ease = 0.007 * strength * smooth(0.18, 0.085, h);
+        const x = rest[i], z = rest[i + 2] - hip[2], k = ease / Math.max(0.08, Math.hypot(x, z));
+        P[i] += k * (M[0] * x + M[2] * z);
+        P[i + 1] += k * (M[4] * x + M[6] * z);
+        P[i + 2] += k * (M[8] * x + M[10] * z);
+      }
+      m.position.needsUpdate = true;
+    }
   }
 
   /** The skin and what is worn over it that fits, from the inside out: `each(mesh, its tail, what is under it)` for each tail over something. */
@@ -1475,7 +1499,7 @@ export function createHuman(GFX, options = {}) {
   }
 
   /** Tail `m`'s cloth (`list`) pushed back out over what is `under` it, where it has gone in. */
-  function clearTail(m, list, under, outermost) {
+  function clearTail(m, list, under, outermost, strength) {
     const P = m.position.array, N = m.normal.array;
     const { stand, near } = standOf(m, list, under);
     const L = under.length, at = new Int32Array(L);
@@ -1495,7 +1519,7 @@ export function createHuman(GFX, options = {}) {
         const h = (x - Q[u * 3]) * nx + (y - Q[u * 3 + 1]) * ny + (z - Q[u * 3 + 2]) * nz;
         const want = stand[n * L + l];
         if (h >= want) continue;
-        const push = Math.min(want - h, TAIL.push);
+        const push = strength * Math.min(want - h, TAIL.push);
         x += nx * push; y += ny * push; z += nz * push;
         moved = true;
       }
