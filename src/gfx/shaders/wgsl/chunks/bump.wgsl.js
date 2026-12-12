@@ -25,8 +25,15 @@ fn dHdxy_fwd(bumpMapUv: vec2f, mapUv: vec2f) -> vec2f {
 }
 
 fn perturbNormalArb(surf_pos: vec3f, surf_norm: vec3f, dHdxy: vec2f, faceDirection: f32) -> vec3f {
+  // Detail heights are in world units. Preserve the pixel footprint so
+  // their slope is independent of camera distance. Legacy bumps use pixels.
+  #ifdef USE_DETAILMAP
+  let vSigmaX = dpdx(surf_pos);
+  let vSigmaY = dFdy3(surf_pos);
+  #else
   let vSigmaX = normalize(dpdx(surf_pos));
   let vSigmaY = normalize(dFdy3(surf_pos));
+  #endif
   let vN = surf_norm;
   let R1 = cross(vSigmaY, vN);
   let R2 = cross(vN, vSigmaX);

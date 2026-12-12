@@ -6,7 +6,7 @@ import { EYE, FACE } from './skeleton.js';
 /**
  * What the head needs beyond the skin: the eyeballs (seen through the lids'
  * opening), the teeth and gums (built tooth by tooth, in teeth.js), the
- * tongue and lashes (MakeHuman's own, fitted to its mouth and lids), and
+ * tongue, lashes fitted to the lids, and
  * the mouth's corners given bones of their own, so the mouth can smile.
  */
 
@@ -44,11 +44,12 @@ export function buildEyes(detail = 1) {
   const R = EYE.radius * 1.01, rows = Math.round(24 * Math.max(0.6, detail)), cols = Math.round(32 * Math.max(0.6, detail));
   for (const m of [1, -1]) {
     const c = [EYE.center[0] * m, EYE.center[1], EYE.center[2]];
-    const yaw = m * 0.04;
+    const yaw = -m * 0.018;
     const fwd = [Math.sin(yaw), 0, Math.cos(yaw)], right = [Math.cos(yaw), 0, -Math.sin(yaw)], up = [0, 1, 0];
     part.grid(rows, cols, (i, j) => {
       const a = (i / rows) * Math.PI, b = (j / cols) * Math.PI * 2;
-      const r = R + 0.0008 * smooth(0.5, 0.18, a);
+      // A steeper cap over the iris catches a light above the brow.
+      const r = R + 0.0012 * smooth(0.48, 0, a);
       const p = frameAt(c, right, up, fwd, Math.sin(a) * Math.cos(b) * r, Math.sin(a) * Math.sin(b) * r, Math.cos(a) * r);
       // The texture's middle spread over the front, so the iris has texels to spare: radius √(a/π)/2.
       const k = 0.5 * Math.sqrt(a / Math.PI);
@@ -58,7 +59,7 @@ export function buildEyes(detail = 1) {
   return part;
 }
 
-/** One of the baked mesh's small surfaces (teeth, tongue, lashes) as a part, in `material`. */
+/** One of the baked mesh's small surfaces (tongue) as a part, in `material`. */
 function helperPart(name, material, tint = () => 1, shift = (p) => p) {
   const m = baseMesh();
   const s = m.surfaces[name];
@@ -77,6 +78,34 @@ function helperPart(name, material, tint = () => 1, shift = (p) => p) {
     const q = [at(s.v[f]), at(s.v[f + 1]), at(s.v[f + 2]), at(s.v[f + 3])];
     part.idx.push(q[0], q[1], q[2]);
     if (q[3] !== q[2]) part.idx.push(q[0], q[2], q[3]);
+  }
+  return part;
+}
+
+/** Individual tapered lashes. The two curves follow the baked lid margins
+ * in millimeters, from the tear duct toward the temple. Attach to the lid,
+ * never to the globe, so gaze and blinking are independent. */
+export function buildLashes(detail = 1) {
+  const part = new Part('lashes', 'lash');
+  const upper = [[20, -2, 142], [24, 0, 144], [28, 1, 145], [32, 1.5, 145], [36, 1.3, 143], [40, 0.5, 141], [43, -1.5, 137]];
+  const lower = [[20, -5, 142], [24, -5.8, 144], [28, -6, 144], [32, -6, 144], [36, -5.7, 143], [40, -4.7, 140], [43, -3, 137]];
+  for (const m of [-1, 1]) for (const up of [true, false]) {
+    const curve = up ? upper : lower;
+    const count = Math.round((up ? 88 : 42) * (detail < 0.8 ? 0.6 : 1));
+    const w = { [`lid${up ? 'Up' : 'Low'}${m > 0 ? 'L' : 'R'}`]: 1 };
+    for (let k = 0; k < count; k++) {
+      const u = (k + 0.5 + 0.28 * Math.sin(21 * k)) / count;
+      const f = u * (curve.length - 1), a = Math.floor(f);
+      const [x, y, z] = curve[a].map((v, j) => v + (curve[a + 1][j] - v) * (f - a));
+      const length = (up ? 5.8 : 2.7) * (0.6 + 0.4 * Math.sin(2.6 * u)) * (1 + 0.18 * Math.sin(7 * k));
+      const fan = u - 0.32 + 0.14 * Math.sin(13 * k);
+      part.grid(3, 1, (i, j) => {
+        const t = i / 3, d = length * t;
+        const width = (up ? 0.42 : 0.29) * (1 - 0.95 * t) * (j - 0.5);
+        const p = [m * (x + d * fan + width) / 1000, 1.66 + (y + d * (up ? 0.48 * t : -0.72)) / 1000, (z + d * (1 - 0.24 * t)) / 1000];
+        return { p, w, zone: { zone: 'head', y: p[1], d: 0 } };
+      });
+    }
   }
   return part;
 }
