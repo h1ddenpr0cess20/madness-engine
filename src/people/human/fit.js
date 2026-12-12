@@ -220,6 +220,14 @@ export function fitData(data, sex, { surface = false, levelHem = false } = {}) {
   for (let v = 0; v < data.count; v++) {
     const q = [data.position[v * 3], data.position[v * 3 + 1], data.position[v * 3 + 2]];
     const n = [data.normal[v * 3], data.normal[v * 3 + 1], data.normal[v * 3 + 2]];
+    // A free skirt panel spans both legs. Fitting each point to whichever
+    // thigh happens to be nearer pinches the center and distorts the hem.
+    if (data.zones[v]?.on === 'skirtPanel' && q[1] <= 0.89) {
+      const ratio = fig.joints.hips[1] / male.joints.hips[1];
+      position.set([q[0], q[1] * ratio, q[2] + fig.joints.hips[2] - male.joints.hips[2]], v * 3);
+      normal.set(n, v * 3);
+      continue;
+    }
     // An eye: moved and scaled whole, to keep it a ball.
     const top = data.skinWeight[v * 4] > 0.5 ? data.skinIndex[v * 4] : -1;
     const eye = eyes.indexOf(top);
@@ -242,6 +250,13 @@ export function fitData(data, sex, { surface = false, levelHem = false } = {}) {
     }
     const { s, J } = hit;
     position[v * 3] = q[0] + s[0]; position[v * 3 + 1] = q[1] + s[1]; position[v * 3 + 2] = q[2] + s[2];
+    if (data.zones[v]?.on === 'skirtPanel') {
+      const k = smooth(0.89, 1.045, q[1]);
+      const dz = fig.joints.hips[2] - male.joints.hips[2];
+      position[v * 3] = q[0] + k * s[0];
+      position[v * 3 + 1] = q[1] * fig.joints.hips[1] / male.joints.hips[1] + 0.033 * k;
+      position[v * 3 + 2] = q[2] + dz + k * (s[2] - dz);
+    }
     // The side of the hip maps several centimeters higher than the front.
     // Keep a sewn band level across both, including its zip and pocket trim.
     // Blend into the local fit above the waist and leave sleeves alone.
@@ -677,4 +692,46 @@ function reshade(data, P, moved) {
     for (let i = 0; i < 3; i++) normal[v * 3 + i] = n[i] / m;
   }
   return normal;
+}
+
+/** Fair the cloth displacement over the rib cage, keeping the pattern
+ * (including its seams, trim and buttons) intact. Nearby points receive the
+ * same smooth correction, even when they belong to separate panels. */
+export function fairChest(pattern, fitted) {
+  const P = pattern.position, Q = fitted.position, position = Q.slice();
+  const moved = new Float32Array(fitted.count), cells = new Map();
+  const key = (x, y) => x * 1000 + y;
+  const samples = [];
+  for (let v = 0; v < fitted.count; v++) {
+    const i = v * 3, x = P[i], y = P[i + 1];
+    if (y < 1.05 || y > 1.51 || P[i + 2] < 0.036 || Math.abs(x) > 0.19 || fitted.zones[v]?.on === 'arm') continue;
+    const a = Math.round(x / 0.026), b = Math.round(y / 0.026);
+    const bucket = key(a, b);
+    if (!cells.has(bucket)) cells.set(bucket, []);
+    cells.get(bucket).push(i);
+    samples.push({ i, a, b });
+  }
+  for (const { i, a, b } of samples) {
+    const x = P[i], y = P[i + 1], z = P[i + 2];
+    const fade = smooth(1.07, 1.165, y) * smooth(1.48, 1.365, y) * smooth(0.185, 0.115, Math.abs(x)) * smooth(0.04, 0.095, z);
+    if (!fade) continue;
+    let total = 0, dx = 0, dy = 0, dz = 0;
+    for (let u = a - 2; u <= a + 2; u++) for (let t = b - 2; t <= b + 2; t++) {
+      const list = cells.get(key(u, t));
+      if (!list) continue;
+      for (const j of list) {
+        const r = (x - P[j]) ** 2 + (y - P[j + 1]) ** 2 + (z - P[j + 2]) ** 2;
+        const w = Math.max(0, 1 - r / 0.0036) ** 2;
+        dx += (Q[j] - P[j]) * w;
+        dy += (Q[j + 1] - P[j + 1]) * w;
+        dz += (Q[j + 2] - P[j + 2]) * w;
+        total += w;
+      }
+    }
+    position[i] += fade * (x + dx / total - Q[i]);
+    position[i + 1] += fade * (y + dy / total - Q[i + 1]);
+    position[i + 2] += fade * (z + dz / total + 0.005 - Q[i + 2]);
+    moved[i / 3] = fade;
+  }
+  return { ...fitted, position, normal: reshade(fitted, position, moved) };
 }

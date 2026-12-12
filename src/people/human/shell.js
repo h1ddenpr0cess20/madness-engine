@@ -206,6 +206,30 @@ export function skinShell(name, material, spec) {
     }
   }
 
+  // Shape the finished fabric after relaxing the cut, before computing the
+  // turned edge and the stand-off used by the next layer.
+  if (spec.finish) {
+    for (let i = 0; i < at.length; i++) at[i] = spec.finish(at[i], B[i].p, B[i].zone, along.has(i));
+  }
+
+  // Ease sharp changes of curvature where a layer bridges two body
+  // surfaces. Preserve the outline and keep the relaxation local.
+  if (spec.relax) {
+    const free = [];
+    B.forEach((b, i) => {
+      const k = spec.relax(b.p);
+      if (k > 0 && !along.has(i) && nbr[i].size) free.push({ i, k, near: [...nbr[i]] });
+    });
+    for (let pass = 0; pass < 10; pass++) {
+      const next = free.map(({ i, k, near }) => {
+        const q = at[i].map((v) => v * (1 - k));
+        for (const j of near) for (let a = 0; a < 3; a++) q[a] += at[j][a] * k / near.length;
+        return q;
+      });
+      free.forEach(({ i }, j) => { at[i] = next[j]; });
+    }
+  }
+
   // The part: one vertex for each point and UV it uses.
   const part = new Part(name, material);
   const ids = new Map();

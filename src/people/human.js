@@ -1,7 +1,7 @@
 import { Skeleton, skinDual } from '../models/rig.js';
 import { assemble, cross, len, Part, smooth, sub } from './human/kit.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
-import { fitData, fitPoint, hang, wrap } from './human/fit.js';
+import { fairChest, fitData, fitPoint, hang, wrap } from './human/fit.js';
 import { buildEyes, buildLashes, buildMouth, withLipCorners } from './human/head.js';
 import { bodyLevel } from './human/basemesh.js';
 import { zoneOf } from './human/body.js';
@@ -254,13 +254,15 @@ function garmentData(name, garment, detail, below, sex = 'male') {
   const over = garment.fits && below.names.length;
   const key = garment === garmentsFor(sex)[name] ? `${name}:${sex}@${detail}${over ? `/${below.names.join('+')}` : ''}` : null;
   if (key && builds.has(key)) return builds.get(key);
-  const parts = garment.build(detail, { under: over ? below.lift : null, sex });
+  const parts = garment.build(detail, { under: over ? below.lift : null, layers: below.names, sex });
   let data = assemble(parts, NAMES, garment.materials);
   // Made on him, worn by her: carried onto her, and hung from her bust.
   if (sex !== 'male') {
+    const pattern = data;
     data = fitData(data, sex, { surface: true, levelHem: name === 'jacket' || name === 'jacketZipped' || name === 'tshirt' });
     const h = garment.hang ?? HANGS[name];
     if (h) data = h.ball ? wrap(data, sex, h) : hang(data, sex, h);
+    if (OUTFIT_HANGS[name]) data = fairChest(pattern, data);
   }
   // How far off the skin it stands, by skin vertex, for what goes over it.
   for (const part of parts) {
@@ -364,6 +366,8 @@ function makeMaterials(GFX, look, tex) {
     frameAcetate: M('frame', { color: '#121214', roughness: 0.18, clearcoat: 0.9, clearcoatRoughness: 0.1 }),
     ...Object.fromEntries(Object.entries(FABRICS).map(([n, f]) => [n, M(n, {
       color: look[f.of ?? n], roughness: f.rough, sheen: f.sheen, sheenColor: new GFX.Color('#ffffff'), sheenRoughness: 0.6, side: GFX.DoubleSide,
+      detailMap: ['wool', 'poplin', 'canvas', 'knit', 'hoodie', 'gi', 'tank'].includes(n) ? tex?.folds ?? null : null,
+      detailScale: n === 'wool' ? 0.007 : 0.011,
       map: f.tile ? tex?.rib.tile ?? null : f.stripe ? tex?.wool.map ?? null : null, bumpMap: f.weave ? tex?.fabric[f.weave] ?? null : null, bumpScale: f.scale ?? 0.0004,
     })])),
     beltLeather: M('belt leather', leather(GFX, look, tex, { color: look.beltLeather })),
@@ -962,9 +966,12 @@ export function createHuman(GFX, options = {}) {
 
   /** What is worn under layer `layer`: their names, and how far off the skin the outermost of them stands at each skin vertex. */
   function below(layer) {
-    const under = [...worn].filter(([, w]) => w.garment.layer < layer && w.mesh.data.lift).sort(([a], [b]) => (a < b ? -1 : 1));
+    // Skirts and boots have no skin-relative lift. Their names still
+    // select and cache tucked patterns for tops and pants.
+    const under = [...worn].filter(([name, w]) => w.garment.layer < layer && (w.mesh.data.lift || name === 'skirt' || name === 'miniSkirt' || name === 'boots')).sort(([a], [b]) => (a < b ? -1 : 1));
     let lift = null;
     for (const [, w] of under) {
+      if (!w.mesh.data.lift) continue;
       lift ??= new Float32Array(w.mesh.data.lift.length);
       const l = w.mesh.data.lift;
       for (let v = 0; v < l.length; v++) if (l[v] > lift[v]) lift[v] = l[v];
@@ -1480,7 +1487,13 @@ export function createHuman(GFX, options = {}) {
   /** The skin and what is worn over it that fits, from the inside out: `each(mesh, its tail, what is under it)` for each tail over something. */
   function tailLayers(each) {
     // (The skin first, where it shows: between a waistband and a hem.)
-    const layers = [{ mesh: body, garment: null }, ...[...worn.values()].filter((w) => w.garment.fits).sort((a, b) => a.garment.layer - b.garment.layer)];
+    // A tucked tank is built after the skirt to select its cut, but it
+    // moves underneath the waistband. Clearing it over the skirt pushes
+    // the white hem back through the fabric on the forward thigh.
+    const skirt = worn.get('skirt') ?? worn.get('miniSkirt');
+    const tank = worn.get('tank');
+    const order = (w) => skirt && w === tank ? skirt.garment.layer - 0.1 : w.garment.layer;
+    const layers = [{ mesh: body, garment: null }, ...[...worn.values()].filter((w) => w.garment.fits).sort((a, b) => order(a) - order(b))];
     const under = [];
     for (const w of layers) {
       const m = w.mesh, list = tailOf(m);
