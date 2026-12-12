@@ -86,7 +86,7 @@ function tube(part, pts, radius, { sides = 8, flat = 1, ref = [0, 1, 0], closed 
     const f = F[i], a = (j / sides) * Math.PI * 2, r = P[i].r;
     const p = add(add(f.p, scale(f.u, Math.cos(a) * r)), scale(f.v, Math.sin(a) * r * flat));
     return { p, uv: [j / sides, i / (P.length - 1)], w: { head: 1 } };
-  }, { flip: closed });
+  }, { flip: true });
 }
 
 const onHead = (zone) => zone === 'head' || zone === 'neck';
@@ -100,8 +100,9 @@ export function buildGlasses(name, detail = 1) {
   const style = SUNGLASSES[name];
   if (!style) throw new Error(`human: no sunglasses called ${name}; choose ${Object.keys(SUNGLASSES).join(', ')}`);
   const lens = new Part('lenses', 'lens'), frame = new Part('frame', style.frame === 'gold' ? 'frameMetal' : 'frameAcetate');
+  const pins = new Part('hinges', 'frameMetal');
   const A = Math.round(48 * detail) + 16, rings = 6;
-  const sides = style.wire ? 6 : 10;
+  const sides = style.wire ? 10 : 14;
   for (const m of [1, -1]) {
     // The lens: rings in to its middle, its outside and inside a millimeter apart.
     for (const out of [0.0008, -0.0008]) {
@@ -147,6 +148,14 @@ export function buildGlasses(name, detail = 1) {
     const straight = Array.from({ length: 13 }, (_, i) => { const k = i / 12; return [E2[0] + (C[0] - E2[0]) * k, E2[1] + (C[1] - E2[1]) * k, E2[2] + (C[2] - E2[2]) * k]; });
     const path = [...end, ...straight.slice(1), ...spline([C, behind(0.012, 0.004), behind(0.02, 0.016), behind(0.024, 0.03)], 12).slice(1)];
     if (globalThis.__glassesCheck) globalThis.__glassesCheck.push({ m, path, R, zc });
+    // Hinge barrels and the round pin heads on both frame styles.
+    const hingePart = style.wire ? frame : pins;
+    const pin = add(E, scale(toward, 0.002));
+    tube(hingePart, [add(pin, [0, -0.003, 0]), add(pin, [0, 0.003, 0])], () => 0.0017, { sides, ref: [1, 0, 0] });
+    for (const distance of [0.005, 0.009]) {
+      const rivet = add(add(E, scale(toward, distance)), [m * R * 0.6, 0, 0]);
+      tube(hingePart, [rivet, add(rivet, [m * 0.0008, 0, 0])], () => 0.00095, { sides });
+    }
     // A wire frame's tip in a thicker sleeve.
     tube(frame, path, (t) => R * (style.wire ? 1 + 0.8 * clamp((t - 0.6) / 0.08) : 1), { sides, flat: style.wire ? 1 : 0.4, ref: [0, 1, 0] });
     if (style.wire) {
@@ -176,6 +185,6 @@ export function buildGlasses(name, detail = 1) {
   } else {
     tube(frame, arch(innerAt(Math.PI * 0.78, -1), innerAt(Math.PI * 0.78, 1), 0.003, 0.003), () => style.rim * 1.1, { sides, flat: 0.6 });
   }
-  return [lens, frame];
+  return pins.count ? [lens, frame, pins] : [lens, frame];
 }
 

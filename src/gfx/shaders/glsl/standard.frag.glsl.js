@@ -120,8 +120,15 @@ in vec3 vViewPosition;
   }
 
   vec3 perturbNormalArb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection ) {
+    // Detail heights are in world units. Preserve the pixel footprint so
+    // their slope is independent of camera distance. Legacy bumps use pixels.
+    #ifdef USE_DETAILMAP
+    vec3 vSigmaX = dFdx( surf_pos.xyz );
+    vec3 vSigmaY = dFdy( surf_pos.xyz );
+    #else
     vec3 vSigmaX = normalize( dFdx( surf_pos.xyz ) );
     vec3 vSigmaY = normalize( dFdy( surf_pos.xyz ) );
+    #endif
     vec3 vN = surf_norm;
     vec3 R1 = cross( vSigmaY, vN );
     vec3 R2 = cross( vN, vSigmaX );

@@ -206,8 +206,55 @@ export function skinShell(name, material, spec) {
     }
   }
 
+  // Shape the finished fabric after relaxing the cut, before computing the
+  // turned edge and the stand-off used by the next layer.
+  if (spec.finish) {
+    for (let i = 0; i < at.length; i++) at[i] = spec.finish(at[i], B[i].p, B[i].zone, along.has(i));
+  }
+
+  // Ease sharp changes of curvature where a layer bridges two body
+  // surfaces. Preserve the outline and keep the relaxation local.
+  if (spec.relax) {
+    const free = [];
+    B.forEach((b, i) => {
+      const k = spec.relax(b.p);
+      if (k > 0 && !along.has(i) && nbr[i].size) free.push({ i, k, near: [...nbr[i]] });
+    });
+    for (let pass = 0; pass < 10; pass++) {
+      const next = free.map(({ i, k, near }) => {
+        const q = at[i].map((v) => v * (1 - k));
+        for (const j of near) for (let a = 0; a < 3; a++) q[a] += at[j][a] * k / near.length;
+        return q;
+      });
+      free.forEach(({ i }, j) => { at[i] = next[j]; });
+    }
+  }
+
+  // A sleeve spans the armpit rather than following the skin crease.
+  // Average joint influences on the connected pattern before duplicating
+  // UV seams. Keep cut edges fixed, including the neckline and cuffs.
+  if (spec.sleeves) {
+    const blend = [];
+    B.forEach(({ p }, i) => {
+      const x = Math.abs(p[0]), y = p[1];
+      const k = Math.min(1, (x - 0.09) / 0.045, (0.31 - x) / 0.05, (y - 1.17) / 0.08, (1.54 - y) / 0.06);
+      if (k > 0 && !along.has(i) && nbr[i].size) blend.push({ i, k: 0.7 * k });
+    });
+    for (let pass = 0; pass < (level ? 12 : 4); pass++) {
+      const next = blend.map(({ i, k }) => {
+        const w = {};
+        for (const b in B[i].w) w[b] = B[i].w[b] * (1 - k);
+        const share = k / nbr[i].size;
+        for (const j of nbr[i]) for (const b in B[j].w) w[b] = (w[b] ?? 0) + B[j].w[b] * share;
+        return w;
+      });
+      blend.forEach(({ i }, j) => { B[i].w = next[j]; });
+    }
+  }
+
   // The part: one vertex for each point and UV it uses.
   const part = new Part(name, material);
+  part.sleeves = !!spec.sleeves;
   const ids = new Map();
   const corner = (c) => {
     const key = `${c.i}|${c.key}`;

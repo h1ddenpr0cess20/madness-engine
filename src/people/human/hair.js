@@ -51,7 +51,7 @@ const HAIRLINE = profile([
 ]);
 
 /** How much hair grows on the scalp at `p` (rest, meters), with normal `n`: 0 to 1, soft at the hairline. */
-export function scalpCover(p, n) {
+export function scalpCover(p, n, fringe = 0) {
   if (p[1] < 1.58) return 0;
   // Only the outside of the head (not the inside of the mouth or the ear's hollow).
   if (n && dot(n, sub(p, SKULL)) <= 0) return 0;
@@ -60,7 +60,7 @@ export function scalpCover(p, n) {
   const b = bearing(p);
   const H = (HAIRLINE(b - 0.05) + HAIRLINE(b - 0.025) + HAIRLINE(b) + HAIRLINE(b + 0.025) + HAIRLINE(b + 0.05)) / 5
     + 0.0035 * noise3(p[0] * 160, p[1] * 60, p[2] * 160);
-  return smooth(H - 0.004, H + 0.006, p[1]);
+  return smooth(H - 0.004, H + 0.006, p[1] + fringe * smooth(1.34, 0.86, b));
 }
 
 // The beard's top edge, by distance from the middle of the face: the mustache under the
@@ -386,6 +386,20 @@ function fall(style, [root, n0], L, layer, fine, rnd) {
     pts.push(p);
     normals.push(n);
   }
+  // Ease the corners where a lock leaves the ear or lands on a shoulder.
+  // Nearby locks share a wave, with slightly different phase and amplitude.
+  const phase = root[0] * 78 + root[2] * 32 + layer;
+  for (let pass = 0; pass < 2; pass++) {
+    const prev = pts.slice();
+    for (let i = 1; i < pts.length - 1; i++) {
+      pts[i] = add3(times(prev[i], 0.5), times(prev[i - 1], 0.25), times(prev[i + 1], 0.25));
+    }
+  }
+  if (!style.tie) for (const q of pts) {
+    const wave = smooth(1.67, 1.49, q[1]) * layer * 0.009;
+    q[0] += wave * Math.sin(q[1] * 38 + phase);
+    q[2] -= wave * (1 + Math.cos(q[1] * 38 + phase));
+  }
   return { pts, normals };
 }
 
@@ -441,7 +455,10 @@ function card(part, strand, width, column, weights, shade, rootFade = 0) {
     const n = normals[i];
     const side = norm(cross(along, n));
     const t = ts[i];
-    const w = width * (1 - 0.55 * t ** 1.4) * (j - 0.5);
+    // Narrow the actual mesh at both ends, even when mip filtering
+    // merges the individual fibers into a single highlight.
+    const root = 0.85 + 0.15 * smooth(0, Math.min(0.32, 0.024 / L), t);
+    const w = width * root * (1 - 0.82 * t ** 2) * (j - 0.5);
     const p = [pts[i][0] + side[0] * w, pts[i][1] + side[1] * w, pts[i][2] + side[2] * w];
     return { p, uv: [(column + 0.04 + 0.92 * j) / COLUMNS, vOf(i)], w: typeof weights === 'function' ? weights(pts[i]) : weights, tint: shade(t), n, zone: { zone: 'head', y: p[1], d: 0 } };
   }, { flip: true });
@@ -469,7 +486,8 @@ function cards(style, material, fine, rigid) {
     // (Cropped hair, lying close in the light, barely darkens at all.)
     const crop = smooth(0.02, 0.008, L);
     const deep = 0.62 + 0.38 * Math.max(layer, crop), root = 0.5 + 0.4 * crop;
-    const tone = style.tone ?? 1;
+    // Pigmentation varies between locks and between fibers in each lock.
+    const tone = (style.tone ?? 1) * (0.76 + 0.55 * k);
     const shade = (t) => tone * deep * (root + (1 - root) * smooth(0, 0.7, t));
     const columns = style.columns ?? [0, 0, 1, 1, 2, 2, 3];
     // Short hair in narrower cards, so a card's clump stays a clump's shape.
@@ -477,7 +495,13 @@ function cards(style, material, fine, rigid) {
     const short = L < 0.016;
     const width = Math.min(style.width * (0.8 + 0.4 * rnd()) * (style.widthAt ? style.widthAt(r[0]) : 1), L * (0.5 + 0.3 * rnd()) + 0.004 * smooth(0.016, 0.03, L));
     const column = short ? 2 + Math.floor(rnd() * 2) : columns[Math.floor(rnd() * columns.length)];
-    card(part, strand, width, column, weights, shade, style.fall ? 0.025 : 0);
+    // Keep the close taper out of the ear. Test the whole centerline
+    // after growing the lock, so trimming cannot reseed its neighbors.
+    if (style === SIDE_PART && strand.pts.some(overEar)) continue;
+    // Dense inner locks cover the scalp, fine outer ones break up the outline.
+    const full = style === LONG || style === SIDE_PART;
+    const spread = full ? 1.34 - 0.63 * smooth(0.52, 1, layer) : 1;
+    card(part, strand, width * spread, full && layer < 0.55 ? column % 2 : column, weights, shade, style.fall ? 0.012 : 0);
   }
   return part;
 }
@@ -494,13 +518,13 @@ const HAIRLINE_FULL = profile([
   [1.5, 1.662], [1.68, 1.672], [1.86, 1.667], [2.06, 1.65], [2.3, 1.628], [2.6, 1.612], [Math.PI, 1.604],
 ]);
 /** How much hair grows at `p` for a full hairline (long hair): as scalpCover, round the temples. */
-export function fullScalpCover(p, n) {
+export function fullScalpCover(p, n, fringe = 0) {
   if (p[1] < 1.58) return 0;
   if (n && dot(n, sub(p, SKULL)) <= 0) return 0;
   const b = bearing(p);
   const H = (HAIRLINE_FULL(b - 0.05) + HAIRLINE_FULL(b - 0.025) + HAIRLINE_FULL(b) + HAIRLINE_FULL(b + 0.025) + HAIRLINE_FULL(b + 0.05)) / 5
     + 0.003 * noise3(p[0] * 160, p[1] * 60, p[2] * 160);
-  return smooth(H - 0.004, H + 0.006, p[1]);
+  return smooth(H - 0.004, H + 0.006, p[1] + fringe * smooth(1.34, 0.86, b));
 }
 
 /**
@@ -513,16 +537,17 @@ export function fullScalpCover(p, n) {
 const LONG = Object.freeze({
   name: 'long',
   seed: 41,
-  cover: fullScalpCover,
+  cover: (p, n) => fullScalpCover(p, n, 0.013),
+  density: (p) => 1 + 2.8 * smooth(1.66, 1.715, p[1]) * smooth(1.8, 0.65, bearing(p)),
   fall: true,
   skinned: true,
-  cards: 3600,
-  width: 0.024,
+  cards: 1950,
+  width: 0.021,
   columns: [0, 0, 1, 1, 2],
   shortest: 0,
   rise: 0.3,
   weight: 0.55,
-  volume: 0.03,
+  volume: 0.032,
   // How far off the skin it keeps below the neck (over a jacket), and how hard it is drawn behind the shoulders.
   over: 0.026,
   drift: 0.7,
@@ -534,14 +559,14 @@ const LONG = Object.freeze({
   },
   /** Away from the part and back on top; down and back at the sides; straight down behind. */
   comb(p) {
-    const m = Math.sign(p[0]) || 1, b = bearing(p);
-    const top = smooth(1.70, 1.76, p[1]);
+    const m = Math.tanh((p[0] - 0.007) / 0.012), b = bearing(p);
+    const top = smooth(1.685, 1.74, p[1]);
     const front = smooth(1.2, 0.3, b);
     // Back from the part and out a little, so the hair from the hairline covers the top of the head.
     const away = norm([0.3 * m, 0.05, -0.8 - 0.2 * (1 - front)]);
     // Off the face: the front swept back past the temples, behind the ears; behind, straight down, not parted.
     const sides = norm([0.25 * m * smooth(2.5, 1.5, b), -1, -0.55 - 0.4 * smooth(1.6, 0.6, b)]);
-    const off = 0.6 * smooth(0.008, 0, Math.abs(p[0])) * smooth(-0.02, 0.04, p[2]);
+    const off = 0.3 * smooth(0.018, 0, Math.abs(p[0] - 0.007)) * smooth(-0.02, 0.04, p[2]);
     return add3(times(away, top), times(sides, 1 - top), [m * off, 0, 0]);
   },
   /** On the head, the head's; down the neck, partly the neck's; on the shoulders and back, the chest's. */
@@ -557,19 +582,25 @@ const LONG = Object.freeze({
   },
 });
 
+// Ellipse enclosing the upper ear on the rest mesh. The top of the
+// helix sits at 1.667 m and the ear spans z = 0.031 to 0.059 m.
+function overEar(p) {
+  return Math.abs(p[0]) > 0.059 && ((p[2] - 0.045) / 0.018) ** 2 + ((p[1] - 1.643) / 0.028) ** 2 < 1;
+}
+
 /** The haircuts, by name. */
 const SIDE_PART = Object.freeze({
     name: 'sidePart',
     seed: 11,
-    cover: scalpCover,
-    cards: 3600,
-    width: 0.015,
+    cover: (p, n) => scalpCover(p, n, 0.012),
+    cards: 4200,
+    width: 0.016,
     /** Thicker at the crown, where the hair turns round its whorl and would part. */
     density(p) {
       // Thick at the crown, where the hair turns round its whorl and would part; and many more of the
       // short cards down the taper, each only a few hairs.
       const crown = 0.8 * smooth(0.04, 0.0, Math.hypot(p[0] + 0.01, p[1] - 1.755, (p[2] + 0.02) * 0.8));
-      return 1 + crown + 2.2 * smooth(0.02, 0.008, this.length(p));
+      return 1 + crown + 1.7 * smooth(1.7, 1.72, p[1]) * smooth(1.5, 0.5, bearing(p)) + 2.2 * smooth(0.02, 0.008, this.length(p));
     },
     columns: [0, 0, 1, 1, 2, 2],
     // Shorter than this the cut is the scalp's paint alone, as a taper looks.
@@ -580,18 +611,18 @@ const SIDE_PART = Object.freeze({
     follow: 2.6,
     weight: 0.35,
     /** Full on top; close on the tapered sides and back. */
-    volume: (p) => 0.1 + 0.2 * smooth(1.71, 1.75, p[1]) * smooth(2.5, 1.8, bearing(p)),
+    volume: (p) => 0.14 + 0.23 * smooth(1.695, 1.74, p[1]) * smooth(2.5, 1.8, bearing(p)),
     /** About 5 cm on top (a touch more at the front), tapering down the sides and back to a few millimeters. */
     length(p) {
       const b = bearing(p);
       const top = 0.053 - 0.017 * smooth(1.2, 2.7, b);
       const t = Math.max(smooth(1.672, 1.752, p[1]) ** 1.3, smooth(0.95, 0.6, b));
-      return 0.004 + (top - 0.004) * t;
+      return 0.009 + (top - 0.009) * t;
     },
     /** Across from the part to his right on top, the short side down to his left; the sides and back down and back. */
     comb(p) {
       const b = bearing(p);
-      const high = smooth(1.715, 1.745, p[1]) * smooth(2.4, 1.6, b);
+      const high = smooth(1.695, 1.73, p[1]) * smooth(2.4, 1.6, b);
       const front = smooth(0.02, 0.1, p[2]);
       // The long side: back from the hairline and over to the right, more back toward the crown.
       const across = p[0] < PART_X ? norm([-0.8, 0.05, -0.55 - 0.6 * (1 - front)]) : norm([0.9, -0.45, -0.4]);
@@ -616,6 +647,8 @@ function hangs(name, seed, cards, endAt, partX = 0, back = 0.55, fringe = false)
   const bang = (p) => (fringe ? smooth(0.6, 0.35, bearing(p)) * smooth(1.70, 1.72, p[1]) : 0);
   return Object.freeze({
     ...LONG,
+    cover: fullScalpCover,
+    density: null,
     name,
     seed,
     cards,
@@ -978,6 +1011,7 @@ export const HAIRSTYLES = Object.freeze({
   /** A ponytail: the hair drawn back off the face and tied high at the back of the head, hanging to the shoulder blades. */
   ponytail: Object.freeze({
     ...LONG,
+    cover: fullScalpCover, density: null,
     name: 'ponytail',
     seed: 119,
     cards: 2400,
@@ -1025,8 +1059,8 @@ export const BROWS = Object.freeze({
     name: 'natural',
     seed: 31,
     cover: browCover,
-    cards: 420,
-    width: 0.0035,
+    cards: 640,
+    width: 0.00145,
     columns: [1, 2, 2, 3],
     shortest: 0.003,
     rise: 0.15,
@@ -1037,7 +1071,7 @@ export const BROWS = Object.freeze({
     volume: 0.25,
     /** About 9 mm at the head of the brow, shorter toward its tail. */
     length(p) {
-      return 0.0095 - 0.004 * Math.max(0, Math.min(1, browAt(p).along));
+      return 0.007 - 0.003 * Math.max(0, Math.min(1, browAt(p).along));
     },
     /** Up at its head, then out along the arch, turning down toward the tail; the hairs below its middle angled up into it, those above it down. */
     comb(p) {
@@ -1059,8 +1093,8 @@ export const BROWS = Object.freeze({
     seed: 31,
     cover: (p, n) => browCover(p, n, true),
     // (Their area is about two-thirds the natural brows', at the same density.)
-    cards: 320,
-    width: 0.0032,
+    cards: 540,
+    width: 0.00145,
     columns: [1, 2, 2, 3],
     shortest: 0.003,
     rise: 0.12,
@@ -1070,9 +1104,9 @@ export const BROWS = Object.freeze({
     weight: 0,
     volume: 0.22,
     // Darker than the hair, as brows are (fair hair's especially, or they read faint).
-    tone: 0.5,
+    tone: 0.27,
     length(p) {
-      return 0.0088 - 0.0042 * Math.max(0, Math.min(1, browAt(p, true).along));
+      return 0.0065 - 0.0032 * Math.max(0, Math.min(1, browAt(p, true).along));
     },
     /** As the natural brows are combed, along the plucked line. */
     comb(p) {
@@ -1286,7 +1320,7 @@ export function hairPaint(hair, beard, p, n) {
   let cover = 0, shade = 1;
   if (hair && HAIRSTYLES[hair]) {
     const s = HAIRSTYLES[hair];
-    cover = s.cover(p, n);
+    cover = s === SIDE_PART && overEar(p) ? 0 : s.cover(p, n);
     shade = s.fall ? 0.62 : 0.5 + 0.35 * smooth(0.035, 0.018, s.length(p, n));
   }
   if (beard && BEARDS[beard]) {
@@ -1347,7 +1381,7 @@ export function hairTexels(width = 512, height = 1024) {
       const from = 0.14 * rnd() ** 1.5;
       const end = kind.len[0] + (kind.len[1] - kind.len[0]) * rnd();
       const thick = 0.7 + 0.7 * rnd();
-      const tone = 0.78 + 0.3 * rnd();
+      const tone = 0.58 + 0.55 * rnd();
       const wave = (rnd() - 0.5) * col * 0.04, freq = 4 + 6 * rnd(), ph = rnd() * 6.28;
       for (let y = 0; y < height; y++) {
         const v = (y + 0.5) / height;

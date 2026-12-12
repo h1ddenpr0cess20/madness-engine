@@ -1,5 +1,6 @@
 import { baseMesh, bodyLevel } from './basemesh.js';
 import { BONES as BAKED_BONES } from './data/base.js';
+import { smooth } from './kit.js';
 import { bones, figureOf } from './skeleton.js';
 
 /**
@@ -207,7 +208,7 @@ export function fitPoint(p, sex, bone = null) {
  * normals are turned as the surface is (by the move's own gradient). The
  * eyes go whole, to where hers are and at her size. All else is shared.
  */
-export function fitData(data, sex, { surface = false } = {}) {
+export function fitData(data, sex, { surface = false, levelHem = false } = {}) {
   if (sex === 'male') return data;
   const F = fitter(sex);
   const { figure: fig, male } = F;
@@ -219,6 +220,14 @@ export function fitData(data, sex, { surface = false } = {}) {
   for (let v = 0; v < data.count; v++) {
     const q = [data.position[v * 3], data.position[v * 3 + 1], data.position[v * 3 + 2]];
     const n = [data.normal[v * 3], data.normal[v * 3 + 1], data.normal[v * 3 + 2]];
+    // A free skirt panel spans both legs. Fitting each point to whichever
+    // thigh happens to be nearer pinches the center and distorts the hem.
+    if (data.zones[v]?.on === 'skirtPanel' && q[1] <= 0.89) {
+      const ratio = fig.joints.hips[1] / male.joints.hips[1];
+      position.set([q[0], q[1] * ratio, q[2] + fig.joints.hips[2] - male.joints.hips[2]], v * 3);
+      normal.set(n, v * 3);
+      continue;
+    }
     // An eye: moved and scaled whole, to keep it a ball.
     const top = data.skinWeight[v * 4] > 0.5 ? data.skinIndex[v * 4] : -1;
     const eye = eyes.indexOf(top);
@@ -241,6 +250,29 @@ export function fitData(data, sex, { surface = false } = {}) {
     }
     const { s, J } = hit;
     position[v * 3] = q[0] + s[0]; position[v * 3 + 1] = q[1] + s[1]; position[v * 3 + 2] = q[2] + s[2];
+    if (data.zones[v]?.on === 'skirtPanel') {
+      const k = smooth(0.89, 1.045, q[1]);
+      const dz = fig.joints.hips[2] - male.joints.hips[2];
+      position[v * 3] = q[0] + k * s[0];
+      position[v * 3 + 1] = q[1] * fig.joints.hips[1] / male.joints.hips[1] + 0.033 * k;
+      position[v * 3 + 2] = q[2] + dz + k * (s[2] - dz);
+    }
+    // The side of the hip maps several centimeters higher than the front.
+    // Keep a sewn band level across both, including its zip and pocket trim.
+    // Blend into the local fit above the waist and leave sleeves alone.
+    if (levelHem && data.zones[v]?.on !== 'arm') {
+      const k = 0.72 * smooth(1.22, 1.075, q[1]) * smooth(0.22, 0.17, Math.abs(q[0]));
+      const shift = fig.joints.hips[1] - male.joints.hips[1];
+      const drop = (s[1] - shift) * k;
+      position[v * 3 + 1] -= drop;
+      // Lowering the cloth brings it over the wider part of the hips.
+      // Allow for that slope and flare the free edge over the jeans.
+      const flare = 0.28 * Math.max(0, drop) + 0.011 * smooth(1.075, 0.955, q[1]);
+      const x = position[v * 3], z = position[v * 3 + 2] - fig.joints.hips[2];
+      const r = Math.max(0.08, Math.hypot(x, z));
+      position[v * 3] += flare * x / r;
+      position[v * 3 + 2] += flare * z / r;
+    }
     // The normal by the move's inverse transpose: the cofactor matrix's rows times n, the same direction.
     const c0 = [J[1][1] * J[2][2] - J[1][2] * J[2][1], J[1][2] * J[2][0] - J[1][0] * J[2][2], J[1][0] * J[2][1] - J[1][1] * J[2][0]];
     const c1 = [J[0][2] * J[2][1] - J[0][1] * J[2][2], J[0][0] * J[2][2] - J[0][2] * J[2][0], J[0][1] * J[2][0] - J[0][0] * J[2][1]];
@@ -630,7 +662,7 @@ function spread(data, position, moved, { slope, only, from = data.position }) {
  * triangles, the points at one place shared (so a seam of the UVs shows no
  * crease), blended in as far as each was moved.
  */
-function reshade(data, P, moved) {
+function reshade(data, P, moved, facing = data.normal) {
   const acc = new Float32Array(P.length);
   const weld = new Map(), id = new Uint32Array(data.count);
   for (let v = 0; v < data.count; v++) {
@@ -653,11 +685,96 @@ function reshade(data, P, moved) {
     const o = id[v] * 3, l = Math.hypot(acc[o], acc[o + 1], acc[o + 2]);
     if (!(l > 0)) continue;
     // Facing the way it faced (a hem turned in faces in).
-    const s = acc[o] * normal[v * 3] + acc[o + 1] * normal[v * 3 + 1] + acc[o + 2] * normal[v * 3 + 2] < 0 ? -1 : 1;
+    const s = acc[o] * facing[v * 3] + acc[o + 1] * facing[v * 3 + 1] + acc[o + 2] * facing[v * 3 + 2] < 0 ? -1 : 1;
     const k = Math.min(1, moved[v] / 0.004);
     const n = [0, 1, 2].map((i) => normal[v * 3 + i] * (1 - k) + (s * acc[o + i] / l) * k);
     const m = Math.hypot(...n) || 1;
     for (let i = 0; i < 3; i++) normal[v * 3 + i] = n[i] / m;
   }
   return normal;
+}
+
+/**
+ * Let the front and sides of the garment span the rib cage as one panel.
+ * Nearest-skin transfers jump from the ribs to the underside of the bust,
+ * folding adjacent rows back on themselves. Use a continuous deformation
+ * in pattern space, shared by the fabric and its pockets, buttons and seams.
+ * Fade into the ordinary fit across the shoulders, waist and back.
+ */
+export function fairChest(pattern, fitted, sex, { closeCut, sleeveless, hemEase }) {
+  const P = pattern.position, Q = fitted.position, position = Q.slice();
+  const moved = new Float32Array(fitted.count);
+  const apex = bustOf(sex);
+  const rise = figureOf(sex).joints.hips[1] - figureOf('male').joints.hips[1];
+  const bell = (v) => Math.exp(-v * v);
+  for (let v = 0; v < fitted.count; v++) {
+    const i = 3 * v, x = P[i], y = P[i + 1], z = P[i + 2], side = Math.abs(x);
+    // Preserve the flare over the waistband on the shorter fitted tops.
+    const waist = closeCut ? smooth(1.064, 1.163, y) : smooth(0.994, 1.096, y);
+    // Sleeveless edges are cut on the body. Keep the original armhole
+    // and strap fit where they border exposed skin.
+    const armhole = sleeveless ? 0.15 * smooth(0.083, 0.135, side) : 0;
+    const shoulder = smooth(1.447 - armhole, 1.355 - armhole, y);
+    const fade = waist * shoulder
+      * smooth(0.202, 0.155, side) * smooth(-0.063, 0.012, z);
+    // Leave room for the shirt underneath a cropped jacket and for the
+    // hips under a ribbed band. Keep the adjoining sleeve at its own width.
+    if (hemEase && pattern.zones[v]?.on !== 'arm') {
+      const ease = hemEase * smooth(1.182, 1.03, y) * smooth(0.217, 0.17, side);
+      const dx = Q[i], dz = Q[i + 2] - 0.03;
+      const r = Math.max(0.09, Math.hypot(dx, dz));
+      position[i] += ease * dx / r;
+      position[i + 2] += ease * dz / r;
+      moved[v] = ease;
+    }
+    if (!fade) continue;
+    // Near the shoulder the armhole narrows. Keep the seam on the outer
+    // curve by applying the same scale to every point at that height.
+    const height = y + rise;
+    const fullness = bell((height - apex[1]) / (height < apex[1] ? 0.177 : 0.089));
+    const width = (closeCut ? 0.79 : 0.839) + 0.093 * smooth(1.039, 1.18, height) - 0.059 * smooth(1.19, 1.285, height);
+    const front = smooth(-0.038, 0.103, z);
+    const cup = bell((side - apex[0]) / 0.071);
+    const drape = 0.01 + fullness * (0.009 + 0.017 * cup);
+    const bridge = 0.014 * bell((height - apex[1] + 0.075) / 0.078) * smooth(0.05, 0.127, side);
+    position[i] += fade * (x * width - Q[i]);
+    position[i + 1] += fade * (height - Q[i + 1]);
+    position[i + 2] += fade * (z + front * (drape + bridge) * (closeCut ? 0.32 : 1) - Q[i + 2]);
+    moved[v] = Math.max(moved[v], fade);
+  }
+  // Use the original pattern for facing. The intermediate projection can
+  // flip individual normals where adjacent rows had crossed.
+  return { ...fitted, position, normal: reshade(fitted, position, moved, pattern.normal) };
+}
+
+/**
+ * The waist seam has two mating surfaces. Transfer both to the same
+ * oval in the fitted figure, with the blouse just inside the waistband.
+ * The back blends out below the band to leave room for the seat.
+ */
+export function fitWaist(data, hips) {
+  const position = data.position.slice(), moved = new Float32Array(data.count);
+  const skinIndex = data.skinIndex.slice(), skinWeight = data.skinWeight.slice();
+  for (let v = 0; v < data.count; v++) {
+    const i = v * 3, x = position[i], y = position[i + 1], z = position[i + 2];
+    const panel = data.zones[v]?.on === 'skirtPanel';
+    const k = smooth(0.895, 0.951, y) * smooth(1.065, 0.997, y);
+    if (!k) continue;
+    const down = smooth(0.993, 0.892, y);
+    const a = 0.139 + 0.035 * down, b = 0.109 + 0.021 * down;
+    const dz = z - (0.039 - 0.016 * down);
+    const r = Math.hypot(x / a, dz / b);
+    if (r < 0.3) continue;
+    const offset = panel ? 0.005 : -0.004 - 0.012 * smooth(0.982, 0.922, y);
+    position[i] += k * ((a + offset) * x / (a * r) - x);
+    position[i + 2] += k * ((b + offset) * dz / (b * r) - dz);
+    moved[v] = k;
+    // Bind the tucked edge and waistband together at the pelvis.
+    if (y < 0.998 && !panel) {
+      skinIndex[4 * v] = hips;
+      skinWeight.fill(0, 4 * v, 4 * v + 4);
+      skinWeight[4 * v] = 1;
+    }
+  }
+  return { ...data, position, skinIndex, skinWeight, normal: reshade(data, position, moved) };
 }

@@ -206,7 +206,9 @@ function jump(k, t, leap, armed) {
   const t0 = leap ? 0.18 : 0.24, drive = 0.1, air = leap ? 0.56 : 0.44, land = leap ? 0.36 : 0.3;
   const liftoff = t0 + drive, touchdown = liftoff + air;
   const down = win(t, 0, t0) * (1 - win(t, t0, liftoff));
-  const flight = win(t, t0 + 0.02, liftoff + 0.08) * (1 - win(t, touchdown - 0.1, touchdown));
+  // Give the limbs room to unwind before the feet meet the ground.
+  // Keep the root trajectory, takeoff and landing times in sync with gameplay.
+  const flight = win(t, t0, liftoff + 0.15) * (1 - win(t, touchdown - 0.22, touchdown));
   const arc = Math.sin(Math.max(0, Math.min(1, (t - liftoff) / air)) * Math.PI);
   const give = win(t, touchdown - 0.04, touchdown + 0.08) * (1 - win(t, touchdown + 0.08, touchdown + land));
   const bent = Math.max(down, give * 0.75);
