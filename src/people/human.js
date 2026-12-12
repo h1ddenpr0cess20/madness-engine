@@ -301,6 +301,7 @@ const DEFAULT_LOOK = Object.freeze({
  * edges, and whether it is rough-woven (it takes the t-shirt's weave for its bump).
  */
 const FABRICS = Object.freeze({
+  woolFacing: { of: 'wool', rough: 0.85, sheen: 0.3, weave: 'twill' },
   wool: { rough: 0.85, sheen: 0.3, weave: 'twill', stripe: true }, poplin: { rough: 0.8, sheen: 0.5, weave: 'plain' }, tie: { rough: 0.45, sheen: 0.9, weave: 'twill' }, tank: { rough: 0.9, sheen: 0.7, weave: 'knit', scale: 0.00015 },
   knit: { rough: 0.95, sheen: 0.8, weave: 'knit', scale: 0.0007 }, knitRib: { of: 'knit', rough: 0.95, sheen: 0.8 }, knitRibTrim: { of: 'knit', rough: 0.95, sheen: 0.8, tile: true },
   hoodie: { rough: 0.95, sheen: 0.7, weave: 'felt', scale: 0.0006 }, hoodieRib: { of: 'hoodie', rough: 0.95, sheen: 0.7 }, hoodieRibTrim: { of: 'hoodie', rough: 0.95, sheen: 0.7, tile: true },
@@ -359,6 +360,8 @@ function makeMaterials(GFX, look, tex) {
     lash: M('lashes', { color: '#241811', transparent: true, depthWrite: false, opacity: 0.52, roughness: 0.82, side: GFX.DoubleSide }),
     briefs: M('briefs', { color: look.briefs, roughness: 0.8, sheen: 0.5, sheenColor: new GFX.Color('#9aa0aa'), sheenRoughness: 0.5 }),
     shirt: M('t-shirt', { color: look.shirt, detailMap: tex?.folds ?? null, detailScale: 0.009, map: tex?.shirt.map ?? null, bumpMap: tex?.shirt.bump ?? null, bumpScale: 0.0003, roughness: 0.9, sheen: 0.7, sheenColor: new GFX.Color('#ffffff'), sheenRoughness: 0.55, side: GFX.DoubleSide }),
+    denimFacing: M('denim facing', { color: look.denim, map: tex?.denim.facing ?? null, bumpMap: tex?.denim.bump ?? null,
+      roughness: 0.86, sheen: 0.35, sheenColor: new GFX.Color('#9db4d8'), sheenRoughness: 0.6, side: GFX.DoubleSide }),
     denim: M('denim', { color: tex ? look.denim : '#2c4a78', detailMap: tex?.folds ?? null, detailScale: 0.016, map: tex?.denim.map ?? null, bumpMap: tex?.denim.bump ?? null, bumpScale: 0.0004, roughness: 0.86, sheen: 0.35, sheenColor: new GFX.Color('#9db4d8'), sheenRoughness: 0.6, side: GFX.DoubleSide }),
     shoe: M('sneakers', { color: look.shoe, map: tex?.shoe ?? null, roughness: 0.62, clearcoat: 0.04 }),
     sole: M('soles', { color: look.sole, map: tex?.sole ?? null, roughness: 0.65 }),
@@ -2205,7 +2208,7 @@ export function createHuman(GFX, options = {}) {
     if (change.socks) mats.sock.color.set(change.socks);
     if (change.jacket) for (const n of ['leather', 'leatherTrim']) mats[n].color.set(change.jacket);
     if (change.rib) for (const n of ['rib', 'ribTrim']) mats[n].color.set(change.rib);
-    if (change.denim) mats.denim.color.set(change.denim);
+    if (change.denim) { mats.denim.color.set(change.denim); mats.denimFacing.color.set(change.denim); }
     for (const [n, f] of Object.entries(FABRICS)) if (change[f.of ?? n]) mats[n].color.set(change[f.of ?? n]);
     for (const n of ['beltLeather', 'dressShoe', 'boot']) if (change[n]) mats[n].color.set(change[n]);
     if (change.hair) {

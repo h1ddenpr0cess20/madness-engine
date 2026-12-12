@@ -221,3 +221,47 @@ test('raising the arms does not pull long spikes out of the blazer sleeve', () =
     }
   }
 });
+
+test('collar exteriors face out and jacket facings use their own texture layout', () => {
+  for (const sex of ['female', 'male']) {
+    const garments = garmentsFor(sex);
+    for (const name of ['dressShirt', 'blazer', 'denimJacketButtoned']) {
+      const parts = garments[name].build(0.5, { sex });
+      const collar = parts.find(part => part.name === 'collar');
+      const n = collar.normals();
+      // Each cross section has eight vertices, with the outer wall
+      // halfway up at the third. Open collars have two end caps first.
+      const base = name === 'blazer' ? 32 : 0;
+      let outside = 0, total = 0;
+      for (let v = base + 2; v < collar.count; v += 8) {
+        const i = 3 * v;
+        if (n[i] * collar.pos[i] + n[i + 2] * (collar.pos[i + 2] - 0.028) > 0) outside++;
+        total++;
+      }
+      assert.ok(total > 70 && outside > 0.95 * total, name);
+      if (name === 'dressShirt') continue;
+      const fabric = name === 'blazer' ? 'wool' : 'denim';
+      assert.equal(parts[0].material, fabric);
+      for (const part of parts.filter(p => ['collar', 'zip tapes', 'welts', 'lapels'].includes(p.name))) {
+        assert.equal(part.material, fabric + 'Facing', part.name);
+        assert.ok(garments[name].materials.includes(part.material));
+      }
+    }
+  }
+});
+
+test('closed tops cover shoulder straps and removing them restores the full underlayer', () => {
+  const h = createHuman(GFX, { detail: 0.5, sex: 'female', hair: null, glasses: null,
+    outfit: ['bra', 'briefs', 'jeans'] });
+  const count = () => h.garment('bra').geometry.index.count;
+  const original = count();
+  assert.ok(original > 0);
+  for (const top of ['dressShirt', 'sweater', 'hoodie', 'denimJacketButtoned', 'jacketZipped']) {
+    h.wear(top);
+    assert.equal(count(), 0, top);
+    h.remove(top);
+    assert.equal(count(), original);
+  }
+  h.wear('jacket');
+  assert.ok(count() > 0 && count() < original);
+});

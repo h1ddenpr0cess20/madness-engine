@@ -64,37 +64,64 @@ function build(data, index) {
     edges.push(a, b, limit * limit);
     if (strength.has(a) || strength.has(b)) shoulders.push(a, b, limit * limit);
   }
-  const patch = Array.from(rings, ([i, near]) => ({ i, near, k: strength.get(i) }));
-  return { data, patch, shoulders: Float32Array.from(shoulders), work: new Float32Array(patch.length * 6), edges: Float32Array.from(edges), seams: Uint32Array.from(seams) };
+  const patch = Array.from(rings, ([i, near]) => ({ i, near, k: strength.get(i), faces: [] }));
+  // Cache oriented pairs for the triangles touching each welded vertex.
+  if (patch.length) {
+    const byPoint = new Map(patch.map(v => [v.i, v.faces]));
+    for (let t = 0; t < index.length; t += 3) {
+      const a = canonical[index[t]], b = canonical[index[t + 1]], c = canonical[index[t + 2]];
+      byPoint.get(a)?.push(b, c);
+      byPoint.get(b)?.push(c, a);
+      byPoint.get(c)?.push(a, b);
+    }
+  }
+  return { data, patch, shoulders: Float32Array.from(shoulders), work: new Float32Array(patch.length * 3), edges: Float32Array.from(edges), seams: Uint32Array.from(seams) };
 }
 
 // Smooth the small patch in posed space. Include both sides of the UV
 // seam through the welded one-ring, but leave pockets and lapels separate.
-function settleSleeves({ patch, work }, p, n) {
+function settleSleeves({ patch, work }, p) {
   for (let pass = 0; pass < 8; pass++) {
     for (let j = 0; j < patch.length; j++) {
       const { i, near, k } = patch[j];
-      let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0;
+      let x = 0, y = 0, z = 0;
       for (const b of near) {
         x += p[b]; y += p[b + 1]; z += p[b + 2];
-        nx += n[b]; ny += n[b + 1]; nz += n[b + 2];
       }
-      const a = 6 * j, f = 0.52 * k, w = f / near.length;
+      const a = 3 * j, f = 0.52 * k, w = f / near.length;
       work[a] = p[i] * (1 - f) + w * x;
       work[a + 1] = p[i + 1] * (1 - f) + w * y;
       work[a + 2] = p[i + 2] * (1 - f) + w * z;
-      nx = n[i] * (1 - f) + w * nx;
-      ny = n[i + 1] * (1 - f) + w * ny;
-      nz = n[i + 2] * (1 - f) + w * nz;
-      const r = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-      work[a + 3] = nx / r; work[a + 4] = ny / r; work[a + 5] = nz / r;
     }
     for (let j = 0; j < patch.length; j++) {
       const i = patch[j].i;
-      for (let k = 0; k < 3; k++) {
-        p[i + k] = work[j * 6 + k];
-        n[i + k] = work[j * 6 + 3 + k];
-      }
+      for (let k = 0; k < 3; k++) p[i + k] = work[j * 3 + k];
+    }
+  }
+}
+
+// Reconstruct the outward normal after all edge corrections. A smoothed
+// bind-pose normal can point into the sleeve when the arm is overhead.
+function shadeSleeves({ patch }, p, n) {
+  for (const { i, faces, k } of patch) {
+    let x = 0, y = 0, z = 0;
+    for (let j = 0; j < faces.length; j += 2) {
+      const a = faces[j], b = faces[j + 1];
+      const ax = p[a] - p[i], ay = p[a + 1] - p[i + 1], az = p[a + 2] - p[i + 2];
+      const bx = p[b] - p[i], by = p[b + 1] - p[i + 1], bz = p[b + 2] - p[i + 2];
+      x += ay * bz - az * by;
+      y += az * bx - ax * bz;
+      z += ax * by - ay * bx;
+    }
+    const length = Math.sqrt(x * x + y * y + z * z);
+    if (length < 1e-10) continue;
+    const w = k / length;
+    x = n[i] * (1 - k) + w * x;
+    y = n[i + 1] * (1 - k) + w * y;
+    z = n[i + 2] * (1 - k) + w * z;
+    const r = Math.sqrt(x * x + y * y + z * z);
+    if (r > 1e-6) {
+      n[i] = x / r; n[i + 1] = y / r; n[i + 2] = z / r;
     }
   }
 }
@@ -107,7 +134,7 @@ export function relaxStretch(mesh) {
     constraints.set(index, cached);
   }
   const { seams } = cached, p = mesh.position.array;
-  if (cached.patch.length) settleSleeves(cached, p, mesh.normal.array);
+  if (cached.patch.length) settleSleeves(cached, p);
   // A correction can stretch a neighboring edge. Recheck in both
   // directions to avoid favoring the first side of a seam.
   // High arm lifts can leave residual strain along the sleeve seam.
@@ -133,6 +160,7 @@ export function relaxStretch(mesh) {
       break;
     }
   }
+  if (cached.patch.length) shadeSleeves(cached, p, mesh.normal.array);
   for (let i = 0; i < seams.length; i += 2) {
     const a = seams[i], b = seams[i + 1];
     for (let k = 0; k < 3; k++) {

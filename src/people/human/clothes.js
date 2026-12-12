@@ -976,11 +976,16 @@ const patternHem = () => J.lapel ? Math.max(0.94, J.hem) : leatherHem();
  * The jacket's neckline: close round the base of the neck. In front and behind, a little under the t-shirt's;
  * at the sides, up over the slope of the shoulders to where the neck itself begins (as measured: 2.5 cm up), and level from there round the back.
  */
-const jacketNeck = (th) => neckline(th) - 0.006 + 0.03 * (Math.cos(th) < 0 ? 1 : (Math.sin(th) ** 2) ** 0.6);
+const jacketNeck = (th, j = JACKET) => {
+  // Leave the dress shirt collar exposed at the shoulder, even when
+  // the clavicle lifts. Maintain the full stand at the nape.
+  const drop = j.material === 'wool' ? 0.014 * Math.sin(th) ** 4 : 0;
+  return neckline(th) - 0.006 + 0.03 * (Math.cos(th) < 0 ? 1 : (Math.sin(th) ** 2) ** 0.6) - drop;
+};
 /** Half the space between the open fronts (at any height: they hang straight). */
 function opening(j, y) {
   if (!j.lapel) return j.gap;
-  const t = clamp((y - j.vlow) / (jacketNeck(0) - j.vlow));
+  const t = clamp((y - j.vlow) / (jacketNeck(0, j) - j.vlow));
   if (j.closed) return -0.006 + (j.gap + j.vgap + 0.006) * t;
   return j.gap + j.vgap * t + 0.034 * smooth(1.07, j.hem, y);
 }
@@ -1002,7 +1007,7 @@ function jacketCut(p, z, open, part) {
   const th = Math.atan2(p[0], p[2] - SHIRT_Z);
   const terms = part === 'band'
     ? [['hem', p[1] - J.hem], ['top', J.hem + J.band - p[1]]]
-    : [['hem', p[1] - patternHem()], ['collar', jacketNeck(th) - p[1]]];
+    : [['hem', p[1] - patternHem()], ['collar', jacketNeck(th, J) - p[1]]];
   if (open && Math.cos(th) > 0.2) terms.push(['front', (Math.abs(p[0]) - frontGap(p[1])) * 0.94]);
   let best = terms[0];
   for (const t of terms) if (t[1] < best[1]) best = t;
@@ -1281,11 +1286,11 @@ function jacketTrims(shell, open) {
 
   // The collar: round the neckline from one front to the other, standing up the neck, its top rolled.
   // Keep the blazer collar clear of the dress shirt at the nape.
-  const stand = J.material === 'wool' ? 0.009 : 0;
+  const stand = J.material === 'wool' ? 0.006 : 0;
   const ring = [];
   // On the neck's skin at the neckline, out past the t-shirt's collar and the leather.
   const base = (th) => {
-    const y = jacketNeck(th), out = [Math.sin(th), 0, Math.cos(th)];
+    const y = jacketNeck(th, J), out = [Math.sin(th), 0, Math.cos(th)];
     const r = castBody([0, y, SHIRT_Z], out, { only: zoneIs('neck', 'trunk'), far: 0.2 });
     return r === null ? null : { y, out, r, p: [out[0] * (r + 0.011 + stand), y, SHIRT_Z + out[2] * (r + 0.011 + stand)] };
   };
@@ -1294,7 +1299,8 @@ function jacketTrims(shell, open) {
   if (open) {
     let lo = 0, hi = Math.PI / 2;
     for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2, b = base(mid); if (b && Math.abs(b.p[0]) < frontGap(b.y)) lo = mid; else hi = mid; }
-    a0 = hi;
+    // Roll the ends of the short blazer collar into the shoulder seam.
+    a0 = J.material === 'wool' ? Math.max(hi, 1.63) : hi;
   }
   const N = 96;
   for (let i = 0; i <= N; i++) {
@@ -1304,7 +1310,8 @@ function jacketTrims(shell, open) {
     const { y, out, r, p } = b;
     // Its top closes on the neck itself, a finger's width off it.
     // (A hood, down, stands higher behind the neck, where it bunches.)
-    const high = J.collar * (J.material === 'wool' ? 0.56 : 1) * (1 + (J.hood ?? 0) * 0.7 * smooth(0.2, -0.7, out[2]));
+    const taper = smooth(0, 0.48, Math.min(th - a0, TAU - a0 - th));
+    const high = J.collar * (J.material === 'wool' ? 0.08 + 0.5 * taper : 1) * (1 + (J.hood ?? 0) * 0.7 * smooth(0.2, -0.7, out[2]));
     const rt = castBody([0, y + high, SHIRT_Z], out, { only: zoneIs('neck', 'head'), far: 0.2 }) ?? r;
     const top = [out[0] * (rt + 0.009 + stand), y + high, SHIRT_Z + out[2] * (rt + 0.009 + stand)];
     ring.push({ p, top, n: out, w: clothWeights(zoneIs('neck', 'trunk'))(p), th, out });
@@ -1314,7 +1321,11 @@ function jacketTrims(shell, open) {
     // From the neckline up to the neck, its outside a little full, rounded over the top, and back down inside.
     const puff = (J.puff ?? 0.003) * (1 + (J.hood ?? 0) * 6 * smooth(0.2, -0.7, q.out[2]));
     const at = (k, o) => add(add(q.p, scale(sub(q.top, q.p), k)), scale(q.out, o + puff * Math.sin(Math.PI * k) * (o > 0 ? 1 : 0)));
-    return [at(-0.12, 0.004), at(0.08, 0.005), at(0.5, 0.0045), at(0.9, 0.0038), at(1, 0.0005), at(0.9, -0.0032), at(0.5, -0.0035), at(0.04, -0.003)];
+    // Turn the lower edge down onto the coat at the back. The collar
+    // and shoulder have different normals and separate as the neck bends.
+    const overlap = J.material === 'wool' ? smooth(0, -0.55, q.out[2]) : 0;
+    const foot = add(at(-0.12, 0.004 + 0.004 * overlap), [0, -0.009 * overlap, 0]);
+    return [foot, at(0.08, 0.005), at(0.5, 0.0045), at(0.9, 0.0038), at(1, 0.0005), at(0.9, -0.0032), at(0.5, -0.0035), at(0.04, -0.003)];
   };
   const rows = ring.map(profile);
   const C = rows[0]?.length - 1;
@@ -1332,32 +1343,32 @@ function jacketTrims(shell, open) {
       // (A knit rib's stripes run up it, close; a woven collar's weave is not stretched to them.)
       const knit = (J.ribTrim ?? 'ribTrim') !== (J.material ?? 'leather');
       return { p: rows[i][j], uv: knit ? [j / C, L * 40] : [j / C * 0.25, L * 6], w: ring[i].w, tint: j >= 5 ? 0.6 : 1 };
-    }, { flip: true });
+    });
   }
 
   // The zip (or, on a shirt or a denim jacket, a placket of buttons; or none at all, on a pullover).
   if (J.buttons && (!open || J.closed)) {
-    const y0 = J.buttonBottom ?? J.hem + 0.03, y1 = J.buttonTop ?? jacketNeck(0) - 0.03, n = J.buttons;
+    const y0 = J.buttonBottom ?? J.hem + 0.03, y1 = J.buttonTop ?? jacketNeck(0, J) - 0.03, n = J.buttons;
     for (let i = 0; i < n; i++) {
       const h = front(0, n > 1 ? y0 + (y1 - y0) * (i / (n - 1)) : y0);
       // (Standing on the placket, when there is one, not sunk in it.)
       if (h) button(metal, h, J.buttonSize, J.placket ? 0.005 : 0.001);
     }
     if (J.placket) {
-      const fz = along(40, (t) => front(0, J.hem + 0.01 + (jacketNeck(0) - J.hem - 0.02) * t));
+      const fz = along(40, (t) => front(0, J.hem + 0.01 + (jacketNeck(0, J) - J.hem - 0.02) * t));
       // (Clear of the cloth under it all the way to its edges, so the two never fight.)
       strip(tape, fz, 0.026, (u, x) => 0.0006 + 0.0008 * (1 - x ** 4), { surface: front });
     }
   } else if (J.zip === false) {
     // (nothing down the front)
   } else if (!open) {
-    const fz = along(220, (t) => front(0, J.hem + 0.004 + (jacketNeck(0) - J.hem - 0.006) * t));
+    const fz = along(220, (t) => front(0, J.hem + 0.004 + (jacketNeck(0, J) - J.hem - 0.006) * t));
     zip(tape, metal, fz);
   } else {
     for (const s of [-1, 1]) {
       // Down the edge of each front, the slider left at the bottom on his left.
       const fz = along(200, (t) => {
-        const y = jacketNeck(0.4) - 0.01 - (jacketNeck(0.4) - 0.01 - J.hem - 0.004) * t;
+        const y = jacketNeck(0.4, J) - 0.01 - (jacketNeck(0.4, J) - 0.01 - J.hem - 0.004) * t;
         for (let e = 0.0055; e < 0.03; e += 0.003) {
           const h = front(s * (frontGap(y) + e), y);
           if (h && h.p[2] > SHIRT_Z) return h;
@@ -1463,6 +1474,11 @@ function jacketTrims(shell, open) {
     const pts = along(30, (t) => front(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
     strip(welts, pts, 0.012, (u, x) => 0.0016 * Math.sqrt(Math.max(0, 1 - x ** 4)), { surface: front });
   }
+  // Trims have local UVs, so the body's fold and jeans pocket maps
+  // would put unrelated creases and gold stitches across the fasteners.
+  if (J.material === 'denim' || J.material === 'wool') {
+    for (const part of [collar, tape, welts, lapel]) part.material = J.material + 'Facing';
+  }
   return [collar, tape, metal, welts, lapel].filter((part) => part.idx.length);
 }
 
@@ -1546,7 +1562,7 @@ export function bomber(open, c = MENS_CUT, o = {}) {
     // At the open fronts only the facing turned in behind the edge needs clearing, not the whole margin:
     // the cloth under further in is hidden, or it shows through as the arms lift the leather off it.
     const shut = (!open && !j.lapel) || gapAt(y) <= 0 || Math.cos(th) < 0.2 || Math.abs(sx) - gapAt(y) > Math.min(margin, FRONT_CLEAR);
-    return y > j.hem + margin && y < jacketNeck(th) - margin * 0.5 && shut;
+    return y > j.hem + margin && y < jacketNeck(th, j) - margin * 0.5 && shut;
   };
   const { name = open ? 'jacket' : 'jacketZipped', layer = 5, slot = 'outer', materials = ['leather', 'rib', 'ribTrim', 'leatherTrim', 'metal'] } = o;
   return {
@@ -1556,6 +1572,12 @@ export function bomber(open, c = MENS_CUT, o = {}) {
     fits: true,
     build: (detail, { under } = {}) => inCut(c, () => tag(hangFromHips(jacket(detail, under, open || !!j.lapel), { round: true }), name)),
     covers: (z) => {
+      // Straps run up to the shoulder, past the usual neckline margin.
+      // Retain only the part visible through an open front or lapels.
+      if (z.zone === 'bra') {
+        if (!open && !j.lapel) return true;
+        return z.z < SHIRT_Z || Math.abs(z.sx) > gapAt(z.y) + FRONT_CLEAR;
+      }
       const on = z.on ?? z.zone;
       if (on === 'arm') return z.d < j.cuff - OPEN;
       // (Fitted over a fitted t-shirt, it hides the shirt nearly to its hem, so the shirt never shows through the knit.)

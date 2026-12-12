@@ -651,7 +651,13 @@ export function foldPixels(size) {
       h -= 0.09 * G((x - 0.108 - 0.1 * (y - 1.2)) / 0.004) * smooth(1.42, 1.36, y);
       h *= smooth(0.92, 0.99, y) * smooth(1.4, 1.32, y);
     }
-    return [128 + 240 * h, 128 + 10 * warp - 24 * h, 230];
+    // Fade both height fields in the compressed axilla. The arm and
+    // chest have different UV islands here, with very little surface
+    // area available for a repeating weave when the arm comes down.
+    const crease = smooth(1.21, 1.30, y) * smooth(1.49, 1.38, y)
+      * smooth(0.09, 0.145, x) * smooth(0.26, 0.193, x) * smooth(0.129, 0.066, Math.abs(z));
+    h *= 1 - crease;
+    return [128 + 240 * h, 128 + 10 * warp - 24 * h, 230 * (1 - crease)];
   }, [128, 128, 230]);
 }
 
@@ -797,7 +803,11 @@ function denimMaps() {
     const h = 128 + 80 * Math.sin((u * 16 + v * 16) * Math.PI * 2) + 25 * noise3(u * 64, v * 64, 9);
     return [h, h, h];
   });
-  return { map, bump };
+  const facing = paint(128, 128, (u, v) => {
+    const grain = 5 * noise3(u * 64, v * 64, 7);
+    return [44 + grain, 74 + grain, 120 + grain];
+  });
+  return { map, bump, facing };
 }
 
 // ———————————————————————————————————————————————— the socks
@@ -955,7 +965,7 @@ export function humanTextures(GFX, { skin = '#c08a6c', iris = '#5a4632', size = 
     const g = {
       folds: texture(GFX, canvasOf(foldPixels(1024), 1024), { color: false }),
       shirt: { map: texture(GFX, shirt.map), bump: texture(GFX, shirt.bump, { color: false, repeat: [140, 140] }) },
-      denim: { map: texture(GFX, denim.map), bump: texture(GFX, denim.bump, { color: false, repeat: [150, 150] }) },
+      denim: { map: texture(GFX, denim.map), facing: texture(GFX, denim.facing), bump: texture(GFX, denim.bump, { color: false, repeat: [150, 150] }) },
       sock: { map: texture(GFX, sock.map), bump: texture(GFX, sock.bump, { color: false, repeat: [160, 160] }) },
       leather: { map: texture(GFX, hide.map), bump: texture(GFX, hide.bump, { color: false, repeat: [24, 24] }) },
       rib: { map: texture(GFX, ribs.map), tile: texture(GFX, ribs.tile, { repeat: [1, 1] }) },
