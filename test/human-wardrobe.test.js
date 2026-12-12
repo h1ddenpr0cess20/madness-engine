@@ -110,3 +110,70 @@ test('the skirt covers both sides of the seat through a stride', () => {
     assert.ok(checked > 50);
   }
 });
+
+test('the fitted sweater does not fold back into itself along the side of the chest', () => {
+  const human = createHuman(GFX, {
+    sex: 'female', hair: null, glasses: null,
+    outfit: ['bra', 'briefs', 'jeans', 'sweater'],
+  });
+  human.pose({ clip: 'idle', t: 0, time: 0 });
+  const g = human.garment('sweater').geometry;
+  const normals = g.attributes.normal.array;
+  const pos = g.attributes.position.array, idx = g.index.array;
+  for (let i = 0; i < pos.length; i += 3) {
+    if (Math.abs(pos[i]) < 0.144 && pos[i + 1] > 1.08 && pos[i + 1] < 1.26 && pos[i + 2] > 0.08) {
+      assert.ok(normals[i + 2] > 0, `inward sweater normal at vertex ${i / 3}`);
+    }
+  }
+  // On the continuous front panel, inverted projected triangles indicate
+  // that two rows have crossed. Weight by area to ignore thin UV slivers.
+  let reversed = 0, area = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+    if (Math.abs(pos[a]) > 0.15 || pos[a + 1] < 1.05 || pos[a + 1] > 1.26 || pos[a + 2] < 0.06) continue;
+    const signed = (pos[b] - pos[a]) * (pos[c + 1] - pos[a + 1]) - (pos[b + 1] - pos[a + 1]) * (pos[c] - pos[a]);
+    area += Math.abs(signed);
+    reversed += Math.max(0, -signed);
+  }
+  assert.ok(area > 0.06 && reversed / area < 0.001, `folded fraction ${reversed / area}`);
+  const cast = caster({ pos, idx, weights: new Array(pos.length / 3).fill({ hips: 1 }) });
+  for (const side of [-1, 1]) {
+    let previous;
+    for (let row = 0; row < 36; row++) {
+      const y = 1.11 + row * 0.004;
+      const hit = cast([side * 0.13, y, 0.6], [0, 0, -1], 0.6);
+      assert.ok(hit && hit.p[2] > 0.06, `missing panel at ${y}`);
+      if (previous) assert.ok(Math.abs(previous - hit.p[2]) < 0.01, `ridge at ${y}`);
+      previous = hit.p[2];
+    }
+  }
+});
+
+test('seated hems, raised sleeves and bent knees stay continuous through poses and a crossfade', () => {
+  const human = createHuman(GFX, { sex: 'female', detail: 0.5, hair: null, glasses: null, outfit: [] });
+  for (const [name, outfit, poses] of [
+    ['miniDress', ['miniDress'], ['sit', 'read']],
+    ['skirt', ['tank', 'skirt'], ['sit', 'read']],
+    ['blazer', ['dressShirt', 'tie', 'blazer', 'trousers', 'dressBelt'], ['win', 'wave', 'attack']],
+    ['giPants', ['giTop', 'giPants', 'belt'], ['run', 'jump']],
+  ]) {
+    human.dress(['bra', 'briefs', ...outfit]);
+    human.pose({ clip: 'idle', t: 0, time: 0 });
+    const g = human.garment(name).geometry, idx = g.index.array;
+    const p = g.attributes.position.array, rest = p.slice();
+    const distance = (a, b, v) => Math.hypot(v[a] - v[b], v[a + 1] - v[b + 1], v[a + 2] - v[b + 2]);
+    for (const clip of poses) for (const mix of [0.5, 1]) {
+      human.pose({ clip, t: clip === 'run' ? 0.75 : 0.5, time: 1, from: { clip: 'walk', t: 0.3 }, mix });
+      const d = human.armDepth();
+      assert.ok(Math.max(d.L, d.R) < 0.0025, name + ' arm overlap in ' + clip);
+      let extension = 0;
+      for (let i = 0; i < idx.length; i++) {
+        const a = 3 * idx[i], b = 3 * idx[i % 3 === 2 ? i - 2 : i + 1];
+        extension = Math.max(extension, distance(a, b, p) - distance(a, b, rest));
+      }
+      assert.ok(extension < 0.05, `${name} in ${clip} stretched by ${extension} m`);
+    }
+    human.pose({ clip: 'idle', t: 0, time: 0 });
+    for (const v of idx) for (let i = 3 * v; i < 3 * v + 3; i++) assert.equal(p[i], rest[i]);
+  }
+});

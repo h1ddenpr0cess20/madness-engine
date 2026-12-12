@@ -1,3 +1,4 @@
+import { relaxStretch } from './human/strain.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { assemble, cross, len, Part, smooth, sub } from './human/kit.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
@@ -262,7 +263,10 @@ function garmentData(name, garment, detail, below, sex = 'male') {
     data = fitData(data, sex, { surface: true, levelHem: name === 'jacket' || name === 'jacketZipped' || name === 'tshirt' });
     const h = garment.hang ?? HANGS[name];
     if (h) data = h.ball ? wrap(data, sex, h) : hang(data, sex, h);
-    if (OUTFIT_HANGS[name]) data = fairChest(pattern, data);
+    if ((h && name !== 'bra') || name === 'tie') {
+      const closeCut = name === 'jacket' || name === 'tshirt' || name === 'jacketZipped';
+      data = fairChest(pattern, data, sex, { closeCut, sleeveless: !!h?.ball });
+    }
   }
   // How far off the skin it stands, by skin vertex, for what goes over it.
   for (const part of parts) {
@@ -1449,6 +1453,23 @@ export function createHuman(GFX, options = {}) {
   }
   const drawnOf = new WeakMap();
 
+  /** Cloth spanning both legs is pulled up on the side of a high knee.
+   * Keep the waistband fixed and leave the seated drape alone. */
+  function liftHem(m) {
+    const left = -skeleton.bone('thighL').rot[0], right = -skeleton.bone('thighR').rot[0];
+    const lift = 0.065 * smooth(0.55, 1.28, Math.max(left, right)) * smooth(0.22, 0.94, Math.abs(left - right));
+    if (!lift) return;
+    const side = left > right ? 1 : -1;
+    const up = turnBy(boneAt(skeleton, 'hips'), [0, 1, 0]);
+    const rest = m.data.position, p = m.position.array;
+    for (let v = 0; v < m.data.count; v++) {
+      if (m.data.zones[v]?.on !== 'skirtPanel') continue;
+      const i = 3 * v;
+      const d = lift * smooth(0.85, 0.49, rest[i + 1]) * smooth(-0.19, 0.19, side * rest[i]);
+      for (let a = 0; a < 3; a++) p[i + a] += up[a] * d;
+    }
+  }
+
   /**
    * What is worn over his seat kept outside what is under it. A shirt's or a
    * jacket's tail hangs from his hips (clothes.js: hangFromHips), but as he
@@ -1804,10 +1825,12 @@ export function createHuman(GFX, options = {}) {
         if (grip) clearing.forEach((S, i) => { const r = skeleton.bone(`arm${S}`).rot; for (let a = 0; a < 3; a++) r[a] = before[i][a] + (r[a] - before[i][a]) * (1 - grip); });
         skeleton.compute();
       }
-      // (Part way on to a grip, an arm between the clip's and the grip's can pass through him though each is clear: it is swung out as far as that takes.)
-      if (grip && grip < 1) {
+      // Recheck after the hierarchy has applied the shoulder correction.
+      // A bent elbow can still meet a thick lapel after the first turn.
+      for (let pass = 0; pass < (grip ? 1 : 3) && grip < 1; pass++) {
         const deep = armDepth(skeleton, clearance), inside = clearing.filter((S) => deep[S] > 0.002);
-        if (inside.length && clearArms(skeleton, clearance, skeleton.pivots, inside)) skeleton.compute();
+        if (!inside.length || !clearArms(skeleton, clearance, skeleton.pivots, inside, grip ? 0.6 : 0.16)) break;
+        skeleton.compute();
       }
     }
     // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
@@ -1821,7 +1844,13 @@ export function createHuman(GFX, options = {}) {
       m.position.needsUpdate = true;
       m.normal.needsUpdate = true;
     }
+    for (const name of ['dress', 'miniDress', 'skirt', 'miniSkirt']) {
+      const w = worn.get(name);
+      if (w) liftHem(w.mesh);
+    }
     clearTails();
+    relaxStretch(body);
+    for (const { mesh } of worn.values()) relaxStretch(mesh);
     for (const kind of ['hair', 'beard', 'brows']) {
       if (!groomed[kind] || groomed[kind].rigid) continue;
       const m = groomed[kind].mesh;

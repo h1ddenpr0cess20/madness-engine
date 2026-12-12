@@ -1,9 +1,9 @@
 import { add, caster, clamp, norm, Part, scale, smooth, sub } from './kit.js';
 import { bodyLevel } from './basemesh.js';
-import { castBody, skinWeightsAt } from './body.js';
+import { castBody } from './body.js';
 import { skinShell } from './shell.js';
 import {
-  BRIEFS, bodyDrape, bomber, box, convex, DEFAULT_OUTFIT, fill, hangFromHips, GARMENTS as BASE, GARMENTS_FEMALE as BASE_FEMALE, HEM_FRONT, inCut, JACKET, jeansShell,
+  BRIEFS, bodyDrape, bomber, box, DEFAULT_OUTFIT, fill, hangFromHips, GARMENTS as BASE, GARMENTS_FEMALE as BASE_FEMALE, HEM_FRONT, inCut, JACKET, jeansShell,
   MENS_CUT, OPEN, seated, SHIRT_Z, shoes, table, tag, WAIST, WOMENS_CUT, WRIST_D, zoneIs,
 } from './clothes.js';
 
@@ -98,20 +98,6 @@ function tank(detail, under, { hem = 0.9, loose = true, material = 'tank', name 
 
 // ———————————————————————————————————————————————— skirts
 
-const skirtBodies = new Map();
-/** How far out from the body's middle line the body (both legs bridged) reaches at height `y`, angle `th`: the cloth must stand outside it. */
-function skirtBody() {
-  if (skirtBodies.has('b')) return skirtBodies.get('b');
-  const only = zoneIs('trunk', 'leg');
-  const t = convex(fill(table(0.3, 1.06, 76, 72, (y, th) => {
-    const d = [Math.sin(th), 0, Math.cos(th)];
-    const hit = castBody([d[0] * 0.7, y, SHIRT_Z + d[2] * 0.7], [-d[0], 0, -d[2]], { far: 0.7, only });
-    return hit === null ? NaN : 0.7 - hit;
-  })));
-  skirtBodies.set('b', t);
-  return t;
-}
-
 /**
  * A skirt, hung from the hips at `top` to its hem at `hem`: bridging the legs, never inside the body, flaring
  * `flare` out for each meter below the hips. Its cloth rides on the thighs more and more toward the hem (each
@@ -120,7 +106,6 @@ function skirtBody() {
  */
 function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats = 14, material = 'dress' } = {}) {
   const part = new Part(name, material);
-  const body = skirtBody();
   const rows = Math.round(18 + 18 * detail), cols = Math.round(48 + 24 * detail);
   const R0 = (th) => 1 / Math.hypot(Math.sin(th) / 0.164, Math.cos(th) / 0.112);
   const radius = (y, th, t) => {
@@ -145,25 +130,20 @@ function skirtParts(detail, name, { top = 1.0, hem = 0.5, flare = 0.35, pleats =
     const r = radius(y, th, t) + seat - inset;
     return [Math.sin(th) * r, y + up, SHIRT_Z + Math.cos(th) * r];
   };
-  // Where it lies close to the body it takes the weights of the skin there (as all cloth does), so it moves as the
-  // skin does at the hip's crease; farther out it rides on the thighs more and more, each on its own side, the
-  // middle between them held still, so a stride or a kick lifts the skirt with the leg instead of going through it.
-  const weights = (p, t, th) => {
-    if (p[1] > 0.99) return { hips: 1 };
-    const hull = body.at(p[1], th), stand = Math.hypot(p[0], p[2] - SHIRT_Z) - hull;
-    const m = smooth(0.03, 0.14, stand);
-    const k = smooth(0, 0.25, t), sL = smooth(-0.16, 0.16, p[0]);
-    const far = { hips: 1 - k, thighL: k * sL, thighR: k * (1 - sL) };
-    if (m >= 1 || t > 0.3) return far;
-    const skin = skinWeightsAt([Math.sin(th) * hull, p[1], SHIRT_Z + Math.cos(th) * hull], { only: zoneIs('trunk', 'leg') });
-    const out = {};
-    for (const [bone, w] of Object.entries(skin)) out[bone] = w * (1 - m);
-    for (const [bone, w] of Object.entries(far)) out[bone] = (out[bone] ?? 0) + w * m;
-    return out;
+  // Anchor the top to the pelvis and transfer motion continuously over
+  // the hip crease. A fixed row cutoff makes short and long skirts snap
+  // at different heights, particularly when both thighs rotate together.
+  const weights = (p) => {
+    const front = smooth(-0.08, 0.16, p[2] - SHIRT_Z);
+    const drape = front * (0.276 + 0.064 * smooth(0.49, 0.7, p[1]));
+    const k = smooth(1.005, 0.756, p[1]) * (1 - drape);
+    const span = 0.16 + 0.14 * smooth(0.8, 0.48, p[1]);
+    const left = smooth(-span, span, p[0]);
+    return { hips: 1 - k, thighL: k * left, thighR: k * (1 - left) };
   };
   part.grid(rows + 2, cols, (i, k) => {
     const p = at(i, k), t = Math.min(1, i / rows);
-    return { p, zone: { zone: 'skirtPanel' }, uv: [k / cols, t], w: weights(p, t, (k / cols) * TAU), tint: (i > rows ? 0.6 : 1) * (1 - 0.25 * smooth(0.9, 1, t)) * (1 - 0.33 * smooth(0.04, 0.032, top - p[1])) };
+    return { p, zone: { zone: 'skirtPanel' }, uv: [k / cols, t], w: weights(p), tint: (i > rows ? 0.6 : 1) * (1 - 0.25 * smooth(0.9, 1, t)) * (1 - 0.33 * smooth(0.04, 0.032, top - p[1])) };
   });
   return [part];
 }

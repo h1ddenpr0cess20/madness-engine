@@ -1548,7 +1548,12 @@ export function bomber(open, c = MENS_CUT, o = {}) {
       const on = z.on ?? z.zone;
       if (on === 'arm') return z.d < j.cuff - OPEN;
       // (Fitted over a fitted t-shirt, it hides the shirt nearly to its hem, so the shirt never shows through the knit.)
-      if (z.zone === 'tshirt' && c.fitted) return (on === 'trunk' || on === 'leg' || on === null) && inside(z, 0.012);
+      if (z.zone === 'tshirt' && c.fitted) {
+        // The cropped denim hem curves up at the hip. Keep the base layer
+        // visible until the jacket overlaps it there.
+        const margin = j.material === 'denim' ? 0.012 + 0.045 * smooth(0.09, 0.14, Math.abs(z.sx)) : 0.012;
+        return (on === 'trunk' || on === 'leg' || on === null) && inside(z, margin);
+      }
       // (Behind his hips a shirt's tail hangs from them as the jacket does, so it is hidden nearer the hem there:
       // as he sits it is pushed out against the knit band, and would show between the band and the leather.)
       if (z.zone === 'tshirt' && seated(z.z ?? 0)) return (on === 'trunk' || on === 'leg' || on === null) && inside(z, 0.02);
