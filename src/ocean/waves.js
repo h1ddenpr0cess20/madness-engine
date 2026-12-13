@@ -104,7 +104,12 @@ export function waveSet(sea) {
  *     sea.step(dt);
  *     const { height, normal } = sea.sample(ball.x, ball.z);
  */
-export function createSea(start) {
+export function createSea(start, river = null) {
+  // As in the water shaders, taper the vertical motion over the last
+  // two metres of shallows. Measure after the horizontal carry.
+  const margin = (x, z) => Math.min(1, Math.max(0, (river.width / 2 - Math.abs(z - river.middle(x))) / Math.min(2, river.width / 2)));
+  const lift = (t) => 0.15 + 0.85 * t * t * (3 - 2 * t);
+
   const lerpAngle = (a, b, f) => a + (Math.atan2(Math.sin(b - a), Math.cos(b - a))) * f;
   let from = waveSet(start), target = from, blend = 1, over = 1;
   const now = { A: new Float64Array(COUNT), Q: new Float64Array(COUNT), k: new Float64Array(COUNT), w: new Float64Array(COUNT), dx: new Float64Array(COUNT), dz: new Float64Array(COUNT) };
@@ -212,7 +217,16 @@ export function createSea(start) {
         yz += A * k * dz * c;
       }
       // The surface's tangents along x0 and z0 are (xx, yx, xz) and (xz, yz, zz).
-      const nx = yz * xz - yx * zz, ny = xx * zz - xz * xz, nz = yx * xz - yz * xx;
+      const ny = xx * zz - xz * xz;
+      let nx = yz * xz - yx * zz, nz = yx * xz - yz * xx;
+      if (river) {
+        const t = margin(x, z), scale = lift(t);
+        // Product rule for the new height, including the slope of the bank fade.
+        const dz = Math.sign(z - river.middle(x)) * 5.1 * t * (1 - t) / Math.min(2, river.width / 2);
+        nx = nx * scale - ny * y * dz * Math.tan(river.flow(x));
+        nz = nz * scale + ny * y * dz;
+        y *= scale;
+      }
       const l = Math.hypot(nx, ny, nz) || 1;
       return { x, y, z, normal: [nx / l, ny / l, nz / l], squeeze: xx * zz - xz * xz };
     },
@@ -234,6 +248,7 @@ export function createSea(start) {
       // How fast it rises, from the waves' lift alone (the carry hardly changes it).
       let rise = 0;
       for (let i = 0; i < COUNT; i++) rise -= now.A[i] * now.w[i] * Math.cos(theta(i, x0, z0));
+      if (river) rise *= lift(margin(at.x, at.z));
       return { height: at.y, normal: at.normal, squeeze: at.squeeze, rise };
     },
 

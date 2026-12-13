@@ -37,6 +37,7 @@
  *   uDeep, uBody, uGlow, uFoam     vec3: the water
  *   uSea                           vec3: choppiness, foam, radians a pixel spans
  *   uLook                          vec3: exposure, haze a tile, a crest's height
+ *   uRiver                         vec3: half width (zero at sea), bend amplitude and frequency
  *   uFrame                         vec3: reach (the grid's radius), time, unused
  */
 
@@ -68,6 +69,7 @@ uniform vec3 uFoam;
 uniform vec3 uSea;
 uniform vec3 uLook;
 uniform vec3 uFrame;
+uniform vec3 uRiver;
 
 const float TAU = 6.2831853;
 
@@ -168,6 +170,10 @@ void main() {
   vec2 slope;
   vec3 d = waves(p, 3.0 * position.y, jac, slope);
   vec4 world = modelMatrix * vec4(p.x + d.x, d.y, p.y + d.z, 1.0);
+  if (uRiver.x > 0.0) {
+    float bank = uRiver.x - abs(world.z - uRiver.y * sin(world.x * uRiver.z));
+    world.y *= mix(0.15, 1.0, smoothstep(0.0, min(2.0, uRiver.x), bank));
+  }
   vWorld = world.xyz;
   vRest = p;
   gl_Position = projectionMatrix * viewMatrix * world;
@@ -188,6 +194,19 @@ void main() {
   vec3 d = waves(vRest, 2.0 * fp, jac, slope);
   vec3 n = normalize(vec3(slope.y * jac.z - slope.x * jac.y, jac.x * jac.y - jac.z * jac.z, slope.x * jac.z - slope.y * jac.x));
 
+  // Match the vertical taper in the vertex stage and createSea.displace.
+  float bank = 0.0;
+  float lift = 1.0;
+  if (uRiver.x > 0.0) {
+    float angle = vWorld.x * uRiver.z;
+    float offset = vWorld.z - uRiver.y * sin(angle);
+    bank = uRiver.x - abs(offset);
+    float reach = min(2.0, uRiver.x);
+    float t = clamp(bank / reach, 0.0, 1.0);
+    lift = 0.15 + 0.85 * t * t * (3.0 - 2.0 * t);
+    float dz = sign(offset) * 5.1 * t * (1.0 - t) / reach;
+    n = normalize(vec3(n.x * lift, n.y, n.z * lift) + n.y * d.y * dz * vec3(-uRiver.y * uRiver.z * cos(angle), 0.0, 1.0));
+  }
   vec3 n0 = n;
   // Ripples: a dozen short waves running with the wind, tipping the normal,
   // each fading out as a pixel grows past it.
@@ -225,8 +244,12 @@ void main() {
   col = mix(col, sky, F);
 
   // The sun's glint: sharp up close, spread wider as the pixel grows, over a sheen.
-  float shine = mix(1800.0, 90.0, smoothstep(0.0, 3.0, fp + 0.4 * uSea.x));
-  float rl = max(dot(r, L), 0.0);
+  float gloss = mix(1800.0, 90.0, smoothstep(0.0, 3.0, fp + 0.4 * uSea.x));
+  // Broaden subpixel highlights by the angular variation across the
+  // pixel. Scale their peak with the exponent to conserve brightness.
+  vec3 spread = fwidth(r);
+  float shine = 1.0 / (1.0 / gloss + min(0.025, dot(spread, spread) / 12.0));
+  float rl = clamp(dot(r, L), 0.0, 1.0);
   float glint = pow(rl, shine) * (shine * 0.01 + 0.15) + pow(rl, 24.0) * 0.08;
   col += uSunColor * glint * (0.25 + F) * (1.0 - 0.85 * uSkyShape.x);
 
@@ -236,14 +259,40 @@ void main() {
   float s1 = fbm(qc, 3);
   float s2 = fbm(qc * 2.0 + vec2(17.0, 5.0), 2);
   float edge = mix(0.6, 0.24, uSea.y);
-  // Bubbly, not flat: a finer noise eats into the caps' edges.
-  float bubbles = noised(qc * 8.0 + vec2(3.0, 11.0), 2048.0).x;
-  float cap = smoothstep(edge - 0.05, edge + 0.3, b + 0.22 * (s1 - 0.5)) * step(0.001, uSea.y);
-  cap *= smoothstep(0.15, 0.55, bubbles + cap * 0.5);
-  float lace = (1.0 - smoothstep(0.0, 0.025, abs(s2 - 0.5))) * smoothstep(edge - 0.12, edge + 0.05, b) * uSea.y * 0.6
-             * (1.0 - smoothstep(0.15, 0.9, fp));
-  float foam = clamp(cap + lace, 0.0, 1.0);
-  vec3 foamLit = uFoam * (ambient * 0.9 + uSunColor * backlit * (0.15 + 0.6 * max(dot(n, L), 0.0)) + 0.04);
+  // Bend the foam into strands. Integer rotations preserve the 256-cell
+  // wrap of qc along both axes without exposing the square noise lattice.
+  vec2 p = qc + 0.36 * (vec2(s2, s1) - vec2(0.4));
+  vec2 strand = vec2(5.0 * p.x + 3.0 * p.y, 5.0 * p.y - 3.0 * p.x);
+  vec2 swirl = vec2(11.0 * p.x - 8.0 * p.y, 11.0 * p.y + 8.0 * p.x);
+  // The surface can span many more cells per pixel at grazing angles
+  // or on a compressed crest. Filter each band in screen space.
+  float span = length(fwidth(p));
+  float coarse = 1.0 - smoothstep(0.25, 0.80, span * 5.83);
+  float fine = 1.0 - smoothstep(0.20, 0.70, span * 13.60);
+  float folds = (noised(strand, 256.0).x - 0.5) * coarse;
+  float bubbles = (noised(swirl + vec2(folds, -folds) * 0.85, 256.0).x - 0.5) * fine;
+  float froth = 0.5 + 0.64 * folds + 0.36 * bubbles;
+  float pressure = b - edge + 0.24 * (s1 - 0.44) + 0.30 * (froth - 0.5);
+  float aa = min(0.30, 0.65 * fwidth(pressure));
+  float cap = smoothstep(-0.06 - aa, 0.34 + aa, pressure) * smoothstep(0.0, 0.1, uSea.y);
+  // Thin filaments around the open patches lose contrast as their
+  // projected width drops below a pixel.
+  float field = s2 + 0.22 * folds + 0.10 * bubbles;
+  float width = 0.038 + 0.65 * fwidth(field);
+  float lace = (1.0 - smoothstep(0.0, width, abs(field - 0.45))) * (0.038 / width);
+  float trail = smoothstep(-0.21 - aa, 0.14 + aa, pressure) * uSea.y
+              * (0.36 * lace + 0.32 * smoothstep(0.43, 0.74, field)) * coarse;
+  float foam = clamp(cap * (0.46 + 0.54 * froth) + trail, 0.0, 1.0);
+
+  if (uRiver.x > 0.0) {
+    // Follow the displaced surface up the wet slope. The channel stays
+    // fixed in world space while foam travels with the current.
+    float shallow = 1.0 - smoothstep(0.0, min(4.0, uRiver.x * 0.55), bank);
+    float wash = 1.0 - smoothstep(0.04, 0.35 + s1 * 1.25, bank);
+    col = mix(col, (vec3(0.32, 0.36, 0.13) + uGlow * 0.36) * lit, shallow * (0.62 + 0.3 * s1));
+    foam = max(foam * lift, wash * smoothstep(0.24, 0.68, field) * (0.55 + 0.45 * coarse) * (0.02 + 0.34 * uSea.y));
+  }
+  vec3 foamLit = uFoam * (ambient * 0.9 + uSunColor * backlit * (0.12 + 0.42 * max(dot(n, L), 0.0)) + 0.04);
   col = mix(col, foamLit, foam);
 
   // Into the haze, all of it by the grid's edge.
@@ -377,7 +426,11 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) world: vec3f,
   // position.y is how far apart the grid's points are here.
   let p = position.xz;
   let s = waves(p, 3.0 * position.y);
-  let world = object.modelMatrix * vec4f(p.x + s.o.x, s.o.y, p.y + s.o.z, 1.0);
+  var world = object.modelMatrix * vec4f(p.x + s.o.x, s.o.y, p.y + s.o.z, 1.0);
+  if (material.uRiver.x > 0.0) {
+    let bank = material.uRiver.x - abs(world.z - material.uRiver.y * sin(world.x * material.uRiver.z));
+    world.y *= mix(0.15, 1.0, smoothstep(0.0, min(2.0, material.uRiver.x), bank));
+  }
   var out: Varyings;
   out.world = world.xyz;
   out.rest = p;
@@ -397,6 +450,19 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) world: vec3f,
   let slope = s.slope;
   var n = normalize(vec3f(slope.y * jac.z - slope.x * jac.y, jac.x * jac.y - jac.z * jac.z, slope.x * jac.z - slope.y * jac.x));
 
+  // Match the vertical taper in the vertex stage and createSea.displace.
+  var bank = 0.0;
+  var lift = 1.0;
+  if (material.uRiver.x > 0.0) {
+    let angle = in.world.x * material.uRiver.z;
+    let offset = in.world.z - material.uRiver.y * sin(angle);
+    bank = material.uRiver.x - abs(offset);
+    let reach = min(2.0, material.uRiver.x);
+    let t = clamp(bank / reach, 0.0, 1.0);
+    lift = 0.15 + 0.85 * t * t * (3.0 - 2.0 * t);
+    let dz = sign(offset) * 5.1 * t * (1.0 - t) / reach;
+    n = normalize(vec3f(n.x * lift, n.y, n.z * lift) + n.y * s.o.y * dz * vec3f(-material.uRiver.y * material.uRiver.z * cos(angle), 0.0, 1.0));
+  }
   let n0 = n;
   // Ripples: a dozen short waves running with the wind, tipping the normal,
   // each fading out as a pixel grows past it.
@@ -435,8 +501,12 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) world: vec3f,
   col = mix(col, sky, F);
 
   // The sun's glint: sharp up close, spread wider as the pixel grows, over a sheen.
-  let shine = mix(1800.0, 90.0, smoothstep(0.0, 3.0, fp + 0.4 * material.uSea.x));
-  let rl = max(dot(r, L), 0.0);
+  let gloss = mix(1800.0, 90.0, smoothstep(0.0, 3.0, fp + 0.4 * material.uSea.x));
+  // Broaden subpixel highlights by the angular variation across the
+  // pixel. Scale their peak with the exponent to conserve brightness.
+  let spread = fwidth(r);
+  let shine = 1.0 / (1.0 / gloss + min(0.025, dot(spread, spread) / 12.0));
+  let rl = clamp(dot(r, L), 0.0, 1.0);
   let glint = pow(rl, shine) * (shine * 0.01 + 0.15) + pow(rl, 24.0) * 0.08;
   col += material.uSunColor * glint * (0.25 + F) * (1.0 - 0.85 * material.uSkyShape.x);
 
@@ -446,14 +516,40 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) world: vec3f,
   let s1 = fbm(qc, 3);
   let s2 = fbm(qc * 2.0 + vec2f(17.0, 5.0), 2);
   let edge = mix(0.6, 0.24, material.uSea.y);
-  // Bubbly, not flat: a finer noise eats into the caps' edges.
-  let bubbles = noised(qc * 8.0 + vec2f(3.0, 11.0), 2048.0).x;
-  var cap = smoothstep(edge - 0.05, edge + 0.3, b + 0.22 * (s1 - 0.5)) * step(0.001, material.uSea.y);
-  cap *= smoothstep(0.15, 0.55, bubbles + cap * 0.5);
-  let lace = (1.0 - smoothstep(0.0, 0.025, abs(s2 - 0.5))) * smoothstep(edge - 0.12, edge + 0.05, b) * material.uSea.y * 0.6
-           * (1.0 - smoothstep(0.15, 0.9, fp));
-  let foam = clamp(cap + lace, 0.0, 1.0);
-  let foamLit = material.uFoam * (ambient * 0.9 + material.uSunColor * backlit * (0.15 + 0.6 * max(dot(n, L), 0.0)) + 0.04);
+  // Bend the foam into strands. Integer rotations preserve the 256-cell
+  // wrap of qc along both axes without exposing the square noise lattice.
+  let p = qc + 0.36 * (vec2f(s2, s1) - vec2f(0.4));
+  let strand = vec2f(5.0 * p.x + 3.0 * p.y, 5.0 * p.y - 3.0 * p.x);
+  let swirl = vec2f(11.0 * p.x - 8.0 * p.y, 11.0 * p.y + 8.0 * p.x);
+  // The surface can span many more cells per pixel at grazing angles
+  // or on a compressed crest. Filter each band in screen space.
+  let span = length(fwidth(p));
+  let coarse = 1.0 - smoothstep(0.25, 0.80, span * 5.83);
+  let fine = 1.0 - smoothstep(0.20, 0.70, span * 13.60);
+  let folds = (noised(strand, 256.0).x - 0.5) * coarse;
+  let bubbles = (noised(swirl + vec2f(folds, -folds) * 0.85, 256.0).x - 0.5) * fine;
+  let froth = 0.5 + 0.64 * folds + 0.36 * bubbles;
+  let pressure = b - edge + 0.24 * (s1 - 0.44) + 0.30 * (froth - 0.5);
+  let aa = min(0.30, 0.65 * fwidth(pressure));
+  let cap = smoothstep(-0.06 - aa, 0.34 + aa, pressure) * smoothstep(0.0, 0.1, material.uSea.y);
+  // Thin filaments around the open patches lose contrast as their
+  // projected width drops below a pixel.
+  let field = s2 + 0.22 * folds + 0.10 * bubbles;
+  let width = 0.038 + 0.65 * fwidth(field);
+  let lace = (1.0 - smoothstep(0.0, width, abs(field - 0.45))) * (0.038 / width);
+  let trail = smoothstep(-0.21 - aa, 0.14 + aa, pressure) * material.uSea.y
+              * (0.36 * lace + 0.32 * smoothstep(0.43, 0.74, field)) * coarse;
+  var foam = clamp(cap * (0.46 + 0.54 * froth) + trail, 0.0, 1.0);
+
+  if (material.uRiver.x > 0.0) {
+    // Follow the displaced surface up the wet slope. The channel stays
+    // fixed in world space while foam travels with the current.
+    let shallow = 1.0 - smoothstep(0.0, min(4.0, material.uRiver.x * 0.55), bank);
+    let wash = 1.0 - smoothstep(0.04, 0.35 + s1 * 1.25, bank);
+    col = mix(col, (vec3f(0.32, 0.36, 0.13) + material.uGlow * 0.36) * lit, shallow * (0.62 + 0.3 * s1));
+    foam = max(foam * lift, wash * smoothstep(0.24, 0.68, field) * (0.55 + 0.45 * coarse) * (0.02 + 0.34 * material.uSea.y));
+  }
+  let foamLit = material.uFoam * (ambient * 0.9 + material.uSunColor * backlit * (0.12 + 0.42 * max(dot(n, L), 0.0)) + 0.04);
   col = mix(col, foamLit, foam);
 
   // Into the haze, all of it by the grid's edge.

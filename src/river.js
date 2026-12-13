@@ -4,12 +4,16 @@
  * muddy slope out of the water, then rolling grass) that are laid again
  * around whatever they follow as it goes.
  *
- *     const river = createRiver(GFX, scene, { width: 28, snake: 0.4, current: 0.6 });
+ *     const preset = riverOf(RIVERS.stream);
+ *     const river = createRiver(GFX, scene, preset);
+ *     const ocean = createOcean(GFX, { river, sea: { ...preset.sea, wind: river.flow(0) } });
+ *     ocean.sea.run = preset.run;
+ *     scene.add(ocean.group);
  *     // every frame:
  *     river.place(ball.x);                    // the banks, around the float
  *     river.carry(ball, dt);                  // the current takes it along
  *     river.keep(ball);                       // the banks turn it back into the stream
- *     river.flow(ball.x);                     // the way the water runs there, for the sea's wind
+ *     ocean.update(dt);                       // waves carried by the current near the float
  *
  * `width`, `snake` and `current` can be changed at any time.
  */
@@ -35,8 +39,9 @@ export function riverOf(wild) {
     current: 0.3 + 6 * w ** 1.5,
     sea: {
       ...RIVER_SEA,
-      longest: 3 + 4 * w, height: 0.02 + 0.28 * w * w, choppy: 0.2 + 0.65 * w,
-      spread: 0.2 + 0.9 * w, foam: Math.max(0, w - 0.35) * 1.55,
+      // Keep fast water short and broken up across the channel.
+      longest: 3 + 1.8 * w, height: 0.02 + 0.145 * w * w, choppy: 0.2 + 0.52 * w,
+      spread: 0.2 + 1.4 * w, foam: Math.max(0, w - 0.35) * 1.55,
     },
     // How far the waves run on their own through the water: hardly at all on a canal, standing and breaking in rapids.
     run: 0.15 + 0.35 * w,
@@ -45,11 +50,16 @@ export function riverOf(wild) {
 
 const BEND = 60, SEG = 3, ALONG = 400, ACROSS = 22, REACH = 3000;
 
+const offsets = [-1.5, -0.5, -0.16];
+for (let j = 3; j <= ACROSS; j++) offsets.push(REACH * ((j - 3) / (ACROSS - 3)) ** 4);
+
 const lump = (x, z) => Math.sin(x * 0.11 + z * 0.07) * 0.6 + Math.sin(x * 0.031 - z * 0.13) * 0.9 + Math.sin(x * 0.53 + z * 0.41) * 0.12;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 export function createRiver(GFX, scene, { width = 28, snake = 0.4, current = 0.6 } = {}) {
-  const river = { width, snake, current };
+  const river = { width, snake, current, focus: 0 };
+  // The same channel used by the water shader, bank mesh and floats.
+  river.channel = () => [river.width / 2, river.snake * 30, 1 / BEND];
   const middle = (river.middle = (x) => river.snake * 30 * Math.sin(x / BEND));
   const slope = (x) => ((river.snake * 30) / BEND) * Math.cos(x / BEND);
   river.flow = (x) => Math.atan(slope(x));
@@ -66,11 +76,16 @@ export function createRiver(GFX, scene, { width = 28, snake = 0.4, current = 0.6
     body.vz += (uz - body.vz) * f;
   };
   river.keep = (body) => {
-    const edge = river.width / 2 - (body.r ?? 0), off = body.z - middle(body.x);
+    const edge = Math.max(0, river.width / 2 - (body.r ?? 0)), off = body.z - middle(body.x);
     if (Math.abs(off) > edge) {
       body.z = middle(body.x) + Math.sign(off) * edge;
       // Bounced back off the bank, if it was going into it.
-      if (body.vz * off > 0) body.vz *= -0.4;
+      const m = slope(body.x), outward = body.vz - m * body.vx;
+      if (outward * off > 0) {
+        const impulse = 1.4 * outward / (1 + m * m);
+        body.vx += m * impulse;
+        body.vz -= impulse;
+      }
     }
   };
 
@@ -85,7 +100,7 @@ export function createRiver(GFX, scene, { width = 28, snake = 0.4, current = 0.6
     for (let i = 0; i < ALONG; i++) {
       for (let j = 0; j < ACROSS; j++) {
         const a = i * (ACROSS + 1) + j, b = a + ACROSS + 1;
-        if (side > 0) index.push(a, b, a + 1, b, b + 1, a + 1);
+        if (side < 0) index.push(a, b, a + 1, b, b + 1, a + 1);
         else index.push(a, a + 1, b, b, a + 1, b + 1);
       }
     }
@@ -100,6 +115,7 @@ export function createRiver(GFX, scene, { width = 28, snake = 0.4, current = 0.6
   const tint = new GFX.Color();
   let laid = null;
   river.place = (x0) => {
+    river.focus = x0;
     const start = Math.round(x0 / SEG) * SEG;
     const key = `${start}|${river.width}|${river.snake}`;
     if (key === laid) return;
@@ -114,16 +130,22 @@ export function createRiver(GFX, scene, { width = 28, snake = 0.4, current = 0.6
         const u = (i / ALONG) * 2 - 1;
         const apart = Math.max(1 / 8, ((6 * REACH) / ALONG) * u * u);
         const grid = 2 ** Math.ceil(Math.log2(apart));
-        const x = Math.round((start + Math.sign(u) * REACH * Math.abs(u) ** 3) / grid) * grid, a = Math.atan(slope(x));
-        const nx = -Math.sin(a) * side, nz = Math.cos(a) * side;
+        const x = Math.round((start + Math.sign(u) * REACH * Math.abs(u) ** 3) / grid) * grid;
+        const edge = middle(x) + side * river.width / 2;
+        const relief = lump(x, edge) * 0.38 + 0.09 * Math.sin(x * 1.9 + side);
         for (let j = 0; j <= ACROSS; j++) {
-          const d = REACH * (j / ACROSS) ** 3 - 1.5;
-          const px = x + nx * (river.width / 2 + d), pz = middle(x) + nz * (river.width / 2 + d);
-          const rise = clamp01((d + 1.5) / 3);
-          const y = -1.4 + 3.6 * rise * rise * (3 - 2 * rise) + lump(px, pz) * 0.5 * clamp01(d / 10);
+          // Spend the first rows on the wet margin. The zero row meets
+          // still water exactly where keep() and water() put the bank.
+          const d = offsets[j];
+          const px = x, pz = edge + side * d;
+          const rise = 1 - Math.exp(-Math.abs(d) * (0.62 + relief * 0.23));
+          const y = d < 0 ? d * 1.4 : rise * (2.2 + relief) + lump(px, pz) * 0.65 * clamp01(d / 8);
           const k = (i * (ACROSS + 1) + j) * 3;
           pos[k] = px; pos[k + 1] = y; pos[k + 2] = pz;
-          tint.copy(MUD).lerp(GRASS, clamp01((d - 0.5) / 2.5)).lerp(DRY, clamp01(lump(px * 1.7, pz * 1.7) * 0.4 + 0.2));
+          const grass = clamp01((d - 0.58 + relief) / 1.1);
+          const patch = lump(px * 1.7, pz * 1.7);
+          tint.copy(MUD).lerp(GRASS, grass).lerp(DRY, grass * clamp01(patch * 0.4 + 0.2));
+          tint.multiplyScalar((0.36 + 0.64 * clamp01(y / 0.48)) * (1 + 0.19 * patch));
           col[k] = tint.r; col[k + 1] = tint.g; col[k + 2] = tint.b;
         }
       }
