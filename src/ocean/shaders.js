@@ -37,6 +37,7 @@
  *   uDeep, uBody, uGlow, uFoam     vec3: the water
  *   uSea                           vec3: choppiness, foam, radians a pixel spans
  *   uLook                          vec3: exposure, haze a tile, a crest's height
+ *   uRiver                         vec3: half width (zero at sea), bend amplitude and frequency
  *   uFrame                         vec3: reach (the grid's radius), time, unused
  */
 
@@ -68,6 +69,7 @@ uniform vec3 uFoam;
 uniform vec3 uSea;
 uniform vec3 uLook;
 uniform vec3 uFrame;
+uniform vec3 uRiver;
 
 const float TAU = 6.2831853;
 
@@ -238,12 +240,31 @@ void main() {
   float edge = mix(0.6, 0.24, uSea.y);
   // Bubbly, not flat: a finer noise eats into the caps' edges.
   float bubbles = noised(qc * 8.0 + vec2(3.0, 11.0), 2048.0).x;
+  float detail = 1.0 - smoothstep(0.06, 0.42, fp);
+  float grain = noised(qc * 32.0, 8192.0).x;
+  float fine = 1.0 - smoothstep(0.018, 0.10, fp);
+  float froth = mix(0.5, bubbles, detail) + (grain - 0.5) * 0.65 * fine;
   float cap = smoothstep(edge - 0.05, edge + 0.3, b + 0.22 * (s1 - 0.5)) * step(0.001, uSea.y);
-  cap *= smoothstep(0.15, 0.55, bubbles + cap * 0.5);
+  cap *= smoothstep(0.15, 0.55, froth + cap * 0.5);
   float lace = (1.0 - smoothstep(0.0, 0.025, abs(s2 - 0.5))) * smoothstep(edge - 0.12, edge + 0.05, b) * uSea.y * 0.6
              * (1.0 - smoothstep(0.15, 0.9, fp));
-  float foam = clamp(cap + lace, 0.0, 1.0);
-  vec3 foamLit = uFoam * (ambient * 0.9 + uSunColor * backlit * (0.15 + 0.6 * max(dot(n, L), 0.0)) + 0.04);
+  // Thin trails around breaking crests. Dissolve the fine texture
+  // before individual bubbles become smaller than a pixel.
+  float trail = smoothstep(edge - 0.22, edge + 0.08, b)
+              * smoothstep(0.56, 0.86, s2 + 0.48 * froth) * uSea.y * 0.58;
+  float foam = clamp(cap * smoothstep(0.04, 0.68, froth) + lace + trail, 0.0, 1.0);
+
+  if (uRiver.x > 0.0) {
+    // Follow the displaced surface up the wet slope. The channel stays
+    // fixed in world space while foam travels with the current.
+    float center = uRiver.y * sin(vWorld.x * uRiver.z);
+    float bank = uRiver.x - abs(vWorld.z - center) + vWorld.y * 0.72;
+    float shallow = 1.0 - smoothstep(0.0, min(4.0, uRiver.x * 0.55), bank);
+    float wash = 1.0 - smoothstep(0.04, 0.35 + s1 * 1.25, bank);
+    col = mix(col, (vec3(0.32, 0.36, 0.13) + uGlow * 0.36) * lit, shallow * (0.62 + 0.3 * s1));
+    foam = max(foam, wash * smoothstep(0.46, 0.86, s2 + froth * 0.46) * (0.03 + 0.62 * uSea.y));
+  }
+  vec3 foamLit = uFoam * (ambient * 0.9 + uSunColor * backlit * (0.12 + 0.42 * max(dot(n, L), 0.0)) + 0.04);
   col = mix(col, foamLit, foam);
 
   // Into the haze, all of it by the grid's edge.
@@ -448,12 +469,31 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) world: vec3f,
   let edge = mix(0.6, 0.24, material.uSea.y);
   // Bubbly, not flat: a finer noise eats into the caps' edges.
   let bubbles = noised(qc * 8.0 + vec2f(3.0, 11.0), 2048.0).x;
+  let detail = 1.0 - smoothstep(0.06, 0.42, fp);
+  let grain = noised(qc * 32.0, 8192.0).x;
+  let fine = 1.0 - smoothstep(0.018, 0.10, fp);
+  let froth = mix(0.5, bubbles, detail) + (grain - 0.5) * 0.65 * fine;
   var cap = smoothstep(edge - 0.05, edge + 0.3, b + 0.22 * (s1 - 0.5)) * step(0.001, material.uSea.y);
-  cap *= smoothstep(0.15, 0.55, bubbles + cap * 0.5);
+  cap *= smoothstep(0.15, 0.55, froth + cap * 0.5);
   let lace = (1.0 - smoothstep(0.0, 0.025, abs(s2 - 0.5))) * smoothstep(edge - 0.12, edge + 0.05, b) * material.uSea.y * 0.6
            * (1.0 - smoothstep(0.15, 0.9, fp));
-  let foam = clamp(cap + lace, 0.0, 1.0);
-  let foamLit = material.uFoam * (ambient * 0.9 + material.uSunColor * backlit * (0.15 + 0.6 * max(dot(n, L), 0.0)) + 0.04);
+  // Thin trails around breaking crests. Dissolve the fine texture
+  // before individual bubbles become smaller than a pixel.
+  let trail = smoothstep(edge - 0.22, edge + 0.08, b)
+              * smoothstep(0.56, 0.86, s2 + 0.48 * froth) * material.uSea.y * 0.58;
+  var foam = clamp(cap * smoothstep(0.04, 0.68, froth) + lace + trail, 0.0, 1.0);
+
+  if (material.uRiver.x > 0.0) {
+    // Follow the displaced surface up the wet slope. The channel stays
+    // fixed in world space while foam travels with the current.
+    let center = material.uRiver.y * sin(in.world.x * material.uRiver.z);
+    let bank = material.uRiver.x - abs(in.world.z - center) + in.world.y * 0.72;
+    let shallow = 1.0 - smoothstep(0.0, min(4.0, material.uRiver.x * 0.55), bank);
+    let wash = 1.0 - smoothstep(0.04, 0.35 + s1 * 1.25, bank);
+    col = mix(col, (vec3f(0.32, 0.36, 0.13) + material.uGlow * 0.36) * lit, shallow * (0.62 + 0.3 * s1));
+    foam = max(foam, wash * smoothstep(0.46, 0.86, s2 + froth * 0.46) * (0.03 + 0.62 * material.uSea.y));
+  }
+  let foamLit = material.uFoam * (ambient * 0.9 + material.uSunColor * backlit * (0.12 + 0.42 * max(dot(n, L), 0.0)) + 0.04);
   col = mix(col, foamLit, foam);
 
   // Into the haze, all of it by the grid's edge.

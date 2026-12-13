@@ -99,10 +99,12 @@ const waterItems = () => [
     id: `water/river/${name}`, category: 'Water', group: 'river', name: `River · ${name}`, source: 'river.js', kind: 'object',
     build({ stage }) {
       const group = new GFX.Group();
-      const { sea } = riverOf(wild);
-      const ocean = createOcean(GFX, { sea, sky: 'noon', reach: 600, rings: 120, segments: 160 });
+      const preset = riverOf(wild);
+      const river = createRiver(GFX, group, preset);
+      const sea = { ...preset.sea, wind: river.flow(0) };
+      const ocean = createOcean(GFX, { sea, river, sky: 'noon', reach: 600, rings: 120, segments: 160 });
       group.add(ocean.group);
-      const river = createRiver(GFX, group, { width: 20, snake: 0.4, current: 0.6 });
+      ocean.sea.run = preset.run;
       river.place(0);
       if (stage) ocean.dress(stage);
       const tick = ticker();

@@ -41,13 +41,14 @@ const RIPPLES = Array.from({ length: 12 }, (_, i) => {
  * @param options
  *   - `sea`: a sea state (`SEAS`, by name or as one of your own)
  *   - `sky`: a sky (`SKIES`, by name or your own)
+ *   - `river`: optional createRiver instance. Its banks shade the shallows and its current carries the waves at river.place(x).
  *   - `reach`: how far the water goes, in tiles (1400)
  *   - `rings`, `segments`: the grid, out from the camera and round it (200, 256)
  *   - `exposure`: how bright the water and sky are drawn (1)
  *   - `roomEvery`: how often, at most, what shiny things reflect is repainted as the sky changes, in seconds (0.5)
  * @returns { group, water, dome, sea, light, sky, exposure, setSea, setSky, dress, update }
  */
-export function createOcean(GFX, { sea = 'breeze', sky = 'noon', reach = 1400, rings = 200, segments = 256, exposure = 1, roomEvery = 0.5 } = {}) {
+export function createOcean(GFX, { sea = 'breeze', sky = 'noon', river = null, reach = 1400, rings = 200, segments = 256, exposure = 1, roomEvery = 0.5 } = {}) {
   const seaOf = (s) => (typeof s === 'string' ? SEAS[s] : s);
   const skyOf = (s) => (typeof s === 'string' ? SKIES[s] : s);
   const running = createSea(seaOf(sea));
@@ -55,7 +56,7 @@ export function createOcean(GFX, { sea = 'breeze', sky = 'noon', reach = 1400, r
   const uniforms = {};
   for (const name of ['uA', 'uQ', 'uK', 'uDX', 'uDZ', 'uPhase', 'uR1', 'uR2', 'uR3']) uniforms[name] = { value: new GFX.Matrix4() };
   for (const name of ['uNoiseC', 'uCloudShift', 'uWind']) uniforms[name] = { value: new GFX.Vector2() };
-  for (const name of ['uSun', 'uSunColor', 'uZenith', 'uHorizon', 'uCloud', 'uSkyShape', 'uDeep', 'uBody', 'uGlow', 'uFoam', 'uSea', 'uLook', 'uFrame']) {
+  for (const name of ['uSun', 'uSunColor', 'uZenith', 'uHorizon', 'uCloud', 'uSkyShape', 'uDeep', 'uBody', 'uGlow', 'uFoam', 'uSea', 'uLook', 'uFrame', 'uRiver']) {
     uniforms[name] = { value: new GFX.Vector3() };
   }
 
@@ -155,6 +156,7 @@ export function createOcean(GFX, { sea = 'breeze', sky = 'noon', reach = 1400, r
 
     /** Moves the sea and the sky on by `dt` seconds. */
     update(dt) {
+      if (river) running.current = river.water(river.focus, river.middle(river.focus));
       running.step(dt);
       // The ripples run with the wind, and with the water if it runs; so do the foam's streaks.
       turnRipples();
@@ -246,6 +248,7 @@ export function createOcean(GFX, { sea = 'breeze', sky = 'noon', reach = 1400, r
     const pixels = renderer?.domElement?.height || 900;
     set3('uSea', [running.choppy, running.foam, (camera.fov * Math.PI) / 180 / pixels]);
     set3('uLook', [ocean.exposure, Math.max(light.haze, 3 / reach), crest]);
+    if (river) set3('uRiver', river.channel());
     set3('uFrame', [reach, t % 3600, 0]);
   };
   // The dome is drawn first, so it sets up for both.
