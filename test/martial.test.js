@@ -26,8 +26,8 @@ const rots = (k) => k.pose.flatMap((p) => [...p.rot, ...p.move]);
 
 test('the fighting vocabulary is listed', () => {
   assert.ok(CLIPS.includes('stance') && CLIPS.includes('bow'));
-  for (const s of ['boxing', 'karate', 'horse', 'crane', 'muaythai', 'taekwondo', 'fencing', 'kendo', 'hasso', 'waki', 'gedan', 'taiji', 'tiger', 'cat', 'wingchun', 'beckon', 'seiza', 'jodan', 'iai', 'batter']) assert.ok(STANCES.includes(s), s);
-  for (const m of ['jab', 'cross', 'hook', 'uppercut', 'elbow', 'palm', 'shuto', 'front-kick', 'roundhouse', 'side-kick', 'knee', 'back-kick', 'rising', 'sweep', 'lunge', 'parry', 'riposte', 'whirl', 'chain-punch', 'tiger-claw', 'crane-strike', 'sweep-kick', 'high-block', 'low-block', 'nukitsuke', 'chiburi', 'noto', 'men', 'swing', 'bunt']) assert.ok(MOVES.includes(m), m);
+  for (const s of ['boxing', 'karate', 'horse', 'crane', 'muaythai', 'taekwondo', 'fencing', 'kendo', 'hasso', 'waki', 'gedan', 'taiji', 'tiger', 'cat', 'wingchun', 'beckon', 'seiza', 'jodan', 'iai', 'batter', 'krav', 'fence', 'jkd', 'ginga', 'wrestling', 'sumo']) assert.ok(STANCES.includes(s), s);
+  for (const m of ['jab', 'cross', 'hook', 'uppercut', 'elbow', 'palm', 'shuto', 'front-kick', 'roundhouse', 'side-kick', 'knee', 'back-kick', 'rising', 'sweep', 'lunge', 'parry', 'riposte', 'whirl', 'chain-punch', 'tiger-claw', 'crane-strike', 'sweep-kick', 'high-block', 'low-block', 'nukitsuke', 'chiburi', 'noto', 'men', 'swing', 'bunt', 'hammerfist', 'groin-kick', 'burst', 'headbutt', 'teep', 'slip', 'weave', 'superman', 'backfist', 'axe-kick', 'straight-lead', 'stop-kick', 'meia-lua', 'esquiva', 'sprawl', 'shoot', 'shiko', 'tsuppari']) assert.ok(MOVES.includes(m), m);
   assert.deepEqual([...BLADE_MOVES].sort(), ['bunt', 'chiburi', 'lunge', 'men', 'noto', 'nukitsuke', 'parry', 'riposte', 'rising', 'sweep', 'swing', 'whirl']);
   assert.deepEqual(Object.keys(BOWS), Object.keys(BOW_DATA));
   assert.ok(BOWS.zarei, 'the kneeling bow');
@@ -261,4 +261,33 @@ test('the batter\'s wrists stay wrists: neither hand folds far back on its forea
     for (let i = 0; i <= 40; i++) { man.pose({ clip: 'attack', t: i / 40, time: 0 }); worst.push([move, i / 40, fold('R'), fold('L')]); }
   }
   for (const [what, t, r, l] of worst) assert.ok(Math.max(r, l) < 48, `${what}@${t}: the wrist folds ${Math.max(r, l).toFixed(0)}° (right ${r.toFixed(0)}°, left ${l.toFixed(0)}°)`);
+});
+
+test('the training program: Krav Maga and the rest do what they say, a foot always on the floor', () => {
+  const at = (attack, t, sex = 'male') => posed(sex, { clip: 'attack', t, time: 0 }, { attack });
+  const pt = (k, bone) => k.point(bone, k.pivots[k.index.get(bone)]);
+  for (const sex of ['male', 'female']) {
+    for (const move of ['hammerfist', 'groin-kick', 'burst', 'headbutt', 'teep', 'slip', 'weave', 'superman', 'backfist', 'axe-kick', 'straight-lead', 'stop-kick', 'meia-lua', 'esquiva', 'sprawl', 'shoot', 'shiko', 'tsuppari']) {
+      for (let i = 0; i <= 20; i++) assert.ok(Math.abs(Math.min(...soles(at(move, i / 20, sex)))) < 0.003, `${sex} ${move}@${i / 20}: a foot on the floor`);
+    }
+  }
+  // The kicks leave the floor: the groin kick and the teep to the middle, the axe kick and the half moon high.
+  for (const [move, t, high] of [['groin-kick', 0.4, 0.28], ['teep', 0.42, 0.5], ['axe-kick', 0.38, 1.0], ['meia-lua', 0.5, 0.9], ['shiko', 0.4, 0.3], ['stop-kick', 0.4, 0.1]]) {
+    assert.ok(Math.max(...soles(at(move, t))) > high, `${move}: the foot is up (${Math.max(...soles(at(move, t))).toFixed(2)} m)`);
+  }
+  // The hammerfist is raised above the head and brought down to the chest.
+  const up = at('hammerfist', 0.22), down = at('hammerfist', 0.42);
+  assert.ok(pt(up, 'handR')[1] > pt(up, 'head')[1], 'the hammer is raised over the head');
+  assert.ok(pt(down, 'handR')[1] < pt(up, 'handR')[1] - 0.25, 'and comes down to the chest');
+  // The burst: the rear fist reaches while the lead forearm stands up beside the head.
+  const b = at('burst', 0.4), still = at('burst', 0);
+  assert.ok(pt(b, 'handR')[2] - pt(still, 'handR')[2] > 0.3, 'the counter punch goes out');
+  assert.ok(pt(b, 'handL')[1] > pt(b, 'foreL')[1] + 0.15, 'the defending forearm is upright');
+  // The evasions take the head down and away.
+  for (const [move, t] of [['slip', 0.35], ['weave', 0.42], ['esquiva', 0.42], ['sprawl', 0.4], ['shoot', 0.45]]) {
+    assert.ok(pt(at(move, t), 'head')[1] < pt(at(move, 0), 'head')[1] - 0.08, `${move}: the head goes down`);
+  }
+  // The straight lead and the shoot close the distance.
+  assert.ok(pt(at('straight-lead', 0.3), 'hips')[2] > pt(at('straight-lead', 0), 'hips')[2] + 0.1, 'the straight lead steps in');
+  assert.ok(pt(at('shoot', 0.45), 'hips')[2] > pt(at('shoot', 0), 'hips')[2] + 0.25, 'the shot penetrates');
 });

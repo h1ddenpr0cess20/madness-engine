@@ -603,6 +603,8 @@ they were the frame before, so they move smoothly (`people/human/carry.js`).
 
 ![Thirty-six poses: boxing, kung fu, karate, kendo, iaido and dance](i-know-kung-fu.png)
 
+![Krav Maga, Jeet Kune Do, capoeira, wrestling, sumo and more, on the human and the robot](i-know-krav-maga.png)
+
 `people/human/martial.js` is the human's martial vocabulary: stances to stand in, moves to make from
 them, and a bow. They are written as absolute poses of the rig's own bones, laid over each other, so a
 move leaves from its stance and ends in it, and one flows into the next.
@@ -634,6 +636,13 @@ man.pose({ clip: 'attack', t, attack: 'thrust', stance: 'kendo', from: { clip: '
   the point at the throat), `hasso` (the blade upright by the shoulder), `jodan` (held high above the head),
   `waki` (the blade hidden behind the hip), `gedan` (the point low) and `iai` (crouched to draw, the other
   hand on the scabbard).
+- Krav Maga: `krav` (the fighting stance: square enough to hit with either hand, the knees soft, the open hands
+  up before the face) and `fence` (the passive stance: upright, the palms raised as if talking a fight down, the
+  feet already set).
+- Jeet Kune Do: `jkd` (narrow, bladed and bouncing, the lead hand low; `style.lead: 'R'` puts the strong side forward).
+- Capoeira: `ginga` (low and wide, the rear arm across the face, the trunk always swaying).
+- Grappling: `wrestling` (crouched, the hips back, the head up, the hands out to hand-fight) and `sumo` (the feet
+  very wide and turned out, the knees pressed out over them, the hands at the knees).
 - `seiza`: kneeling, sat back on the heels, the hands on the thighs.
 - With a baseball bat (`createBaseballBat`): `batter`, side-on to the pitcher (who is where he faces, +z) with the feet
   wide and square to the plate, the knees soft, both hands on the handle back by the rear shoulder, the bat up and
@@ -652,6 +661,17 @@ for a left lead, and `style.lead: 'R'` stands him southpaw.
   The standing foot stays where it is and turns on it.
 - Kung fu: `chain-punch` (Wing Chun's three up the center line), `tiger-claw`, `crane-strike`, and the blocks
   `high-block` and `low-block`.
+- Krav Maga: `hammerfist` (the rear fist raised high and brought straight down), `groin-kick`, `burst` (the 360
+  defense and a straight counter in one beat: the lead forearm thrown up beside the head as the rear hand drives
+  in with a step), `headbutt` (from a two-handed hold on the head) and `teep` (the lead-leg push kick Muay Thai
+  shares). Krav Maga's other tools are the strikes above, and they can be made from `krav` and `fence`.
+- Boxing's defense and flash: `slip` (off the line to the outside), `weave` (a U under a hook), the `superman`
+  punch and the spinning `backfist`.
+- `axe-kick` (taekwondo: up high, down on the heel), Jeet Kune Do's `straight-lead` and `stop-kick` (a low
+  stamp at the knee), and capoeira's `meia-lua` (a straight leg swept in a half moon) and `esquiva` (dropped
+  low out from under a kick).
+- Grappling: `sprawl`, the double-leg `shoot`, and sumo's `shiko` (the leg raised high and stamped) and
+  `tsuppari` (open-hand thrusts, right, left, right).
 - With a blade (`BLADE_MOVES`): the rising cut `rising`, the horizontal `sweep`, the fencing `lunge`, `parry` and
   `riposte` (a parry answered by a lunge), the full-turn `whirl`, and the Japanese `nukitsuke` (the draw cut),
   `chiburi` (the flick that shakes the blood off), `noto` (back into the scabbard) and `men` (the kendo strike to the head).

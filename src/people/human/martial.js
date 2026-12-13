@@ -250,6 +250,68 @@ export const STANCE_DATA = {
       k.move('hips', 0, 0.006 * (Math.sin(a * 0.5) - 1), 0);
     },
   },
+  // ——— Krav Maga, and the other styles the training program loads.
+  // Krav Maga's fighting stance: square enough to strike with either hand, the knees soft, the weight on the
+  // balls of the feet, the hands up and open before the face, the elbows in, the chin down.
+  krav: {
+    lead: 'L', bounce: [0.008, 4], hands: 'open',
+    pose: stand([0.06, -0.3], { c: 0.35, out: 0.1, knee: 0.6 }, { c: -0.2, out: 0.15, knee: 0.55, toe: 0.5 }, {
+      '@hips': [0, 0, -0.04], spine: [0.08, 0.1, 0], chest: [0.08, 0.1, 0], neck: [0.1, 0.2, 0], head: [0.06, 0.1, 0],
+      armL: [-0.9, -0.15, 0.15], foreL: [-1.6, -0.35, 0], handL: [-0.25, 0, 0],
+      armR: [-0.7, 0.3, -0.15], foreR: [-2.05, 0.45, 0], handR: [-0.25, 0, 0],
+    }),
+  },
+  // The fence (Krav Maga's passive stance): upright, as if talking a fight down, the palms raised toward the
+  // other man at chest height, but the feet already set and the hands already between him and the face.
+  fence: {
+    lead: 'L', hands: 'open',
+    pose: stand([0.02, -0.25], { c: 0.22, out: 0.1, knee: 0.3 }, { c: -0.12, out: 0.14, knee: 0.3, toe: 0.4 }, {
+      spine: [0, 0.1, 0], chest: [0, 0.1, 0], neck: [0, 0.15, 0], head: [-0.03, 0.1, 0],
+      armL: [-0.75, -0.25, 0.2], foreL: [-1.35, -0.4, 0], handL: [-0.6, 0, 0],
+      armR: [-0.55, 0.3, -0.22], foreR: [-1.6, 0.5, 0], handR: [-0.6, 0, 0],
+    }),
+  },
+  // Jeet Kune Do's on guard: narrow and bladed, light and bouncing on the feet, the lead hand low and loose,
+  // the rear fist at the chin. (Bruce Lee put the strong side forward: `style.lead: 'R'` for a right-hander.)
+  jkd: {
+    lead: 'L', bounce: [0.014, 7], hands: 'fist',
+    pose: stand([0.04, -0.7], { c: 0.3, out: 0.08, knee: 0.55 }, { c: -0.25, out: 0.12, knee: 0.45, toe: 0.8 }, {
+      spine: [0.06, 0.22, 0], chest: [0.04, 0.2, 0], neck: [0.1, 0.3, 0], head: [0.04, 0.2, 0],
+      armL: [-0.6, -0.25, 0.15], foreL: [-1.2, -0.3, 0], armR: [-0.45, 0.4, -0.15], foreR: [-2.25, 0.5, 0],
+    }),
+  },
+  // Capoeira's ginga: low and wide, the rear leg back, the rear arm across before the face, the body never still.
+  ginga: {
+    lead: 'L', hands: 'open',
+    pose: stand([0.15, -0.3], { c: 0.75, out: 0.3, knee: 1.1 }, { c: -0.4, out: 0.3, knee: 0.15, toe: 0.4 }, {
+      '@hips': [0, 0, -0.06], spine: [0.12, 0.2, 0], chest: [0.06, 0.15, 0], neck: [-0.05, 0.2, 0], head: [-0.05, 0.1, 0],
+      armL: [-0.35, -0.05, 0.45], foreL: [-0.6, -0.1, 0],
+      armR: [-1.05, 0.5, -0.25], foreR: [-1.85, 0.6, 0], handR: [-0.2, 0, 0],
+    }),
+    // The sway: the trunk turning and rocking side to side, the loose arm swinging up and down with it.
+    animate: (k, T) => {
+      const s = Math.sin(T * 2.4);
+      k.turn('spine', 0, 0.12 * s, 0.05 * s); k.turn('chest', 0, 0.08 * s, 0);
+      k.turn('armL', -0.3 * (s * 0.5 + 0.5), 0, 0);
+      k.move('hips', 0, 0.01 * (Math.cos(T * 4.8) - 1), 0);
+    },
+  },
+  // The wrestler's stance: crouched low, the hips back, the back flat and the head up, the hands out in front to hand-fight.
+  wrestling: {
+    lead: 'L', bounce: [0.006, 3.5], hands: 'open',
+    pose: stand([0.45, -0.2], { c: 1.05, out: 0.25, knee: 1.3 }, { c: 0.55, out: 0.3, knee: 1.15, toe: 0.4 }, {
+      '@hips': [0, 0, -0.12], spine: [0.22, 0.08, 0], chest: [0.12, 0.08, 0], neck: [-0.45, 0.1, 0], head: [-0.25, 0.05, 0],
+      armL: [-1.0, -0.15, 0.25], foreL: [-1.0, -0.3, 0], armR: [-0.85, 0.15, -0.25], foreR: [-1.15, 0.3, 0],
+    }),
+  },
+  // The sumo wrestler's crouch: the feet very wide and turned out, the knees deep and pressed out over them, the back upright, the hands at the knees.
+  sumo: {
+    lead: 'L', hands: 'open',
+    pose: stand([0.1, 0], { c: 1.1, out: 0.95, knee: 1.2, toe: 0.45 }, { c: 1.1, out: 0.95, knee: 1.2, toe: 0.45 }, {
+      '@hips': [0, 0, -0.15], spine: [0.08, 0, 0], chest: [0.05, 0, 0], neck: [-0.15, 0, 0],
+      armL: [-0.5, 0, 0.35], foreL: [-0.6, -0.2, 0], armR: [-0.5, 0, -0.35], foreR: [-0.6, 0.2, 0],
+    }),
+  },
 };
 
 export const STANCES = Object.freeze(Object.keys(STANCE_DATA));
@@ -357,6 +419,14 @@ export function poseOf(data, style = {}) {
 /** The hips turned `d` more (+ to his left) with both thighs turned back by as much, so the feet stay as they were. */
 const hipTurn = (d) => ({ '+hips': [0, d, 0], '+thighL': [0, -d, 0], '+thighR': [0, -d, 0] });
 const at = (t, pose) => [t, pose];
+/** Additive keys (`+bone`) summed where more than one names the same bone; the rest laid over in order. */
+const mix = (...poses) => {
+  const out = {};
+  for (const pose of poses) for (const [bone, v] of Object.entries(pose)) out[bone] = bone.startsWith('+') && out[bone] ? out[bone].map((x, i) => x + v[i]) : v;
+  return out;
+};
+/** Both knees bent `a` more, the thighs forward and the feet flat by as much, so he sinks straight down. */
+const dip = (a) => ({ '+thighL': [-a, 0, 0], '+shinL': [2 * a, 0, 0], '+footL': [-a, 0, 0], '+thighR': [-a, 0, 0], '+shinR': [2 * a, 0, 0], '+footR': [-a, 0, 0] });
 
 /**
  * The moves `style.attack` can name, beside the swings in motion.js. Each is `{ stance, from, hands, keys }`:
@@ -368,7 +438,7 @@ const at = (t, pose) => [t, pose];
 export const MOVE_DATA = {
   // The lead hand shot straight out from the guard, the shoulder behind it.
   jab: {
-    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate'], hands: 'fist',
+    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate', 'krav', 'jkd', 'fence'], hands: 'fist',
     keys: [at(0, {}),
       at(0.14, { '+chest': [0.04, -0.1, 0], armL: [-0.7, 0.2, 0.1], foreL: [-1.9, -0.2, 0] }),
       at(0.28, { ...hipTurn(-0.1), '+chest': [0.05, -0.25, 0], '+spine': [0.03, -0.1, 0], armL: [-1.5, 0.95, 0.05], foreL: [-0.08, 0, 0], handL: [0, 0, 0], '@root': [0, 0, 0.06] }),
@@ -377,7 +447,7 @@ export const MOVE_DATA = {
   },
   // The rear hand: the hip and shoulder driven through it, the back heel turning up.
   cross: {
-    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate'], hands: 'fist',
+    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate', 'krav', 'jkd', 'fence'], hands: 'fist',
     keys: [at(0, {}),
       at(0.18, { ...hipTurn(-0.15), '+chest': [0.04, -0.1, 0], armR: [-0.5, 0.4, -0.3], foreR: [-2.5, 0.4, 0] }),
       at(0.32, { ...hipTurn(0.7), '+spine': [0.04, 0.1, 0], '+chest': [0.05, 0.25, 0], '+neck': [0, -0.4, 0], '+head': [0, -0.3, 0], armR: [-1.5, -0.5, -0.05], foreR: [-0.08, 0, 0], '+footR': [0.3, 0, 0], '@root': [0, 0, 0.1] }),
@@ -386,7 +456,7 @@ export const MOVE_DATA = {
   },
   // The lead hook: the elbow lifted level with the fist, swung round in a flat arc through the chin.
   hook: {
-    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate'], hands: 'fist',
+    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate', 'krav', 'jkd'], hands: 'fist',
     keys: [at(0, {}),
       at(0.2, { ...hipTurn(0.2), '+chest': [0, 0.15, 0], armL: [-1.45, 1.0, 0.1], foreL: [0, 0, -0.6] }),
       at(0.34, { ...hipTurn(-0.45), '+chest': [0.04, -0.3, 0], armL: [-1.5, 0.7, 0.05], foreL: [0, 0, -1.7] }),
@@ -395,7 +465,7 @@ export const MOVE_DATA = {
   },
   // The rear uppercut: dipping, then rising under the chin with the legs and hip.
   uppercut: {
-    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate'], hands: 'fist',
+    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'karate', 'krav', 'jkd'], hands: 'fist',
     keys: [at(0, {}),
       at(0.2, { ...hipTurn(-0.2), '+spine': [0.12, 0, 0.05], '+shinL': [0.25, 0, 0], '+shinR': [0.25, 0, 0], armR: [0.1, 0.3, -0.3], foreR: [-1.5, 0.35, 0] }),
       at(0.34, { ...hipTurn(0.6), '+spine': [-0.1, 0.1, 0], '+chest': [-0.08, 0.2, 0], '+neck': [0, -0.4, 0], '+head': [0, -0.3, 0], armR: [-0.95, -0.1, -0.05], foreR: [-2.2, 0.1, 0] }),
@@ -404,7 +474,7 @@ export const MOVE_DATA = {
   },
   // The rear elbow, horizontal: the forearm folded tight and the whole body turned through it.
   elbow: {
-    stance: 'muaythai', from: ['muaythai', 'boxing', 'taekwondo', 'karate'], hands: 'fist',
+    stance: 'muaythai', from: ['muaythai', 'boxing', 'taekwondo', 'karate', 'krav'], hands: 'fist',
     keys: [at(0, {}),
       at(0.2, { ...hipTurn(-0.2), '+chest': [0, -0.1, 0], armR: [-0.8, 0.2, -0.45], foreR: [-0.6, 0.1, 1.3] }),
       at(0.34, { ...hipTurn(0.8), '+chest': [0.05, 0.3, 0], '+neck': [0, -0.5, 0], '+head': [0, -0.3, 0], armR: [-1.4, -0.15, -0.2], foreR: [0, 0, 2.2], '@root': [0, 0, 0.1] }),
@@ -413,7 +483,7 @@ export const MOVE_DATA = {
   },
   // A palm-heel strike: the cross thrown with the hand open, the fingers up.
   palm: {
-    stance: 'karate', from: ['karate', 'boxing', 'horse', 'muaythai', 'taekwondo'], hands: 'open',
+    stance: 'karate', from: ['karate', 'boxing', 'horse', 'muaythai', 'taekwondo', 'krav', 'fence'], hands: 'open',
     keys: [at(0, {}),
       at(0.2, { ...hipTurn(-0.2), armR: [0.1, 0.1, -0.1], foreR: [-1.9, 0.2, 0] }),
       at(0.34, { ...hipTurn(0.4), '+chest': [0.04, 0.2, 0], armR: [-1.5, -0.3, -0.1], foreR: [-0.1, 0, 0], handR: [-1.2, 0, 0], '@root': [0, 0, 0.1] }),
@@ -431,7 +501,7 @@ export const MOVE_DATA = {
   },
   // The front kick (mae geri): the rear knee driven up, then the leg snapped out, the ball of the foot first.
   'front-kick': {
-    stance: 'taekwondo', from: ['taekwondo', 'boxing', 'muaythai', 'karate'], hands: 'fist',
+    stance: 'taekwondo', from: ['taekwondo', 'boxing', 'muaythai', 'karate', 'krav', 'jkd'], hands: 'fist',
     keys: [at(0, {}),
       at(0.24, { '+thighR': [-1.4, 0, 0], '+shinR': [1.4, 0, 0], '+spine': [-0.08, 0, 0] }),
       at(0.38, { '+thighR': [-1.6, 0, 0], '+shinR': [-0.45, 0, 0], '+footR': [-0.2, 0, 0], '+spine': [-0.2, 0, 0], '+chest': [-0.06, 0, 0] }),
@@ -441,7 +511,7 @@ export const MOVE_DATA = {
   },
   // The roundhouse: the rear knee swung up and out, the hip and standing foot turned over, the shin whipped across.
   roundhouse: {
-    stance: 'muaythai', from: ['muaythai', 'taekwondo', 'boxing'], hands: 'fist', pivot: 'L',
+    stance: 'muaythai', from: ['muaythai', 'taekwondo', 'boxing', 'krav'], hands: 'fist', pivot: 'L',
     keys: [at(0, {}),
       at(0.24, { '@spin': [0.3, 0, 0], '+thighR': [-1.2, 0, -0.5], '+shinR': [1.7, 0, 0], '+spine': [0, 0, -0.1] }),
       at(0.4, { '@spin': [0.95, 0, 0], '+thighR': [-1.45, -0.65, -0.3], '+shinR': [-0.35, 0, 0], '+spine': [0, 0, -0.3], '+chest': [0, 0.2, 0], '+neck': [0, -0.6, 0], '+head': [0, -0.4, 0] }),
@@ -451,7 +521,7 @@ export const MOVE_DATA = {
   },
   // The side kick: the lead knee chambered, the body turned side-on, the heel driven out in line with the hip.
   'side-kick': {
-    stance: 'taekwondo', from: ['taekwondo', 'boxing', 'muaythai', 'karate'], hands: 'fist', pivot: 'R',
+    stance: 'taekwondo', from: ['taekwondo', 'boxing', 'muaythai', 'karate', 'jkd'], hands: 'fist', pivot: 'R',
     keys: [at(0, {}),
       at(0.24, { '@spin': [-0.5, 0, 0], '+thighL': [-1.2, 0, 0.1], '+shinL': [1.5, 0, 0], '+footL': [0.3, 0, 0], '+spine': [0, 0, 0.12] }),
       at(0.4, { '@spin': [-0.9, 0, 0], '+thighL': [-0.35, 0, 1.2], '+shinL': [-0.3, 0, 0], '+footL': [0, 0, 0.3], '+spine': [0, 0, 0.4], '+neck': [0, 0.5, 0], '+head': [0, 0.3, 0] }),
@@ -461,7 +531,7 @@ export const MOVE_DATA = {
   },
   // The rear knee strike: the hands pulling the head down, the hips thrust forward into it.
   knee: {
-    stance: 'muaythai', from: ['muaythai', 'boxing', 'taekwondo'], hands: 'fist',
+    stance: 'muaythai', from: ['muaythai', 'boxing', 'taekwondo', 'krav'], hands: 'fist',
     keys: [at(0, {}),
       at(0.22, { ...hipTurn(0.25), '+spine': [-0.1, 0, 0], armL: [-1.0, -0.1, 0.1], foreL: [-1.0, -0.4, 0], armR: [-1.0, 0.1, -0.1], foreR: [-1.0, 0.4, 0] }),
       at(0.38, { ...hipTurn(0.25), '+thighR': [-1.9, 0, 0], '+shinR': [2.2, 0, 0], '+footR': [0.6, 0, 0], '+spine': [-0.15, 0, 0], armL: [-1.1, -0.1, 0.1], foreL: [-0.9, -0.4, 0], armR: [-1.1, 0.1, -0.1], foreR: [-0.9, 0.4, 0] }),
@@ -646,6 +716,183 @@ export const MOVE_DATA = {
       at(0.46, { ...hipTurn(0.95), '+spine': [0.02, 0.1, 0], '+chest': [0.03, 0.1, 0], '+neck': [0, -0.7, 0], '+head': [0, -0.1, 0], armR: [-0.96, 0.22, 0.06], foreR: [-1.33, -0.78, 0.26], handR: [1.8, -1, -0.47], '+thighL': [-0.006, -0.991, 0], '+shinL': [-0.161, 0, 0], '+footL': [0.167, 0.041, 0], '+thighR': [0.023, -1.321, 0], '+shinR': [0.288, 0, 0], '+footR': [-0.311, 0.371, 0] }),
       at(0.58, { ...hipTurn(0.95), '+spine': [0.02, 0.1, 0], '+chest': [0.03, 0.1, 0], '+neck': [0, -0.7, 0], '+head': [0, -0.1, 0], armR: [-0.96, 0.22, 0.06], foreR: [-1.33, -0.78, 0.26], handR: [1.8, -1, -0.47], '+thighL': [-0.006, -0.991, 0], '+shinL': [-0.161, 0, 0], '+footL': [0.167, 0.041, 0], '+thighR': [0.023, -1.321, 0], '+shinR': [0.288, 0, 0], '+footR': [-0.311, 0.371, 0] }),
       at(0.85, {}), at(1, {})],
+  },
+  // ——— Krav Maga.
+  // The hammerfist: the rear fist raised high and brought straight down like a hammer, the body dropping behind it.
+  hammerfist: {
+    stance: 'krav', from: ['krav', 'fence', 'boxing', 'muaythai', 'wingchun'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.22, { ...hipTurn(-0.15), '+chest': [-0.06, -0.1, 0], armR: [-2.4, 0.1, -0.35], foreR: [-1.5, 0.3, 0], handR: [0.2, 0, 0] }),
+      at(0.36, mix(hipTurn(0.45), dip(0.12), { '+spine': [0.12, 0.1, 0], '+chest': [0.12, 0.2, 0], armR: [-0.9, -0.15, -0.5], foreR: [-1.8, 0, 0], handR: [0.3, 0, 0], '@root': [0, 0, 0.06] })),
+      at(0.48, mix(hipTurn(0.45), dip(0.12), { '+spine': [0.12, 0.1, 0], '+chest': [0.12, 0.2, 0], armR: [-0.9, -0.15, -0.5], foreR: [-1.8, 0, 0], handR: [0.3, 0, 0], '@root': [0, 0, 0.06] })),
+      at(0.8, {}), at(1, {})],
+  },
+  // The groin kick: the rear leg swung straight up from the hip, the knee snapping it, the instep (or the shin) first.
+  'groin-kick': {
+    stance: 'krav', from: ['krav', 'fence', 'boxing', 'muaythai', 'taekwondo', 'jkd'], hands: 'open',
+    keys: [at(0, {}),
+      at(0.2, { '+thighR': [-0.7, 0, 0], '+shinR': [1.3, 0, 0], '+footR': [0.4, 0, 0] }),
+      at(0.34, { ...hipTurn(0.15), '+thighR': [-1.15, 0, 0], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [-0.12, 0, 0], '@root': [0, 0, 0.05] }),
+      at(0.44, { ...hipTurn(0.15), '+thighR': [-1.15, 0, 0], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [-0.12, 0, 0], '@root': [0, 0, 0.05] }),
+      at(0.6, { '+thighR': [-0.8, 0, 0], '+shinR': [1.4, 0, 0], '+footR': [0.4, 0, 0] }),
+      at(0.88, {}), at(1, {})],
+  },
+  // Burst: the 360 defense and the counter at once: the lead forearm thrown up and out, upright, to meet a blow
+  // swung round at the head, and in the same beat the rear hand driven straight in with a step.
+  burst: {
+    stance: 'krav', from: ['krav', 'fence', 'boxing', 'muaythai'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.18, { armL: [-1.4, 0.15, 0.1], foreL: [-1.6, -0.1, 0], '+chest': [0, -0.05, 0] }),
+      at(0.32, { ...hipTurn(0.5), '+spine': [0.05, 0.08, 0], '+chest': [0.05, 0.2, 0], '+neck': [0, -0.3, 0], '+head': [0, -0.2, 0], armL: [-1.85, 0.4, 0], foreL: [-1.4, 0, 0], armR: [-1.5, -0.5, -0.05], foreR: [-0.08, 0, 0], '+footR': [0.3, 0, 0], '@root': [0, 0, 0.16] }),
+      at(0.46, { ...hipTurn(0.5), '+spine': [0.05, 0.08, 0], '+chest': [0.05, 0.2, 0], '+neck': [0, -0.3, 0], '+head': [0, -0.2, 0], armL: [-1.85, 0.4, 0], foreL: [-1.4, 0, 0], armR: [-1.5, -0.5, -0.05], foreR: [-0.08, 0, 0], '+footR': [0.3, 0, 0], '@root': [0, 0, 0.16] }),
+      at(0.8, {}), at(1, {})],
+  },
+  // The headbutt: both hands taking the other man's head, the head drawn back and then the forehead driven forward and down into him.
+  headbutt: {
+    stance: 'krav', from: ['krav', 'fence', 'boxing', 'muaythai', 'wrestling'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.22, { '+spine': [-0.12, 0, 0], '+chest': [-0.08, 0, 0], '+neck': [-0.25, 0, 0], '+head': [-0.15, 0, 0], armL: [-1.25, -0.1, 0.15], foreL: [-0.9, -0.4, 0], armR: [-1.25, 0.1, -0.15], foreR: [-0.9, 0.4, 0] }),
+      at(0.36, { '+spine': [0.2, 0, 0], '+chest': [0.15, 0, 0], '+neck': [0.3, 0, 0], '+head': [0.2, 0, 0], armL: [-1.05, -0.1, 0.15], foreL: [-1.3, -0.4, 0], armR: [-1.05, 0.1, -0.15], foreR: [-1.3, 0.4, 0], '@root': [0, 0, 0.08] }),
+      at(0.46, { '+spine': [0.2, 0, 0], '+chest': [0.15, 0, 0], '+neck': [0.3, 0, 0], '+head': [0.2, 0, 0], armL: [-1.05, -0.1, 0.15], foreL: [-1.3, -0.4, 0], armR: [-1.05, 0.1, -0.15], foreR: [-1.3, 0.4, 0], '@root': [0, 0, 0.08] }),
+      at(0.8, {}), at(1, {})],
+  },
+  // The teep (the push kick of Muay Thai, Krav Maga's defensive kick): the lead knee raised, then the sole driven out flat, the body leaning back behind it.
+  teep: {
+    stance: 'muaythai', from: ['muaythai', 'krav', 'boxing', 'jkd', 'taekwondo'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.22, { '+thighL': [-1.3, 0, 0], '+shinL': [1.2, 0, 0], '+footL': [-0.2, 0, 0], '+spine': [-0.08, 0, 0] }),
+      at(0.36, { '+thighL': [-1.35, 0, 0], '+shinL': [-0.4, 0, 0], '+footL': [-0.45, 0, 0], '+spine': [-0.25, 0, 0], '+chest': [-0.05, 0, 0], '@root': [0, 0, 0.06] }),
+      at(0.48, { '+thighL': [-1.35, 0, 0], '+shinL': [-0.4, 0, 0], '+footL': [-0.45, 0, 0], '+spine': [-0.25, 0, 0], '+chest': [-0.05, 0, 0], '@root': [0, 0, 0.06] }),
+      at(0.66, { '+thighL': [-1.2, 0, 0], '+shinL': [1.2, 0, 0] }),
+      at(0.9, {}), at(1, {})],
+  },
+
+  // ——— Boxing and kickboxing.
+  // The slip: the head and shoulders dropped off the line to the outside, the knees giving, and back.
+  slip: {
+    stance: 'boxing', from: ['boxing', 'muaythai', 'krav', 'jkd', 'taekwondo'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.25, mix(hipTurn(-0.2), dip(0.12), { '+spine': [0.08, -0.1, 0.22], '+chest': [0.05, -0.1, 0.12], '+neck': [0, 0.1, -0.15] })),
+      at(0.45, mix(hipTurn(-0.2), dip(0.12), { '+spine': [0.08, -0.1, 0.22], '+chest': [0.05, -0.1, 0.12], '+neck': [0, 0.1, -0.15] })),
+      at(0.8, {}), at(1, {})],
+  },
+  // The bob and weave: down under a hook in a U, from one side across to the other, the eyes kept up.
+  weave: {
+    stance: 'boxing', from: ['boxing', 'muaythai', 'krav', 'jkd'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.22, { ...dip(0.18), '+spine': [0.18, 0, 0.15], '+chest': [0.08, 0, 0.08], '+neck': [-0.12, 0, 0] }),
+      at(0.42, { ...dip(0.32), '+spine': [0.3, 0, 0], '+chest': [0.12, 0, 0], '+neck': [-0.3, 0, 0], '+head': [-0.1, 0, 0] }),
+      at(0.62, { ...dip(0.18), '+spine': [0.18, 0, -0.15], '+chest': [0.08, 0, -0.08], '+neck': [-0.12, 0, 0] }),
+      at(0.88, {}), at(1, {})],
+  },
+  // The superman punch: the rear knee thrown up as a feint, then kicked back as he springs off the lead foot, the cross landing at the top of the leap.
+  superman: {
+    stance: 'boxing', from: ['boxing', 'muaythai', 'krav', 'jkd'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.18, { ...hipTurn(-0.1), '+thighR': [-0.9, 0, 0], '+shinR': [1.2, 0, 0], '+spine': [0.05, 0, 0] }),
+      at(0.34, { ...hipTurn(0.6), '+thighR': [0.6, 0, 0], '+shinR': [0.3, 0, 0], '+footR': [0.4, 0, 0], '+spine': [0.12, 0.1, 0], '+chest': [0.05, 0.25, 0], '+neck': [-0.15, -0.4, 0], '+head': [0, -0.3, 0], armR: [-1.5, -0.5, -0.05], foreR: [-0.08, 0, 0], armL: [-0.3, -0.1, 0.3], foreL: [-1.9, -0.3, 0], '@root': [0, 0, 0.3] }),
+      at(0.46, { ...hipTurn(0.6), '+thighR': [0.6, 0, 0], '+shinR': [0.3, 0, 0], '+footR': [0.4, 0, 0], '+spine': [0.12, 0.1, 0], '+chest': [0.05, 0.25, 0], '+neck': [-0.15, -0.4, 0], '+head': [0, -0.3, 0], armR: [-1.5, -0.5, -0.05], foreR: [-0.08, 0, 0], armL: [-0.3, -0.1, 0.3], foreL: [-1.9, -0.3, 0], '@root': [0, 0, 0.3] }),
+      at(0.64, { '+thighR': [0.2, 0, 0], '+shinR': [0.4, 0, 0], '@root': [0, 0, 0.3] }),
+      at(0.92, {}), at(1, {})],
+  },
+  // The spinning backfist: turned right round on the lead foot, a look back over the shoulder, and the back of the rear fist whipped out level as he comes round.
+  backfist: {
+    stance: 'boxing', from: ['boxing', 'muaythai', 'taekwondo', 'krav', 'jkd'], hands: 'fist', pivot: 'L',
+    keys: [at(0, {}),
+      at(0.28, { '@spin': [-2.4, 0, 0], '+neck': [0, -0.6, 0], '+head': [0, -0.3, 0], armR: [-0.9, -0.5, -0.4], foreR: [-1.9, 0.2, 0] }),
+      at(0.46, { '@spin': [-4.5, 0, 0], '+neck': [0, -0.4, 0], armR: [-0.7, 0, -1.3], foreR: [-0.15, 0, 0], handR: [-0.2, 0, 0] }),
+      at(0.56, { '@spin': [-5.1, 0, 0], armR: [-1.2, -0.1, -0.9], foreR: [-0.1, 0, 0] }),
+      at(0.85, { '@spin': [-2 * Math.PI, 0, 0] }),
+      at(1, { '@spin': [-2 * Math.PI, 0, 0] })],
+  },
+
+  // ——— Taekwondo, Jeet Kune Do and capoeira.
+  // The axe kick: the rear leg swung straight up high, then brought down heel first like an axe.
+  'axe-kick': {
+    stance: 'taekwondo', from: ['taekwondo', 'boxing', 'muaythai', 'krav', 'jkd'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.22, { '+thighR': [-1.5, 0, -0.25], '+shinR': [0.6, 0, 0], '+spine': [-0.1, 0, 0] }),
+      at(0.38, { '+thighR': [-2.2, 0, -0.1], '+shinR': [-0.3, 0, 0], '+footR': [0.2, 0, 0], '+spine': [-0.25, 0, 0], '+chest': [-0.08, 0, 0], '+neck': [0.25, 0, 0] }),
+      at(0.52, { ...hipTurn(0.1), '+thighR': [-1.0, 0, 0], '+shinR': [-0.3, 0, 0], '+footR': [-0.1, 0, 0], '+spine': [0.1, 0, 0] }),
+      at(0.66, { '+thighR': [-0.5, 0, 0], '+shinR': [0.3, 0, 0] }),
+      at(0.9, {}), at(1, {})],
+  },
+  // Jeet Kune Do's straight lead: the lead fist, vertical, fired first and the feet sliding in after it, no wind-up.
+  'straight-lead': {
+    stance: 'jkd', from: ['jkd', 'boxing', 'krav', 'taekwondo'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.12, { '+chest': [0.03, -0.08, 0], armL: [-0.9, 0.3, 0.1], foreL: [-1.5, -0.2, 0] }),
+      at(0.24, { ...hipTurn(-0.15), '+chest': [0.05, -0.25, 0], '+spine': [0.04, -0.1, 0], armL: [-1.5, 0.9, 0.05], foreL: [-0.08, 0, 0], handL: [0, 0, 0], '@root': [0, 0, 0.15] }),
+      at(0.36, { ...hipTurn(-0.15), '+chest': [0.05, -0.25, 0], '+spine': [0.04, -0.1, 0], armL: [-1.5, 0.9, 0.05], foreL: [-0.08, 0, 0], handL: [0, 0, 0], '@root': [0, 0, 0.15] }),
+      at(0.65, {}), at(1, {})],
+  },
+  // The stop kick: the lead foot turned out and stamped low, heel first, at the shin or knee of a man stepping in.
+  'stop-kick': {
+    stance: 'jkd', from: ['jkd', 'boxing', 'krav', 'muaythai', 'taekwondo'], hands: 'fist',
+    keys: [at(0, {}),
+      at(0.2, { '+thighL': [-0.9, 0.4, 0], '+shinL': [0.9, 0, 0], '+footL': [0, -0.6, 0] }),
+      at(0.34, { '+thighL': [-0.65, 0.5, 0], '+shinL': [-0.45, 0, 0], '+footL': [-0.3, -0.7, 0], '+spine': [-0.15, 0, 0.1], '@root': [0, 0, 0.06] }),
+      at(0.46, { '+thighL': [-0.65, 0.5, 0], '+shinL': [-0.45, 0, 0], '+footL': [-0.3, -0.7, 0], '+spine': [-0.15, 0, 0.1], '@root': [0, 0, 0.06] }),
+      at(0.62, { '+thighL': [-0.8, 0.3, 0], '+shinL': [0.8, 0, 0] }),
+      at(0.88, {}), at(1, {})],
+  },
+  // Capoeira's meia-lua de frente: the rear leg kept straight and swept up in a half moon, from outside across to inside.
+  'meia-lua': {
+    stance: 'ginga', from: ['ginga', 'taekwondo', 'boxing', 'muaythai'], hands: 'open',
+    keys: [at(0, {}),
+      at(0.2, { '+thighR': [-0.7, 0, -0.5], '+shinR': [-0.1, 0, 0], '+spine': [0, 0, 0.1] }),
+      at(0.36, { '+thighR': [-1.9, 0, -0.55], '+shinR': [-0.1, 0, 0], '+footR': [0.3, 0, 0], '+spine': [-0.1, 0, 0.2] }),
+      at(0.5, { '+thighR': [-2.3, 0, 0.05], '+shinR': [-0.1, 0, 0], '+footR': [0.3, 0, 0], '+spine': [-0.2, 0, 0] }),
+      at(0.64, { '+thighR': [-1.8, 0, 0.5], '+shinR': [-0.1, 0, 0], '+footR': [0.3, 0, 0], '+spine': [-0.1, 0, -0.15] }),
+      at(0.8, { '+thighR': [-0.3, 0, 0.2] }),
+      at(1, {})],
+  },
+  // Capoeira's esquiva: dropped low and to the side out from under a kick, the rear arm over the head.
+  esquiva: {
+    stance: 'ginga', from: ['ginga', 'wrestling'], hands: 'open',
+    keys: [at(0, {}),
+      at(0.3, { ...dip(0.3), '+spine': [0.35, 0.1, 0.25], '+chest': [0.15, 0, 0.1], '+neck': [-0.3, 0, 0], armR: [-1.9, 0.3, -0.4], foreR: [-1.6, 0.5, 0], armL: [-0.55, 0, 0.6], foreL: [-0.3, 0, 0] }),
+      at(0.55, { ...dip(0.3), '+spine': [0.35, 0.1, 0.25], '+chest': [0.15, 0, 0.1], '+neck': [-0.3, 0, 0], armR: [-1.9, 0.3, -0.4], foreR: [-1.6, 0.5, 0], armL: [-0.55, 0, 0.6], foreL: [-0.3, 0, 0] }),
+      at(0.85, {}), at(1, {})],
+  },
+
+  // ——— Wrestling and sumo.
+  // The sprawl: the legs thrown back and the hips driven down onto a shot, the chest over the other man's back, the arms down to block.
+  sprawl: {
+    stance: 'wrestling', from: ['wrestling', 'boxing', 'muaythai', 'krav'], hands: 'open',
+    keys: [at(0, {}),
+      at(0.25, { '+hips': [0.45, 0, 0], '+thighL': [0.55, 0, 0.1], '+thighR': [0.4, 0, -0.1], '+shinL': [-0.75, 0, 0], '+shinR': [-0.6, 0, 0], '+footL': [0.5, 0, 0], '+footR': [0.5, 0, 0], '+spine': [0.05, 0, 0], '+neck': [-0.35, 0, 0], armL: [-1.1, -0.3, 0.35], foreL: [-0.5, 0, 0], armR: [-1.1, 0.3, -0.35], foreR: [-0.5, 0, 0] }),
+      at(0.5, { '+hips': [0.45, 0, 0], '+thighL': [0.55, 0, 0.1], '+thighR': [0.4, 0, -0.1], '+shinL': [-0.75, 0, 0], '+shinR': [-0.6, 0, 0], '+footL': [0.5, 0, 0], '+footR': [0.5, 0, 0], '+spine': [0.05, 0, 0], '+neck': [-0.35, 0, 0], armL: [-1.1, -0.3, 0.35], foreL: [-0.5, 0, 0], armR: [-1.1, 0.3, -0.35], foreR: [-0.5, 0, 0] }),
+      at(0.85, {}), at(1, {})],
+  },
+  // The double-leg shot: a level change, then a long penetration step, the head up and the arms reaching to wrap behind the knees.
+  shoot: {
+    stance: 'wrestling', from: ['wrestling', 'boxing', 'muaythai', 'krav'], hands: 'open',
+    keys: [at(0, {}),
+      at(0.2, { ...dip(0.15), '+neck': [-0.1, 0, 0] }),
+      at(0.4, { '+thighL': [-0.25, 0, 0], '+shinL': [0.4, 0, 0], '+footL': [-0.15, 0, 0], '+thighR': [0.4, 0, 0], '+shinR': [0.6, 0, 0], '+footR': [0.5, 0, 0], '+spine': [0.08, 0, 0], '+neck': [-0.2, 0, 0], armL: [-1.3, 0.25, 0.25], foreL: [-0.9, 0.3, 0], armR: [-1.3, -0.25, -0.25], foreR: [-0.9, -0.3, 0], '@root': [0, 0, 0.35] }),
+      at(0.55, { '+thighL': [-0.25, 0, 0], '+shinL': [0.4, 0, 0], '+footL': [-0.15, 0, 0], '+thighR': [0.4, 0, 0], '+shinR': [0.6, 0, 0], '+footR': [0.5, 0, 0], '+spine': [0.08, 0, 0], '+neck': [-0.2, 0, 0], armL: [-1.3, 0.25, 0.25], foreL: [-0.9, 0.3, 0], armR: [-1.3, -0.25, -0.25], foreR: [-0.9, -0.3, 0], '@root': [0, 0, 0.35] }),
+      at(0.9, {}), at(1, {})],
+  },
+  // Shiko, sumo's leg stomp: the weight shifted over one leg as it straightens, the other raised high out to the side, held, and stamped down.
+  shiko: {
+    stance: 'sumo', from: ['sumo', 'horse'], hands: 'open',
+    keys: [at(0, {}),
+      at(0.3, { '+thighL': [0.8, 0, 0], '+shinL': [-0.9, 0, 0], '+footL': [0.1, 0, 0], '+spine': [0, 0, -0.3], '+chest': [0, 0, -0.1], '+thighR': [-0.2, 0, -0.8], '+shinR': [-0.9, 0, 0], '+footR': [0.4, 0, 0], armR: [-0.4, 0, -0.75], foreR: [-0.3, 0, 0] }),
+      at(0.52, { '+thighL': [0.8, 0, 0], '+shinL': [-0.9, 0, 0], '+footL': [0.1, 0, 0], '+spine': [0, 0, -0.3], '+chest': [0, 0, -0.1], '+thighR': [-0.2, 0, -0.8], '+shinR': [-0.9, 0, 0], '+footR': [0.4, 0, 0], armR: [-0.4, 0, -0.75], foreR: [-0.3, 0, 0] }),
+      at(0.64, {}),
+      at(0.74, { ...dip(0.08) }),
+      at(1, {})],
+  },
+  // Tsuppari: sumo's thrusting slaps, right, left, right, the open palms driven out from the shoulders, the feet shuffling in behind them.
+  tsuppari: {
+    stance: 'sumo', from: ['sumo', 'horse', 'wrestling'], hands: 'open',
+    keys: [at(0, {}),
+      at(0.14, { ...hipTurn(0.25), '+chest': [0.05, 0.15, 0], armR: [-1.45, -0.35, -0.15], foreR: [-0.1, 0, 0], handR: [-1.2, 0, 0], '@root': [0, 0, 0.05] }),
+      at(0.3, { ...hipTurn(-0.25), '+chest': [0.05, -0.15, 0], armL: [-1.45, 0.35, 0.15], foreL: [-0.1, 0, 0], handL: [-1.2, 0, 0], '@root': [0, 0, 0.1] }),
+      at(0.46, { ...hipTurn(0.25), '+chest': [0.05, 0.15, 0], armR: [-1.45, -0.35, -0.15], foreR: [-0.1, 0, 0], handR: [-1.2, 0, 0], '@root': [0, 0, 0.15] }),
+      at(0.58, { ...hipTurn(0.25), '+chest': [0.05, 0.15, 0], armR: [-1.45, -0.35, -0.15], foreR: [-0.1, 0, 0], handR: [-1.2, 0, 0], '@root': [0, 0, 0.15] }),
+      at(0.9, {}), at(1, {})],
   },
 };
 
