@@ -464,6 +464,7 @@ export class Renderer {
           projectionMatrix: projection,
           cull: cullMode(side, item.object),
           instances: instancesOf(item.object),
+          alpha: alphaCutOf(item.material),
         });
       }
       this.backend.endPass();
@@ -572,6 +573,14 @@ const transformOf = (texture) => {
 const IDENTITY3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /**
+ * What a shadow caster cuts itself by: an alpha-tested material's map and test (leaves, needles, hair cards), so
+ * it casts the shadow of what it draws, not of its cards. Null for a solid one.
+ */
+const alphaCutOf = (material) => (material.alphaTest > 0 && material.map
+  ? { map: material.map, test: material.alphaTest, transform: transformOf(material.map) }
+  : null);
+
+/**
  * The program a draw needs and the values it reads, for the materials the
  * scenes use.
  */
@@ -594,6 +603,9 @@ function describe(object, geometry, material, side, context, frame) {
       bumpMap: !!material.bumpMap,
       // Fragments under this alpha are not drawn: hair cards, leaves. 0 for none.
       alphaTest: material.alphaTest > 0 ? material.alphaTest : 0,
+      // Its map's own mip levels already keep what passes the test (as the leaves of a tree do): the lookup is not
+      // raised further down the chain as it is for a map whose mips the card made.
+      keptCover: material.alphaTest > 0 && material.map?.mipmaps?.length > 1,
       // Hair: highlights across the strands, which run along the map's v.
       strands: material.strands === true && !!material.map,
       // Ground and walls tiled over a big area: each lookup blends two copies of the tile shifted by a slow noise, so

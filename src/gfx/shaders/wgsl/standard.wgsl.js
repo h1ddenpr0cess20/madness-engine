@@ -206,6 +206,7 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   #endif
   #ifdef USE_ALPHATEST
   #ifdef USE_MAP
+  #ifndef MAP_KEEPS_COVER
   // A mip averages thin texels away; scaled back up by how far down the chain this lookup is, a
   // strand keeps the coverage it had up close.
   let texel = in.mapUv * vec2f(textureDimensions(t_map, 0));
@@ -213,6 +214,7 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   let tdy = dpdy(texel);
   let mipLevel = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy))));
   diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + mipLevel * 0.25));
+  #endif
   #endif
   if (diffuseColor.a < ALPHA_TEST) {
     discard;

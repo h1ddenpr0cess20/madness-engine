@@ -22,6 +22,8 @@ import { pmremLayout, pmremPlanes, pmremSchedule } from './pmrem.js';
 
 const SAMPLES = 4;
 const DEPTH_FORMAT = 'depth24plus';
+/** The bytes of a cut shadow caster's uniforms: two 4 by 4 matrices, a 3 by 3 (a column to 16 bytes), and the test. */
+const DEPTH_CUT_SIZE = 192;
 const FRAME_SIZE = 1072;
 const DRAW_SIZE = 480;
 const OBJECT_SIZE = 320;
@@ -179,6 +181,15 @@ export class WebGPUBackend {
       layout: this.depthLayout,
       entries: [{ binding: 0, resource: { buffer: this.arena, size: 128 } }],
     });
+    // A shadow caster cut by its alpha-tested map: the matrices, the map's transform and the test, and the map.
+    this.depthCutLayout = d.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: V | F, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: DEPTH_CUT_SIZE } },
+        { binding: 1, visibility: F, texture: {} },
+        { binding: 2, visibility: F, sampler: {} },
+      ],
+    });
+    this.depthCutGroups = new WeakMap();
   }
 
   setSize(width, height) {
@@ -300,14 +311,42 @@ export class WebGPUBackend {
 
   drawDepth(call) {
     const p = this.pass;
-    const pipeline = this._depthPipeline(call.cull, Boolean(call.instances));
+    // (Cut only once its map is resident: a map not loaded yet casts the whole card.)
+    const map = call.alpha ? this._texture(call.alpha.map) : null, cut = map?.texture ? call.alpha : null;
+    const pipeline = this._depthPipeline(call.cull, Boolean(call.instances), Boolean(cut));
     p.pass.setPipeline(pipeline);
-    const offset = this._alloc(128);
+    const offset = this._alloc(cut ? DEPTH_CUT_SIZE : 128);
     this.arenaF32.set(call.modelViewMatrix, offset / 4);
     this.arenaF32.set(toWebGPUProjection(call.projectionMatrix, true), offset / 4 + 16);
-    p.pass.setBindGroup(0, this.depthGroup, [offset]);
-    this._geometry(['position'], call.geometry, call.instances);
+    if (cut) {
+      // The map's 3 by 3 transform, a column to each 16 bytes; then the test.
+      const m = cut.transform, at = offset / 4 + 32;
+      for (let c = 0; c < 3; c++) this.arenaF32.set([m[c * 3], m[c * 3 + 1], m[c * 3 + 2], 0], at + c * 4);
+      this.arenaF32[at + 12] = cut.test;
+      p.pass.setBindGroup(0, this._depthCutGroup(map), [offset]);
+      this._geometry(['position', 'uv'], call.geometry, call.instances);
+    } else {
+      p.pass.setBindGroup(0, this.depthGroup, [offset]);
+      this._geometry(['position'], call.geometry, call.instances);
+    }
     this._submit(call);
+  }
+
+  /** The bind group for a shadow caster cut by `map` (a resident texture): one for each upload of it. */
+  _depthCutGroup(map) {
+    let group = this.depthCutGroups.get(map.texture);
+    if (!group) {
+      group = this.device.createBindGroup({
+        layout: this.depthCutLayout,
+        entries: [
+          { binding: 0, resource: { buffer: this.arena, size: DEPTH_CUT_SIZE } },
+          { binding: 1, resource: map.texture.createView() },
+          { binding: 2, resource: map.sampler },
+        ],
+      });
+      this.depthCutGroups.set(map.texture, group);
+    }
+    return group;
   }
 
   _submit({ geometry, start, count, instances }) {
@@ -518,17 +557,20 @@ export class WebGPUBackend {
     return pipeline;
   }
 
-  _depthPipeline(cull, instanced = false) {
-    const id = `depth|${cull}|${instanced}`;
+  _depthPipeline(cull, instanced = false, cut = false) {
+    const id = `depth|${cull}|${instanced}|${cut}`;
     let pipeline = this.pipelines.get(id);
     if (pipeline) return pipeline;
-    const module = this._module(depthWGSL(instanced));
+    const module = this._module(depthWGSL(instanced, cut));
+    const position = { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] };
+    const uv = { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] };
     pipeline = this.device.createRenderPipeline({
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.depthLayout] }),
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [cut ? this.depthCutLayout : this.depthLayout] }),
       vertex: {
         module, entryPoint: 'vs',
-        buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }, ...(instanced ? INSTANCE_BUFFERS : [])],
+        buffers: [position, ...(cut ? [uv] : []), ...(instanced ? INSTANCE_BUFFERS : [])],
       },
+      ...(cut ? { fragment: { module, entryPoint: 'fs', targets: [] } } : {}),
       primitive: {
         topology: 'triangle-list',
         cullMode: cull === 'none' ? 'none' : 'back',
@@ -640,7 +682,8 @@ export class WebGPUBackend {
     }
     if (entry.version !== texture.version && texture.image) {
       const image = texture.image;
-      const mipmaps = texture.generateMipmaps && texture.minFilter === LinearMipmapLinearFilter;
+      const given = texture.mipmaps ?? [];
+      const mipmaps = (texture.generateMipmaps || given.length > 1) && texture.minFilter === LinearMipmapLinearFilter;
       const levels = mipmaps ? Math.floor(Math.log2(Math.max(image.width, image.height))) + 1 : 1;
       const format = texture.colorSpace === SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm';
       entry.texture?.destroy();
@@ -652,25 +695,10 @@ export class WebGPUBackend {
         // DataTexture is raw RGBA bytes, not an external image/canvas source.
         // WebGPU's copyExternalImageToTexture accepts DOM image sources only;
         // upload typed texels with writeTexture and pad rows to 256 bytes.
-        const tightBytesPerRow = image.width * 4;
-        if (image.data.byteLength !== tightBytesPerRow * image.height) {
+        if (image.data.byteLength !== image.width * 4 * image.height) {
           throw new Error('WebGPU DataTexture expects RGBA8 texels');
         }
-        const bytesPerRow = alignTo(tightBytesPerRow, 256);
-        let data = new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
-        if (bytesPerRow !== tightBytesPerRow) {
-          const padded = new Uint8Array(bytesPerRow * image.height);
-          for (let row = 0; row < image.height; row++) {
-            padded.set(data.subarray(row * tightBytesPerRow, (row + 1) * tightBytesPerRow), row * bytesPerRow);
-          }
-          data = padded;
-        }
-        this.device.queue.writeTexture(
-          { texture: entry.texture },
-          data,
-          { offset: 0, bytesPerRow, rowsPerImage: image.height },
-          [image.width, image.height],
-        );
+        this._writeTexels(entry.texture, image, 0);
       } else {
         try {
           this.device.queue.copyExternalImageToTexture(
@@ -693,7 +721,11 @@ export class WebGPUBackend {
           return entry;
         }
       }
-      if (mipmaps) this._generateMipmaps(entry.texture, format);
+      if (mipmaps) {
+        // The levels not given are made from the image; those given then take their places.
+        if (given.length < levels) this._generateMipmaps(entry.texture, format);
+        for (let level = 1; level < Math.min(given.length, levels); level++) this._writeTexels(entry.texture, given[level], level);
+      }
       entry.sampler = this._sampler(mipmaps, texture.anisotropy, texture.wrapS, texture.wrapT);
       entry.version = texture.version;
       entry.id = `${texture.id}.${texture.version}`;
@@ -701,6 +733,18 @@ export class WebGPUBackend {
       this.customGroups?.clear();
     }
     return entry;
+  }
+
+  /** Writes `{ data, width, height }`, tightly packed RGBA8 texels, into `level` of `texture`, its rows padded as WebGPU asks. */
+  _writeTexels(texture, { data: texels, width, height }, level) {
+    const tightBytesPerRow = width * 4, bytesPerRow = alignTo(tightBytesPerRow, 256);
+    let data = new Uint8Array(texels.buffer, texels.byteOffset, texels.byteLength);
+    if (bytesPerRow !== tightBytesPerRow) {
+      const padded = new Uint8Array(bytesPerRow * height);
+      for (let row = 0; row < height; row++) padded.set(data.subarray(row * tightBytesPerRow, (row + 1) * tightBytesPerRow), row * bytesPerRow);
+      data = padded;
+    }
+    this.device.queue.writeTexture({ texture, mipLevel: level }, data, { offset: 0, bytesPerRow, rowsPerImage: height }, [width, height]);
   }
 
   _sampler(mipmaps, anisotropy, wrapS, wrapT) {

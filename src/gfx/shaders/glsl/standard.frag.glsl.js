@@ -243,7 +243,7 @@ void main() {
     diffuseColor *= vColor;
   #endif
   #ifdef USE_ALPHATEST
-    #ifdef USE_MAP
+    #if defined( USE_MAP ) && !defined( MAP_KEEPS_COVER )
       // A mip averages thin texels away; scaled back up by how far down the chain this lookup is, a
       // strand keeps the coverage it had up close.
       vec2 texel = vMapUv * vec2( textureSize( map, 0 ) );

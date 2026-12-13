@@ -86,6 +86,7 @@ function standardDefines(key) {
     USE_DETAILMAP: key.detailMap,
     USE_EMISSIVEMAP: key.emissiveMap,
     USE_SUBSURFACE: key.subsurface,
+    MAP_KEEPS_COVER: key.keptCover,
   }) + `#define NUM_DIR_LIGHTS ${key.numDir}\n#define NUM_POINT_LIGHTS ${key.numPoint}\n`
     + `#define NUM_HEMI_LIGHTS ${key.numHemi}\n#define NUM_DIR_LIGHT_SHADOWS ${key.numDirShadows}\n`
     + (key.envMap ? cubeUVDefines(key.env) : '')
@@ -112,7 +113,10 @@ export function programSources(key, material) {
       const flags = standardDefines({ ...key, envMap: false });
       return [program(flags, shadowVertex), program(flags, shadowFragment)];
     }
-    case 'depth': return [program(defines({ USE_INSTANCING: key.instanced }), depthVertex), program('', depthFragment)];
+    case 'depth': return [
+      program(defines({ USE_INSTANCING: key.instanced, USE_ALPHA_CUT: key.alpha }), depthVertex),
+      program(defines({ USE_ALPHA_CUT: key.alpha }), depthFragment),
+    ];
     // A hand-written ShaderMaterial: its own bodies, with the standard inputs declared.
     // `OUTPUT_SRGB` says what the target stores, for the shader to encode for: sRGB for the canvas, linear for anything read back.
     case 'custom': return [
