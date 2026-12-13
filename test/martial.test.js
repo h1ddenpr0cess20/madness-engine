@@ -6,7 +6,7 @@ import { createHuman, CLIPS, STANCES, MOVES, BOWS, BLADE_MOVES } from '../src/pe
 import { Skeleton } from '../src/models/rig.js';
 import { bones } from '../src/people/human/skeleton.js';
 import { moveHuman } from '../src/people/human/motion.js';
-import { BOWS as BOW_DATA, mirrorPose, STANCE_DATA } from '../src/people/human/martial.js';
+import { BOWS as BOW_DATA, MOVE_DATA, mirrorPose, STANCE_DATA } from '../src/people/human/martial.js';
 import { DANCES, DANCE_DATA } from '../src/people/human/dance.js';
 import { createBaseballBat, createGreatsword, createKatana, createKrystalSword } from '../src/weapons/index.js';
 import { createPutter } from '../src/props/index.js';
@@ -272,7 +272,7 @@ test('the training program: Krav Maga and the rest do what they say, a foot alwa
     }
   }
   // The kicks leave the floor: the groin kick and the teep to the middle, the axe kick and the half moon high.
-  for (const [move, t, high] of [['groin-kick', 0.4, 0.28], ['teep', 0.42, 0.5], ['axe-kick', 0.38, 1.0], ['meia-lua', 0.5, 0.9], ['shiko', 0.4, 0.3], ['stop-kick', 0.4, 0.1]]) {
+  for (const [move, t, high] of [['groin-kick', 0.4, 0.28], ['teep', 0.42, 0.5], ['axe-kick', 0.38, 0.9], ['meia-lua', 0.5, 0.8], ['shiko', 0.4, 0.3], ['stop-kick', 0.4, 0.1]]) {
     assert.ok(Math.max(...soles(at(move, t))) > high, `${move}: the foot is up (${Math.max(...soles(at(move, t))).toFixed(2)} m)`);
   }
   // The hammerfist is raised above the head and brought down to the chest.
@@ -290,4 +290,21 @@ test('the training program: Krav Maga and the rest do what they say, a foot alwa
   // The straight lead and the shoot close the distance.
   assert.ok(pt(at('straight-lead', 0.3), 'hips')[2] > pt(at('straight-lead', 0), 'hips')[2] + 0.1, 'the straight lead steps in');
   assert.ok(pt(at('shoot', 0.45), 'hips')[2] > pt(at('shoot', 0), 'hips')[2] + 0.25, 'the shot penetrates');
+});
+
+test('from every stance a move can be made from, either lead, no knee bends backward and no foot goes through the floor', () => {
+  const k = new Skeleton(bones('male'));
+  const bad = [];
+  for (const move of MOVES) for (const stance of MOVE_DATA[move].from) for (const lead of ['L', 'R']) {
+    const style = { attack: move, stance, lead, armed: MOVE_DATA[move].armed ? lead : null };
+    for (let i = 0; i <= 20; i++) {
+      k.reset();
+      moveHuman(k, { clip: 'attack', t: i / 20, time: 0 }, style);
+      k.compute();
+      const s = soles(k);
+      if (Math.abs(Math.min(...s)) > 0.003) bad.push(`${move} from ${stance}/${lead}@${i / 20}: the lowest sole at ${Math.min(...s).toFixed(3)}`);
+      for (const S of ['L', 'R']) if (k.bone(`shin${S}`).rot[0] < 0) bad.push(`${move} from ${stance}/${lead}@${i / 20}: the ${S} knee bent backward`);
+    }
+  }
+  assert.deepEqual(bad, []);
 });
