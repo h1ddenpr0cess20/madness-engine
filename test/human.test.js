@@ -826,3 +826,48 @@ test('a held blade is kept out of its own wielder: the salute does not put it th
     }
   }
 });
+
+test('from outside, a shirt cuff shows only its outside: its turned edge lies folded under it, never standing out', () => {
+  // (A turned edge laid along a way that tipped out off the cloth stood straight out of it: a dark shard on the cuff.)
+  for (const [top, outfit] of [['dressShirt', ['briefs', 'dressShirt', 'trousers']], ['sweater', ['briefs', 'sweater', 'jeans']], ['giTop', ['briefs', 'trousers', 'giTop']], ['hoodie', ['briefs', 'hoodie', 'jeans']]]) {
+    const who = createHuman(GFX, { detail: 1, outfit, glasses: null, hair: null });
+    const g = who.garment(top).geometry, P = g.attributes.position.array, I = g.index.array;
+    const s = who.skeleton, at = (n) => s.pivots[s.names.indexOf(n)];
+    let looked = 0, wrong = 0;
+    for (const S of ['L', 'R']) {
+      const el = at(`fore${S}`), wr = at(`hand${S}`);
+      const ax = wr.map((v, k) => v - el[k]), L = Math.hypot(...ax), u = ax.map((v) => v / L);
+      const e1 = (() => { const d = u[2]; const v = [-u[0] * d, -u[1] * d, 1 - u[2] * d]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
+      const e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
+      for (let k = 0; k < 10; k++) for (let a = 0; a < 72; a++) {
+        const th = (a / 72) * Math.PI * 2, along = L * (0.55 + 0.05 * k);
+        const dir = [0, 1, 2].map((i) => -(e1[i] * Math.cos(th) + e2[i] * Math.sin(th)));
+        const o = [0, 1, 2].map((i) => el[i] + u[i] * along - dir[i] * 0.1);
+        let best = Infinity, facing = 0;
+        for (let t = 0; t < I.length; t += 3) {
+          const A = [P[I[t] * 3], P[I[t] * 3 + 1], P[I[t] * 3 + 2]], B = [P[I[t + 1] * 3], P[I[t + 1] * 3 + 1], P[I[t + 1] * 3 + 2]], C = [P[I[t + 2] * 3], P[I[t + 2] * 3 + 1], P[I[t + 2] * 3 + 2]];
+          const e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], f = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+          const h = [dir[1] * f[2] - dir[2] * f[1], dir[2] * f[0] - dir[0] * f[2], dir[0] * f[1] - dir[1] * f[0]];
+          const det = e[0] * h[0] + e[1] * h[1] + e[2] * h[2];
+          if (Math.abs(det) < 1e-12) continue;
+          const sv = [o[0] - A[0], o[1] - A[1], o[2] - A[2]], uu = (sv[0] * h[0] + sv[1] * h[1] + sv[2] * h[2]) / det;
+          if (uu < 0 || uu > 1) continue;
+          const q = [sv[1] * e[2] - sv[2] * e[1], sv[2] * e[0] - sv[0] * e[2], sv[0] * e[1] - sv[1] * e[0]], vv = (dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]) / det;
+          if (vv < 0 || uu + vv > 1) continue;
+          const d = (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det;
+          if (d <= 0 || d >= best) continue;
+          best = d;
+          // Which way the hit face looks: toward where the ray came from, or away (its back, seen from outside).
+          const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+          facing = -(n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2]) / Math.hypot(...n);
+        }
+        // (Only the cuff itself: not the body of the garment, which the hanging forearm lies beside.)
+        if (best === Infinity || 0.1 - best > 0.06) continue;
+        looked++;
+        if (facing < 0) wrong++;
+      }
+    }
+    assert.ok(looked > 200, `${top}: the rays found the cuffs (${looked})`);
+    assert.equal(wrong, 0, `${top}: ${wrong} of ${looked} looks at its cuffs from outside meet the cloth's turned-under side`);
+  }
+});

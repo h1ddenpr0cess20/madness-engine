@@ -305,7 +305,11 @@ export function skinShell(name, material, spec) {
       for (let k = 0; k < 3; k++) c[k] += (at[j][k] - at[i][k]) * dF;
     }
     // Along the cloth (which may hang off the skin at a slant), square to the cut where it runs plainly.
-    let r = c.slice();
+    // Kept in the cloth's surface (off the skin's normal there): where the points round it say little about
+    // which way is in, what is left of the slope can tip out along the normal, and the turned strip laid
+    // along it would then stand straight out of the cloth instead of lying folded under it.
+    const cn = c[0] * nn[0] + c[1] * nn[1] + c[2] * nn[2];
+    let r = [c[0] - nn[0] * cn, c[1] - nn[1] * cn, c[2] - nn[2] * cn];
     let t = null;
     if (list.length === 2) {
       const a = at[list[0]], b = at[list[1]];
