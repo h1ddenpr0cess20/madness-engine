@@ -89,7 +89,7 @@ export const STANCE_DATA = {
   // The crane: all the weight on the right leg, the left knee drawn high with the foot hooked down, one hand a beak, the other wing raised.
   crane: {
     lead: 'L', hands: 'blade',
-    pose: stand([0, 0.15], { c: 1.45, out: 0.1, knee: 1.5 }, { c: 0.05, out: 0, knee: 0.2 }, {
+    pose: stand([0, 0.15], { c: 1.45, out: 0.1, knee: 1.7 }, { c: 0.05, out: 0, knee: 0.2 }, {
       footL: [0.75, 0, 0], spine: [-0.03, 0, 0], neck: [0, -0.15, 0],
       armL: [-0.6, -0.2, 0.35], foreL: [-1.1, -0.3, 0], handL: [1.0, 0, 0],
       armR: [0.1, 0, -1.65], foreR: [-0.25, 0, 0], handR: [0, 0, 0.4],
@@ -211,8 +211,9 @@ export const STANCE_DATA = {
       thighL: [-1.25, 0, 0.06], shinL: [2.8, 0, 0], footL: [1.4, 0, 0],
       thighR: [-1.25, 0, -0.06], shinR: [2.8, 0, 0], footR: [1.4, 0, 0],
       '@hips': [0, 0, -0.12],
-      armL: [-0.45, -0.05, 0.2], foreL: [-0.6, -0.2, 0], handL: [0.2, 0, 0],
-      armR: [-0.45, 0.05, -0.2], foreR: [-0.6, 0.2, 0], handR: [0.2, 0, 0],
+      // The hands laid flat on the thighs, short of the knees.
+      armL: [-0.2, -0.45, -0.2], foreL: [-0.2, -0.2, 0], handL: [0.2, 0, 0],
+      armR: [-0.2, 0.45, 0.2], foreR: [-0.2, 0.2, 0], handR: [0.2, 0, 0],
     },
   },
   // Jodan: the sword held high above the head in both hands, the blade angled back, right foot forward, a cut waiting to fall.
@@ -386,7 +387,8 @@ export function plant(k, kneeling = false) {
       shin[0] = x0 + 0.04; foot[0] = f0 - 0.04; k.compute();
       const slope = (sole(k, S) - here) / 0.04;
       if (slope < 0.02) { shin[0] = x0; foot[0] = f0; break; }
-      const x1 = Math.max(0.03, Math.min(2.4, x0 - err / slope));
+      // (Never bent past 2.4, unless it already was: a crouch's knee is not straightened through the floor by the limit.)
+      const x1 = Math.max(0.03, Math.min(Math.max(2.4, x0), x0 - err / slope));
       shin[0] = x1; foot[0] = f0 + x0 - x1;
     }
   }
@@ -732,8 +734,8 @@ export const MOVE_DATA = {
     stance: 'krav', from: ['krav', 'fence', 'boxing', 'muaythai', 'taekwondo', 'jkd'], hands: 'open',
     keys: [at(0, {}),
       at(0.2, { '+thighR': [-0.7, 0, 0], '+shinR': [1.3, 0, 0], '+footR': [0.4, 0, 0] }),
-      at(0.34, { ...hipTurn(0.15), '+thighR': [-1.15, 0, 0], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [-0.12, 0, 0], '@root': [0, 0, 0.05] }),
-      at(0.44, { ...hipTurn(0.15), '+thighR': [-1.15, 0, 0], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [-0.12, 0, 0], '@root': [0, 0, 0.05] }),
+      at(0.34, { ...hipTurn(0.15), '+thighR': [-1.45, 0, 0], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [-0.12, 0, 0], '@root': [0, 0, 0.05] }),
+      at(0.44, { ...hipTurn(0.15), '+thighR': [-1.45, 0, 0], '+shinR': [-0.35, 0, 0], '+footR': [0.7, 0, 0], '+spine': [-0.12, 0, 0], '@root': [0, 0, 0.05] }),
       at(0.6, { '+thighR': [-0.8, 0, 0], '+shinR': [1.4, 0, 0], '+footR': [0.4, 0, 0] }),
       at(0.88, {}), at(1, {})],
   },
@@ -922,6 +924,20 @@ function spinOn(k, side, angle) {
 }
 
 /**
+ * A knee does not bend backward. A move's kick straightens the leg by a turn added to the stance's knee, but
+ * the stance's knees are settled on the floor first (straighter than written, in a shallow stance), so the
+ * kick can carry the knee past straight. It is held at straight instead, the foot keeping the angle it had.
+ */
+function straightKnees(k) {
+  for (const S of ['L', 'R']) {
+    const shin = k.bone(`shin${S}`).rot, foot = k.bone(`foot${S}`).rot;
+    if (shin[0] >= 0.02) continue;
+    foot[0] += shin[0] - 0.02;
+    shin[0] = 0.02;
+  }
+}
+
+/**
  * Performs move `name` at `t` (0..1): its stance, laid over with the move's keys. Returns the hand shape the move makes.
  */
 export function performMove(k, name, t, T, style = {}) {
@@ -942,6 +958,7 @@ export function performMove(k, name, t, T, style = {}) {
   const keys = flip ? move.keys.map(([u, p]) => [u, mirrorPose(p)]) : move.keys;
   const pose = keyedPose(t, keys, base);
   setPose(k, pose);
+  straightKnees(k);
   // A turn about the foot he stands on (or the middle between them): the whole of him turns, that foot with it, and it stays where it is.
   if (pose['@spin']?.[0]) spinOn(k, move.pivot === 'mid' || !move.pivot ? 'mid' : flip ? (move.pivot === 'L' ? 'R' : 'L') : move.pivot, pose['@spin'][0]);
   const [amp, rate] = data.bounce ?? [0, 0];
