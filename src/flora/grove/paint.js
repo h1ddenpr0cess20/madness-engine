@@ -467,6 +467,15 @@ const BARKS = {
   },
 };
 
+/**
+ * The painter of `kind` in `table`, its own and no other: a kind is a name that can come from anywhere (a worker's
+ * message), and one such as "constructor" must not reach what every object has.
+ */
+function painterOf(table, kind, what) {
+  if (typeof kind !== 'string' || !Object.hasOwn(table, kind)) throw new Error(`grove: no ${what} for a tree "${kind}"`);
+  return table[kind];
+}
+
 /** Blurs a repeating grid of `n` by `n` values in place, a box `r` pixels each way, twice (near enough a Gaussian). */
 function blurWrap(src, n, r) {
   let a = Float32Array.from(src), b = new Float32Array(n * n);
@@ -498,7 +507,7 @@ function blurWrap(src, n, r) {
  * channels, for a bump map.
  */
 export function paintBark(kind, { size = 512, seed = 1, relief = 1 } = {}) {
-  const at = BARKS[kind](seed * 31 + 5), n = size;
+  const at = painterOf(BARKS, kind, 'bark')(seed * 31 + 5), n = size;
   const H = new Float32Array(n * n), C = new Float32Array(n * n * 3);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const [h, c] = at((x + 0.5) / n, (y + 0.5) / n), i = y * n + x;
@@ -549,13 +558,13 @@ const FOLIAGE = {
  * (v 0 at its top), and its levels for a texture's mipmaps (`foliageMips`).
  */
 export function paintFoliage(kind, { size = 1024, seed = 1 } = {}) {
-  const S = new Sheet(size), cell = size / FOLIAGE_GRID;
+  const paint = painterOf(FOLIAGE, kind, 'foliage'), S = new Sheet(size), cell = size / FOLIAGE_GRID;
   for (let q = 0; q < FOLIAGE_GRID * FOLIAGE_GRID; q++) {
     const X0 = (q % FOLIAGE_GRID) * cell, Y0 = Math.floor(q / FOLIAGE_GRID) * cell;
     S.clip(X0, Y0, X0 + cell, Y0 + cell);
     const rnd = random(seed * 977 + q * 131 + kind.length * 7);
     const toPx = ([X, Y]) => [X0 + cell * (0.5 + X), Y0 + cell * (1 - Y)];
-    FOLIAGE[kind](S, rnd, toPx, cell, q);
+    paint(S, rnd, toPx, cell, q);
   }
   const data = S.rgba();
   return { size, data, mipmaps: foliageMips(data, size) };

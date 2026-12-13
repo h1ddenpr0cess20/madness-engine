@@ -406,8 +406,8 @@ function clumpFoliage(sk, fol, rnd, K) {
  * (position, normal, uv, color, index), meters, its foot at the origin.
  */
 export function growTree(kind, { seed = 1 } = {}) {
+  if (typeof kind !== 'string' || !Object.hasOwn(KINDS, kind)) throw new Error(`grove: no tree "${kind}"`);
   const K = KINDS[kind];
-  if (!K) throw new Error(`grove: no tree "${kind}"`);
   const sk = new Skeleton(seed * 7331 + kind.length * 17);
   const rnd = random(seed * 92821 + 5);
   const H = between(rnd, K.height[0], K.height[1]);

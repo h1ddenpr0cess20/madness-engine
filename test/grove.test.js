@@ -42,6 +42,14 @@ test('every kind of tree grows into bark and leaves that are whole, upright and 
   }
 });
 
+test('a kind the grove does not have is refused, whatever its name', () => {
+  for (const kind of ['oak', 'constructor', 'toString', '__proto__', 'hasOwnProperty', undefined]) {
+    assert.throws(() => growTree(kind), /grove: no tree/, String(kind));
+    assert.throws(() => paintBark(kind, { size: 8 }), /grove: no bark/, String(kind));
+    assert.throws(() => paintFoliage(kind, { size: 8 }), /grove: no foliage/, String(kind));
+  }
+});
+
 test('the same seed grows the same tree, and another seed another', () => {
   const a = growTree('fukugi', { seed: 3 }), b = growTree('fukugi', { seed: 3 }), c = growTree('fukugi', { seed: 4 });
   assert.deepEqual(a.parts.leaves.position.slice(0, 30), b.parts.leaves.position.slice(0, 30));
