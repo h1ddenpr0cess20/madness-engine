@@ -49,12 +49,15 @@ function close(prof) {
  * what is worn, as he is shaped), on bones `names` with joints at `pivots`
  * (rest): the trunk and each thigh, and points down each arm.
  */
-export function measure(meshes, names, pivots) {
+export function measure(meshes, names, pivots, scale = 1) {
+  // Sample the same cross-sections when resizing. Fixed world-space bins
+  // would move the arm probes and change the pose as height is adjusted.
+  const bin = BIN * scale, pad = 0.1 * scale;
   const at = (n) => pivots[names.indexOf(n)];
   const trunkBones = TRUNK.map((n) => names.indexOf(n));
   // The trunk: from below the hip joints to the armpits, a bin every 2 cm.
-  const y0 = at('thighL')[1] - 0.14, y1 = at('armL')[1] - 0.05;
-  const nT = Math.max(1, Math.ceil((y1 - y0) / BIN));
+  const y0 = at('thighL')[1] - 0.14 * scale, y1 = at('armL')[1] - 0.05 * scale;
+  const nT = Math.max(1, Math.ceil((y1 - y0) / bin));
   const trunk = { ...radial(nT), y0, mid: new Float32Array(nT), owner: new Int16Array(nT).fill(-1), bones: trunkBones };
   const votes = new Float32Array(nT * 3), zs = new Float32Array(nT), zn = new Float32Array(nT);
   const sides = ['L', 'R'];
@@ -65,7 +68,7 @@ export function measure(meshes, names, pivots) {
     const t = axis.map((v) => v / len);
     const u0 = [1 - t[0] * t[0], -t[0] * t[1], -t[0] * t[2]], ul = Math.hypot(...u0), u = u0.map((v) => v / ul);
     const w = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
-    thighs[S] = { ...radial(Math.ceil((len + 0.1) / BIN)), bone: names.indexOf(`thigh${S}`), hip, t, u, w, len };
+    thighs[S] = { ...radial(Math.ceil((len + pad) / bin)), bone: names.indexOf(`thigh${S}`), hip, t, u, w, len };
   }
   // First the trunk's middle (front to back) at each height, then how far out it reaches round that. (The middle
   // is the body's own, the first mesh's: cloth hung out in front of her, or a thick coat, does not move it.)
@@ -74,7 +77,7 @@ export function measure(meshes, names, pivots) {
     for (let v = 0; v < data.count; v++) {
       const b = trunkBones.indexOf(topBone(data, v));
       if (b < 0) continue;
-      const i = Math.floor((P[v * 3 + 1] - y0) / BIN);
+      const i = Math.floor((P[v * 3 + 1] - y0) / bin);
       if (i < 0 || i >= nT) continue;
       votes[i * 3 + b]++;
       if (data === meshes[0]) { zs[i] += P[v * 3 + 2]; zn[i]++; }
@@ -91,7 +94,7 @@ export function measure(meshes, names, pivots) {
     for (let v = 0; v < data.count; v++) {
       const top = topBone(data, v), x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
       if (trunkBones.includes(top)) {
-        const i = Math.floor((y - y0) / BIN);
+        const i = Math.floor((y - y0) / bin);
         if (i < 0 || i >= nT) continue;
         const dz = z - trunk.mid[i], o = i * SECTORS + sectorOf(Math.atan2(x, dz));
         trunk.r[o] = Math.max(trunk.r[o], Math.hypot(x, dz));
@@ -102,7 +105,7 @@ export function measure(meshes, names, pivots) {
         if (top !== T.bone) continue;
         const e = [x - T.hip[0], y - T.hip[1], z - T.hip[2]];
         const a = e[0] * T.t[0] + e[1] * T.t[1] + e[2] * T.t[2];
-        const i = Math.floor((a + 0.1) / BIN);
+        const i = Math.floor((a + pad) / bin);
         if (i < 0 || i >= T.n) continue;
         const cu = e[0] * T.u[0] + e[1] * T.u[1] + e[2] * T.u[2], cw = e[0] * T.w[0] + e[1] * T.w[1] + e[2] * T.w[2];
         const o = i * SECTORS + sectorOf(Math.atan2(cu, cw));
@@ -130,7 +133,7 @@ export function measure(meshes, names, pivots) {
           if (top !== s.bone) continue;
           const e = [P[v * 3] - s.p[0], P[v * 3 + 1] - s.p[1], P[v * 3 + 2] - s.p[2]];
           const L = Math.hypot(...s.dir), along = (e[0] * s.dir[0] + e[1] * s.dir[1] + e[2] * s.dir[2]) / L;
-          if (Math.abs(along) > 0.02) continue;
+          if (Math.abs(along) > bin) continue;
           s.r = Math.max(s.r, Math.sqrt(Math.max(0, e[0] ** 2 + e[1] ** 2 + e[2] ** 2 - along * along)));
         }
       }
@@ -154,7 +157,7 @@ export function measure(meshes, names, pivots) {
         // (Whatever is round the neck, whichever bone it goes with: a collar stood up off the chest is there too.)
         const e = [P[v * 3] - nk[0], P[v * 3 + 1] - nk[1], P[v * 3 + 2] - nk[2]], along = (e[0] * nAxis[0] + e[1] * nAxis[1] + e[2] * nAxis[2]) / nLen;
         const across = Math.sqrt(Math.max(0, e[0] ** 2 + e[1] ** 2 + e[2] ** 2 - along * along));
-        if (along > nLen * 0.15 && along < nLen && across < 0.13 && (top === neckBone || m > 0)) neckR.push(across);
+        if (along > nLen * 0.15 && along < nLen && across < 0.13 * scale && (top === neckBone || m > 0)) neckR.push(across);
       }
     }
   });
@@ -210,7 +213,7 @@ export function measure(meshes, names, pivots) {
     rs.sort((x, y) => x - y);
     if (rs.length) rods.push({ bone, a, b, r: rs[Math.floor(rs.length * 0.7)] });
   }
-  const body = { trunk, thighs, arms, head, rods };
+  const body = { trunk, thighs, arms, head, rods, bin, pad, gap: GAP * scale };
   // As he stands at rest (the pose he is modeled in) the upper arm already lies against his side, under
   // the arm: there only what a pose takes it further in than that counts. The forearm and hand have no such
   // allowance: a heavier body is cleared of them however it stands.
@@ -295,11 +298,11 @@ const between = (values, n, f) => {
  */
 function depth(body, M, p, r) {
   let most = 0;
-  const { trunk, thighs } = body;
+  const { trunk, thighs, bin, pad, gap } = body;
   let tw = 0, ts = 0, tout = null, tb = -1;
   for (const b of trunk.bones) {
     const q = undo(M, b, p);
-    const f = (q[1] - trunk.y0) / BIN;
+    const f = (q[1] - trunk.y0) / bin;
     if (f < 0 || f > trunk.n) continue;
     // How much bone b owns this height: its share between the two nearest bins.
     const fb = f - 0.5, b0 = Math.floor(fb), wb = fb - b0;
@@ -308,17 +311,17 @@ function depth(body, M, p, r) {
     if (!k) continue;
     const dz = q[2] - between(trunk.mid, trunk.n, f), reach = reachAt(trunk, f, Math.atan2(q[0], dz));
     if (!(reach > 0)) continue;
-    ts += k * (reach + r + GAP - Math.hypot(q[0], dz)); tw += k;
+    ts += k * (reach + r + gap - Math.hypot(q[0], dz)); tw += k;
     if (k >= 0.5 || !tout) { tout = [q[0], 0, dz]; tb = b; }
   }
   if (tw > 0 && ts / tw > most) { most = ts / tw; outward(M, tb, tout); }
   for (const T of Object.values(thighs)) {
     const q = undo(M, T.bone, p), e = [q[0] - T.hip[0], q[1] - T.hip[1], q[2] - T.hip[2]];
-    const f = (e[0] * T.t[0] + e[1] * T.t[1] + e[2] * T.t[2] + 0.1) / BIN;
+    const f = (e[0] * T.t[0] + e[1] * T.t[1] + e[2] * T.t[2] + pad) / bin;
     if (f < 0 || f > T.n) continue;
     const cu = e[0] * T.u[0] + e[1] * T.u[1] + e[2] * T.u[2], cw = e[0] * T.w[0] + e[1] * T.w[1] + e[2] * T.w[2];
     const reach = reachAt(T, f, Math.atan2(cu, cw));
-    const d = reach > 0 ? reach + r + GAP - Math.hypot(cu, cw) : 0;
+    const d = reach > 0 ? reach + r + gap - Math.hypot(cu, cw) : 0;
     if (d > most) { most = d; outward(M, T.bone, [0, 1, 2].map((a) => T.u[a] * cu + T.w[a] * cw)); }
   }
   return most;

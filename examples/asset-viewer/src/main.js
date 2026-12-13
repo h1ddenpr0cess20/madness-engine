@@ -255,6 +255,10 @@ function renderItemUi(specs) {
   for (const sp of specs) {
     if (sp.type === 'heading') {
       rows.append(el('div', { className: 'heading' }, sp.label));
+    } else if (sp.type === 'readout') {
+      const out = el('output', {});
+      rows.append(el('div', { className: 'line' }, el('label', {}, sp.label), out));
+      syncs.push(() => { const v = sp.get(); if (v !== out.value) out.value = v; });
     } else if (sp.type === 'buttons') {
       rows.append(el('div', { className: 'line' }, ...sp.items.map((b) => el('button', { title: b.title ?? '', onclick: () => b.onClick() }, b.label))));
     } else if (sp.type === 'textarea') {
@@ -291,7 +295,13 @@ function renderItemUi(specs) {
       rows.append(el('div', { className: 'line', title: sp.title ?? '', style: sp.disabled ? 'opacity:0.5' : '' }, el('label', {}, sp.label), input, sp.type === 'range' ? readout : ''));
     }
   }
-  const sync = () => { for (const f of syncs) f(); };
+  const sync = () => {
+    for (const f of syncs) f();
+    for (const cell of $('stats').querySelectorAll('[data-stat]')) {
+      const value = String(view.built?.info?.[cell.dataset.stat] ?? "");
+      if (cell.textContent !== value) cell.textContent = value;
+    }
+  };
   sync();
   uiTimer = setInterval(sync, 200);
 }
@@ -362,6 +372,12 @@ function stats(item, built, b) {
   const dl = $('stats');
   dl.replaceChildren();
   for (const [k, v] of Object.entries(rows)) dl.append(el('dt', {}, k), el('dd', { className: String(v).includes('OVER') ? 'warn' : '' }, String(v)));
+  // Live creator values, including outfit and standing height.
+  for (const [i, key] of Object.keys(rows).entries()) {
+    if (!Object.getOwnPropertyDescriptor(built.info ?? {}, key)?.get) continue;
+    const cell = dl.children[2 * i + 1];
+    cell.dataset.stat = key;
+  }
   if (built.info.warn) dl.append(el('dt', { className: 'warn' }, '⚠'), el('dd', { className: 'warn' }, built.info.warn));
 }
 

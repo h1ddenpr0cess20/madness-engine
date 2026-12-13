@@ -89,6 +89,33 @@ function groundOf(sex) {
   return soles.get(sex);
 }
 
+// Move the shoulder girdle up with the torso, and the arms sideways with
+// shoulder width. The baked length targets tilt the arms and move the
+// wrists in depth. Blend by bone influence to keep the armpit continuous.
+function upperBody(m, sex, amounts, delta, pivots) {
+  const length = 0.055 * ((amounts['torsoLength+'] ?? 0) - (amounts['torsoLength-'] ?? 0));
+  const width = 0.018 * ((amounts['shoulders+'] ?? 0) - (amounts['shoulders-'] ?? 0));
+  if (!length && !width) return;
+  const rig = bones(sex), { hips, chest } = figureOf(sex).joints;
+  const arm = new Map();
+  const rise = (y) => Math.min(1, Math.max(0, (y - hips[1]) / (chest[1] - hips[1])));
+  for (const [name, parent, rest] of rig) {
+    const side = name === 'armL' ? 1 : name === 'armR' ? -1 : arm.get(parent) ?? 0;
+    arm.set(name, side);
+    const d = pivots[name] ??= [0, 0, 0];
+    d[0] += side * width;
+    d[1] += length * (side ? 1 : rise(rest[1]));
+  }
+  const sides = m.bones.map(n => arm.get(n) ?? 0);
+  for (let v = 0; v < m.count; v++) {
+    let side = 0;
+    for (let j = 4 * v; j < 4 * v + 4; j++) side += m.weight[j] * sides[m.bone[j]];
+    const k = Math.min(1, Math.abs(side));
+    delta[v * 3] += width * side;
+    delta[v * 3 + 1] += length * (k + (1 - k) * rise(m.position[v * 3 + 1]));
+  }
+}
+
 /**
  * The shape `features` give him, or null if they leave him as he is:
  * `delta`, every base vertex's offset; `pivots`, each bone's; `eyes`, how
@@ -104,7 +131,17 @@ export function shapeFor(features) {
   const delta = new Float32Array(m.count * 3);
   const pivots = {};
   const eyes = { L: 0, R: 0 };
-  for (const [name, k] of Object.entries(amounts)) {
+  // The baked height targets also translate each shoulder sideways by
+  // about 6 cm and rotate the upper arms. Size the completed figure instead,
+  // keeping the existing slider travel (roughly 12 cm in either direction).
+  const stature = (amounts['height+'] ?? 0) - (amounts['height-'] ?? 0);
+  upperBody(m, sex, amounts, delta, pivots);
+  for (const [name, amount] of Object.entries(amounts)) {
+    const slot = name.slice(0, -1);
+    if (slot === 'height' || slot === 'shoulders' || slot === 'torsoLength') continue;
+    // A full baked limb target adds almost 20 cm to a leg or takes
+    // 8 cm off the forearm and arm together. Keep the control fine-grained.
+    const k = amount * (slot === 'legLength' || slot === 'armLength' ? 0.45 : 1);
     const s = shapeOf(name, sex);
     for (let j = 0; j < s.index.length; j++) {
       const o = s.index[j] * 3;
@@ -133,7 +170,21 @@ export function shapeFor(features) {
     for (let v = 0; v < m.count; v++) delta[v * 3 + 1] += lift;
     for (const p of Object.values(pivots)) p[1] += lift;
   }
-  return { sex, amounts, delta, pivots, eyes, lift, height: figureOf(sex).height + top + lift - hi, browThickness: thick, mass: massOf(sex, delta) };
+  const figure = figureOf(sex);
+  const height = figure.height + top + lift - hi;
+  const scale = 1 + 0.12 * stature / height;
+  // Transfer build changes to cloth at its original size. Scaling the
+  // nearest skin samples instead would distort every free edge and cuff.
+  const fitDelta = stature ? delta.slice() : delta;
+  if (stature) {
+    for (let i = 0; i < delta.length; i++) delta[i] = scale * delta[i] + (scale - 1) * m.position[i];
+    for (const [name, , rest] of bones(sex)) {
+      const d = pivots[name];
+      for (let j = 0; j < 3; j++) d[j] = scale * d[j] + (scale - 1) * rest[j];
+    }
+    for (const side of ['L', 'R']) eyes[side] = scale * eyes[side] + (scale - 1) * figure.eye.radius;
+  }
+  return { sex, amounts, delta, fitDelta, scale, pivots, eyes, lift: lift * scale, height: height * scale, browThickness: thick, mass: massOf(sex, delta) };
 }
 
 /** About how dense a person is, kg a liter (more muscle, a little more; more fat, a little less). */
