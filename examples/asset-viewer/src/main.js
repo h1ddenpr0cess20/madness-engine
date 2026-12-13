@@ -218,7 +218,7 @@ async function show(item) {
     view.clipStart = 0;
     animGroup(built);
     colorGroup(item);
-    frame(0.7, 0.3);
+    frame(built.frame?.azimuth ?? 0.7, 0.3);
   } catch (err) {
     console.error(err);
     view.built = null;
