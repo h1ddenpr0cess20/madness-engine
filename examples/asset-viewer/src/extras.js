@@ -109,7 +109,7 @@ const waterItems = () => [
       if (stage) ocean.dress(stage);
       const tick = ticker();
       return {
-        object: group, frame: SEA_FRAME, noFloor: true,
+        object: group, frame: { center: [0, 1, 0], radius: river.width * 0.42, azimuth: -Math.PI / 2 - river.flow(0) }, noFloor: true,
         pose: ({ time }) => ocean.update(tick(time)),
         info: { Source: 'river.js', Wildness: wild, Width: river.width },
       };

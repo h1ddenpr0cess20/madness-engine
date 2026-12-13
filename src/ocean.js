@@ -51,7 +51,7 @@ const RIPPLES = Array.from({ length: 12 }, (_, i) => {
 export function createOcean(GFX, { sea = 'breeze', sky = 'noon', river = null, reach = 1400, rings = 200, segments = 256, exposure = 1, roomEvery = 0.5 } = {}) {
   const seaOf = (s) => (typeof s === 'string' ? SEAS[s] : s);
   const skyOf = (s) => (typeof s === 'string' ? SKIES[s] : s);
-  const running = createSea(seaOf(sea));
+  const running = createSea(seaOf(sea), river);
 
   const uniforms = {};
   for (const name of ['uA', 'uQ', 'uK', 'uDX', 'uDZ', 'uPhase', 'uR1', 'uR2', 'uR3']) uniforms[name] = { value: new GFX.Matrix4() };

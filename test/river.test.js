@@ -88,3 +88,27 @@ test('linked water follows live channel edits and the current at the last placem
     river.current *= 2;
   }
 });
+
+test('waves taper at the shore while the sampled normal follows the surface on both banks', () => {
+  const preset = riverOf(RIVERS.rapids);
+  const river = createRiver(GFX, new GFX.Scene(), preset);
+  const settings = { sea: preset.sea, rings: 8, segments: 12 };
+  const linked = createOcean(GFX, { ...settings, river }).sea;
+  const open = createOcean(GFX, settings).sea;
+  for (const x of [0, 65, 180]) {
+    const center = river.middle(x);
+    assert.deepEqual(linked.sample(x, center), open.sample(x, center));
+    for (const side of [-1, 1]) {
+      const edge = center + side * river.width / 2;
+      const shore = linked.sample(x, edge);
+      assert.ok(Math.abs(shore.height - open.sample(x, edge).height * 0.15) < 1e-5);
+      const z = edge - side, h = 0.0001;
+      const a = linked.displace(x, z);
+      for (const b of [linked.displace(x + h, z), linked.displace(x, z + h)]) {
+        const [nx, ny, nz] = a.normal;
+        const along = (b.x - a.x) * nx + (b.y - a.y) * ny + (b.z - a.z) * nz;
+        assert.ok(Math.abs(along / h) < 0.001);
+      }
+    }
+  }
+});

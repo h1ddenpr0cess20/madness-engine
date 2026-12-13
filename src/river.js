@@ -39,8 +39,9 @@ export function riverOf(wild) {
     current: 0.3 + 6 * w ** 1.5,
     sea: {
       ...RIVER_SEA,
-      longest: 3 + 4 * w, height: 0.02 + 0.28 * w * w, choppy: 0.2 + 0.65 * w,
-      spread: 0.2 + 0.9 * w, foam: Math.max(0, w - 0.35) * 1.55,
+      // Keep fast water short and broken up across the channel.
+      longest: 3 + 1.8 * w, height: 0.02 + 0.145 * w * w, choppy: 0.2 + 0.52 * w,
+      spread: 0.2 + 1.4 * w, foam: Math.max(0, w - 0.35) * 1.55,
     },
     // How far the waves run on their own through the water: hardly at all on a canal, standing and breaking in rapids.
     run: 0.15 + 0.35 * w,
@@ -137,7 +138,7 @@ export function createRiver(GFX, scene, { width = 28, snake = 0.4, current = 0.6
           // still water exactly where keep() and water() put the bank.
           const d = offsets[j];
           const px = x, pz = edge + side * d;
-          const rise = 1 - Math.exp(-Math.abs(d) * 0.65);
+          const rise = 1 - Math.exp(-Math.abs(d) * (0.62 + relief * 0.23));
           const y = d < 0 ? d * 1.4 : rise * (2.2 + relief) + lump(px, pz) * 0.65 * clamp01(d / 8);
           const k = (i * (ACROSS + 1) + j) * 3;
           pos[k] = px; pos[k + 1] = y; pos[k + 2] = pz;
