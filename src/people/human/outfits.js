@@ -50,7 +50,7 @@ function coat(name, women = false) {
   const c = { ...(women ? WOMENS_CUT : MENS_CUT), jacket: Object.freeze({ ...JACKET, zip: false, ...made, closed: !open || name === 'giTop' }) };
   const base = bomber(open, c, { name, layer, slot, materials });
   // A shirt (or the gi) is not tucked in: its tail's under-layers are hidden the way a t-shirt's are, not the jacket's.
-  const covers = !tail ? base.covers : (z) => base.covers(z) && !(LEGWEAR.has(z.zone) && seated(z.z ?? 0));
+  const covers = !tail ? base.covers : (z) => base.covers(z) && !(z.zone !== 'dressBelt' && LEGWEAR.has(z.zone) && seated(z.z ?? 0));
   return { ...base, covers };
 }
 
@@ -240,27 +240,53 @@ function belt(detail, under, name, material, buckle) {
   });
   const cast = caster(band), hit = (x, y) => cast([x, y, 0.6], [0, 0, -1], 0.6);
   const trim = new Part('belt trim', buckle ? 'metal' : material), leatherEnd = new Part('belt end', material);
-  const h = hit(buckle ? 0 : -0.018, (hi + lo) / 2);
+  const h = hit(0, (hi + lo) / 2);
+  const anchors = [];
+  const anchor = (part, point) => {
+    const a = Math.atan2(point[0], point[2] - SHIRT_Z);
+    anchors.push({ part, start: part.pos.length, x: Math.sin(a), z: Math.cos(a), origin: point });
+  };
   if (h) {
     const out = h.n, up = [0, 1, 0], right = norm(sub([1, 0, 0], scale(out, out[0])));
+    anchor(trim, h.p);
     if (buckle) {
+      anchor(leatherEnd, h.p);
       // A metal frame with the leather's end showing through it.
       box(trim, add(h.p, scale(out, 0.003)), right, up, out, [0.024, 0.02, 0.0035], h.w);
       box(leatherEnd, add(h.p, scale(out, 0.0062)), right, up, out, [0.019, 0.016, 0.0012], h.w);
       box(trim, add(add(h.p, scale(out, 0.008)), scale(right, 0.01)), right, up, out, [0.012, 0.0015, 0.0014], h.w);
       for (const x of [-0.098, -0.042, 0.098]) {
         const loop = hit(x, 0.985);
+        if (loop) anchor(leatherEnd, loop.p);
         if (loop) box(leatherEnd, add(loop.p, scale(loop.n, 0.002)), norm([loop.n[2], 0, -loop.n[0]]), up, loop.n, [0.006, 0.019, 0.002], loop.w);
       }
     } else {
-      // The knot, and two ends hanging from it, one a little longer, each turned a little from the other.
-      box(trim, add(h.p, scale(out, 0.008)), right, up, out, [0.026, 0.022, 0.011], h.w);
-      for (const [side, long, turn] of [[-1, 0.082, 0.16], [1, 0.07, -0.2]]) {
-        const v = norm(add(scale(up, Math.cos(turn)), scale(right, Math.sin(turn))));
-        box(trim, add(add(add(h.p, scale(up, -0.008 - long)), scale(right, side * 0.015)), scale(out, 0.007)), norm(sub(right, scale(up, Math.tan(turn)))), v, out, [0.015, long, 0.0035], h.w);
+      // Two overlapping folds pulled through a diagonal wrap. Each
+      // flattened end bends out of the knot and settles toward the gi.
+      for (const side of [-1, 1]) {
+        const u = norm(add(right, scale(up, side * 0.38)));
+        const v = norm(add(up, scale(right, -side * 0.38)));
+        box(trim, add(h.p, scale(out, side === 1 ? 0.014 : 0.007)), u, v, out, [0.034, 0.014, 0.008], h.w);
+        trim.grid(21, 16, (i, j) => {
+          const t = Math.min(i, 20) / 20, a = j * TAU / 16;
+          const sp = (v) => Math.sign(v) * Math.abs(v) ** 0.34;
+          const edge = sp(Math.cos(a)), across = 0.017 * edge;
+          const x = side * (0.013 + 0.06 * t - 0.019 * t * t) + across;
+          const y = -(side === 1 ? 0.148 : 0.176) * t + side * across * (0.55 - 0.38 * t);
+          const z = 0.012 + 0.008 * Math.sin(t * Math.PI) + 0.003 * (i === 21 ? 0 : sp(Math.sin(a))) + across * side * 0.2 * t;
+          return { p: add(h.p, [x, y, z]), w: h.w, tint: i === 19 || Math.abs(edge) > 0.97 ? 0.78 : 1 };
+        }, { flip: true });
       }
+      box(trim, add(h.p, scale(out, 0.019)), norm(add(right, scale(up, -0.35))),
+        norm(add(up, scale(right, 0.35))), out, [0.012, 0.023, 0.006], h.w);
     }
   }
+  const groups = anchors.map(({ part, start, ...point }, i) => {
+    const base = band.pos.length + (part === trim ? 0 : trim.pos.length);
+    const next = anchors[i + 1];
+    return { ...point, start: base + start, end: base + (next?.part === part ? next.start : part.pos.length) };
+  });
+  band.band = { cols, lo, hi, thickness: T, trim: groups };
   return trim.idx.length ? [band, trim, ...(leatherEnd.idx.length ? [leatherEnd] : [])] : [band];
 }
 

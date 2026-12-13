@@ -1,3 +1,4 @@
+import { wrapBelt } from './human/belt.js';
 import { relaxStretch } from './human/strain.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { assemble, cross, len, Part, smooth, sub } from './human/kit.js';
@@ -257,6 +258,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
   if (key && builds.has(key)) return builds.get(key);
   const parts = garment.build(detail, { under: over ? below.lift : null, layers: below.names, sex });
   let data = assemble(parts, NAMES, garment.materials);
+  if (parts[0]?.band) data.band = { ...parts[0].band, position: data.position, normal: data.normal };
   if (parts[0]?.sleeves) data.sleeveShell = parts[0].count;
   // Made on him, worn by her: carried onto her, and hung from her bust.
   if (sex !== 'male') {
@@ -499,10 +501,10 @@ const THUMB_IN = [-0.225, 0.03, 0.974];
  * it comes forward, so the shoulder keeps its shape instead of folding. The
  * arm is turned back by as much, so the hand stays where it was put.
  */
-function shrug(k, JOINTS) {
+function shrug(k) {
   for (const [S, m] of [['L', 1], ['R', -1]]) {
     const r = k.bone(`arm${S}`).rot;
-    const rest = sub(mirror(JOINTS.elbow, m), mirror(JOINTS.shoulder, m));
+    const rest = sub(k.pivots[k.index.get(`fore${S}`)], k.pivots[k.index.get(`arm${S}`)]);
     const l = len(rest);
     // R = Rz·Ry·Rx applied to the rest direction.
     let [x, y, z] = [rest[0] / l, rest[1] / l, rest[2] / l];
@@ -811,6 +813,15 @@ export function createHuman(GFX, options = {}) {
   let shape = shapeFor(features);
   const restPivots = skeleton.pivots.map((p) => p.slice());
 
+  function fitSurface(src, into, options) {
+    carried(src, shape.fitDelta, { ...options, into, sex });
+    if (shape.scale !== 1) {
+      const end = (options.to ?? src.count) * 3;
+      for (let i = (options.from ?? 0) * 3; i < end; i++) into[i] *= shape.scale;
+    }
+    return into;
+  }
+
   /** The skin, eyes and mouth as `shape` has them. */
   function bodyRest(src) {
     const { skin } = src;
@@ -826,7 +837,7 @@ export function createHuman(GFX, options = {}) {
       normal[o] = n[v] / l; normal[o + 1] = n[v + 1] / l; normal[o + 2] = n[v + 2] / l;
     }
     placeEyes(position, skin.eyes[0], skin.eyes[1], shape);
-    carried(src, shape.delta, { k: 8, from: skin.helpers[0], to: skin.helpers[1], into: position, sex });
+    fitSurface(src, position, { k: 8, from: skin.helpers[0], to: skin.helpers[1] });
     return { position, normal };
   }
 
@@ -842,7 +853,7 @@ export function createHuman(GFX, options = {}) {
     else {
       const start = kind === 'brows' ? thickenBrows(src.position, shape.browThickness) : src.position.slice();
       const k = kind === 'glasses' ? 24 : kind === 'hair' ? 6 : 4;
-      m.data = { ...src, position: carried(src, shape.delta, { k, into: start, sex, trunk: kind === 'hair' }) };
+      m.data = { ...src, position: fitSurface(src, start, { k, trunk: kind === 'hair' }) };
     }
     m.position.array.set(m.data.position);
     m.normal.array.set(m.data.normal);
@@ -1637,7 +1648,7 @@ export function createHuman(GFX, options = {}) {
     const index = m.geometry.index;
     const key = tailsOf.get(index);
     if (key?.data === m.data) return key.list;
-    const hip = JOINTS.hip, P = m.data.position, Z = m.data.zones, list = [];
+    const hip = skeleton.pivots[skeleton.index.get('thighL')], P = m.data.position, Z = m.data.zones, list = [];
     for (const v of drawn(m) ?? Array.from({ length: m.data.count }, (_, i) => i)) {
       const y = P[v * 3 + 1] - hip[1], on = Z?.[v]?.on ?? Z?.[v]?.zone;
       // (Not the arms, hanging by the hips at rest.)
@@ -1762,7 +1773,7 @@ export function createHuman(GFX, options = {}) {
     const lead = armed === 'both' ? null : armed;
     const both = lead && !held[lead === 'R' ? 'L' : 'R'] && held[lead].hands === 'two-handed';
     moveBlended(state, { ...style, armed, both, heavy: style.heavy ?? 0 });
-    shrug(skeleton, JOINTS);
+    shrug(skeleton);
     for (const S of ['L', 'R']) if (held[S]?.how === 'grip') slant(S);
     // The hand a weapon is held in alone (a shovel may be led by either): the other takes its second grip when a move calls for two.
     const holder = held.R?.how === 'grip' && !held.L ? 'R' : held.L?.how === 'grip' && !held.R ? 'L' : null;
@@ -1779,7 +1790,7 @@ export function createHuman(GFX, options = {}) {
     const flight = flipping(state) ? coinFlight(state.t ?? 0) : null;
     if (flight) skeleton.turn('head', 0.18 - 0.9 * flight.up, 0, 0);
     carryPose(state);
-    clearance ??= measure([body.data, ...[...worn.values()].map((w) => w.mesh.data)], skeleton.names, skeleton.pivots);
+    clearance ??= measure([body.data, ...[...worn.values()].map((w) => w.mesh.data)], skeleton.names, skeleton.pivots, shape?.scale);
     if (grip) {
       // The swinging arm kept out of his body first, then the other hand put on the grip where that leaves it.
       // The holding hand brought over first, if the other could not reach the grip where it is.
@@ -1859,6 +1870,7 @@ export function createHuman(GFX, options = {}) {
     clearTails();
     relaxStretch(body);
     for (const { mesh } of worn.values()) relaxStretch(mesh);
+    wrapBelt(worn, skeleton, shape?.scale ?? 1);
     for (const kind of ['hair', 'beard', 'brows']) {
       if (!groomed[kind] || groomed[kind].rigid) continue;
       const m = groomed[kind].mesh;
@@ -2300,7 +2312,7 @@ export function createHuman(GFX, options = {}) {
       return api;
     },
     /** How far each arm is inside his body (or what he wears) as he is posed now, by side, in meters: 0 when clear. */
-    armDepth: (o) => armDepth(skeleton, clearance ??= measure([body.data, ...[...worn.values()].map((w) => w.mesh.data)], skeleton.names, skeleton.pivots), o),
+    armDepth: (o) => armDepth(skeleton, clearance ??= measure([body.data, ...[...worn.values()].map((w) => w.mesh.data)], skeleton.names, skeleton.pivots, shape?.scale), o),
     /** About how much he weighs, in kilograms, in the shape he has been given (from the volume his skin closes round). */
     get weight() { return shape?.mass ?? (baseMass[sex] ??= massOf(sex)); },
     /** How tall he stands, in meters, in the shape he has been given. */

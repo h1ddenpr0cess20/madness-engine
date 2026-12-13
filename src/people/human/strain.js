@@ -6,14 +6,17 @@
  */
 const constraints = new WeakMap();
 
-function build(data, index) {
+function build(data, index, pattern) {
+  // Locate the waist and sleeve patches on the original pattern. The
+  // fitted coordinates can move outside those bands on a tall or broad
+  // body. Edge limits still come from the resized garment below.
   const { position: p, skinWeight: weights, skinIndex: bones } = data;
   // Keep an extra ring around changes in bone influence. Rigid interiors
   // (notably the head, hands and shoes) need no per-frame work.
   const flexible = new Uint8Array(data.count);
   for (let t = 0; t < index.length; t++) {
     const a = index[t], b = index[t % 3 === 2 ? t - 2 : t + 1];
-    const waist = p[3 * a + 1] > 0.72 && p[3 * a + 1] < 1.12;
+    const waist = pattern[3 * a + 1] > 0.72 && pattern[3 * a + 1] < 1.12;
     if (waist || bones[4 * a] !== bones[4 * b] || Math.abs(weights[4 * a] - weights[4 * b]) > 0.034) {
       flexible[a] = flexible[b] = 1;
     }
@@ -22,7 +25,7 @@ function build(data, index) {
   // neighboring rows folding over each other when the arm rotates.
   const strength = new Map(), rings = new Map(), shoulders = [];
   for (let v = 0; v < (data.sleeveShell ?? 0); v++) {
-    const x = Math.abs(p[3 * v]), y = p[3 * v + 1], z = p[3 * v + 2];
+    const x = Math.abs(pattern[3 * v]), y = pattern[3 * v + 1], z = pattern[3 * v + 2];
     const k = Math.min(1, (x - 0.102) / 0.043, (0.27 - x) / 0.06,
       (y - 1.085) / 0.095, (1.445 - y) / 0.09, (0.142 - Math.abs(z)) / 0.055);
     if (k > 0) {
@@ -130,7 +133,7 @@ export function relaxStretch(mesh) {
   const index = mesh.geometry.index;
   let cached = constraints.get(index);
   if (cached?.data !== mesh.data) {
-    cached = build(mesh.data, index.array);
+    cached = build(mesh.data, index.array, (mesh.source ?? mesh.data).position);
     constraints.set(index, cached);
   }
   const { seams } = cached, p = mesh.position.array;

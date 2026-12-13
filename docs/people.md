@@ -315,9 +315,19 @@ default, and `ready` says whether it is built to show yet. A group with a
 const him = createHuman(GFX, { features: { build: 'athletic', height: 0.4, noseShape: 'roman', beard: 'full' } });
 him.customize({ eyeShape: 'hooded', jaw: 0.5, earShape: 'pointed' });   // live
 him.features;   // every slot's value
-him.height;     // how tall he now stands (1.65 to 1.89 m)
+him.height;     // current standing height in meters
 him.weight;     // about how much he weighs, kg
 ```
+
+Build presets add to individual sliders. Start with average for direct
+control, or make small adjustments to a preset. Height scales the fitted
+figure around the soles by up to 12 cm in either direction. Shoulder
+width moves the arms laterally, and torso length moves the shoulders
+and arms together. Limb length controls use a smaller range than earlier
+versions. Saved features still load, but the resulting proportions can
+change. In the asset viewer, check Standing height after edits or use
+Reset proportions to return to the base build while keeping the outfit,
+face and grooming.
 
 Weight runs from −1 (thin) through 1 (heavy) on to 3, morbidly obese: past 1
 each step lays fat on all over (the belly most, the waist, hips, thighs and

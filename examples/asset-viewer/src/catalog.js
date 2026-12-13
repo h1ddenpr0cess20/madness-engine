@@ -883,6 +883,12 @@ function humanItem(sex) {
         if (!man.held(S === 'R' ? 'L' : 'R')) { if (S === 'R') weaponL = 'none'; else weapon = 'none'; }
       };
       const face = (key) => ({ type: 'range', label: key[0].toUpperCase() + key.slice(1), min: key === 'smile' || key === 'brows' ? -1 : 0, max: 1, step: 0.01, get: () => man.faceState[key], set: (v) => man.face({ [key]: v }) });
+      const groups = customizationFor(sex);
+      const measurements = () => `${man.height.toFixed(2)} m`;
+      const resetBody = () => {
+        const slots = groups.filter(g => g.group === 'Body' || g.group === 'Bust').flatMap(g => g.slots);
+        man.customize(Object.fromEntries(slots.filter(s => s.key !== 'sex').map(s => [s.key, s.default])));
+      };
       const wardrobe = garmentsFor(sex);
       const WARDROBE_GROUPS = [
         ['Underneath', [['Briefs', ['briefs']], ['Sports bra', ['bra']], ['Socks', ['socks']]]],
@@ -961,8 +967,12 @@ function humanItem(sex) {
         { type: 'color', label: 'Felt hats', get: () => man.look.felt, set: (c) => man.setLook({ felt: c }) },
         face('jaw'), face('blink'), face('smile'), face('brows'),
         // The character creator, slot by slot: those not built yet are shown, kept, and grayed out.
-        ...customizationFor(sex).flatMap(({ group, slots }) => [
+        ...groups.flatMap(({ group, slots }) => [
           { type: 'heading', label: group },
+          ...(group === 'Body' ? [
+            { type: 'buttons', items: [{ label: 'Reset proportions', onClick: resetBody }] },
+            { type: 'readout', label: 'Standing height', get: measurements },
+          ] : []),
           ...slots.map((s) => ({
             type: s.type === 'choice' ? 'select' : s.type, label: s.label, options: s.options, min: s.min, max: s.max, step: 0.01,
             // (The figure is chosen when the human is made: each has an item of its own.)
@@ -981,7 +991,7 @@ function humanItem(sex) {
         clips,
         ui,
         environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
-        info: { Source: 'people/human', Height: `${man.dimensions.height} m`, Outfit: man.outfit.join(', '), Bones: man.skeleton.names.length, ...countOf(man.group) },
+        info: { Source: 'people/human', get Height() { return measurements(); }, get Outfit() { return man.outfit.join(', '); }, Bones: man.skeleton.names.length, ...countOf(man.group) },
       };
     },
   };

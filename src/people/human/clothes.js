@@ -286,7 +286,7 @@ function shirt(detail, under = null) {
     // their fitted pattern for sitting and arm clearance.
     finish: (q, p) => {
       const k = smooth(0.98, HEM, p[1]) * smooth(0.115, 0.04, Math.abs(p[0])) * smooth(0.055, 0.105, p[2]);
-      return k ? [q[0], q[1] + k * (p[1] - q[1]), q[2] + k * (0.173 - q[2])] : q;
+      return k ? [q[0], q[1] + k * (p[1] - q[1]), q[2] + k * (0.15 - q[2])] : q;
     },
     ease: (p, z) => (z.zone === 'arm' ? 0.006 : 0.0065 + 0.011 * smooth(1.09, 1.0, p[1])),
     drape: (p, q, z, w) => {
@@ -382,7 +382,7 @@ function jeansCut(p, z, hemF = hemAt) {
   return waist < hem ? { f: waist, at: 'waist' } : { f: hem, at: 'hem' };
 }
 
-function jeans(detail, under = null, sex = 'male', opt = {}) {
+function jeans(detail, under = null, _sex = 'male', opt = {}) {
   const hemF = opt.boots ? () => 0.113 : opt.hemAt ?? hemAt, flare = opt.flare ?? (() => 0), extra = opt.ease ?? 0, material = opt.material ?? 'denim', who = opt.name ?? 'jeans';
   // Bridge the inner seam with fabric instead of reproducing the cleft
   // between the thighs. Keep the leg openings independent below the rise.
@@ -400,8 +400,7 @@ function jeans(detail, under = null, sex = 'male', opt = {}) {
     const k = smooth(0.105, 0.018, Math.abs(x)) * smooth(0.755, 0.89, y) * smooth(0.995, 0.92, y);
     if (!k) return q;
     const front = smooth(-0.005, 0.095, z), back = smooth(0.015, -0.05, z);
-    const fullness = sex === 'male' ? 0.021 * G((y - 0.882) / 0.075) * G(x / 0.062) : 0;
-    const face = 0.127 + fullness + extra + flare(y, 0);
+    const face = 0.127 + extra + flare(y, 0);
     const seat = -0.066 - 0.035 * smooth(0.825, 0.953, y) - flare(y, Math.PI);
     const depth = front * Math.max(0, face - q[2]) + back * Math.min(0, seat - q[2]);
     const convex = smooth(0.115, 0, Math.abs(x)) * smooth(0.7, 0.83, y) * smooth(0.94, 0.86, y);
@@ -686,13 +685,11 @@ const withBulge = (p, q, k = 1) => {
 };
 
 /** Boxer briefs: one piece close over the seat and the tops of the thighs, a band at the waist, the legs' hems turned in. */
-function briefs(detail, sex = 'male') {
+function briefs(detail) {
   return skinShell('briefs', 'briefs', {
     level: detail >= 0.8 ? 1 : 0,
     field: (p, z) => briefsCut(p, z).f,
     ease: (p) => 0.0025 + 0.0015 * smooth(BRIEFS.waist - 0.04, BRIEFS.waist - 0.034, p[1]),
-    // Hers lie flat; his stand forward over what the base body leaves out.
-    drape: (p, q) => (sex === 'male' ? withBulge(p, q) : q),
     edge: (p, z) => (briefsCut(p, z).at === 'waist' ? { thick: 0.004, turn: 0.025 } : { thick: 0.0025, turn: 0.012 }),
     smooth: detail >= 0.8 ? 4 : 2,
   });
@@ -1370,7 +1367,8 @@ function jacketTrims(shell, open, detail) {
     const at = (k, o) => add(add(q.p, scale(sub(q.top, q.p), k)), scale(q.out, o + puff * Math.sin(Math.PI * k) * (o > 0 ? 1 : 0)));
     // Turn the lower edge down onto the coat at the back. The collar
     // and shoulder have different normals and separate as the neck bends.
-    const overlap = J.material === 'wool' ? smooth(0, -0.55, q.out[2]) : 0;
+    const overlap = J.material === 'gi' ? 1.6 * smooth(0.45, -0.35, q.out[2])
+      : J.material === 'wool' ? smooth(0, -0.55, q.out[2]) : 0;
     const foot = add(at(-0.12, 0.004 + 0.004 * overlap), [0, -0.009 * overlap, 0]);
     return [foot, at(0.08, 0.005), at(0.5, 0.0045), at(0.9, 0.0038), at(1, 0.0005), at(0.9, -0.0032), at(0.5, -0.0035), at(0.04, -0.003)];
   };
@@ -1648,7 +1646,7 @@ export const GARMENTS = Object.freeze({
   briefs: {
     layer: 1,
     materials: ['briefs'],
-    build: (detail, { sex } = {}) => tag([briefs(detail, sex)], 'briefs'),
+    build: (detail) => tag([briefs(detail)], 'briefs'),
     covers: ({ zone, y }) => (zone === 'leg' || zone === 'trunk') && y > BRIEFS.legs + OPEN && y < BRIEFS.waist - OPEN,
   },
   socks: {
