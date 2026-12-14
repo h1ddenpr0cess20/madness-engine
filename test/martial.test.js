@@ -7,7 +7,7 @@ import { Skeleton } from '../src/models/rig.js';
 import { bones } from '../src/people/human/skeleton.js';
 import { moveHuman } from '../src/people/human/motion.js';
 import { BOWS as BOW_DATA, MOVE_DATA, mirrorPose, STANCE_DATA } from '../src/people/human/martial.js';
-import { DANCES, DANCE_DATA } from '../src/people/human/dance.js';
+import { DANCES, DANCE_DATA, lowest } from '../src/people/human/dance.js';
 import { createBaseballBat, createGreatsword, createKatana, createKrystalSword } from '../src/weapons/index.js';
 import { createPutter } from '../src/props/index.js';
 
@@ -186,7 +186,7 @@ test('a weapon held in both hands keeps both arms out of his body through every 
   assert.deepEqual(worst, []);
 });
 
-test('every dance loops exactly, keeps its feet down and moves', () => {
+test('every dance loops exactly, keeps its feet (or whatever he is down on) on the floor, nothing through it, and moves', () => {
   for (const sex of ['male', 'female']) {
     for (const name of DANCES) {
       const at = (t) => posed(sex, { clip: 'dance', time: t, dance: name });
@@ -198,14 +198,18 @@ test('every dance loops exactly, keeps its feet down and moves', () => {
       }
       let moved = 0;
       for (let i = 0; i < 16; i++) {
-        const k = at((i / 16) * period), [l, r] = soles(k);
-        assert.ok(Math.abs(Math.min(l, r)) < 0.004, `${sex} ${name}@${i}: a foot on the floor`);
+        const k = at((i / 16) * period), [l, r] = soles(k), low = lowest(k);
+        // Down on the floor (a breaker's back, head or hands), it is whatever of him is lowest that is on it.
+        if (DANCE_DATA[name].ground === 'body') assert.ok(Math.abs(low) < 0.004, `${sex} ${name}@${i}: on the floor (${low})`);
+        else assert.ok(Math.abs(Math.min(l, r)) < 0.004, `${sex} ${name}@${i}: a foot on the floor`);
+        assert.ok(low > -0.02, `${sex} ${name}@${i}: nothing of him through the floor (${low})`);
         const p = k.point('handL', k.pivots[k.index.get('handL')]), q = at(0).point('handL', k.pivots[k.index.get('handL')]);
         moved = Math.max(moved, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
       }
       assert.ok(moved > 0.03, `${sex} ${name}: it moves`);
     }
   }
+  for (const name of ['disco', 'toprock', 'six-step', 'windmill', 'headspin', 'worm', 'cossack', 'can-can', 'sprinkler', 'running-man', 'vogue']) assert.ok(DANCES.includes(name), name);
   // Faster is the same dance sooner.
   const slow = rots(posed('male', { clip: 'dance', time: 0.4, speed: 1, dance: 'bounce' })), fast = rots(posed('male', { clip: 'dance', time: 0.2, speed: 2, dance: 'bounce' }));
   slow.forEach((v, i) => assert.ok(Math.abs(v - fast[i]) < 0.03));

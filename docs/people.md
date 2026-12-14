@@ -690,10 +690,23 @@ taken in both hands from the guards that call for it.
 the thighs), `deep` (the formal bow, lower and held longer), `salute` (the fist in the palm at the chest, a nod)
 and `zarei` (the kneeling bow, from seiza, the hands laid on the floor).
 
-**Dances** (`DANCES`, `style.dance` or `state.dance`, the `dance` clip): `disco` (one arm thrown up to point and
-swung down across), `twist`, `robot` (square poses, snapped on), `moonwalk`, `sidestep` (a step-touch) and `bounce`
-(loose knees on the beat). Each loops in exactly its own `period` of the clip's `time` (`speed` plays it faster
-or slower), and keeps its feet on the floor.
+**Dances** (`DANCES`, `style.dance` or `state.dance`, the `dance` clip):
+
+- On the floor: `disco` (the full strut: the right hand thrown up high to the sky and slung down across to the
+  floor, the left on the cocked hip; the forearms rolled round each other while stepping side to side; the fingers
+  jabbed up overhead in turn with the knees popping in; and a spin on one foot that ends back pointing),
+  `twist`, `robot` (square poses, snapped on), `moonwalk`, `sidestep` (a step-touch), `bounce` (loose knees on
+  the beat), `sprinkler` (a hand behind the head, the other arm ticked round and swept back), `charleston`,
+  `running-man`, `vogue` (sharp poses framing the face), `swim`, `headbang` (with air guitar), `salsa` (the basic
+  step), `cabbage-patch`, `shimmy`, `cossack` (squatting, kicking out), `can-can`, `chicken` and `jig`.
+- Breaking: `toprock` (crossing over, kicking out and stepping wide), `six-step` (down low on one hand, the legs
+  stepping round it, once round in the loop), `windmill` (the legs in a V swung round over him as he rolls across
+  his back and chest), `headspin` and `worm` (face down, a ripple going up him).
+
+Each loops in exactly its own `period` of the clip's `time` (`speed` plays it faster or slower). Standing dances keep
+their feet on the floor; the ones done down on it (`ground: 'body'`: the windmill, the headspin and the worm) are laid
+on the floor by whatever of him is lowest (back, shoulders, head or chest) and kept over the spot, and the six-step's
+hand is reached down to the floor. Longer dances are routines of parts cross-faded into each other.
 
 Feet stay on the floor whatever the legs do (`plant` in martial.js): the hips are lowered or raised to put
 the lowest sole on the ground, and a foot that is nearly down has its leg straightened to meet it, less and less
