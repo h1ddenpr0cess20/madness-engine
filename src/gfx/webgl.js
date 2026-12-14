@@ -15,8 +15,11 @@ const ATTRIBUTES = ['position', 'normal', 'uv', 'color', 'outputDirection', 'ins
 /** The attributes that step once a copy rather than once a vertex: an instanced mesh's. */
 const PER_INSTANCE = new Set(['instancePlace', 'instanceLook']);
 /** The keys of the shadow map's programs. */
-const DEPTH = { kind: 'depth', instanced: false };
-const DEPTH_INSTANCED = { kind: 'depth', instanced: true };
+const DEPTH = { kind: 'depth', instanced: false, alpha: false };
+const DEPTH_INSTANCED = { kind: 'depth', instanced: true, alpha: false };
+/** The same, cut by an alpha-tested map. */
+const DEPTH_CUT = { kind: 'depth', instanced: false, alpha: true };
+const DEPTH_CUT_INSTANCED = { kind: 'depth', instanced: true, alpha: true };
 
 export class WebGLBackend {
   constructor(canvas) {
@@ -241,11 +244,20 @@ export class WebGLBackend {
   }
 
   drawDepth(call) {
-    const program = this._program(call.instances ? DEPTH_INSTANCED : DEPTH);
+    const cut = call.alpha ?? null;
+    const program = this._program(cut ? (call.instances ? DEPTH_CUT_INSTANCED : DEPTH_CUT) : (call.instances ? DEPTH_INSTANCED : DEPTH));
+    // (Made resident before the program is used: an upload binds whatever unit is active.)
+    const map = cut ? this._texture(cut.map) : null;
     this._use(program);
     this._state({ blending: 'none', depthTest: true, depthWrite: true, colorWrite: false, cull: call.cull });
     program.uniforms.set('modelViewMatrix', call.modelViewMatrix, 'm4');
     program.uniforms.set('projectionMatrix', call.projectionMatrix, 'm4');
+    if (cut) {
+      this._bindUnit(0, map);
+      program.uniforms.set('map', 0, 'i');
+      program.uniforms.set('alphaTest', cut.test, 'f');
+      program.uniforms.set('mapTransform', cut.transform, 'm3');
+    }
     this._attributes(program, call.geometry, call.instances);
     this._submit(call.geometry, call.topology, call.start, call.count, call.instances);
   }
@@ -450,7 +462,8 @@ export class WebGLBackend {
     }
     if (entry.version !== texture.version && texture.image) {
       const image = texture.image;
-      const mipmaps = texture.generateMipmaps && texture.minFilter === LinearMipmapLinearFilter;
+      const given = texture.mipmaps ?? [];
+      const mipmaps = (texture.generateMipmaps || given.length > 1) && texture.minFilter === LinearMipmapLinearFilter;
       const levels = mipmaps ? Math.floor(Math.log2(Math.max(image.width, image.height))) + 1 : 1;
       if (entry.handle && entry.version !== -1) {
         gl.deleteTexture(entry.handle);
@@ -480,7 +493,14 @@ export class WebGLBackend {
       if (this.anisotropy && texture.anisotropy > 1) {
         gl.texParameterf(gl.TEXTURE_2D, this.anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(texture.anisotropy, this.maxAnisotropy));
       }
-      if (mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+      if (mipmaps) {
+        // The levels not given are made from the image; those given then take their places.
+        if (given.length < levels) gl.generateMipmap(gl.TEXTURE_2D);
+        for (let level = 1; level < Math.min(given.length, levels); level++) {
+          const m = given[level];
+          gl.texSubImage2D(gl.TEXTURE_2D, level, 0, 0, m.width, m.height, gl.RGBA, gl.UNSIGNED_BYTE, m.data);
+        }
+      }
       entry.version = texture.version;
     }
     return entry.handle;

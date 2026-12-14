@@ -1050,6 +1050,9 @@ export class Texture extends EventDispatcher {
     this.flipY = true;
     this.premultiplyAlpha = false;
     this.generateMipmaps = true;
+    // Levels worked out ahead of time, as three.js has them: `{ data, width, height }` for every level from the image
+    // itself (level 0) down, RGBA8 like a DataTexture's. Any level not given is made from the image, as without them.
+    this.mipmaps = [];
     this.colorSpace = NoColorSpace;
     this.offset = new Vector2(0, 0);
     this.repeat = new Vector2(1, 1);

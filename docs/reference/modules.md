@@ -42,6 +42,7 @@ Many systems expose smaller modules for focused imports. Examples include:
 - `madness-engine/characters/punk` — an individual shared character definition.
 - `madness-engine/props/glass-planets` — glass planet assets and their maps.
 - `madness-engine/textures/wood` — shared wood texture materials.
+- `madness-engine/flora/grove` — whole trees of the Ryukyus (Ryukyu pine, fukugi, Okinawan cherry, banyan, itajii): a grown skeleton with bark tubes and alpha-cut foliage cards, their textures painted in workers (`prepareTrees`), geometry from `treeGeometry` and materials from `treeMaterials`.
 
 The package export map is in `package.json`. Its wildcard subpath exports make source modules importable by path, but they do not create aggregate entry points for every directory. For example, import `madness-engine/models/model`, not `madness-engine/models`.
 

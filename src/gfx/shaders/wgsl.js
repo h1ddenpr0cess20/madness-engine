@@ -94,6 +94,7 @@ function standardDefines(key) {
     USE_DETAILMAP: key.detailMap,
     USE_EMISSIVEMAP: key.emissiveMap,
     USE_SUBSURFACE: key.subsurface,
+    MAP_KEEPS_COVER: key.keptCover,
     ALPHA_TEST: key.alphaTest > 0 ? key.alphaTest.toFixed(4) : null,
     EMISSIVE_SCATTER: key.emissiveScatter > 0 ? key.emissiveScatter.toFixed(3) : null,
     EMISSIVE_CELLS: key.emissiveCells ? `vec2f(${key.emissiveCells[0].toFixed(1)}, ${key.emissiveCells[1].toFixed(1)})` : null,
@@ -134,6 +135,6 @@ function customSource(key, material) {
 
 export const pmremEquirectWGSL = () => assemble(pmremEquirectModule);
 export const pmremGGXWGSL = (env) => assemble(pmremGGXModule, cubeUVDefines(env));
-export const depthWGSL = (instanced = false) => assemble(depthModule, { USE_INSTANCING: instanced });
+export const depthWGSL = (instanced = false, alpha = false) => assemble(depthModule, { USE_INSTANCING: instanced, USE_ALPHA_CUT: alpha });
 export const mipmapWGSL = () => assemble(mipmapModule);
 export const presentWGSL = () => assemble(presentModule);
