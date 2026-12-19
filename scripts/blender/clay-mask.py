@@ -173,10 +173,14 @@ def outline_polar(ears=True):
     return ang[order], rad[order]
 
 
-MUSTACHE = mirror_closed(catmull_rom([
-    (0.0, -0.318), (0.07, -0.29), (0.14, -0.262), (0.2, -0.262), (0.27, -0.3),
-    (0.35, -0.37), (0.41, -0.44), (0.435, -0.5), (0.37, -0.478), (0.26, -0.458),
-    (0.12, -0.446), (0.0, -0.443)], 6))
+# A peaked tent: it rises from a dip under the nose to a point beside each
+# nostril, then slopes straight down to the corners of the mouth.
+MUSTACHE = mirror_closed([
+    (0.0, -0.318), (0.05, -0.3), (0.12, -0.265), (0.155, -0.255), (0.19, -0.265),
+    (0.3, -0.37), (0.4, -0.465), (0.435, -0.502), (0.4, -0.49), (0.3, -0.47),
+    (0.2, -0.455), (0.1, -0.447), (0.0, -0.445)])
+# The ridge the tent's two slopes meet along.
+MUSTACHE_RIDGE = [(0.0, -0.37, 0.0), (0.16, -0.315, 0.0), (0.3, -0.4, 0.0), (0.4, -0.468, 0.0)]
 
 LIP = mirror_closed(catmull_rom([
     (0.0, -0.435), (0.18, -0.438), (0.33, -0.452), (0.41, -0.482), (0.3, -0.492),
@@ -227,7 +231,9 @@ def relief(x, z):
 
     # The hair: lip, mustache and goatee, each a raised slab with rounded edges.
     lip = 0.05 * smoothstep(0.0, 0.02, -polygon_sdf(x, z, LIP)) ** 0.5
-    stache = 0.07 * smoothstep(0.0, 0.03, -polygon_sdf(x, z, MUSTACHE)) ** 0.4
+    inside = smoothstep(0.0, 0.025, -polygon_sdf(x, z, MUSTACHE)) ** 0.4
+    ridge_d = stroke_sdf(ax, z, MUSTACHE_RIDGE)
+    stache = inside * (0.055 + 0.025 * smoothstep(0.09, 0.0, ridge_d))
     chin_push = 0.02 * np.clip((-0.48 - z) / 0.5, 0, 1)
     beard = (0.055 + chin_push) * smoothstep(0.0, 0.035, -polygon_sdf(x, z, BEARD)) ** 0.4
     h += np.maximum(np.maximum(lip, stache), beard)
