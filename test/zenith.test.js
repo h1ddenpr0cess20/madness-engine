@@ -90,3 +90,55 @@ test('customization updates the suit in place and accessories keep up with a pau
   assert.equal(disposed, 1);
   assert.equal(scene.children.length, 0);
 });
+
+for (const name of ZENITH_HEROES) {
+  test(name + ' refits the body, face, costumes and grooms, then restores a saved design', async () => {
+    const hero = await createZenithHero(GFX, { name });
+    const [body] = hero.group.children;
+    const meshes = body.children;
+    const mesh = (label) => meshes.find((m) => m.material.name.startsWith(label));
+    const visibleHair = () => meshes.filter((m) => m.visible && m.name.startsWith('hair'));
+    const suit = mesh('Suit'), face = mesh('Skin'), belt = meshes.find((m) => m.name.startsWith('belt'));
+    const positions = (m) => m.geometry.attributes.position.array;
+    const changed = (m, before) => positions(m).some((x, i) => Math.abs(x - before[i]) > 0.0001);
+    const skin = positions(face).slice(), fabric = positions(suit).slice(), waist = positions(belt).slice();
+    const map = suit.material.map;
+    const oldPaint = map.image.data.slice();
+    assert.equal(Object.keys(hero.features).length, 21);
+    assert.equal(hero.choices.hairStyle.length, 4);
+    assert.equal(hero.choices.pattern.length, 4);
+    assert.equal(hero.choices.eyes.length, 3);
+    assert.equal(visibleHair().length, 1);
+    for (const hairStyle of hero.choices.hairStyle) {
+      hero.customize({ hairStyle });
+      assert.equal(visibleHair().length, 1);
+      assert.equal(hero.design.hairStyle, hairStyle);
+    }
+    hero.customize({
+      callsign: 'Aurora',
+      features: { Muscle: 0.16, Height: 1.88, Waist: 0.35, Smile: 0.3, Jaw: 0.32, Wind: 0.1 },
+      parts: { cuffs: false, bracers: false }, hairStyle: 'bob', eyes: 'brown', pattern: 'nova',
+    });
+    assert.equal(hero.height, 1.88);
+    assert.equal(hero.group.name, 'Aurora');
+    assert.ok(changed(face, skin) && changed(suit, fabric) && changed(belt, waist));
+    assert.ok(map.image.data.some((v, i) => v !== oldPaint[i]));
+    const saved = JSON.parse(JSON.stringify(hero.design));
+    assert.throws(() => hero.customize({ colors: { Suit: '#abcdfe' }, features: { Jaw: 10 } }), RangeError);
+    assert.throws(() => hero.customize({ hairStyle: 'missing' }), RangeError);
+    assert.deepEqual(hero.design, saved);
+    hero.pose({ clip: 'side-kick', t: 0.4 });
+    const kick = positions(suit).slice();
+    hero.reset();
+    assert.deepEqual(hero.design, hero.defaults);
+    assert.ok(changed(suit, kick));
+    hero.customize(saved);
+    assert.deepEqual(positions(suit), kick);
+    hero.reset();
+    hero.pose();
+    assert.deepEqual(positions(suit), fabric);
+    assert.deepEqual(positions(face), skin);
+    assert.deepEqual(positions(belt), waist);
+    hero.dispose();
+  });
+}

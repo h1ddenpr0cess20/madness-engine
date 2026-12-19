@@ -173,8 +173,9 @@ const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215
 
 Solan (1.91 m) and Vesper (1.79 m) are fully costumed, rigged Blender
 characters. In the [asset viewer](../examples/asset-viewer/), choose **People →
-Zenith**. Select a clip in Animation, change the eight colors or toggle the
-cape, hair and chest crest. **Reset to defaults** restores the original look.
+Zenith**. Open the Body, Face, Hair and Suit tabs in the right sidebar.
+Choose a clip under Animation to check the fit in motion. Face and Hair
+switch to an idle close-up. Double-click a slider to restore its default.
 
 ```js
 import * as GFX from 'madness-engine/gfx';
@@ -214,14 +215,67 @@ The actor faces +z. Move its group to travel through the world.
   or `hero.setPart('hair', false)`. These switches are also factory options.
   Use `hero.dispose()` when finished to detach it and release its resources.
 
+### Character creator
+
+The same controls work on a paused pose or during motion. The body and
+face sliders use the Blender shape keys. The fitted costume, eyes, brows,
+lashes and hair are updated before the skin is posed.
+
+| Tab | Controls |
+| --- | --- |
+| Body | Three build presets, height (1.55–2.15 m), muscle, mass, torso taper, waist, hips and skin tint |
+| Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink and three iris maps |
+| Hair | Quiff, crop, bob or ponytail, hair tint and a visibility switch |
+| Suit | Four suit patterns, six palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
+
+**Save design** downloads a small JSON preset. **Load design** applies
+it to the same base hero. A game can pass the saved data directly to
+`createZenithHero(GFX, design)`. Changes are local to each instance.
+
+```js
+hero.customize({
+  callsign: 'Aurora',
+  features: { Height: 1.88, Muscle: 0.15, Jaw: 0.18, Smile: 0.22, Wind: 0.4 },
+  eyes: 'brown',
+  hairStyle: 'crop',
+  pattern: 'nova',
+  parts: { belt: false, bracers: true },
+  colors: { Suit: '#173742', Alloy: '#e7b660' },
+});
+const saved = JSON.stringify(hero.design);
+hero.reset();
+hero.customize(JSON.parse(saved));
+```
+
+`hero.limits` gives each feature's [minimum, maximum, default] values.
+`hero.choices` lists the available styles. Use `hero.setFeatures({ Blink: 1 })`
+to update a single control. `hero.design` returns a snapshot, including
+the base name. The engine applies height to the inner model, leaving
+`hero.group` free for placement. Check the fit of accessories when combining
+extreme sliders and poses. Wind controls a rigged cape shape. Cloth
+simulation remains in Blender.
+
 ### Source and bake
 
-`scripts/bake-zenith.py` reads the `male.zen` and `female.zen` files from
-the Zenith Blender kit's `runtime/` folder. Run it only to replace the
-checked-in skins. It groups compatible materials, packs the suit color mask
-and compresses the textures. Each hero's data lives in a separate module
-under `src/people/zenith/`. The kit's exporter supplies 30 fps pose samples
-from this engine's human rig. Shape editing and cloth simulation stay in Blender.
+The checked-in modules are ready to use. Rebuilding requires the external
+Zenith Blender kit (the builder, data, and exporter) and Blender 4.3.
+Use one Blender version for both the .zen export and shape sampling so
+evaluated vertices have the same order. Keep the generated scenes in a
+separate SCENES folder.
+
+1. Generate `male.blend` and `female.blend` with the default HAIR setting.
+   Use the kit's `export.py` to write their matching `runtime/male.zen`
+   and `runtime/female.zen` files. These include 30 fps human motion samples.
+2. Build the other HAIR settings on each figure. Name the scenes
+   `maleshort04.blend`, `malebob01.blend`, `maleponytail01.blend`,
+   `femaleshort01.blend`, `femaleshort04.blend` and `femaleponytail01.blend`.
+3. Run `blender -b --factory-startup -P scripts/zenith-morphs.py -- KIT SCENES`
+   using those two directory paths. This writes the expanded .zen files
+   into SCENES, preserving the original exports in KIT.
+4. With NumPy and Pillow installed, run `python3 scripts/bake-zenith.py SCENES`.
+   It batches compatible materials, packs sparse shape deltas, encodes the
+   four pattern masks and compresses textures into the lazy modules in
+   `src/people/zenith/`.
 
 The base, targets, weights, eyes, shoes and hair use the
 [MakeHuman Community](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data)

@@ -1,4 +1,5 @@
 import { Skeleton, skinDual } from '../models/rig.js';
+import { creator, sculptor } from './zenith/creator.js';
 import { FIGURES } from './human/skeleton.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
@@ -37,13 +38,16 @@ async function imageMap(GFX, encoded) {
 const fabrics = ['Suit', 'Panels', 'Leather', 'Alloy'];
 
 /** Repaint the four fabrics in the same texture. The mask follows the suit's rest UVs. */
-function knit(GFX, { width, height, mask }) {
-  const index = bytes(mask), pixels = new Uint8Array(width * height * 4);
+function knit(GFX, { width, height, patterns }) {
+  const masks = new Map();
+  const pixels = new Uint8Array(width * height * 4);
   const map = new GFX.DataTexture(pixels, width, height);
   map.colorSpace = GFX.SRGBColorSpace;
   map.generateMipmaps = true;
   map.minFilter = GFX.LinearMipmapLinearFilter;
-  function paint(colors) {
+  function paint(colors, pattern) {
+    if (!masks.has(pattern)) masks.set(pattern, bytes(patterns[pattern]));
+    const index = masks.get(pattern);
     const palette = fabrics.map((name) => parseInt(colors[name].slice(1), 16));
     for (let i = 0; i < index.length; i++) {
       const color = palette[index[i]];
@@ -54,7 +58,7 @@ function knit(GFX, { width, height, mask }) {
     }
     map.needsUpdate = true;
   }
-  return { map, paint };
+  return { map, paint, fabrics };
 }
 
 const unpack = (data, Type, scale) => Float32Array.from(new Type(bytes(data).buffer), (x) => x / scale);
@@ -90,7 +94,11 @@ function part(GFX, data, suit, textures) {
     skinDual(rest, skeleton, position.array, normal.array);
     position.needsUpdate = normal.needsUpdate = true;
   }
-  return { mesh, deform, slot: data.slot, swatch: pattern ? null : data.swatch };
+  return {
+    mesh, deform, slot: data.slot, swatch: pattern ? null : data.swatch,
+    cut: data.cut, iris: data.material.startsWith('Iris'),
+    keys: Object.keys(data.shapes), sculpt: sculptor(rest, data.shapes, bytes),
+  };
 }
 
 const slug = (name) => name.toLowerCase().replaceAll(' ', '-');
@@ -158,7 +166,8 @@ function motion(skeleton, clips, ratio, skin) {
  *     hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 });
  *     hero.setColors({ Suit: '#13264a' });
  */
-export async function createZenithHero(GFX, { name = 'solan', colors = {}, cape = true, crest = true, hair = true } = {}) {
+export async function createZenithHero(GFX, options = {}) {
+  const { name = 'solan', cape = true, crest = true, hair = true, ...settings } = options;
   const data = await load(name);
   const group = new GFX.Group(), body = new GFX.Group();
   group.name = data.name;
@@ -172,34 +181,6 @@ export async function createZenithHero(GFX, { name = 'solan', colors = {}, cape 
   const suit = knit(GFX, data.suit);
   const parts = data.groups.map((p) => part(GFX, p, suit, textures));
   for (const p of parts) body.add(p.mesh);
-
-  const swatches = Object.fromEntries(Object.entries(data.swatches).map(([key, value]) => [key, '#' + value]));
-  function setColors(changes) {
-    const entries = Object.entries(changes);
-    for (const [key, value] of entries) {
-      if (!Object.hasOwn(swatches, key) || typeof value !== 'string' || !/^#?[\da-f]{6}$/i.test(value)) {
-        throw new RangeError('Expected a known swatch and an sRGB hex color for ' + key);
-      }
-    }
-    for (const [key, value] of entries) swatches[key] = '#' + value.replace('#', '');
-    if (entries.some(([key]) => fabrics.includes(key))) suit.paint(swatches);
-    for (const { mesh, swatch } of parts) {
-      if (!Object.hasOwn(swatches, swatch)) continue;
-      mesh.material.color.set(swatches[swatch]);
-      if (swatch === 'Core') mesh.material.emissive.copy(mesh.material.color);
-    }
-  }
-
-  const visible = { cape, crest, hair };
-  function setPart(slot, on) {
-    if (!Object.hasOwn(visible, slot)) throw new RangeError('Unknown Zenith part: ' + slot);
-    visible[slot] = Boolean(on);
-    for (const part of parts) {
-      if (part.slot !== slot) continue;
-      part.mesh.visible = visible[slot];
-      if (part.mesh.visible) part.deform(skeleton);
-    }
-  }
 
   function skin(after) {
     // Counter the trunk's pitch and roll so the cape still hangs down.
@@ -223,13 +204,8 @@ export async function createZenithHero(GFX, { name = 'solan', colors = {}, cape 
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  setColors({ ...swatches, ...colors });
-  for (const part of parts) part.mesh.visible = visible[part.slot] ?? true;
+  const hero = creator(data, parts, group, body, skeleton, textures, suit);
+  hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   animation.pose();
-  return {
-    name: data.name, sex: data.sex, height: data.height, group, skeleton, ...animation,
-    get colors() { return { ...swatches }; },
-    get parts() { return { ...visible }; },
-    setColors, setPart, setCape: (on) => setPart('cape', on), dispose,
-  };
+  return Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, ...animation, dispose });
 }

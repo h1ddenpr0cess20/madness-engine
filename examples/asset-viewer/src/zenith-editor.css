@@ -1,0 +1,29 @@
+/* Put character editing first on the right rail, above the general light controls. */
+#itemui:has(.zenith) { order: -2; }
+aside:has(.zenith) #animgroup { order: -1; }
+.zenith { display: grid; gap: 12px; min-width: 0; }
+.zenith .zen-fields { display: grid; gap: 9px; }
+.zenith .zen-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.zenith .zen-tabs button { padding: 6px 3px; }
+.zenith .zen-actions { display: flex; gap: 5px; }
+.zenith .zen-actions button { flex: 1; padding-inline: 5px; }
+.zenith .zen-row { display: flex; align-items: center; gap: 6px; color: var(--dim); }
+.zenith .zen-row span { min-width: 84px; }
+.zenith .zen-row input, .zenith select { min-width: 0; flex: 1; accent-color: var(--accent); }
+.zenith .zen-row output { width: 38px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.zenith input[type=color] { border: 0; padding: 0; background: transparent; height: 26px; cursor: pointer; }
+.zenith .zen-dye { height: 29px; border-radius: 6px; }
+.zenith .zen-palettes, .zenith .zen-parts { display: grid; gap: 5px; grid-template-columns: 1fr 1fr; }
+.zenith .zen-parts label { display: flex; align-items: center; gap: 4px; }
+.zenith .zen-palettes button { display: flex; align-items: center; gap: 2px; }
+.zenith .zen-palettes i { width: 10px; height: 14px; border-radius: 2px; }
+.zenith .zen-palettes i:last-child { margin-right: 5px; }
+.zenith .zen-status { color: var(--accent); overflow-wrap: anywhere; }
+.zenith .zen-status:empty { display: none; }
+#itemui:has(.zenith), #itemuirows:has(.zenith), .zenith, .zenith .zen-fields {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+#itemuirows .zenith input[type=range], #itemuirows .zenith input[type=text] { min-width: 0; width: 0; }
+.zenith .zen-row output { flex: none; }
+.zenith .zen-actions, .zenith .zen-tabs, .zenith .zen-row { min-width: 0; }

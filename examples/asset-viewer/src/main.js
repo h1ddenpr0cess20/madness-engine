@@ -119,16 +119,16 @@ const VIEWS = [
 ];
 
 /** Put the camera `azimuth` round (0 = in front, since the models face +z) and `elevation` up, far enough to hold the whole thing. */
-function frame(azimuth, elevation, { fit = true } = {}) {
+function frame(azimuth, elevation, { fit = true, center = view.center, radius = view.radius } = {}) {
   const aspect = camera.aspect || 1;
   const half = (camera.fov * Math.PI) / 360;
   const reach = Math.atan(Math.tan(half) * Math.min(1, aspect));
-  const distance = fit ? (view.radius / Math.sin(reach)) * 1.05 : camera.position.distanceTo(controls.target);
+  const distance = fit ? (radius / Math.sin(reach)) * 1.05 : camera.position.distanceTo(controls.target);
   const d = new GFX.Vector3(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
-  controls.target.copy(view.center);
-  camera.position.copy(view.center).addScaledVector(d, distance);
+  controls.target.copy(center);
+  camera.position.copy(center).addScaledVector(d, distance);
   camera.up.set(0, 1, 0);
-  camera.lookAt(view.center);
+  camera.lookAt(center);
   controls.update();
 }
 
@@ -257,7 +257,17 @@ function renderItemUi(specs) {
   if (!specs?.length) return;
   const syncs = [];
   for (const sp of specs) {
-    if (sp.type === 'heading') {
+    if (sp.type === 'editor') {
+      sp.mount(rows, { el, focus(close, height) {
+        if (close && view.clip !== 'idle') {
+          $('clip').value = 'idle';
+          $('clip').dispatchEvent(new Event('change'));
+          poseNow();
+        }
+        const center = new GFX.Vector3(0, height * (close ? 0.936 : 0.51), 0);
+        frame(close ? 0.08 : 0.38, 0.05, { center, radius: height * (close ? 0.125 : 0.62) });
+      } });
+    } else if (sp.type === 'heading') {
       rows.append(el('div', { className: 'heading' }, sp.label));
     } else if (sp.type === 'readout') {
       const out = el('output', {});

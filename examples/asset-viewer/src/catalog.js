@@ -13,6 +13,7 @@ import { createBuildings, FOOTPRINTS } from '../../../src/buildings/index.js';
 import { CALIFORNIA_FOOTPRINTS } from '../../../src/buildings/california.js';
 import { NEWYORK_FOOTPRINTS } from '../../../src/buildings/newyork.js';
 import { PACK_FOOTPRINTS, PACK_LABELS, PACK_OF } from '../../../src/buildings/packs/index.js';
+import { editHero } from './zenith-editor.js';
 import { MOODS } from '../../../src/moods/index.js';
 import { tiled } from '../../../src/textures/painters.js';
 import { DICE_TYPES, createDieProp } from '../../../src/dice.js';
@@ -1053,21 +1054,11 @@ function zenithItem(name) {
       const { createZenithHero } = await import('../../../src/people/zenith.js');
       const hero = await createZenithHero(GFX, { name: key });
       const loops = Object.fromEntries(hero.clips.map((clip) => [clip, hero.duration(clip)]));
-      const ui = [
-        { type: 'heading', label: 'Costume' },
-        ...Object.keys(hero.parts).map((slot) => ({
-          type: 'check', label: slot[0].toUpperCase() + slot.slice(1),
-          get: () => hero.parts[slot], set: (on) => hero.setPart(slot, on),
-        })),
-        { type: 'heading', label: 'Colors' },
-        ...Object.keys(hero.colors).map((label) => ({
-          type: 'color', label, get: () => hero.colors[label], set: (color) => hero.setColors({ [label]: color }),
-        })),
-      ];
+      const ui = [{ type: 'editor', mount: (root, tools) => editHero(hero, root, tools) }];
       return {
         object: hero.group, clips: hero.clips, loops, ui, dispose: hero.dispose,
         pose: ({ clip, t }) => hero.pose({ clip, time: t }),
-        info: { Source: 'people/zenith', Height: `${hero.height} m`, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+        info: { Source: 'people/zenith', get Height() { return `${hero.height} m`; }, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
     },
   };
