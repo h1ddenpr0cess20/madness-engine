@@ -1045,6 +1045,34 @@ const vehicleItems = () => [
   vehicleItem({ id: 'freighter', name: 'Electric freighter', create: createFreighter, dimensions: FREIGHTER, drive: FREIGHTER_DRIVE }),
 ];
 
+function zenithItem(name) {
+  const key = name.toLowerCase();
+  return {
+    id: `people/${key}`, category: 'People', group: 'zenith', name, source: 'people/zenith', kind: 'object',
+    async build() {
+      const { createZenithHero } = await import('../../../src/people/zenith.js');
+      const hero = await createZenithHero(GFX, { name: key });
+      const loops = Object.fromEntries(hero.clips.map((clip) => [clip, hero.duration(clip)]));
+      const ui = [
+        { type: 'heading', label: 'Costume' },
+        ...Object.keys(hero.parts).map((slot) => ({
+          type: 'check', label: slot[0].toUpperCase() + slot.slice(1),
+          get: () => hero.parts[slot], set: (on) => hero.setPart(slot, on),
+        })),
+        { type: 'heading', label: 'Colors' },
+        ...Object.keys(hero.colors).map((label) => ({
+          type: 'color', label, get: () => hero.colors[label], set: (color) => hero.setColors({ [label]: color }),
+        })),
+      ];
+      return {
+        object: hero.group, clips: hero.clips, loops, ui, dispose: hero.dispose,
+        pose: ({ clip, t }) => hero.pose({ clip, time: t }),
+        info: { Source: 'people/zenith', Height: `${hero.height} m`, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+      };
+    },
+  };
+}
+
 function robotItem() {
   return {
     id: 'people/robot',
@@ -1359,7 +1387,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
-  items.push(...humanItems(), robotItem());
+  items.push(...humanItems(), robotItem(), zenithItem('Solan'), zenithItem('Vesper'));
   items.push(...vehicleItems());
   items.push(...buildingItems());
 

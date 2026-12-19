@@ -140,7 +140,11 @@ function sizeCamera() {
 
 function clearStage() {
   for (const l of stage.fixtureLights) l.intensity = 0;
-  if (view.built) scene.remove(view.built.object);
+  if (view.built) {
+    scene.remove(view.built.object);
+    view.built.dispose?.();
+    view.built = null;
+  }
   renderItemUi(null);
   plate.visible = false;
   markGroup.clear();
@@ -175,7 +179,7 @@ async function show(item) {
   }
   try {
     const built = await item.build({ ...options, colors: view.colors, lights: stage.fixtureLights, stage });
-    if (token !== view.token) return;
+    if (token !== view.token) { built.dispose?.(); return; }
     view.built = built;
     scene.add(built.object);
     renderItemUi(built.ui ?? []);

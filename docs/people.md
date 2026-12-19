@@ -20,6 +20,7 @@ by casting rays onto that body.
 - [The woman](#the-woman)
 - [Scale and proportions](#scale-and-proportions)
 - [The robot](#the-robot)
+- [Zenith heroes](#zenith-heroes)
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
@@ -167,6 +168,70 @@ Gear (`ROBOT_GEAR`, `createRobot(GFX, { gear, number })` or `bot.setGear(name, {
 const lineman = createRobot(GFX, { build: 'heavy', gear: 'football', number: 99, color: '#b3202a', accent: '#ffffff' });
 const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215', frame: 'silver', accent: '#ffd21f' });
 ```
+
+## Zenith heroes
+
+Solan (1.91 m) and Vesper (1.79 m) are fully costumed, rigged Blender
+characters. In the [asset viewer](../examples/asset-viewer/), choose **People →
+Zenith**. Select a clip in Animation, change the eight colors or toggle the
+cape, hair and chest crest. **Reset to defaults** restores the original look.
+
+```js
+import * as GFX from 'madness-engine/gfx';
+import { createZenithHero } from 'madness-engine/people';
+
+const hero = await createZenithHero(GFX, {
+  name: 'solan',   // or 'vesper'
+  colors: { Suit: '#13264a', Alloy: '#e8bc74' },
+});
+stage.scene.add(hero.group);
+let time = 0;
+stage.run((dt) => {
+  time += dt;
+  hero.pose({ clip: 'run', time });
+});
+```
+
+Each model loads on demand, including the skin, WebP maps and 32 action
+clips. The loader needs `DecompressionStream` (gzip). Games can also import
+`createZenithHero` and `ZENITH_HEROES` from `madness-engine/people/zenith`.
+The actor faces +z. Move its group to travel through the world.
+
+- **Play a clip.** `hero.clips` lists the names. `hero.duration('jab')` returns
+  seconds. Pass elapsed seconds as `time` for looping or a fraction from 0
+  to 1 as `t` to play a move once. For example,
+  `hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 })` samples a kick.
+  To blend into the next clip, pass the outgoing pose as `from` and raise
+  `mix` from 0 to 1. An optional `after(skeleton)` callback can adjust bones before skinning.
+- **Use a live rig.** Pose a same-figure `createHuman` and call
+  `hero.follow(human.skeleton)` each frame for the full human movement
+  library. It copies the 66 local pose channels by name, scales translations
+  for the hero's height and drives an extra `Mantle` bone for the cape.
+  Only the pose transfers. The hero has its own fitted suit and accessories.
+- **Customize.** `hero.setColors({ Cape: '#702043' })` accepts any subset of
+  `hero.colors` (Suit, Panels, Leather, Alloy, Core, Cape, Skin, Hair).
+  Toggle parts with `hero.setCape(false)`, `hero.setPart('crest', false)`
+  or `hero.setPart('hair', false)`. These switches are also factory options.
+  Use `hero.dispose()` when finished to detach it and release its resources.
+
+### Source and bake
+
+`scripts/bake-zenith.py` reads the `male.zen` and `female.zen` files from
+the Zenith Blender kit's `runtime/` folder. Run it only to replace the
+checked-in skins. It groups compatible materials, packs the suit color mask
+and compresses the textures. Each hero's data lives in a separate module
+under `src/people/zenith/`. The kit's exporter supplies 30 fps pose samples
+from this engine's human rig. Shape editing and cloth simulation stay in Blender.
+
+The base, targets, weights, eyes, shoes and hair use the
+[MakeHuman Community](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data)
+and [system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html).
+The [skin pack](https://static.makehumancommunity.org/assets/assetpacks/skins01.html)
+includes Toigo's skin, and Mindfront made the
+[brows](https://static.makehumancommunity.org/assets/assetpacks/eyebrows01.html)
+and [lashes](https://static.makehumancommunity.org/assets/assetpacks/eyelashes01.html).
+These MakeHuman assets are CC0.
+
 
 ## Use
 
