@@ -179,11 +179,19 @@ MUSTACHE = mirror_closed(catmull_rom([
     (0.12, -0.446), (0.0, -0.443)], 6))
 
 LIP = mirror_closed(catmull_rom([
-    (0.0, -0.435), (0.18, -0.438), (0.33, -0.452), (0.41, -0.48), (0.3, -0.485),
-    (0.15, -0.482), (0.0, -0.481)], 6))
+    (0.0, -0.435), (0.18, -0.438), (0.33, -0.452), (0.41, -0.482), (0.3, -0.492),
+    (0.15, -0.49), (0.0, -0.489)], 6))
+
+# The right eye's lids (the left mirrors it): a heavy, nearly level upper lid
+# and a deep round lower one, so the opening is a half-moon.
+EYE_UPPER = catmull_rom([(0.195, 0.158), (0.25, 0.182), (0.32, 0.193), (0.39, 0.193),
+                         (0.445, 0.183)], 10)
+EYE_LOWER = catmull_rom([(0.205, 0.148), (0.24, 0.1), (0.3, 0.066), (0.37, 0.072), (0.42, 0.11),
+                         (0.445, 0.176)], 10)
+IRIS = (0.315, 0.138, 0.05)  # center x, z and radius
 
 BEARD = mirror_closed(catmull_rom([
-    (0.0, -0.475), (0.16, -0.478), (0.3, -0.482), (0.415, -0.49), (0.44, -0.56),
+    (0.0, -0.484), (0.16, -0.486), (0.3, -0.488), (0.415, -0.492), (0.44, -0.56),
     (0.42, -0.65), (0.35, -0.75), (0.25, -0.85), (0.14, -0.94), (0.05, -1.0),
     (0.0, -1.04)], 6))
 
@@ -193,19 +201,23 @@ def relief(x, z):
     ax = np.abs(x)
     h = np.zeros_like(x)
 
-    # Nose: a ridge that widens and rises toward a rounded tip.
-    t = np.clip((0.2 - z) / 0.45, 0, 1)
-    ridge = (0.03 + 0.13 * t ** 1.5) * np.exp(-(x / (0.045 + 0.055 * t)) ** 2)
-    ridge *= smoothstep(0.26, 0.16, z) * smoothstep(-0.31, -0.24, z)
+    # Nose: a long, narrow ridge from between the brows that widens and rises
+    # toward a rounded tip, with full wings at the nostrils.
+    t = np.clip((0.25 - z) / 0.5, 0, 1)
+    ridge = (0.028 + 0.14 * t ** 1.4) * np.exp(-np.abs(x / (0.03 + 0.045 * t)) ** 2.4)
+    ridge *= smoothstep(0.3, 0.2, z) * smoothstep(-0.31, -0.25, z)
     h += ridge
-    h += 0.05 * blob(x, z, 0, -0.225, 0.07, 0.065)
-    h += 0.045 * blob(ax, z, 0.105, -0.255, 0.05, 0.04)
+    h += 0.045 * blob(x, z, 0, -0.228, 0.058, 0.06)
+    h += 0.05 * blob(ax, z, 0.098, -0.258, 0.048, 0.04)
 
     # Brow ridge, eye sockets and eyeballs.
     h += 0.035 * blob(ax, z, 0.3, 0.27, 0.22, 0.065)
     h -= 0.04 * blob(ax, z, 0.3, 0.15, 0.15, 0.085)
     h -= 0.02 * blob(ax, z, 0.165, 0.16, 0.05, 0.06)
     h += 0.026 * blob(ax, z, 0.315, 0.125, 0.1, 0.065)
+    # A sculpted upper lid: a fold that stands just above the lid line.
+    lid = stroke_sdf(ax, z, [(a, b + 0.012, 0.014) for a, b in EYE_UPPER])
+    h += 0.012 * smoothstep(0.02, -0.01, lid)
 
     # Cheekbones, the hollow under them, temples and the crease before the ear.
     h += 0.03 * blob(ax, z, 0.36, -0.04, 0.13, 0.12)
@@ -305,22 +317,19 @@ def paint_texture():
     brow_sdf = stroke_sdf(ax, z, brow) + 0.004 * (value_noise(x, z, 160, 4) - 0.5)
     lay("#3d3837", cover(brow_sdf, 2.5 * px))
 
-    # Eyes: an almond opening, a dark iris under the upper lid, lid lines.
-    # Half-moon eyes: a heavy, nearly level upper lid and a deep round lower one.
-    upper = catmull_rom([(0.195, 0.158), (0.25, 0.182), (0.32, 0.193), (0.39, 0.193), (0.445, 0.183)], 10)
-    lower = catmull_rom([(0.205, 0.148), (0.24, 0.1), (0.3, 0.066), (0.37, 0.072), (0.42, 0.11),
-                         (0.445, 0.176)], 10)
+    # Eyes: the half-moon opening, a dark iris tucked under the upper lid,
+    # and the lid lines.
+    upper, lower = EYE_UPPER, EYE_LOWER
     up_z = np.interp(ax, upper[:, 0], upper[:, 1], left=-9, right=-9)
     lo_z = np.interp(ax, lower[:, 0], lower[:, 1], left=9, right=9)
     opening = smoothstep(-soft, soft, up_z - z) * smoothstep(-soft, soft, z - lo_z)
     lay("#d09a52", (0.2 * opening)[..., None])
-    iris = cover(np.hypot(ax - 0.315, z - 0.142) - 0.044) * opening[..., None]
-    lay("#4a2620", iris)
-    lay("#241210", cover(np.hypot(ax - 0.315, z - 0.142) - 0.018) * opening[..., None])
-    lay("#f0d6a8", cover(np.hypot(ax - 0.3, z - 0.156) - 0.007) * opening[..., None] * 0.8)
+    ix, iz, ir = IRIS
+    lay("#3c2420", cover(np.hypot(ax - ix, z - iz) - ir) * opening[..., None])
+    lay("#22130f", cover(np.hypot(ax - ix, z - iz) - 0.45 * ir, 3 * px) * opening[..., None])
 
     up_line = [(px_, pz_, r_) for (px_, pz_), r_ in
-               zip(upper, np.interp(np.linspace(0, 1, len(upper)), [0, 0.5, 1], [0.006, 0.014, 0.006]))]
+               zip(upper, np.interp(np.linspace(0, 1, len(upper)), [0, 0.5, 1], [0.007, 0.017, 0.008]))]
     lay("#3a2e2c", cover(stroke_sdf(ax, z, up_line)))
     # The lid line runs on past the outer corner, thinning.
     tail = catmull_rom([(0.43, 0.186), (0.48, 0.196), (0.52, 0.208)], 8)
@@ -328,8 +337,9 @@ def paint_texture():
                                             for i, (a, b) in enumerate(tail)])))
     crease = catmull_rom([(0.21, 0.198), (0.28, 0.222), (0.35, 0.23), (0.42, 0.225), (0.47, 0.214)], 10)
     lay("#6e5450", 0.8 * cover(stroke_sdf(ax, z, [(a, b, 0.0035) for a, b in crease])))
-    lo_line = [(a, b, 0.0045) for a, b in lower]
-    lay("#7b6470", 0.85 * cover(stroke_sdf(ax, z, lo_line)))
+    lo_line = [(a, b, 0.0035 + 0.003 * math.sin(math.pi * i / (len(lower) - 1)))
+               for i, (a, b) in enumerate(lower)]
+    lay("#6f5866", 0.9 * cover(stroke_sdf(ax, z, lo_line)))
 
     # Nostrils, a faint shadow line at each.
     nostril = catmull_rom([(0.04, -0.285), (0.075, -0.29), (0.11, -0.278)], 8)
@@ -338,7 +348,7 @@ def paint_texture():
     # Goatee, lip and mustache, darkest on top.
     hair_tex = 0.06 * (value_noise(x * 0.5, z * 4, 60, 5) - 0.5)
     lay("#4f4b4b", cover(polygon_sdf(x, z, BEARD), 2 * px))
-    lay("#5a4d48", cover(polygon_sdf(x, z, LIP), 2 * px))
+    lay("#685850", cover(polygon_sdf(x, z, LIP), 2 * px))
     lay("#433f3f", cover(polygon_sdf(x, z, MUSTACHE), 2 * px))
     dark = cover(polygon_sdf(x, z, BEARD), 2 * px) + cover(polygon_sdf(x, z, MUSTACHE), 2 * px)
     img = img * (1 + hair_tex[..., None] * np.clip(dark, 0, 1))
