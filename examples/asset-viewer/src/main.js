@@ -289,7 +289,14 @@ function renderItemUi(specs) {
         syncs.push(() => { if (document.activeElement !== input || !sp.get) { if (sp.get) { input.value = sp.get(); readout.textContent = Number(input.value).toFixed(2); } } });
       } else if (sp.type === 'select') {
         input = el('select', {}, ...sp.options.map((o) => (Array.isArray(o) ? el('option', { value: o[0] }, o[1]) : el('option', { value: o }, o))));
-        input.onchange = () => sp.set(input.value);
+        input.onchange = () => {
+          sp.set(input.value);
+          if (sp.clip && view.built?.clips?.includes(sp.clip)) {
+            $('clip').value = sp.clip;
+            $('clip').dispatchEvent(new Event('change'));
+            poseNow();
+          }
+        };
         syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
       } else if (sp.type === 'color') {
         input = el('input', { type: 'color', style: 'padding:0;width:34px;height:22px' });

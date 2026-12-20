@@ -38,19 +38,25 @@ export function creator(data, parts, group, body, skeleton, textures, suit) {
   const limits = { Height: [1.55, 2.15, height], ...data.limits };
   const choices = {
     ...data.wardrobe?.choices,
-    hairStyle: parts.filter((p) => p.cut).map((p) => p.cut),
+    hairStyle: [...new Set(parts.filter((p) => p.cut).map((p) => p.cut))],
     eyes: ['brown', 'lightblue', 'bluegreen'],
     pattern: Object.keys(data.suit.patterns),
   };
+  // The sculpt deltas start at the neutral geometry, while Reset should
+  // recover the portrait the artist chose in Blender.
+  const neutral = Object.fromEntries(Object.entries(limits).map(([k, range]) => [k, range[2]]));
+  for (const [key, value] of Object.entries(data.wardrobe?.portrait ?? {})) {
+    limits[key] = [limits[key][0], limits[key][1], value];
+  }
   const initial = {
     ...data.wardrobe?.defaults,
     name: data.name.toLowerCase(), callsign: data.name,
-    features: Object.fromEntries(Object.entries(limits).map(([k, range]) => [k, range[2]])),
+    features: { ...neutral, ...data.wardrobe?.portrait },
     colors: Object.fromEntries(Object.entries(data.swatches).map(([k, hex]) => [k, '#' + hex])),
     parts: { cape: true, crest: true, hair: true, collar: true, bracers: true, belt: true, cuffs: true },
     hairStyle: data.cut, eyes: data.eyes, pattern: 'zenith',
   };
-  let current = initial;
+  let current = { ...initial, features: neutral };
   const clone = (design) => ({ ...design, colors: { ...design.colors }, parts: { ...design.parts }, features: { ...design.features } });
 
   function visible(part, state) {
@@ -102,7 +108,7 @@ export function creator(data, parts, group, body, skeleton, textures, suit) {
       }
       // Recompute only affected pieces, and always from the original shape.
       const changed = p.keys.some((k) => next.features[k] !== current.features[k]);
-      if (changed) p.sculpt(next.features, initial.features);
+      if (changed) p.sculpt(next.features, neutral);
       if (shown && (changed || reveal)) p.deform(skeleton);
     }
     current = next;

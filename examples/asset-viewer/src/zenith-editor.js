@@ -80,11 +80,11 @@ export function editHero(hero, root, { el, focus }) {
       ...['Height', ...buildKeys].map(range), color('Skin'),
     ],
     Face: () => [
-      ...['Face shape', 'Jaw', 'Chin', 'Cheekbones'].map(range),
+      ...['Face shape', 'Jaw', 'Chin', 'Cheekbones', 'Chin dimple', 'Cheek plane'].filter((k) => k in hero.limits).map(range),
       heading('Eyes and brows'), choose('eyes', 'Iris'),
       ...['Eye size', 'Eye spacing', 'Brow slope', 'Brow height', 'Blink'].map(range),
       heading('Nose and mouth'),
-      ...['Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile'].map(range),
+      ...['Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile', 'Nose tip', 'Half smile'].filter((k) => k in hero.limits).map(range),
     ],
     Hair: () => [
       toggle('hair'), choose('hairStyle', 'Cut'), color('Hair'),

@@ -18,7 +18,8 @@ for (const name of ZENITH_HEROES) {
     const source = new Skeleton(bones(hero.sex));
     assert.deepEqual(hero.skeleton.names, [...source.names, 'Mantle']);
     assert.equal(hero.name.toLowerCase(), name);
-    assert.equal(hero.clips.length, 32);
+    assert.equal(hero.bakedClips.length, 32);
+    assert.ok(hero.clips.length > hero.bakedClips.length);
     const meshes = [];
     hero.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
     const suit = meshes.find((m) => m.material.name.startsWith('Suit'));

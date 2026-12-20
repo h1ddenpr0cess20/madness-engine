@@ -60,6 +60,14 @@ for axes,batch in rules.items():
         for o in batch:
             if not o.hide_render:visible[o.name]['values'].append('|'.join(values))
 assert all(r['values'] for r in visible.values())
+for o in rig.children:
+    if o.get('cut'):
+        o.driver_remove('hide_viewport')
+        o.hide_viewport=False
+        objects.append(o)
+extra={key:[-1,1,0.] for key in ('Cheek plane','Nose tip','Chin dimple','Half smile') if key in rig}
+portrait={key:rig[key] for key in extra}
+base['limits'].update(extra)
 for key,(_,_,v) in base['limits'].items():rig[key]=float(v)
 update()
 print(title,'visibility tables',len(visible),flush=True)
@@ -113,7 +121,9 @@ for o in objects:
             metalness=0 if patch else p.inputs['Metallic'].default_value,
             p=enc(np.rint(pos[v]*10000),'<i2'), n=enc(np.rint(nor[v]*127),'i1'),
             index=enc(remap,'<u2'),uv=enc(unique[:,1:],'<u2'),
-            bones=enc(ids[v],'u1'),weights=enc(wt[v],'u1'),shapes={},slot='wardrobe',visibility=visible[o.name])
+            bones=enc(ids[v],'u1'),weights=enc(wt[v],'u1'),shapes={},slot='wardrobe',visibility=visible.get(o.name))
+        if o.get('cut'):
+            record.update(name='hair / '+o.name,slot='hair',swatch='Hair',shade=mat['shade'],cut=o['cut'])
         groups.append(record)
         records.append((o,record,v,pos,nor))
 print(title,len(groups),'material groups',flush=True)
@@ -130,7 +140,29 @@ for key,(_,_,default) in base['limits'].items():
         hit=np.flatnonzero(np.any((dp!=0)|(dn!=0),axis=1))
         if len(hit):record['shapes'][key]=[enc(hit,'<u2'),enc(dp[hit],'<i2'),enc(dn[hit],'i1')]
     rig[key]=float(default)
-data={'groups':groups,'choices':choices,'defaults':defaults,'colors':colors,'presets':presets}
+# The suit and the exposed civilian head share the same neutral face.
+# Transfer only the matching skin vertices, including duplicates on UV seams.
+from mathutils.kdtree import KDTree
+suit_shapes={}
+def xyz(encoded,typ='<i2'):
+    return np.frombuffer(base64.b64decode(encoded),typ).reshape(-1,3)
+if extra:
+    head=next(g for g in groups if g['name'].startswith('Skin   /   head'))
+    pts=xyz(head['p'])
+    tree=KDTree(len(pts))
+    for i,v in enumerate(pts):tree.insert(v,i)
+    tree.balance()
+    lookup=np.array([idx if distance<6 else -1 for _,idx,distance in map(tree.find,xyz(skin['p']))])
+    for key in extra:
+        selected,dp,dn=head['shapes'][key]
+        idx=np.frombuffer(base64.b64decode(selected),'<u2')
+        source=np.full(len(pts)+1,-1)
+        source[idx]=np.arange(len(idx))
+        hit=np.flatnonzero(source[lookup]>=0)
+        assert len(hit)>10,(key,len(hit))
+        at=source[lookup[hit]]
+        suit_shapes[key]=[enc(hit,'<u2'),enc(xyz(dp)[at],'<i2'),enc(xyz(dn,'i1')[at],'i1')]
+data={'extraLimits':extra,'portrait':portrait,'suitShapes':suit_shapes,'groups':groups,'choices':choices,'defaults':defaults,'colors':colors,'presets':presets}
 out=dest/(title+'-wardrobe.js')
 raw=json.dumps(data,separators=(',',':')).encode('utf-8')
 out.write_text("// Exported by Blender with export_wardrobe.py.\nexport default '"+base64.b64encode(gzip.compress(raw,5,mtime=0)).decode()+"';\n")

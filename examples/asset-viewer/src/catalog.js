@@ -1053,11 +1053,48 @@ function zenithItem(name) {
     async build() {
       const { createZenithHero } = await import('../../../src/people/zenith.js');
       const hero = await createZenithHero(GFX, { name: key, includeWardrobe: true });
-      const loops = Object.fromEntries(hero.clips.map((clip) => [clip, hero.duration(clip)]));
-      const ui = [{ type: 'editor', mount: (root, tools) => editHero(hero, root, tools) }];
+      const weapons = await import('../../../src/weapons/variants.js');
+      const { CLIPS } = await import('../../../src/people/human.js');
+      const clips = [...new Set([...CLIPS, ...hero.clips])];
+      const loops = Object.fromEntries(clips.map((clip) => [clip, hero.duration(clip)]));
+      const style = { attack: 'slash', dance: 'bounce', bow: 'rei' };
+      const { attacks, stances, dances, bows, hands } = hero.actions;
+      const items = { L: 'none', R: 'none' }, pending = { L: 0, R: 0 };
+      let disposed = false;
+      function equip(hand, label, options) {
+        const other = hand === 'L' ? 'R' : 'L';
+        return { type: 'select', label, options, get: () => items[hand], set: async (value) => {
+          const ticket = ++pending[hand];
+          items[hand] = value;
+          hero.release(hand);
+          if (value === 'none') return;
+          const { thing, how, open = true } = await humanHeld(value, weapons);
+          if (ticket !== pending[hand] || disposed) return;
+          if (items[other] === 'book' || (how === 'book' && open)) hero.release(other);
+          hero.hold(thing, { hand, how, open });
+          if (!hero.held(other)) items[other] = 'none';
+        } };
+      }
+      const select = (label, key, options) => ({
+        type: 'select', label, options, clip: key === 'lead' ? undefined : key, get: () => style[key] ?? 'auto',
+        set(value) { style[key] = value === 'auto' ? undefined : value; hero.setStyle(style); },
+      });
+      function handPose(hand) {
+        let shape = 'relaxed';
+        return { type: 'select', label: hand === 'L' ? 'Left hand' : 'Right hand', options: hands,
+          get: () => shape, set(v) { shape = v; hero.hands(v, { hand }); } };
+      }
+      const ui = [
+        equip('R', 'Holds', HUMAN_WEAPONS), equip('L', 'Left holds', HUMAN_LEFT),
+        select('Attack', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
+        select('Lead foot', 'lead', ['auto', 'L', 'R']), select('Dance', 'dance', dances),
+        select('Bow', 'bow', bows), handPose('R'), handPose('L'),
+        { type: 'editor', mount: (root, tools) => editHero(hero, root, tools) },
+      ];
+      hero.setStyle(style);
       return {
-        object: hero.group, clips: hero.clips, loops, ui, dispose: hero.dispose,
-        pose: ({ clip, t }) => hero.pose({ clip, time: t }),
+        object: hero.group, clips, loops, ui, dispose() { disposed = true; hero.dispose(); },
+        pose: ({ clip, t, time, speed }) => hero.livePose({ clip, t: t / loops[clip], time, speed }),
         info: { Source: 'people/zenith', get Height() { return `${hero.height} m`; }, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
     },

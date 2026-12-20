@@ -39,16 +39,19 @@ ctrl=bpy.data.objects.new('WARDROBE',None);root.objects.link(ctrl)
 ctrl.empty_display_type='CIRCLE';ctrl.empty_display_size=.45
 ctrl.hide_render=True;ctrl.show_name=True
 slots={
- 'Top':['Hero suit','Rib crew','Oxford','Mock neck','Box tee','Cross wrap','Zip polo'],
- 'Outer':['None','Varsity','Moto','Blazer','Trench','Cropped blazer','Flight vest'],
- 'Bottom':['Jeans','Pleated slacks','Cargo','Track pants','Shorts','Knife pleats','Wide leg'],
- 'Footwear':['Court sneakers','Derbies','Combat boots','High tops'],
- 'Neck':['None','Necktie','Silk scarf','Chain'],
- 'Eyewear':['None','Dark acetate','Wire frames'],
- 'Bag':['None','Crossbody'],
+ 'Top':['Hero suit','Rib crew','Oxford','Mock neck','Box tee','Cross wrap','Zip polo','Henley','Breton','Tennis knit'],
+ 'Outer':['None','Varsity','Moto','Blazer','Trench','Cropped blazer','Flight vest','Hooded jacket','Field jacket','Shawl cardigan'],
+ 'Bottom':['Jeans','Pleated slacks','Cargo','Track pants','Shorts','Knife pleats','Wide leg','Cuffed chinos','Flares'],
+ 'Footwear':['Court sneakers','Derbies','Combat boots','High tops','Horsebit loafers','Chelsea boots'],
+ 'Neck':['None','Necktie','Silk scarf','Chain','Bow tie','Compass pendant'],
+ 'Eyewear':['None','Dark acetate','Wire frames','Aviators'],
+ 'Bag':['None','Crossbody','Mini satchel'],
+ 'Earrings':['None','Studs','Hoops','Drops'],
+ 'Wrist':['None','Watch','Cuff','Bangles'],
 }
 slots['Bottom']=['']+slots['Bottom'];slots['Footwear']=['']+slots['Footwear']
 initial=[2,3,2,2,1,0,0] if not F else [3,2,7,3,3,0,0]
+initial+=[1,1] if not F else [2,3]
 keys={};cols={};readme=['ZENITH    /    CIVILIAN WARDROBE','',
  'Select WARDROBE in the Outliner. Use Object Properties > Custom Properties.',
  'Set Top to 0 to restore the hero outfit. Hover a control for its list.',
@@ -63,7 +66,7 @@ for j,(k,options) in enumerate(slots.items()):
     ctrl.id_properties_ui(label).update(min=0 if options[0] else 1,max=len(options)-1,default=initial[j],description=spec)
     cols[k]=create_collection(label,root)
     readme+= [label, spec,'']
-cols['Base']=create_collection('08  Base layers',root)
+cols['Base']=create_collection('10  Base layers',root)
 import json
 root["Menu"]=json.dumps({keys[k]:v for k,v in slots.items()})
 here=Path(__file__).resolve().parent
@@ -71,10 +74,15 @@ panel=bpy.data.texts.new("01  Wardrobe panel.py")
 panel.write((here/"wardrobe_panel.py").read_text())
 panel.cursor_set(0)
 readme[2:2]=[
- "Optional named buttons and ten looks. In the Scripting workspace select",
+ "Optional named buttons and twenty looks. In the Scripting workspace select",
  "01  Wardrobe panel.py and press Alt P in the Text Editor. In Layout",
  "press N and choose Wardrobe. The panel only runs when you ask.",
  "Hairstyles on the armature. 0 Quiff    1 Crop    2 Bob    3 Ponytail.",
+ "4 Fade    5 Coils    6 Sweep    7 Knot    8 Waves.",
+ "Press Space to play the sword reel. Select the Action reel for unarmed moves.",
+ "Open Motion and equipment to choose an action, then play the timeline.",
+ "Selecting an action also sets the recommended equipment. Override either hand afterward.",
+ "For your own prop, bone-parent it to Grip.L or Grip.R with its handle along local Y.",
  "Without the panel, use the properties described below.",""]
 def drive(target,path,expr,index=None,source=ctrl,props=None):
     try:
@@ -192,6 +200,14 @@ for index,name in enumerate(cuts):
                         for target in v.targets:target.id=rig
     for path in ['hide_viewport','hide_render']:
         drive(ob,path,'cut != '+str(index)+' or not active',source=rig,props={'cut':'Haircut','active':'Show hair'})
+def module(file):
+    namespace={}
+    exec(compile((here/file).read_text(),str(here/file),'exec'),namespace)
+    return namespace
+module('portrait.py')['portrait'](rig,anatomy,F,U,drive,swatch)
+module('groom.py')['build_hair'](rig,anatomy,F,U,drive)
+rig['Haircut']=7 if F else 4
+rig.update_tag()
 # Skin is only needed at openings. Keep the original quad topology, UVs,
 # eyelid shapes and skin weights, including the edges beneath each sleeve.
 bm=anatomy.data
@@ -210,7 +226,7 @@ def patch(label,keep,expr):
         if md.type=='COLLISION':o.modifiers.remove(md)
     show(o,'Top > 0 and '+expr)
 patch('head and nape',(hh>148)&~arm,'1')
-short='( Outer == 0 or Outer == 6 ) and ( Top == 1 or Top == 4 or Top == 6 )'
+short='( Outer == 0 or Outer == 6 ) and ( Top == 1 or Top == 4 or Top == 6 or Top == 8 )'
 patch('hands',arm&(hh<102),'not ( '+short+' )')
 patch('forearms',arm&(hh<141),short)
 patch('shins',(hh<67)&~arm&(hh>6),'( Bottom == 5 or Bottom == 6 )')
@@ -475,9 +491,9 @@ def lapel(obj,mat,s,outline,ease,loose,depth):
     obj.cord(mat,lambda t:pt(t,1),.16,26)
 def top(i):
     style=slots['Top'][i];ob=Piece('Top',i)
-    loose=[0,.21,.06,.01,.64,.07,.17][i]
-    hem=[0,105,109,109,100 if not F else 111,109,109][i]
-    ease=1.15 if i==4 else .54 if i==1 else 0
+    loose=[0,.21,.06,.01,.64,.07,.17,.135,.51,.38][i]
+    hem=[0,105,109,109,100 if not F else 111,109,109,107,104,104][i]
+    ease=1.15 if i in (4,8,9) else .54 if i==1 else 0
     def cut(a,t):return -(2.8 if i!=3 else 1.8)*max(0,cos(a))**6*t**10+.7*cos(3*a)*(1-t)**6
     panel=body_panel(ob,'jersey',hem,neck,ease,loose,warp=cut)
     def hem_band(t,u):
@@ -487,8 +503,30 @@ def top(i):
     ob.cord('shirt rib',lambda t:panel(1,t),.41,72)
     # An independent sleeve pattern lets the coat replace the two shirt sleeves.
     arm=Piece('Top',i,style+' sleeves',' and ( Outer == 0 or Outer == 6 )')
-    sleeve(arm,'jersey',-3 if i==4 else 3,i in [2,3,5],'simple',1.72 if i==4 else .54,'shirt rib',ease,loose)
+    sleeve(arm,'jersey',-3 if i==4 else 3,i in [2,3,5,7,9],'simple',1.72 if i==4 else .54,'shirt rib',ease,loose)
     arm.finish()
+    if i==7:
+        def placket(t,u):
+            x=2.96*(u-.5);h=neck-19+16.6*t
+            return x,h,front(x,h,ease,loose)+.21
+        ob.grid('shirt rib',22,5,placket)
+        for j in (0,1):ob.cord('jersey',lambda t:placket(t,j),.125)
+        for j in range(4):
+            x,h,z=placket(.16+.23*j,.5)
+            ob.stud('cream',(x,h,z+.12),.54,depth=.16)
+            for off in (-.175,.175):ob.stud('shirt rib',(off,h,z+.27),.082,depth=.08)
+    if i==8:
+        for j in range(11):
+            ob.ring('cream',4,lambda t,a:torso(110+j*3.94+t*1.69,a,ease+.2,loose),72)
+    if i==9:
+        collar(ob,'cream',neck-3.38,3.56,7.6 if F else 8.5)
+        for sign in [-1,1]:
+            def vneck(t,u):
+                x=sign*(t*8.43+1.98*(u-.5));h=neck-14+12.97*t-u
+                return x,h,front(x,h,ease,loose)+.38
+            ob.grid('shirt rib',19,6,vneck,flip=sign<0)
+            for k in (.21,.72):ob.cord('stripe',lambda t:vneck(t,k),.16,22)
+        for h in [106,107.25]:ob.ring('stripe',2,lambda t,a:torso(h+.58*t,a,ease+.34,loose),72)
     if i==3:collar(ob,'shirt rib',neck-2.7,5.5,7.6 if F else 8.7)
     if i in [2,6]:
         for s in (-1,1):
@@ -506,15 +544,18 @@ def top(i):
 def cover(i):
     ob=Piece('Outer',i)
     long=i==4;crop=i==5;tail=i in (3,4,5)
-    low=[0,105,109,90.5,70,114,106][i]
-    loose=.73 if i in [1,4,6] else .22 if i==2 else .12
-    ease=2.98 if i in [1,4,6] else 2.34 if i==2 else 2.18
+    low=[0,105,109,90.5,70,114,106,100,91,96][i]
+    loose=.73 if i in [1,4,6,7,8,9] else .22 if i==2 else .12
+    ease=2.98 if i in [1,4,6,7,8,9] else 2.34 if i==2 else 2.18
     mat='hide' if i==2 else 'wool'
     def gap(y):
         if tail:
             edge= .01 if not crop else .035
             if long:edge=.096
             return edge+.272*sm(109 if not crop else 123,low,y)+.34*sm(117 if not crop else 122,154,y)+.34*sm(154,neck,y)
+        if i==7:return .096+.39*sm(131,neck,y)
+        if i==8:return .174+.301*sm(144,neck,y)
+        if i==9:return .025+.465*sm(119,neck,y)
         if i==2:return .171+.32*sm(122,153,y)+.39*sm(153,neck,y)
         return .25+.062*cos(.15*y)+.14*sm(146,neck,y)
     def warp(a,t):
@@ -525,13 +566,13 @@ def cover(i):
         def facing(t,u):
             x,h,z=panel(t,side);return x,h,z-u*1.22
         ob.grid('lapel',44,3,facing,side==1)
-        ob.cord('zip' if i in [1,2,6] else 'lapel',lambda t:panel(t,side),.22,60)
+        ob.cord('zip' if i in [1,2,6,7] else 'lapel',lambda t:panel(t,side),.22,60)
     ob.cord('lapel',lambda t:panel(0,t),.24,72)
     if not tail:
         for j in range(3 if i==1 else 1):
             dy=[0,1.3,3.3][j];w=5 if j==0 else .64
             ob.grid('rib' if j==0 else 'cream',5,72,lambda t,u:torso(low+dy+w*t,gap(low+dy+w*t)+(2*pi-2*gap(low+dy+w*t))*u,ease+.4+j*.12,loose))
-        collar(ob,'rib' if i==1 else 'hide',neck-2,3 if i==1 else 5,9.6 if F else 10.9,.65)
+        if i not in (7,9):collar(ob,'rib' if i==1 else 'hide',neck-2,3 if i==1 else 5,9.6 if F else 10.9,.65)
     for s in [-1,1]:
         if tail or i==2:
             # Cut the lapel from the edge of the opening. A separate upper collar
@@ -603,6 +644,31 @@ def cover(i):
                 ob.cord('zip',lambda t:tuple(np.array(zipline(t))+[0,0,.44]),.25,29)
                 p=zipline(.92)
                 ob.cord('zip',lambda t:(p[0]+s*t*.31,p[1]-t*2.1,p[2]+.74+t*.9),.29,10)
+        elif i==8:
+            for y,wid in [(100,10.6),(132,9.6)]:
+                def pouch(t,u):
+                    x=6.2+wid*u;h=y+11*t+.6*abs(2*u-1)**4
+                    return s*x,h,front(x,h,ease,loose)+.43+.85*sin(pi*u)**.36-.54*gauss(u,.5,.079)
+                def flap(t,u):
+                    x=6.1+(wid+.2)*u;h=y+8.75+3.68*t-1.19*(1-t)*(1-abs(2*u-1))
+                    return s*x,h,front(x,h,ease,loose)+1.59+.34*(1-t)
+                ob.grid('wool',14,18,pouch,flip=s<0);ob.grid('lapel',6,16,flap,flip=s<0)
+                ob.cord('rib',lambda t:flap(0,t),.12)
+                ob.stud('metal',flap(.35,.5),.55)
+            for h in range(102,155,8):
+                x=abs(torso(h,gap(h),ease,loose)[0])+1.35
+                ob.stud('metal' if s>0 else 'zip',(s*x,h,front(x,h,ease,loose)+.51),.51)
+        elif i==9:
+            def shawl(t,u):
+                h=114+t*(neck-114)
+                x=abs(torso(h,gap(h),ease,loose)[0])+(.12+u*5.21)*(.36+.64*t)
+                return s*x,h,front(x,h,ease,loose)+.5+sin(pi*u)*1.06
+            ob.grid('rib',42,10,shawl,flip=s<0)
+            for j in range(7):ob.cord('lapel',lambda t:shawl(t,j/7),.121,42)
+            if s>0:
+                for h in (102,109,116,123):
+                    x=torso(h,gap(h),ease,loose)[0]+1.35
+                    ob.stud('bag',(x,h,front(x,h,ease,loose)+.99),.94,depth=.44)
         elif not crop:
             y=114 if not tail else (107 if long else 104)
             def pocket(t,u):
@@ -615,15 +681,33 @@ def cover(i):
         # Side seams continue up the back of the shoulder.
         ob.cord(mat,lambda t:torso(low+.9+(137-low)*t,s*1.69,ease+.048,loose),.106,48)
         ob.cord(mat,lambda t:torso(low+.9+(151-low)*t,s*(2.45+.13*sin(t*pi)),ease+.08,loose),.138,55)
+    if i==7:
+        # Rolled, double-layer hood with a scooped back and metal-tipped drawcords.
+        def hood(t,u):
+            a=.597+(2*pi-1.194)*u
+            back=(1-cos(a))*.5
+            r=9.65+4.7*sin(pi*t)+back*3.05
+            return r*sin(a),neck-5.2+t*7.97-19*back*(1-t)+1.37*sin(a*3+t),3.1+(r+2.07+3.12*back)*cos(a)
+        ob.grid('wool',22,60,hood)
+        ob.cord('rib',lambda t:hood(.99,t),.68,66)
+        for side in [0,1]:
+            x,h,z=hood(.21,side)
+            ob.cord('wool',lambda t:hood(t,side),.58)
+            ob.stud('metal',(x,h,z),.64)
+            def lace(t):
+                y=h-t*(17+2*side)
+                return x+.61*sin(5*t),y,z*(1-t)+(front(x,y,ease,loose)+1.64)*t+2.13*sin(pi*t)
+            ob.cord('cream',lace,.255,33)
+            ob.cord('metal',lambda t:lace(.91+.09*t),.31,9)
     if i==6:
         for h in range(112,157,7):
             ob.grid('wool',8,64,lambda t,u:torso(h+6.9*t,gap(h)+(2*pi-2*gap(h))*u,ease+.25+1.32*sin(t*pi),loose))
-    else:sleeve(ob,'calf' if i==1 else mat,0,True,'varsity' if i==1 else 'moto' if i==2 else 'tailored',1.63 if tail else 2.57,'rib' if i==1 else mat,ease,loose)
+    else:sleeve(ob,'calf' if i==1 else mat,0,True,'varsity' if i==1 else 'moto' if i==2 else 'simple' if i>=7 else 'tailored',1.63 if tail else 2.57,'rib' if i==1 else mat,ease,loose)
     ob.finish()
 def pants(i):
     ob=Piece('Bottom',i,area='leg')
     baggy=i in [3,4,7]
-    lo=[0,6.65,5.6,8.7,8.45,62,65,3.8][i]
+    lo=[0,6.65,5.6,8.7,8.45,62,65,3.8,12.3,4.8][i]
     if i==6:
         def skirt(t,a):
             h=lo+t*(111-lo);k=sm(107,85,h)
@@ -652,6 +736,8 @@ def pants(i):
             wide*=sm(99,75,h)
             if i in [3,4]:wide*=sm(lo,lo+11,h)
             if i==5:wide=1.86*sm(89,70,h)
+            if i==8:wide+=.81*sm(92,70,h)
+            if i==9:wide+=4.84*sm(54,7,h)
             if i==7:wide+=1.82*sm(84,8,h)
             # Bias folds follow the outside seam and the crease down the shin.
             cloth=.4 if i in (2,7) else .93
@@ -695,11 +781,16 @@ def pants(i):
             left=sm(102,81,p[1]);knee=sm(64,47,p[1])
             return {'hips':1-left,'thigh'+k:left*(1-knee),'shin'+k:left*knee}
         ob.ring('denim',88,lambda t,a:leg(lo+(111-lo)*t,a),44,sign<0,pose)
+        if i==8:
+            ob.ring('denim',7,lambda t,a:leg(lo-.34+4.23*t,a,.55+sin(pi*t)*.3),44,sign<0,pose)
+            ob.cord('welt',lambda u:leg(lo+3.76,2*pi*u,.74),.21,48,pose)
+        if i==9:
+            for a in (1.38,1.54):ob.cord('stripe',lambda t:leg(lo+t*(100-lo),a,.18),.083,78,pose)
         for h in [lo+.06,lo+1.25]:
             ob.cord('welt',lambda t:leg(h,2*pi*t,.09),.16,48,pose)
         if i in [3,4]:
             ob.ring('welt',5,lambda t,a:leg(lo-1+t*3.4,a,.39),40,sign<0,pose)
-        if i in [1,2,3,4,5,7]:
+        if i in [1,2,3,4,5,7,8,9]:
             for a in ([1.31,1.52] if i==4 else [1.48]):
                 ob.cord('stripe' if i==4 else 'welt',lambda t:leg(lo+(105-lo)*t,a,.14),.37 if i==4 else .14,58,pose)
             ob.cord('welt',lambda t:leg(105-t*12,.61+.64*t,.38),.27,24,pose)
@@ -738,7 +829,7 @@ def pants(i):
 
 def shoes(i):
     obj=Piece('Footwear',i,area='rigid')
-    sport=i in (1,4);high=i in (3,4);last=21 if i==3 else 16 if i==4 else 9.2
+    sport=i in (1,4);high=i in (3,4);last=21 if i==3 else 16 if i in (4,6) else 8.7 if i==5 else 9.2
     for sign,k in [(1,'L'),(-1,'R')]:
         ankle=tocm(rig.data.bones['foot'+k].head_local)
         def transform(x,y,z):return sign*(abs(ankle[0])+x+.08*z),y,ankle[2]+z
@@ -767,7 +858,17 @@ def shoes(i):
                 for j in [0,1]:
                     obj.grid('stripe',5,7,lambda t,u:foot(1.04+4.3*t,side*(1.14+.21*j+.54*t+.131*u),.22),weight=weight)
             obj.cord('cream' if sport else 'black',lambda t:foot(1.05+3.45*t,side*(.45+.48*t),.21),.12,14,weight)
-        for n in range(8 if high else 4):
+        if i==5:
+            obj.grid('shoe',6,20,lambda t,u:foot(4.69+1.36*t,(u-.5)*2.17,.43),weight=weight)
+            for side in (-1,1):
+                obj.cord('metal',lambda t:foot(5.2+.34*sin(2*pi*t),side*(.355+.141*cos(2*pi*t)),.83),.17,20,weight)
+            obj.cord('metal',lambda t:foot(5.2,(t-.5)*.54,.94),.179,19,weight)
+        if i==6:
+            for side in (-1,1):
+                obj.grid('sole',10,14,lambda t,u:foot(6.17+9.31*t+1.2*(2*u-1)**4*(1-t),side*(1.07+.93*u),.26),weight=weight)
+                for j in range(8):obj.cord('black',lambda t:foot(7.2+8*t,side*(1.125+.11*j),.28),.082,12,weight)
+            obj.cord('shoe',lambda t:foot(last-2+4.8*sin(t*pi),pi+.26*(2*t-1),.5),.32,16,weight)
+        for n in range(0 if i>=5 else 8 if high else 4):
             y=3.44+n*(1.55 if high else .88)
             for side in [-1,1]:
                 obj.cord('cream' if sport else 'black',lambda t:foot(y+.64*t,side*(2*t-1)*.52,.35),.161,12,weight)
@@ -834,10 +935,94 @@ def accessories():
     ob.stud('metal',pouch(.69,-.68),.6)
     ob.finish()
 
-for i in range(1,7):top(i);cover(i)
-for i in range(1,8):pants(i)
-for i in range(1,5):shoes(i)
+    ob=Piece('Neck',4)
+    h=neck-5.08
+    for side in (-1,1):
+        def wing(t,u):
+            y=h+(t-.5)*(2.32+u*3.35)
+            return side*(1.11+4.74*u),y,front(0,h,1.24,.07)+1.3+.49*sin(3*pi*t)+.78*sin(u*pi)
+        ob.grid('satin',13,9,wing,flip=side<0)
+        ob.cord('satin',lambda t:wing(t,1),.186)
+    ob.ring('satin',7,lambda t,a:(1.46*sp(sin(a),.61),h+3.25*(t-.5),front(0,h,1.36,.07)+1.58+1.06*sp(cos(a),.61)),24)
+    ob.finish()
+    ob=Piece('Neck',5)
+    ob.cord('bag',chain,.21,84)
+    x,h,z=chain(0);h-=1.65
+    ob.stud('metal',(x,h,z),1.94,depth=.52)
+    ob.stud('glass',(x,h,z+.3),1.62,depth=.36)
+    for j in range(4):
+        a=j*pi/2
+        ob.cord('metal',lambda t:(x+1.46*t*sin(a),h+1.46*t*cos(a),z+.65),.11,9)
+    ob.stud('metal',(x,h,z+.68),.32)
+    ob.finish()
+    head={'head':1}
+    ob=Piece('Eyewear',3,area='rigid')
+    for s in (-1,1):
+        def avi(t,a):
+            x=eye[0]+t*3.02*sp(cos(a),.8)
+            return s*x,eye[1]+.02+2.27*t*sp(sin(a),.76)-.29*t*cos(a),eye[2]+3.95-.048*x*x
+        ob.ring('glass',7,avi,48,weight=head)
+        ob.cord('metal',lambda t:avi(1,2*pi*t),.144,56,head)
+        ob.cord('metal',lambda t:mix(avi(1,.34),(s*7.82,eye[1],3.12),t),.144,18,head)
+    for h in (.57,1.82):
+        ob.cord('metal',lambda t:((t-.5)*3.97,eye[1]+h+sin(t*pi)*.25,eye[2]+3.93),.127,26,head)
+    ob.finish()
+    ob=Piece('Bag',2)
+    def belt(t,u):
+        h=neck-2-t*55.4
+        x=14.5-27*t+2.43*(u-.5)
+        return x,h,front(x,h,4.45,.77)+.96
+    ob.grid('bag',48,6,belt)
+    ob.grid('bag',42,5,lambda t,u:(14.5-28*t+2.43*(u-.5),neck-2-54*t,(1-sm(0,.13,t))*belt(0,u)[2]+sm(0,.13,t)*(-11.6)),True)
+    for v in (.1,.9):ob.cord('metal',lambda t:belt(t,v),.066,53)
+    def purse(t,a):
+        return -11+9.95*sp(sin(a),.29),98+13.38*t-.9*sin(a),18.92+3.81*sp(cos(a),.29)+2.47*sin(a)
+    ob.ring('bag',12,purse,60)
+    for t in [0,1]:
+        ob.ring('bag',5,lambda v,a:mix((-11,98+13.38*t,18.92),purse(t,a),v),56)
+        ob.cord('black',lambda q:purse(t,q*2*pi),.18,54)
+    ob.grid('bag',7,36,lambda t,u:tuple(np.array(purse(.44+.56*t,(u-.5)*2.74))+[0,0,.38]))
+    ob.stud('metal',(-11,104.4,23.25),1.17,depth=.52)
+    ob.finish()
+    for k in range(1,4):
+        ob=Piece('Earrings',k,area='rigid')
+        for side in (-1,1):
+            x=side*(8.38 if F else 7.86);h=172.91 if F else 174.5;z=5.66 if F else 5.41
+            ob.stud('metal',(x,h,z),.63,head,.67)
+            if k==1:ob.stud('cream',(x,h,z+.49),.46,head,.43)
+            elif k==2:ob.cord('metal',lambda t:(x+1.12*sin(2*pi*t),h-1.73+1.84*cos(2*pi*t),z+1.27*sin(2*pi*t)),.18,38,head)
+            else:
+                ob.cord('metal',lambda t:(x,h-3.25*t,z),.12,14,head)
+                ob.ring('satin',7,lambda t,a:(x+.94*sin(pi*t)*sin(a),h-5.91+3.55*t,z+.94*sin(pi*t)*cos(a)),9,weight=head)
+        ob.finish()
+        ob=Piece('Wrist',k,area='rigid')
+        x,h,z=tocm(rig.data.bones['handL'].head_local)
+        hand={'handL':1}
+        rad=3.21 if F else 3.7
+        def bracelet(t,a):
+            return x+rad*sin(a),h-2.61+2.4*t,z+(rad+.35)*cos(a)
+        if k==3:
+            for j in [0,.38,.91]:
+                ob.cord('metal' if j!=.38 else 'zip',lambda t:bracelet(j,t*pi*2),.33,48,hand)
+        else:
+            ob.ring('bag' if k==1 else 'metal',6,bracelet,42,weight=hand)
+            for j in [.06,.94]:ob.cord('metal',lambda t:bracelet(j,t*pi*2),.15,43,hand)
+        if k==1:
+            x,h,z=bracelet(.5,0)
+            ob.stud('metal',(x,h,z),2.24,hand,.74)
+            ob.stud('glass',(x,h,z+.45),1.91,hand,.51)
+            for j in range(12):
+                a=pi*j/6
+                ob.cord('cream',lambda t:(x+(1.37+.29*t)*cos(a),h+(1.37+.29*t)*sin(a),z+.85),.075,4,hand)
+            for a,length in [(2.63,1),(.58,1.41)]:
+                ob.cord('metal',lambda t:(x+length*t*cos(a),h+length*t*sin(a),z+.98),.099,7,hand)
+        ob.finish()
+
+for i in range(1,10):top(i);cover(i)
+for i in range(1,10):pants(i)
+for i in range(1,7):shoes(i)
 accessories()
+module('repertoire.py')['build_actions'](rig,ctrl,sc,here,F,U,drive)
 bpy.context.view_layer.update()
 for ob in list(bpy.context.selected_objects):ob.select_set(False)
 bpy.context.view_layer.objects.active=ctrl;ctrl.select_set(True)

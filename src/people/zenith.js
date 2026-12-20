@@ -1,3 +1,4 @@
+import { liveMotion } from './zenith/live.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './zenith/creator.js';
 import { FIGURES } from './human/skeleton.js';
@@ -147,7 +148,7 @@ function motion(skeleton, clips, ratio, skin) {
   }
 
   // A live human can drive any clip, facial pose and finger articulation.
-  function follow(source, scale = ratio) {
+  function follow(source, scale = ratio, after) {
     skeleton.reset();
     for (const name of names) {
       const from = source.bone(name), to = skeleton.bone(name);
@@ -157,7 +158,7 @@ function motion(skeleton, clips, ratio, skin) {
         to.scale[i] = from.scale[i];
       }
     }
-    skin();
+    skin(after);
   }
 
   return { clips: [...actions.keys()], pose, follow, duration };
@@ -174,10 +175,13 @@ function motion(skeleton, clips, ratio, skin) {
 export async function createZenithHero(GFX, options = {}) {
   const { name = 'solan', cape = true, crest = true, hair = true, includeWardrobe = false, ...settings } = options;
   const data = await load(name);
-  if (includeWardrobe || settings.Top !== undefined) {
+  if (includeWardrobe || settings.Top !== undefined || ['fade','coils','sweep','knot','waves'].includes(settings.hairStyle)) {
     // The Blender export owns the meshes, shapes, palettes and visibility rules.
     const { groups, colors, ...catalog } = await load(name, wardrobes);
     data.wardrobe = catalog;
+    Object.assign(data.limits, catalog.extraLimits);
+    Object.assign(data.groups.find((p) => p.swatch === 'Skin').shapes, catalog.suitShapes);
+    settings.features = { ...catalog.portrait, ...settings.features };
     data.groups.push(...groups);
     Object.assign(data.swatches, colors);
   }
@@ -206,6 +210,7 @@ export async function createZenithHero(GFX, options = {}) {
   }
 
   function dispose() {
+    live.disposeDriver();
     group.parent?.remove(group);
     for (const { mesh } of parts) {
       mesh.geometry.dispose();
@@ -219,5 +224,7 @@ export async function createZenithHero(GFX, options = {}) {
   const hero = creator(data, parts, group, body, skeleton, textures, suit);
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   animation.pose();
-  return Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, ...animation, dispose });
+  Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, dispose });
+  const live = liveMotion(GFX, hero, body, animation, data.height / FIGURES[data.sex].height);
+  return Object.assign(hero, live.api);
 }

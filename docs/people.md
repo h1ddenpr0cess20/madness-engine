@@ -193,8 +193,7 @@ stage.run((dt) => {
 });
 ```
 
-Each model loads on demand, including the skin, WebP maps and 32 action
-clips. The loader needs `DecompressionStream` (gzip). Games can also import
+Each model loads on demand with 32 original sampled clips and a live motion driver. The loader needs `DecompressionStream` (gzip). Games can also import
 `createZenithHero` and `ZENITH_HEROES` from `madness-engine/people/zenith`.
 The actor faces +z. Move its group to travel through the world.
 
@@ -204,11 +203,32 @@ The actor faces +z. Move its group to travel through the world.
   `hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 })` samples a kick.
   To blend into the next clip, pass the outgoing pose as `from` and raise
   `mix` from 0 to 1. An optional `after(skeleton)` callback can adjust bones before skinning.
-- **Use a live rig.** Pose a same-figure `createHuman` and call
-  `hero.follow(human.skeleton)` each frame for the full human movement
-  library. It copies the 66 local pose channels by name, scales translations
-  for the hero's height and drives an extra `Mantle` bone for the cape.
-  Only the pose transfers. The hero has its own fitted suit and accessories.
+- **Use the human moves.** `hero.actions` lists attacks, stances, hand poses, dances and bows.
+  The 32 original tracks are in `hero.bakedClips`. The live driver starts automatically
+  when holding a prop, applying a style or using an additional move. Use
+  `hero.livePose(state)` to force the live solver, or `hero.follow(human.skeleton)`
+  to retarget an external rig. The driver also moves the cape.
+- **Equip a weapon.** In the viewer select **Holds** or **Left holds**.
+  Selecting an attack, stance, dance or bow switches the animation. Set the hand
+  to **Nothing** to release the item. Use two one-handed weapons for dual wielding.
+  A two-handed weapon clears the other weapon. The solver places the support
+  hand when the chosen stance or swing calls for it.
+
+```js
+import { createKatana } from 'madness-engine/weapons';
+
+const sword = createKatana(GFX);
+hero.hold(sword, { hand: 'R' });
+hero.pose({ clip: 'stance', stance: 'kendo', time: 0 });
+hero.freeze();
+hero.pose({ clip: 'attack', attack: 'men', t: 0.4, from: 'frozen', mix: 0.8 });
+hero.release('R');
+```
+
+Use `hero.held('L')` or `hero.held('R')` to inspect a grip. Weapons and props
+remain owned by the caller. A game is responsible for locomotion through
+the world, contact events, hit detection and damage.
+
 - **Customize.** `hero.setColors({ Cape: '#702043' })` accepts any subset of
   `hero.colors` (Suit, Panels, Leather, Alloy, Core, Cape, Skin, Hair).
   Toggle parts with `hero.setCape(false)`, `hero.setPart('crest', false)`
@@ -224,8 +244,8 @@ lashes and hair are updated before the skin is posed.
 | Tab | Controls |
 | --- | --- |
 | Body | Three build presets, height (1.55–2.15 m), muscle, mass, torso taper, waist, hips and skin tint |
-| Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink and three iris maps |
-| Hair | Quiff, crop, bob or ponytail, hair tint and a visibility switch |
+| Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink, cheek plane, chin dimple, nose tip, half smile and three iris maps |
+| Hair | Quiff, crop, bob, ponytail, fade, coils, sweep, knot, waves, tint and visibility |
 | Suit | Four suit patterns, six palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
 
 **Save design** downloads a small JSON preset. **Load design** applies

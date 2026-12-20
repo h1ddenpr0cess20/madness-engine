@@ -6,10 +6,12 @@ import { createZenithHero, ZENITH_HEROES } from 'madness-engine/people';
 for (const name of ZENITH_HEROES) {
   test(name + ' plays Blender outfits with the same skeleton and clips', async () => {
     const hero = await createZenithHero(GFX, { name, includeWardrobe: true });
+    const portrait = hero.features;
+    assert.deepEqual(hero.defaults.features, portrait);
     const meshes = hero.group.children[0].children;
     const active = (prefix) => meshes.filter((m) => m.visible && m.name.startsWith(prefix));
     const styles = (prefix) => new Set(active(prefix).map((m) => m.name));
-    assert.equal(Object.keys(hero.looks).length, 10);
+    assert.equal(Object.keys(hero.looks).length, 20);
     assert.ok(active('body / Suit').length);
     assert.equal(active('Top ').length, 0);
     for (const look of Object.values(hero.looks)) {
@@ -25,7 +27,7 @@ for (const name of ZENITH_HEROES) {
       assert.equal(styles('Top ').size, ['None', 'Flight vest'].includes(look.Outer) ? 2 : 1);
       assert.equal(styles('Outer ').size, look.Outer === 'None' ? 0 : 1);
     }
-    for (const key of ['Top', 'Outer', 'Bottom', 'Footwear', 'Neck', 'Eyewear', 'Bag']) {
+    for (const key of ['Top', 'Outer', 'Bottom', 'Footwear', 'Neck', 'Eyewear', 'Bag', 'Earrings', 'Wrist']) {
       for (const option of hero.choices[key]) {
         if (option === 'Hero suit') continue;
         hero.customize({ [key]: option });
@@ -34,6 +36,21 @@ for (const name of ZENITH_HEROES) {
         else assert.ok(layers.some((label) => label.endsWith(option)), option);
       }
     }
+    assert.equal(hero.choices.hairStyle.length, 9);
+    for (const hairStyle of hero.choices.hairStyle) {
+      hero.customize({ hairStyle });
+      assert.equal(styles('hair').size, 1);
+    }
+    for (const [top, prefix] of [['Henley', 'Skin   /   head'], ['Hero suit', 'body / Skin']]) {
+      hero.customize({ Top: top });
+      const head = active(prefix)[0].geometry.attributes.position.array;
+      for (const key of ['Chin dimple', 'Cheek plane', 'Nose tip', 'Half smile']) {
+        const before = head.slice();
+        hero.setFeatures({ [key]: top === 'Henley' ? -0.45 : 0.45 });
+        assert.ok(head.some((x, i) => Math.abs(x - before[i]) > 0.0001), prefix + key);
+      }
+    }
+    hero.customize({ Top: 'Henley' });
     const coat = active('Outer ')[0];
     const pos = coat.geometry.attributes.position.array;
     const before = pos.slice();
@@ -41,7 +58,7 @@ for (const name of ZENITH_HEROES) {
     assert.ok(pos.some((p, i) => Math.abs(p - before[i]) > 0.0001));
     for (const clip of hero.clips) {
       hero.pose({ clip, t: 0.44 });
-      for (const m of meshes.filter((m) => m.visible)) {
+      for (const m of meshes.filter((m) => m.isMesh && m.visible)) {
         assert.ok(m.geometry.attributes.position.array.every(Number.isFinite), m.name);
         assert.ok(m.geometry.attributes.normal.array.every(Number.isFinite), m.name);
       }
@@ -49,6 +66,7 @@ for (const name of ZENITH_HEROES) {
     const design = JSON.parse(JSON.stringify(hero.design));
     assert.throws(() => hero.customize({ Bottom: 'unknown' }), RangeError);
     hero.reset();
+    assert.deepEqual(hero.features, portrait);
     assert.equal(active('Skin ').length, 0);
     assert.equal(active('Top ').length, 0);
     assert.ok(active('body / Suit').length);

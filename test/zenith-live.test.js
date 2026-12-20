@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as GFX from 'madness-engine/gfx';
+import { createZenithHero, ZENITH_HEROES, MOVES, STANCES, DANCES, BOWS, CLIPS } from 'madness-engine/people';
+
+import { createKatana } from '../src/weapons/katana.js';
+
+const weapon = (hands = 'one-handed') => ({
+  group: new GFX.Group(), handling: { hands }, gripBounds: { bottom: -0.21, top: 0.05 },
+});
+
+for (const name of ZENITH_HEROES) {
+  test(name + ' performs the human repertoire and grips items independently and with both hands', async () => {
+    const hero = await createZenithHero(GFX, { name });
+    const k = hero.skeleton;
+    const wrist = (side) => {
+      const key = 'hand' + side;
+      return new GFX.Vector3(...k.point(key, k.pivots[k.index.get(key)]));
+    };
+    const near = (item, hand, y = 0) => {
+      const grip = new GFX.Vector3(0, y, 0).applyMatrix4(item.group.matrix);
+      const distance = grip.distanceTo(wrist(hand));
+      assert.ok(distance < 0.14, hand + ' wrist to grip ' + distance);
+    };
+    for (const clip of [...CLIPS, ...MOVES]) assert.ok(hero.clips.includes(clip), clip);
+    for (const [clip, field, options] of [
+      ['attack', 'attack', hero.actions.attacks], ['stance', 'stance', STANCES],
+      ['dance', 'dance', DANCES], ['bow', 'bow', Object.keys(BOWS)],
+    ]) {
+      const signatures = new Set();
+      for (const value of options) {
+        hero.livePose({ clip, [field]: value, t: 0.46, time: 0.7 });
+        const pose = k.pose.flatMap((b) => [...b.rot, ...b.move]);
+        assert.ok(pose.every(Number.isFinite));
+        signatures.add(pose.join(','));
+      }
+      assert.ok(signatures.size > options.length * 0.85, clip + ' ' + signatures.size);
+    }
+    const left = weapon(), right = weapon(), great = weapon('two-handed');
+    hero.hold(left, { hand: 'L' }).pose({ clip: 'thrust', t: 0.3 });
+    near(left, 'L');
+    hero.hold(right).pose({ clip: 'attack', attack: 'slash', t: 0.6 });
+    near(left, 'L');
+    near(right, 'R');
+    assert.equal(hero.held('L'), left);
+    hero.hold(great);
+    assert.equal(hero.held('L'), null);
+    assert.equal(left.group.parent, null);
+    assert.equal(right.group.parent, null);
+    hero.pose({ clip: 'stance', stance: 'kendo', t: 0.3 });
+    near(great, 'R');
+    near(great, 'L', -0.1);
+    hero.freeze().pose({ from: 'frozen', mix: 0.6, clip: 'chop', t: 0.44 });
+    near(great, 'R');
+    assert.equal(hero.release(), great);
+    assert.equal(great.group.parent, null);
+    const katana = createKatana(GFX);
+    const { top, bottom } = katana.gripBounds;
+    const at = Math.max((bottom + top) / 2, top - 0.05);
+    hero.hold(katana);
+    for (const t of [0.25, 0.4, 0.6, 0.7]) {
+      hero.pose({ clip: 'attack', attack: 'men', t });
+      near(katana, 'R', at);
+      near(katana, 'L', at - katana.secondGrip);
+    }
+    assert.equal(hero.release(), katana);
+    hero.hands('fist', { hand: 'L' }).setStyle({ stance: 'boxing', lead: 'R' }).pose({ clip: 'stance' });
+    hero.dispose();
+  });
+}

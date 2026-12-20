@@ -799,7 +799,7 @@ export function createHuman(GFX, options = {}) {
   group.name = 'human';
   const { data: base } = bodyData(detail, sex);
   const paintFor = () => ({ skin: look.skin, iris: look.iris, hair: look.hair, style: grooming.hair, beard: grooming.beard, sex, size: levelFor(detail) ? 2048 : 1024 });
-  let tex = humanTextures(GFX, paintFor());
+  let tex = options.motionOnly ? null : humanTextures(GFX, paintFor());
   let mats = makeMaterials(GFX, look, tex);
   const skeleton = new Skeleton(bones(sex));
   // His wardrobe, or hers (the women's cut of the t-shirt, jeans and bomber).
@@ -1854,6 +1854,12 @@ export function createHuman(GFX, options = {}) {
     }
     // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
     for (const S of ['L', 'R']) if (held[S]?.how === 'grip' && !(grip && S === holder)) clearBlade(S);
+    // Retargeting clients need the solved skeleton and held transforms only.
+    if (options.motionOnly) {
+      placeHeld();
+      placeCarried();
+      return api;
+    }
     // Only what shows is moved: the skin under his clothes is left where it was.
     skinDual(body.data, skeleton, body.position.array, body.normal.array, drawn(body));
     body.position.needsUpdate = true;
@@ -2276,6 +2282,8 @@ export function createHuman(GFX, options = {}) {
     },
     hold,
     release,
+    /** How far the support hand has closed on the grip, including during transitions. */
+    get supportGrip() { return lastGrip; },
     held: (hand = 'R') => held[hand === 'L' || hand === 'left' ? 'L' : 'R']?.thing ?? null,
     setLook,
     get look() { return { ...look }; },
