@@ -1113,6 +1113,45 @@ function robotItem() {
   };
 }
 
+/** The shonen fighter (people/shonen): his own figure, cel-shaded and inked, on the human's clips. */
+function shonenItem() {
+  return {
+    id: 'people/shonen',
+    category: 'People',
+    group: 'people',
+    name: 'Shonen fighter (anime, training gi)',
+    source: 'people/shonen',
+    kind: 'object',
+    async build() {
+      const [{ createShonen, SHONEN_HANDS }, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }] = await Promise.all([
+        import('../../../src/people/shonen.js'),
+        import('../../../src/people/human.js'),
+        import('../../../src/people/human/martial.js'),
+        import('../../../src/people/human/dance.js'),
+      ]);
+      const hero = createShonen(GFX);
+      const style = { stance: 'karate', attack: 'punch' };
+      hero.setStyle(style);
+      const restyle = (k, v) => { style[k] = v; hero.setStyle(style); };
+      const ui = [
+        { type: 'select', label: 'Attack', options: ['punch', 'shove', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
+        { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
+        { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
+        { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
+        { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
+        { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
+      ];
+      return {
+        object: hero.group,
+        pose: (s) => hero.pose(s),
+        clips,
+        ui,
+        info: { Source: 'people/shonen', Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+      };
+    },
+  };
+}
+
 /**
  * Stands a staff up from the viewer's choices. `wood` is `{ species, finish }` for the wooden staff or `{ metal }` for
  * the metal one, passed on its own: the viewer hands every item all the options, and the other kind's must not leak in.
@@ -1359,7 +1398,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
-  items.push(...humanItems(), robotItem());
+  items.push(...humanItems(), robotItem(), shonenItem());
   items.push(...vehicleItems());
   items.push(...buildingItems());
 

@@ -32,8 +32,8 @@ PALETTE = {
     'ink': ((0.020, 0.012, 0.012), (0.020, 0.012, 0.012)),
     'teeth': ((0.92, 0.90, 0.86), (0.60, 0.56, 0.58)),
     'tongue': ((0.62, 0.22, 0.22), (0.35, 0.10, 0.12)),
-    'gi': ((0.035, 0.055, 0.16), (0.010, 0.014, 0.050)),
-    'pants': ((0.030, 0.045, 0.13), (0.008, 0.012, 0.040)),
+    'gi': ((0.080, 0.115, 0.32), (0.024, 0.033, 0.105)),
+    'pants': ((0.068, 0.098, 0.28), (0.020, 0.028, 0.092)),
     'belt': ((0.50, 0.035, 0.030), (0.20, 0.010, 0.014)),
     'wraps': ((0.80, 0.76, 0.66), (0.45, 0.40, 0.40)),
     'sandals': ((0.20, 0.10, 0.05), (0.07, 0.035, 0.025)),
@@ -261,7 +261,8 @@ def dress(look):
         elif n.startswith('hair'):
             m = get('hair', rim=0.14, rough=0.35, sheen=0.3)
         elif g in PALETTE:
-            m = get(g, rough=0.8, sheen=0.6)
+            # (Cloth takes no more than a faint rim: on a dark gi a bright one lights every fold's edge, as if it shone.)
+            m = get(g, rim=0.05, rough=0.8, sheen=0.6)
         else:
             continue
         ob.data.materials.clear()
@@ -392,7 +393,7 @@ def studio(look):
         ob.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
 
     # (Blender's frame: x his left, -y in front of him, z up.)
-    key = light('key', 'SUN', 4.2 if look == 'toon' else 3.4, (1.0, 0.95, 0.88), size=math.radians(3 if look == 'toon' else 8))
+    key = light('key', 'SUN', 4.2 if look == 'toon' else 3.4, (1.0, 0.95, 0.88), size=math.radians(1 if look == 'toon' else 8))
     key.rotation_euler = (math.radians(50), 0, math.radians(-35))
     if look == 'toon':
         # Under a sun the cel ramp alone shades him; the world only lifts the shadows a touch.
@@ -429,6 +430,8 @@ VIEWS = {
     # The hips and legs, close (to judge the pants and the belt).
     'legs': (28, 4, 0.70, 0.95, 85),
     'legs-front': (0, 4, 0.70, 0.95, 85),
+    # The belt's knot and its tails, close.
+    'belt': (12, 6, 0.90, 0.40, 100),
     # His left hand as he stands at rest (from his left and from the front), and his feet.
     'hand': (60, 6, 0.78, 0.26, 100, 0.29),
     'hand-front': (0, 4, 0.78, 0.26, 100, 0.29),
@@ -464,6 +467,16 @@ def camera(view, size):
     scene.render.resolution_y = size
 
 
+def turn_studio(azimuth):
+    """The backdrop and the lights turned round him with the camera, so that every view is lit and set as the front is
+    (a view from behind shows his back against the backdrop, the key over the camera's shoulder)."""
+    from mathutils import Matrix
+    turn = Matrix.Rotation(math.radians(azimuth), 4, 'Z')
+    for ob in bpy.data.objects:
+        if ob.type == 'LIGHT' or ob.name == 'backdrop':
+            ob.matrix_world = turn @ ob.matrix_world
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('work')
@@ -483,6 +496,7 @@ def main():
         ink(objects, width=0.0011 if a.view == 'face' or a.view.startswith('head') else 0.0016)
     studio(a.look)
     camera(a.view, a.size)
+    turn_studio(VIEWS[a.view][0])
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_EEVEE'
     ee = scene.eevee

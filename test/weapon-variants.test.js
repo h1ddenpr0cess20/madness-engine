@@ -7,6 +7,8 @@ import {
   createMadnessDagger,
   createMadnessGreatsword,
   createMadnessMorningstar,
+  createMadnessGiantSword,
+  GIANT_SCALE,
   createRegularSword,
   createRegularDagger,
   createRegularGreatsword,
@@ -613,4 +615,35 @@ test('granite sword and dagger use granite pommels, tapered shard guards and sel
     assert.equal(createGraniteDagger(GFX, { graniteColor: color }).graniteColor, color);
   }
   assert.throws(() => createGraniteDagger(GFX, { graniteColor: 'blue' }), /no granite/);
+});
+
+
+test('the Giant Madness Sword is the Madness Greatsword grown, in chrome, its blade a broad slab, held by its grip', () => {
+  const great = createMadnessGreatsword(GFX);
+  const giant = createMadnessGiantSword(GFX);
+  assert.equal(giant.name, 'Giant Madness Sword');
+  assert.equal(giant.bladeMetal, 'chrome');
+  assert.equal(giant.hiltMetal, 'chrome');
+  assert.equal(giant.gripColor, '#ffffff');
+  assert.equal(giant.pommelAsset.kind, 'marble');
+  assert.equal(giant.guard.name, great.guard.name);
+  const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs ${b}`);
+  // The hilt, the grip and the blade's length grow by the scale; the blade's width by more (a slab).
+  near(giant.dimensions.gripLength, great.dimensions.gripLength * GIANT_SCALE, 'grip');
+  near(giant.dimensions.bladeLength, great.dimensions.bladeLength * GIANT_SCALE, 'blade length');
+  near(giant.dimensions.guardSpan, great.dimensions.guardSpan * GIANT_SCALE, 'guard');
+  assert.ok(giant.dimensions.bladeWidth > great.dimensions.bladeWidth * GIANT_SCALE * 1.5);
+  assert.ok(giant.dimensions.overallLength > 2.2, 'taller than a man');
+  // What it reports is what it is: its measured size, and its grip where its grip is drawn.
+  const box = new GFX.Box3().setFromObject(giant.group);
+  near(box.max.y - box.min.y, giant.dimensions.overallLength, 'overall length, measured');
+  assert.ok(box.max.x - box.min.x > giant.dimensions.bladeWidth, 'the guard spans more than the blade');
+  const handle = new GFX.Box3().setFromObject(giant.handle);
+  assert.ok(handle.min.y <= giant.gripBounds.bottom + 1e-3 && handle.max.y >= giant.gripBounds.top - 1e-3, 'the grip lies on the handle');
+  assert.deepEqual(giant.handling, { hands: 'two-handed', range: 'long' });
+  // The blade is thick for its width (a slab, not a sheet): 2 cm at its root.
+  const blade = new GFX.Box3().setFromObject(giant.blade);
+  assert.ok(blade.max.z - blade.min.z > 0.018, `blade ${(blade.max.z - blade.min.z) * 1000} mm thick`);
+  giant.setBladeMetal('rose gold');
+  assert.equal(giant.bladeMetal, 'rose gold');
 });

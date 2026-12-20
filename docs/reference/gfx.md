@@ -53,3 +53,27 @@ const stop = stage.run((dt) => {
 ```
 
 For custom geometry and asset construction, use the engine's geometry and modeling helpers rather than relying on unexported implementation details.
+
+## Cel shading
+
+`MeshStandardMaterial` (and so `MeshPhysicalMaterial`) can be drawn as anime is: `toon: true` puts the light in two
+flat tones instead of the physical falloff, and takes no reflections. Where the form turns from a light past
+`toonThreshold` (its N·L, default 0.05), or a shadow falls on it, it takes the shadow tone: its color times
+`toonShade` (a `Color`, a tint, so that skin darkens to a warm rose and not to grey). `toonSoft` is how soft that edge
+is (default 0.03); `toonRim` a rim of light round the form's edge, where it turns from the eye (black, the default,
+for none). The light all round lifts the whole form evenly, with no soft gradient over the tones. It works the same in
+both backends.
+
+```js
+const skin = new GFX.MeshStandardMaterial({
+  color: new GFX.Color(0.90, 0.62, 0.48),
+  toon: true,
+  toonShade: new GFX.Color(0.69, 0.53, 0.56),
+  toonThreshold: 0.08,
+  toonSoft: 0.025,
+});
+```
+
+For the ink line round a form, draw a second mesh of it a little larger (each point pushed out along its normal) in a
+dark `MeshBasicMaterial` with `side: GFX.BackSide`: only its inside shows, as a line round the edge. The shonen
+fighter (`createShonen`, see [people](../people.md#the-shonen-fighter)) is drawn so.

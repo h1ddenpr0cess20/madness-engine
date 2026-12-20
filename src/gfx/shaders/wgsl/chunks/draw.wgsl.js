@@ -33,5 +33,9 @@ struct Draw {
   envMapRotation: mat3x3f,
   subsurfaceColor: vec3f,
   detailScale: f32,
+  toonShade: vec3f,
+  toonThreshold: f32,
+  toonRim: vec3f,
+  toonSoft: f32,
 };
 `;

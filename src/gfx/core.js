@@ -1177,6 +1177,14 @@ export class MeshStandardMaterial extends Material {
     this.detailScale = 1;
     this.envMapIntensity = 1.0;
     this.flatShading = false;
+    // Cel shading (anime's look): the light in two flat tones instead of the physical falloff, no reflections.
+    // Where the form turns from the light past `toonThreshold` (its N·L) it takes the shadow tone, the color times
+    // `toonShade`; `toonSoft` how soft that edge is; `toonRim` a rim of light round the form's edge (black for none).
+    this.toon = false;
+    this.toonShade = new Color(0.55, 0.5, 0.62);
+    this.toonThreshold = 0.05;
+    this.toonSoft = 0.03;
+    this.toonRim = new Color(0x000000);
     this.setValues(parameters);
   }
 }

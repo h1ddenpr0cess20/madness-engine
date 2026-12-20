@@ -30,12 +30,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 
 # The most vertices each part keeps in the game (more are cut down to this).
-BUDGET = {'body': 26000, 'pants': 9000, 'knot': 2600, 'wrapL': 2600, 'wrapR': 2600, 'tongue': 1200}
+BUDGET = {'body': 22000, 'hair': 12000, 'hair cap': 5000, 'pants': 9000, 'gi': 9000, 'sandalL': 1800, 'sandalR': 1800,
+          'tongue': 800}
+# (The swept bands, the collar, the wraps and the hems, are never cut down: decimation zigzags their clean edges. They
+# are swept with as few points round their sections as keep them round instead.)
 # Which of the engine's materials each part is drawn in (by name, or the garment it is).
 MATERIAL = {'body': 'skin', 'eyeL': 'eye', 'eyeR': 'eye', 'teethUp': 'teeth', 'teethLow': 'teeth', 'tongue': 'tongue'}
 # Drawn in the order given: the skin first, what is worn over it after.
 ORDER = ['body', 'eyeL', 'eyeR', 'lashUpL', 'lashUpR', 'lashLowL', 'lashLowR', 'browL', 'browR', 'teethUp', 'teethLow',
-         'tongue', 'hair cap', 'hair', 'pants', 'gi', 'collar', 'belt', 'knot', 'belt tails', 'wrapL', 'wrapR',
+         'tongue', 'hair cap', 'hair', 'pants', 'pants hem', 'gi', 'gi hem', 'collar', 'belt', 'knot', 'belt tails', 'wrapL', 'wrapR',
          'sandalL', 'sandalR']
 
 

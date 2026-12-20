@@ -1,4 +1,5 @@
 import { buildWeapon } from './common.js';
+import { handlingInfo, handlingOf, reachOf } from './categories.js';
 import { BROADSWORD_SPEC, createBroadsword } from './broadsword.js';
 import { DAGGER_SPEC, BANANA_DAGGER_SPEC, BANANA_BROADSWORD_SPEC, createDagger } from './dagger.js';
 import { GREATSWORD_SPEC, createGreatsword } from './greatsword.js';
@@ -39,6 +40,63 @@ export function createMadnessDagger(GFX, options = {}) {
 
 export function createMadnessGreatsword(GFX, options = {}) {
   return named(createGreatsword(GFX, { ...MADNESS_DEFAULTS, ...options }), 'Madness Greatsword');
+}
+
+/** How much larger the giant sword is made than the greatsword: all of it, blade, hilt, grip and marble. */
+export const GIANT_SCALE = 1.5;
+
+/**
+ * The giant sword's spec before it is enlarged: the greatsword's, its blade made broader and thicker for its length
+ * (an anime hero's giant sword is a slab of steel). Enlarged by GIANT_SCALE, the blade is 1.77 m long, 225 mm wide
+ * and 21 mm thick.
+ */
+export const GIANT_SWORD_SPEC = Object.freeze({
+  ...GREATSWORD_SPEC,
+  name: 'giant sword',
+  bladeWidth: 0.150,
+  bladeThickness: 0.018,  // (at its root, its section at its thickest a little under: 21 mm, enlarged)
+});
+
+/**
+ * A weapon made `scale` times larger, all of it: its parts in one group scaled, and everything it reports of itself
+ * (where its grip is, its dimensions, its reach and handling) at the new size, so that a hand holds it by its grip
+ * as it holds any other.
+ */
+function enlarge(weapon, scale) {
+  const inner = new weapon.group.constructor();
+  inner.name = `${weapon.group.name} (x${scale})`;
+  for (const child of [...weapon.group.children]) inner.add(child);
+  inner.scale.setScalar(scale);
+  weapon.group.add(inner);
+  const grown = (b) => (b ? Object.freeze(Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === 'number' ? v * scale : v]))) : b);
+  for (const key of ['gripBounds', 'handleBounds', 'bezelBounds', 'bossSeatBounds']) weapon[key] = grown(weapon[key]);
+  weapon.guardY *= scale;
+  const d = weapon.dimensions;
+  const lengths = ['overallLength', 'bladeLength', 'bladeWidth', 'gripLength', 'guardSpan', 'guardThickness', 'fullerLength', 'marbleDiameter', 'pommelDiameter'];
+  weapon.dimensions = Object.freeze({ ...d, ...Object.fromEntries(lengths.filter((k) => typeof d[k] === 'number').map((k) => [k, d[k] * scale])) });
+  const D = weapon.dimensions;
+  const reach = reachOf({ overallLength: D.overallLength, gripLength: D.gripLength });
+  weapon.handling = handlingOf({ hands: weapon.handling.hands, reach });
+  weapon.info = {
+    ...weapon.info,
+    'Weapon length': `${D.overallLength.toFixed(3)} m`,
+    ...handlingInfo(weapon.handling, reach),
+    'Blade length': `${D.bladeLength.toFixed(3)} m`,
+    'Blade width': `${(D.bladeWidth * 1000).toFixed(0)} mm`,
+    'Grip length': `${(D.gripLength * 1000).toFixed(0)} mm`,
+    'Guard span': `${(D.guardSpan * 1000).toFixed(0)} mm`,
+    'Fuller length': `${(D.fullerLength * 1000).toFixed(0)} mm (75%)`,
+  };
+  return weapon;
+}
+
+/**
+ * The Giant Madness Sword: the Madness Greatsword grown to an anime hero's giant sword, taller than he is (2.3 m),
+ * its blade a broad slab, all in mirror chrome, with the set's white grip and glass marble. Two-handed.
+ */
+export function createMadnessGiantSword(GFX, options = {}) {
+  const sword = buildWeapon(GFX, GIANT_SWORD_SPEC, { bladeMetal: 'chrome', hiltMetal: 'chrome', gripColor: '#ffffff', ...options });
+  return named(enlarge(sword, GIANT_SCALE), 'Giant Madness Sword');
 }
 
 export function createMadnessMorningstar(GFX, options = {}) {

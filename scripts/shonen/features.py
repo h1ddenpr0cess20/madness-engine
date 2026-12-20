@@ -117,6 +117,16 @@ def hair_normals(P, N, center, radii=(0.118, 0.128, 0.128), amount=0.40):
     return out / np.linalg.norm(out, axis=1, keepdims=True)
 
 
+def facing_out(P, N, count=240, seed=0):
+    """The share of the mesh's outermost points, each the farthest out in one of `count` directions all round, whose
+    normals face out that way (a closed surface faced out has all of them)."""
+    rng = np.random.default_rng(seed)
+    d = rng.normal(size=(count, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    tip = np.argmax(P @ d.T, axis=0)
+    return float(np.mean(np.einsum('ij,ij->i', N[tip], d) > 0))
+
+
 def make_hair(head, material, step=0.0009, cap_budget=9000):
     """
     The hair (hair.py): its base off its distance field, and its clumps, each a curve Blender sweeps (geometry
@@ -170,6 +180,16 @@ def make_hair(head, material, step=0.0009, cap_budget=9000):
     locks.data.materials.append(material)
     Pl = blend.verts_of(locks)
     Nl = np.array([blend.from_blender(v.normal) for v in locks.data.vertices])
+    # Faced out, checked, not assumed: the sweep winds each clump as its profile runs, and Blender's renders shade a
+    # surface seen from behind as if from in front (so a clump turned inside out looks right there), but the game
+    # draws only front faces, shades by the normals and pushes its ink line out along them.
+    if facing_out(Pl, Nl) < 0.5:
+        locks.data.flip_normals()
+        locks.data.update()
+        Nl = np.array([blend.from_blender(v.normal) for v in locks.data.vertices])
+    share = facing_out(Pl, Nl)
+    if share < 0.9:
+        raise SystemExit(f'hair: only {share:.0%} of its outermost points face out')
     blend.set_normals(locks, hair_normals(Pl, Nl, hair.CENTER))
     locks['bone'] = 'head'
     return locks, len(grown)

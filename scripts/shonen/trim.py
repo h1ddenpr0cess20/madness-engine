@@ -29,7 +29,12 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 import blend  # noqa: E402
 import figure as F  # noqa: E402
 import sew  # noqa: E402
-from sdf import Box, Common, Cone, Ellipsoid, Plane, Union, gradient, prepare, settle, surface  # noqa: E402
+from sdf import Common, Cone, Plane, Union, prepare, settle, surface  # noqa: E402
+
+
+def smoothstep(t):
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
 
 
 def _unit(v):
@@ -167,11 +172,114 @@ def collar(gi):
         into.append(b)
     into = _unit(np.array(into))
     # The band: 34 mm wide (4 of it past the edge), 6 mm thick, a little proud of the cloth.
-    prof = rounded_rect(0.038, 0.006, 0.0022)
+    prof = rounded_rect(0.038, 0.006, 0.0022, count=2)
     prof[:, 0] += 0.015
     prof[:, 1] += 0.0018
     Vc, Tc = sweep(Q, into, up, prof)
     return Vc, Tc
+
+
+# ———————————————————————————————————————————————— the hems
+
+def boundary_runs(ob):
+    """The cloth's open edges, each loop of them in order (vertex indices)."""
+    me = ob.data
+    E = np.empty(len(me.edges) * 2, dtype=np.int64)
+    me.edges.foreach_get('vertices', E)
+    E = E.reshape(-1, 2)
+    faces = np.zeros(len(E), int)
+    key = {tuple(sorted(e)): i for i, e in enumerate(E)}
+    for p in me.polygons:
+        vs = list(p.vertices)
+        for a, b in zip(vs, vs[1:] + vs[:1]):
+            faces[key[tuple(sorted((a, b)))]] += 1
+    nb = {}
+    for a, b in E[faces == 1]:
+        nb.setdefault(a, []).append(b)
+        nb.setdefault(b, []).append(a)
+    loops, seen = [], set()
+    for start in nb:
+        if start in seen:
+            continue
+        loop, prev, cur = [start], None, start
+        seen.add(start)
+        while True:
+            nxt = [v for v in nb[cur] if v != prev and v not in seen]
+            if not nxt:
+                break
+            prev, cur = cur, nxt[0]
+            seen.add(cur)
+            loop.append(cur)
+        if len(loop) > 8:
+            loops.append(loop)
+    return loops
+
+
+def hems(ob, covered, width=0.011, thick=0.0042):
+    """
+    The turned hems of a garment: a narrow band, stitched down, round each of its open edges that nothing else covers
+    (the collar and the belt cover theirs). A cloth's edge drawn as one sheet has no thickness to catch the light or
+    the ink; a hem has, so the gi's skirt reads over the pants, an armhole round the arm, a cuff at the ankle.
+    `covered` is a list of trees (BVHs) of what already covers an edge.
+    """
+    V, N = mesh_data(ob)
+    t = tree(ob)
+    Vs, Ts = [], []
+    for loop in boundary_runs(ob):
+        P = V[loop]
+        hidden = np.zeros(len(P), bool)
+        for c in covered:
+            for i, q in enumerate(P):
+                hit = c.find_nearest(Vector(blend.to_blender(q)), 0.016)
+                if hit[0] is not None:
+                    hidden[i] = True
+        # Runs of the loop left showing (the loop is closed: a run may wrap past its start).
+        if hidden.all():
+            continue
+        shift = int(np.argmax(hidden)) if hidden.any() else 0
+        order = np.roll(np.arange(len(P)), -shift)
+        runs, cur = [], []
+        for i in order:
+            if hidden[i]:
+                if len(cur) > 4:
+                    runs.append(cur)
+                cur = []
+            else:
+                cur.append(i)
+        closed = not hidden.any()
+        if len(cur) > 4:
+            runs.append(cur)
+        for run in runs:
+            Q = resample(P[run], 0.006, closed=closed)
+            for _ in range(6):
+                if closed:
+                    Q = 0.5 * Q + 0.25 * (np.roll(Q, 1, 0) + np.roll(Q, -1, 0))
+                else:
+                    Q[1:-1] = 0.5 * Q[1:-1] + 0.25 * (Q[:-2] + Q[2:])
+            up, into = [], []
+            Tg = _unit(np.gradient(Q, axis=0))
+            for i, q in enumerate(Q):
+                loc, nrm, _f, _d = t.find_nearest(Vector(blend.to_blender(q)))
+                Q[i] = blend.from_blender(np.array(loc))
+                nn = blend.from_blender(np.array(nrm))
+                k = run[int(np.argmin(np.linalg.norm(P[run] - Q[i], axis=1)))]
+                nn = nn if np.dot(nn, N[loop[k]]) >= 0 else -nn
+                b = _unit(np.cross(nn, Tg[i]))
+                # Into the cloth: toward its points near this one, away from the edge.
+                d = V[np.linalg.norm(V - Q[i], axis=1) < 0.03] - Q[i]
+                if len(d) and np.mean(d @ b) < 0:
+                    b = -b
+                up.append(nn)
+                into.append(b)
+            prof = rounded_rect(width, thick, thick * 0.45, count=1)
+            prof[:, 0] += width / 2 - 0.0015  # (lapped a hair past the edge, so no gap shows)
+            prof[:, 1] += thick * 0.30
+            Vh, Th = sweep(Q, np.array(into), np.array(up), prof, closed=closed)
+            Ts.append(Th + sum(len(v) for v in Vs))
+            Vs.append(Vh)
+    if not Vs:
+        return None, None
+    return np.concatenate(Vs), np.concatenate(Ts)
 
 
 # ———————————————————————————————————————————————— the belt
@@ -203,21 +311,62 @@ def belt(objects):
     prof = rounded_rect(0.0058, BELT_W, 0.0024)  # across = out from him, up = up
     V, T = sweep(ring, _unit(out), up, prof, closed=True)
     front = ring[0]
-    return V, T, front
+    return V, T, front, ring
 
 
-def knot(front):
-    """A square knot over the belt at his front: a wrapped band round the crossed ends."""
+def tuck(ob, ring, under, whole=False):
+    """
+    The cloth under the belt pressed in under it, as a belt tied tight presses it: every point of it that would stand
+    out past the belt's inside (`under` meters inside it), over the belt's height and a little beyond (falling off over
+    a centimeter), drawn in to there. The belt bridges the cloth's folds; without this they poke out at its edges.
+    A sheet is pressed flat; a band with thickness of its own (`whole`, the collar) is pushed in whole, each piece of it
+    by the most any part of it near by (9 mm round) stands out, so that it keeps its thickness and its faces.
+    """
+    V = blend.verts_of(ob)
+    c = np.array([0.0, BELT_Y, -0.02])
+    R = np.linalg.norm((ring - c)[:, [0, 2]], axis=1)  # the ring's radius round him, at each of its angles
+    phi_r = np.arctan2(ring[:, 0] - c[0], ring[:, 2] - c[2])
+    order = np.argsort(phi_r)
+    phi_r, R = phi_r[order], R[order]
+    d = V[:, [0, 2]] - c[[0, 2]]
+    r = np.linalg.norm(d, axis=1)
+    phi = np.arctan2(d[:, 0], d[:, 1])
+    limit = np.interp(phi, phi_r, R, period=2 * np.pi) - 0.0029 - under
+    dy = np.abs(V[:, 1] - BELT_Y) - BELT_W / 2
+    w = 1 - smoothstep(dy / 0.010)  # 1 over the belt's height, to 0 a centimeter past its edges
+    target = np.minimum(r, limit + (1 - w) * 0.05)
+    if whole:
+        from scipy.spatial import cKDTree
+        excess = r - target
+        near = cKDTree(V).query_ball_point(V, 0.009)
+        push = np.array([excess[n].max() for n in near])
+        target = r - push * w
+    k = (r > 1e-6) & (target < r)
+    V[k, 0] = c[0] + d[k, 0] * (target[k] / r[k])
+    V[k, 2] = c[2] + d[k, 1] * (target[k] / r[k])
+    blend.set_verts(ob, V)
+    return int(k.sum())
+
+
+def knot(front, tilt=np.radians(7)):
+    """
+    The square knot at his front, as it shows: a band of the belt (its own section) wrapped round the crossed ends,
+    across the front of the belt and back into it, a little tilted, as a knot pulled tight sits. Swept like the belt,
+    so its edges are as clean as the belt's and take the same ink.
+    """
     c = front + np.array([0.0, 0.0, 0.010])
-    parts = [
-        Box(c, (0.022, 0.014, 0.006), round=0.008),
-        Ellipsoid(c + np.array([0, 0, 0.003]), (0.017, 0.021, 0.010)),
-    ]
-    shape = Union(parts, k=0.006)
-    prepare(shape)
-    lo, hi = c - 0.05, c + 0.05
-    V, T = surface(shape, lo, hi, 0.0007)
-    return V, T, shape, c
+    core = c + np.array([0.0, 0.0, -0.002])
+    a, b = 0.027, 0.0085  # half the knot's width, half its depth round the crossed ends
+    th = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    P = core + np.stack([a * np.cos(th), np.zeros_like(th), b * np.sin(th)], axis=1)
+    out = _unit(np.stack([np.cos(th) / a, np.zeros_like(th), np.sin(th) / b], axis=1))
+    up = np.array([np.sin(tilt), np.cos(tilt), 0.0])
+    R = np.array([[np.cos(tilt), -np.sin(tilt), 0], [np.sin(tilt), np.cos(tilt), 0], [0, 0, 1]])
+    P = core + (P - core) @ R.T
+    out = out @ R.T
+    prof = rounded_rect(0.0060, BELT_W * 1.14, 0.0026)  # (taller than the belt, so its edges show over it)
+    V, T = sweep(P, out, np.tile(up, (len(P), 1)), prof, closed=True)
+    return V, T, None, c
 
 
 def tails(c, colliders, frames=50):
@@ -225,12 +374,12 @@ def tails(c, colliders, frames=50):
     Vs, Ts, pins = [], [], []
     for side in (-1, 1):
         n_across, n_down = 6, 34
-        length = 0.27
-        a = np.radians(14) * side
+        length = 0.27 if side < 0 else 0.245  # (one end a little shorter, as a belt tied by hand is)
+        a = np.radians(13 if side < 0 else 17) * side
         down = np.array([np.sin(a) * 0.9, -np.cos(a), 0.0])
         down = _unit(down)
         across = _unit(np.cross(down, [0, 0, 1]))
-        top = c + np.array([side * 0.008, -0.010, 0.014])
+        top = c + np.array([side * 0.011, -0.006, 0.004])  # (from under the knot's band)
         base = len(Vs) and sum(len(v) for v in Vs)
         grid = []
         for i in range(n_down):
@@ -295,7 +444,7 @@ def wraps(skin):
     S, E, W = F.JOINTS['shoulder'], F.JOINTS['elbow'], F.JOINTS['wrist']
     axis = _unit(E - W)
     length = 0.125
-    pitch = 0.0145
+    pitch = 0.0128  # (each turn over more than half the last, so no gap opens where the forearm tapers)
     turns = length / pitch
     ref = _unit(np.cross(axis, [0, 0, 1]))
     ref2 = np.cross(axis, ref)
@@ -308,13 +457,13 @@ def wraps(skin):
     pts = np.array(pts)
     # Onto his skin, a little off it (the strip lies on what is under it).
     P, N = settle(skin, pts, iterations=6, most=0.02)
-    P = P + N * 0.0012
+    P = P + N * 0.0022  # (clear of the skin's ink line, which would show between the turns)
     across = []
     T = _unit(np.gradient(P, axis=0))
     for i in range(len(P)):
         a = axis - np.dot(axis, T[i]) * T[i]
         across.append(a)
-    prof = rounded_rect(0.021, 0.0016, 0.0007)
+    prof = rounded_rect(0.021, 0.0016, 0.0007, count=1)
     V, Tr = sweep(P, _unit(np.array(across)), N, prof)
     return V, Tr
 
@@ -384,8 +533,12 @@ def main():
         add('collar', V, T, 'gi')
         print(f'trim: collar, {len(V)} vertices')
 
-    V, T, front = belt([body, pants, gi])
+    V, T, front, ring = belt([body, pants, gi])
     belt_ob = add('belt', V, T, 'belt')
+    moved = [tuck(gi, ring, 0.0008), tuck(pants, ring, 0.0025)]
+    if 'collar' in bpy.data.objects:
+        moved.append(tuck(bpy.data.objects['collar'], ring, 0.0006, whole=True))
+    print(f'trim: tucked under the belt: {moved} points (gi, pants, collar)')
     Vk, Tk, _kshape, c = knot(front)
     add('knot', Vk, Tk, 'belt')
     Vt, Tt = tails(c, [body, pants, gi, belt_ob])
@@ -394,6 +547,12 @@ def main():
 
     skin = F.body_shape()
     prepare(skin)
+    covers = [tree(bpy.data.objects[n]) for n in ('collar', 'belt') if n in bpy.data.objects]
+    for name, ob in (('gi hem', gi), ('pants hem', pants)):
+        Vh, Th = hems(ob, covers)
+        if Vh is not None:
+            add(name, Vh, Th, ob['garment'])
+            print(f'trim: {name}, {len(Vh)} vertices')
     Vw, Tw = wraps(skin)
     add('wrapL', Vw, Tw, 'wraps')
     Vm, Tm = Vw.copy(), Tw[:, [0, 2, 1]]

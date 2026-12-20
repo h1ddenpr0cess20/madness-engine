@@ -104,7 +104,7 @@ def samples(length, edge=EDGE):
 
 # ———————————————————————————————————————————————— the top
 
-TOP = dict(hem=0.775, arm=1.140, top=1.462, notch=0.080, neck_x=0.072, waist=1.000, overlap=0.125, lap_at=1.030)
+TOP = dict(hem=0.735, arm=1.140, top=1.462, notch=0.080, neck_x=0.072, waist=1.000, overlap=0.125, lap_at=1.030)
 
 
 def top_ellipse(y, layer=0.0):

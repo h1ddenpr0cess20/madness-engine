@@ -53,7 +53,7 @@ def anime_face_normals(P, N):
     return out / np.linalg.norm(out, axis=1, keepdims=True)
 
 
-def limb_normals(P, N, radius=0.0025, rounds=8):
+def limb_normals(P, N, radius=0.0045, rounds=14):
     """
     The hands and feet shaded in clean shapes, as anime draws them: each normal there drawn toward those of its
     neighbors that face its own way (within `radius`, `rounds` times over), so the little turns of the skin (the

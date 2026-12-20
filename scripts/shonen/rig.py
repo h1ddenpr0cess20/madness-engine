@@ -243,12 +243,63 @@ def transfer(P, body_P, body_T, body_W, allowed, names):
     return out
 
 
+def edges_of(ob):
+    E = np.empty(len(ob.data.edges) * 2, dtype=np.int64)
+    ob.data.edges.foreach_get('vertices', E)
+    return E.reshape(-1, 2)
+
+
+def smooth_weights(ob, W, rounds):
+    """Weights diffused over the part's own surface, edge to edge, `rounds` times. Cloth weighted from the skin nearest
+    under each point takes that skin's seams too: where the skin under it passes from one bone to the next (a thigh to
+    the other at the fly, the hips to a thigh), the cloth would shear as the bones part, and crumple. Over its own
+    surface the change is spread out, as cloth spreads a pull."""
+    E = edges_of(ob)
+    n = len(W)
+    count = np.zeros(n)
+    np.add.at(count, E[:, 0], 1)
+    np.add.at(count, E[:, 1], 1)
+    count = np.maximum(count, 1)[:, None]
+    for _ in range(rounds):
+        acc = np.zeros_like(W)
+        np.add.at(acc, E[:, 0], W[E[:, 1]])
+        np.add.at(acc, E[:, 1], W[E[:, 0]])
+        W = 0.5 * W + 0.5 * acc / count
+    return W / np.maximum(W.sum(1, keepdims=True), 1e-9)
+
+
+def armhole_weights(P, body_P, body_T, body_W, names, B):
+    """The gi's weights: from the torso's skin, and from the upper arm's only round the armhole. Where his arms hang
+    by his sides the skin nearest under the gi's sides, down to the waist, is the inside of his arm: weighted from it,
+    the gi's side would follow the arm off his body when he raised it."""
+    core = transfer(P, body_P, body_T, body_W, TORSO - {'armL', 'armR'}, names)
+    near = transfer(P, body_P, body_T, body_W, TORSO, names)
+    pivots = {b[0]: np.array(b[2]) for b in B}
+    f = np.zeros(len(P))
+    for S in 'LR':
+        d = np.linalg.norm(P - pivots[f'arm{S}'], axis=1)
+        f = np.maximum(f, 1 - ss((d - 0.07) / 0.07))
+    return core * (1 - f[:, None]) + near * f[:, None]
+
+
 TORSO = {'root', 'hips', 'spine', 'chest', 'neck', 'clavicleL', 'clavicleR', 'armL', 'armR', 'thighL', 'thighR'}
 LEGS = {'root', 'hips', 'spine', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'}
 RIGID = {  # object name (prefix) → bone
     'eyeL': 'eyeL', 'eyeR': 'eyeR', 'lashUpL': 'lidUpL', 'lashUpR': 'lidUpR', 'lashLowL': 'lidLowL', 'lashLowR': 'lidLowR',
     'browL': 'browL', 'browR': 'browR', 'teethUp': 'head', 'teethLow': 'jaw', 'tongue': 'tongue', 'hair': 'head',
 }
+# How many rounds each garment's weights are smoothed over its own surface (about a centimeter between its points).
+SMOOTH = {'gi': 24, 'collar': 12, 'pants': 30, 'belt tails': 6}
+HEMS = {'gi hem': 'gi', 'pants hem': 'pants'}  # each hem → the garment it is stitched to
+
+
+def dense(I, W, bones):
+    D = np.zeros((len(I), bones))
+    for k in range(I.shape[1]):
+        np.add.at(D, (np.arange(len(I)), I[:, k].astype(int)), W[:, k])
+    return D
+
+
 WORN = {  # object name → the bones whose skin it may take its weights from
     'gi': TORSO, 'collar': TORSO, 'pants': LEGS, 'belt': {'hips', 'spine'}, 'knot': {'hips', 'spine'},
     'belt tails': {'hips', 'thighL', 'thighR'},
@@ -302,11 +353,37 @@ def main():
             I = np.full((len(ob.data.vertices), 4), names.index(rigid), np.uint8)
             w = np.tile(np.array([1, 0, 0, 0], np.float32), (len(ob.data.vertices), 1))
         elif n in WORN:
-            Wo = transfer(blend.verts_of(ob), P, T, W, WORN[n], names)
+            Po = blend.verts_of(ob)
+            if WORN[n] is TORSO:
+                Wo = armhole_weights(Po, P, T, W, names, B)
+            else:
+                Wo = transfer(Po, P, T, W, WORN[n], names)
+            if n == 'belt tails':
+                # Hanging from the knot, the tails move with his hips; a thigh raised under one only nudges it.
+                hips = np.zeros_like(Wo)
+                hips[:, names.index('hips')] = 1
+                Wo = 0.35 * Wo + 0.65 * hips
+            Wo = smooth_weights(ob, Wo, SMOOTH.get(n, 0))
             I, w = limit(Wo)
+        elif n in HEMS:
+            continue  # (weighted from its garment, below)
         else:
             print(f'rig: {n} left unrigged')
             continue
+        out[f'{n}.index'], out[f'{n}.weight'] = I, w
+        print(f'rig: {n} weighted')
+    # A hem moves as the cloth it is stitched to: its weights are that cloth's, at the nearest points.
+    from scipy.spatial import cKDTree
+    for n, g in HEMS.items():
+        ob = bpy.data.objects.get(n)
+        if ob is None:
+            continue
+        Pg = blend.verts_of(bpy.data.objects[g])
+        Wg = dense(out[f'{g}.index'], out[f'{g}.weight'], len(names))
+        d, j = cKDTree(Pg).query(blend.verts_of(ob), k=4)
+        k = 1 / np.maximum(d, 1e-4)
+        Wo = np.einsum('ij,ijk->ik', k / k.sum(1, keepdims=True), Wg[j])
+        I, w = limit(Wo)
         out[f'{n}.index'], out[f'{n}.weight'] = I, w
         print(f'rig: {n} weighted')
     np.savez_compressed(os.path.join(a.work, 'weights.npz'), **out)

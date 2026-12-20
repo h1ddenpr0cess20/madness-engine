@@ -25,7 +25,7 @@ const DEPTH_FORMAT = 'depth24plus';
 /** The bytes of a cut shadow caster's uniforms: two 4 by 4 matrices, a 3 by 3 (a column to 16 bytes), and the test. */
 const DEPTH_CUT_SIZE = 192;
 const FRAME_SIZE = 1072;
-const DRAW_SIZE = 480;
+const DRAW_SIZE = 512;
 const OBJECT_SIZE = 320;
 const ARENA_SIZE = 16 << 20;
 const ALIGN = 256;
@@ -461,6 +461,10 @@ export class WebGPUBackend {
     setMat3(f, o + 104, p.envMapRotation ?? IDENTITY3);
     f.set(p.subsurfaceColor ?? [0, 0, 0], o + 116);
     f[o + 119] = p.detailScale ?? 0;
+    f.set(p.toonShade ?? [1, 1, 1], o + 120);
+    f[o + 123] = p.toonThreshold ?? 0;
+    f.set(p.toonRim ?? [0, 0, 0], o + 124);
+    f[o + 127] = p.toonSoft ?? 0.03;
   }
 
   _packObject(offset, call) {

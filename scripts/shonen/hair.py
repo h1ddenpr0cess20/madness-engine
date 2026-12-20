@@ -1,7 +1,11 @@
 """
-The shonen hero's hair, sculpted as anime figures' hair is: one solid, smooth mass. A full base lies over the skull
-inside the hairline, and on it, melted into it, lie big clumps, each a blade (a lens across, wide, thin through,
-curved to hug the head) that follows the head from its root, then leaves it and runs to one sharp point.
+The shonen hero's hair, made as anime figures' hair is: one smooth mass of big clumps. A cap lies over the skull
+inside the hairline, and over it lie the clumps, each a blade (a lens across, wide, thin through, curved to hug the
+head) that follows the head from its root, then leaves it and runs to one sharp point.
+
+This module lays the clumps out: where each grows, its path (traced along a shell over the skull, then let go), and
+along the path its width, its thickness and which way is out. features.py sweeps each one in Blender (geometry
+nodes: Curve to Mesh, the blade's lens as the profile, scaled along the path and turned by its frame).
 
 The cut (an original one): a fringe of five clumps from the top of the head down over the forehead, of different
 lengths, the longest falling between the eyes, the outer ones turned out to the temples; a lock before each ear down
@@ -138,7 +142,7 @@ class Lock:
 
 def profile(lock, s):
     """The clump's outline along it: full from just past its root through half its length, then drawn to a point."""
-    w = lock.width * (0.72 + 0.28 * smoothstep(s / 0.22)) * (1 - s ** 1.7) ** 0.95 + 0.0005
+    w = lock.width * (0.75 + 0.25 * smoothstep(s / 0.22)) * (1 - s ** 2.4) ** 1.05 + 0.0005
     h = w * lock.thick * (1.08 - 0.38 * s) + 0.0004
     return w, h
 
@@ -190,6 +194,10 @@ def grow(guide, lock):
             lo, hi = (length, hi) if P[-1, 1] > lock.to_y else (lo, length)
     P, w, h = trace(guide, lock, root, length)
     lock.length = length
+    # Smoothed (its root and point kept), as where it leaves the head the pull back to its height and its turn out
+    # fight, a step at a time, into a zigzag a twist would follow.
+    for _ in range(12):
+        P[1:-1] = 0.25 * P[:-2] + 0.5 * P[1:-1] + 0.25 * P[2:]
     # Its flat lies on the head while it does; once it leaves, it is carried on along it without twisting (a frame
     # turned only as much as the middle line turns), so it neither turns to face whatever skin it passes over (the
     # brow or the nose under a bang's point) nor spins where a spike turns out from the head.
@@ -199,10 +207,17 @@ def grow(guide, lock):
     up = []
     for p, t, r in zip(P, T, rel):
         g = _unit(gradient(guide, p[None])[0])
-        u = g if not up else _unit((1 - r) * g + r * up[-1])
-        u = u - np.dot(u, t) * t
-        up.append(_unit(u) if np.linalg.norm(u) > 1e-6 else up[-1])
-    return P, w, h, np.array(up)
+        g = g - np.dot(g, t) * t  # the head's way out, across the clump (none where the clump itself runs out)
+        if not up:
+            up.append(_unit(g))
+            continue
+        u = up[-1] - np.dot(up[-1], t) * t  # the last frame carried on
+        u = _unit(u) + (1 - r) * g
+        up.append(_unit(u))
+    up = np.array(up)
+    for _ in range(4):
+        up[1:-1] = _unit(0.25 * up[:-2] + 0.5 * up[1:-1] + 0.25 * up[2:])
+    return P, w, h, up
 
 
 def _locks():
@@ -210,13 +225,13 @@ def _locks():
     L = []
     # The fringe: from the top of the head down over the forehead to the brows (the longest between the eyes), each
     # tip standing a little off the brow and turned its own way, the outer ones out to the temples.
-    for name, root, aim, to_y, w in [('bang mid', (-6, 66), (-8, -62), 1.548, 0.042),
-                                     ('bang left', (20, 64), (18, -58), 1.566, 0.040),
-                                     ('bang right', (-32, 62), (-30, -58), 1.572, 0.040),
-                                     ('bang far left', (44, 58), (56, -45), 1.582, 0.036),
-                                     ('bang far right', (-54, 56), (-63, -45), 1.590, 0.034)]:
-        L.append(Lock(name, *root, direction(*aim), length=0.15, to_y=to_y, width=w, thick=0.30, release=0.70,
-                      lift=0.010, curl=0.20, bend=0.30))
+    for name, root, aim, to_y, w in [('bang mid', (-6, 66), (-8, -62), 1.548, 0.052),
+                                     ('bang left', (20, 64), (18, -58), 1.566, 0.050),
+                                     ('bang right', (-32, 62), (-30, -58), 1.572, 0.050),
+                                     ('bang far left', (44, 58), (56, -45), 1.582, 0.046),
+                                     ('bang far right', (-54, 56), (-63, -45), 1.590, 0.044)]:
+        L.append(Lock(name, *root, direction(*aim), length=0.15, to_y=to_y, width=w, thick=0.28, release=0.70,
+                      lift=0.010, curl=0.20, bend=0.22))
     for m in (1, -1):
         # Before each ear, down over the temple to the cheekbone.
         L.append(Lock(f'temple {m:+d}', m * 70, 42, direction(m * 78, -80), length=0.15, to_y=1.506, width=0.032,
@@ -224,6 +239,9 @@ def _locks():
         # Over the temples, spikes out to the sides (the width of his silhouette from the front).
         L.append(Lock(f'top side {m:+d}', m * 52, 62, direction(m * 108, 28), length=0.122, width=0.052, thick=0.40,
                       release=0.30, lift=0.050, rise=0.15, curl=0.30))
+        # Over the side of the head, behind the temple's lock, down and back to above the ear.
+        L.append(Lock(f'side {m:+d}', m * 84, 56, direction(m * 112, -55), length=0.115, width=0.068, thick=0.30,
+                      release=0.62, lift=0.016, curl=0.30, bend=0.28))
         # Over the ears, out and back and down.
         L.append(Lock(f'ear {m:+d}', m * 100, 38, direction(m * 125, -32), length=0.112, width=0.052, thick=0.38,
                       release=0.40, lift=0.040, rise=0.10, curl=0.30))
@@ -232,23 +250,27 @@ def _locks():
     # The top: three clumps standing up and back.
     for name, root, aim in [('top mid', (0, 80), (180, 55)), ('top left', (30, 73), (152, 48)),
                             ('top right', (-30, 73), (-152, 48))]:
-        L.append(Lock(name, *root, direction(*aim), length=0.130, width=0.058, thick=0.40, release=0.26, lift=0.060,
+        L.append(Lock(name, *root, direction(*aim), length=0.135, width=0.066, thick=0.36, release=0.26, lift=0.065,
                       rise=0.15, curl=0.25))
     # The crown's big spikes, swept back and a little up, fanned out.
-    for name, root, aim in [('crown mid', (180, 66), (180, 22)), ('crown left', (148, 60), (148, 18)),
-                            ('crown right', (212, 60), (212, 18)), ('crown far left', (122, 50), (118, 12)),
-                            ('crown far right', (238, 50), (242, 12))]:
-        L.append(Lock(name, *root, direction(*aim), length=0.160, width=0.066, thick=0.42, release=0.25, lift=0.060,
-                      rise=0.10, curl=0.25))
-    # The back's, under them: out and down, their points flicking up.
-    for name, root, aim in [('back mid', (180, 34), (180, -25)), ('back left', (148, 28), (144, -28)),
-                            ('back right', (212, 28), (216, -28)), ('back far left', (124, 20), (116, -30)),
-                            ('back far right', (236, 20), (244, -30))]:
-        L.append(Lock(name, *root, direction(*aim), length=0.135, width=0.062, thick=0.40, release=0.40, lift=0.045,
-                      rise=0.18, curl=0.35))
+    # (Fanned wider than they grow, so that from behind each stands clear in the outline, a star of points, and
+    # they do not pile up into one mass.)
+    for name, root, aim in [('crown mid', (180, 66), (180, 26)), ('crown left', (148, 60), (138, 20)),
+                            ('crown right', (212, 60), (222, 20)), ('crown far left', (122, 50), (104, 12)),
+                            ('crown far right', (238, 50), (256, 12))]:
+        L.append(Lock(name, *root, direction(*aim), length=0.170, width=0.076, thick=0.36, release=0.25, lift=0.070,
+                      rise=0.12, curl=0.25))
+    # The back's, under them: out and down, their points flicking up, fanned out over the back of his head (the
+    # outer ones out over his ears), so that from behind the hair is a fan of points and not a bowl.
+    for name, root, aim in [('back mid', (180, 34), (180, -32)), ('back left', (150, 28), (136, -28)),
+                            ('back right', (210, 28), (224, -28)), ('back far left', (126, 20), (114, -22)),
+                            ('back far right', (234, 20), (246, -22))]:
+        L.append(Lock(name, *root, direction(*aim), length=0.122, width=0.072, thick=0.32, release=0.42, lift=0.040,
+                      rise=0.15, curl=0.40))
     # The nape: short points down.
-    for name, root, aim in [('nape mid', (180, -2), (180, -65)), ('nape left', (152, 2), (160, -62)),
-                            ('nape right', (208, 2), (200, -62))]:
+    for name, root, aim in [('nape mid', (180, -2), (180, -66)), ('nape left', (160, 0), (162, -62)),
+                            ('nape right', (200, 0), (198, -62)), ('nape far left', (140, 6), (132, -55)),
+                            ('nape far right', (220, 6), (228, -55))]:
         L.append(Lock(name, *root, direction(*aim), length=0.075, width=0.048, thick=0.34, release=0.50, lift=0.016,
                       curl=0.40))
     return L

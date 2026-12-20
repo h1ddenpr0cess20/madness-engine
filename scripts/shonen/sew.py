@@ -214,6 +214,34 @@ def relax(me, skin, iterations=4):
     me.update()
 
 
+def cloth_normals(me, rounds=18, keep=0.25):
+    """
+    The cloth's shading normals, as an anime cloth is shaded: its big folds in two tones, a few clean shapes, not its
+    every small crumple split into light and shadow (which reads as noise, or as shine). The normals are diffused over
+    the cloth's own surface, edge to edge (so a fold of a few centimeters is flattened in the light and one of ten is
+    kept), never across to another layer close by (the gi's fronts, lapped), and a little of each one's own is kept.
+    The surface itself, and its outline, keep every fold.
+    """
+    n = len(me.vertices)
+    N0 = np.empty(n * 3)
+    me.vertices.foreach_get('normal', N0)
+    N0 = N0.reshape(-1, 3)
+    E = np.empty(len(me.edges) * 2, dtype=np.int64)
+    me.edges.foreach_get('vertices', E)
+    E = E.reshape(-1, 2)
+    deg = np.maximum(np.bincount(E.ravel(), minlength=n), 1).astype(float)[:, None]
+    N = N0.copy()
+    for _ in range(rounds):
+        S = np.zeros_like(N)
+        np.add.at(S, E[:, 0], N[E[:, 1]])
+        np.add.at(S, E[:, 1], N[E[:, 0]])
+        N = 0.5 * N + 0.5 * S / deg
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    N = keep * N0 + (1 - keep) * N
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    me.normals_split_custom_set_from_vertices([tuple(v) for v in N])
+
+
 SKIN = None
 
 
@@ -246,6 +274,7 @@ def finish(ob, V, sewing, garment, name):
     bpy.context.scene.collection.objects.link(out)
     for p in me.polygons:
         p.use_smooth = True
+    cloth_normals(me)
     out['garment'] = garment
     return out
 

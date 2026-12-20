@@ -711,8 +711,9 @@ const smoothstep = (a, b, v) => {
  * pointed apex, so it is a solid steel body, not an open pair of face sheets.
  * The shallow central fuller is a depression in both faces; it fades out at
  * 75% of blade length, leaving an uninterrupted, full-thickness point section.
+ * `thickness` is the blade's at its root (6.4 mm; it thins by about half to the point).
  */
-export function bladeGeometry(GFX, { rootY, length, width }) {
+export function bladeGeometry(GFX, { rootY, length, width, thickness = 0.0064 }) {
   const sections = 64;
   const profile = [
     [-1.00, 0.00], [-0.84, 0.44], [-0.54, 0.78], [-0.34, 0.70],
@@ -734,7 +735,7 @@ export function bladeGeometry(GFX, { rootY, length, width }) {
     const shoulder = 0.94 + 0.06 * smoothstep(0, 0.11, t);
     const taper = shoulder * (1 - 0.06 * t - 0.94 * smoothstep(0.84, 1.0, t));
     const w = halfWidth * Math.max(0.002, taper);
-    const halfThickness = Math.max(0.00055, 0.0032 * (1 - 0.48 * t));
+    const halfThickness = Math.max(0.00055, (thickness / 2) * (1 - 0.48 * t));
     const fullerStart = smoothstep(0.025, 0.09, t);
     const fullerEnd = 1 - smoothstep(0.69, 0.75, t);
     const fuller = fullerStart * fullerEnd;
@@ -1903,6 +1904,7 @@ export function buildWeapon(GFX, spec, {
     rootY: bladeRootY,
     length: spec.bladeLength,
     width: spec.bladeWidth,
+    ...(spec.bladeThickness ? { thickness: spec.bladeThickness } : {}),
   });
   // How far the point stands above the root: less than the length when the blade curves.
   let bladeReach = spec.bladeLength;

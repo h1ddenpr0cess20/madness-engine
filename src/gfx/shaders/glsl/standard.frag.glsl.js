@@ -166,6 +166,20 @@ uniform float fogDensity;
   uniform vec3 hemisphereLightGroundColor[ NUM_HEMI_LIGHTS ];
 #endif
 
+#ifdef USE_TOON
+  uniform vec3 toonShade;
+  uniform float toonThreshold;
+  uniform float toonSoft;
+  uniform vec3 toonRim;
+
+  // Cel shading, as anime is drawn: a light falls on the form or it does not, in two flat tones split where the
+  // form turns from it (and where a shadow falls), the edge a little soft; the shadow side is the color darkened by
+  // its own tint (skin to a warm rose, not to grey), not the light's falloff.
+  void toonDirect( vec3 L, vec3 lightColor, float shadow, vec3 N, vec3 albedo, inout ReflectedLight light ) {
+    float lit = smoothstep( toonThreshold - toonSoft, toonThreshold + toonSoft, dot( N, L ) ) * smoothstep( 0.3, 0.7, shadow );
+    light.directDiffuse += lightColor * albedo * RECIPROCAL_PI * 0.9 * mix( toonShade, vec3( 1.0 ), lit );
+  }
+#endif
 #ifdef USE_ENVMAP
   uniform sampler2D envMap;
   uniform float envMapIntensity;
@@ -369,7 +383,11 @@ void main() {
       float lightDistance = length( lVector );
       vec3 lightColor = pointLightColor[ i ];
       lightColor *= getDistanceAttenuation( lightDistance, pointLightDistance[ i ], pointLightDecay[ i ] );
-      RE_Direct_Physical( lightDirection, lightColor, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+      #ifdef USE_TOON
+        toonDirect( lightDirection, lightColor, 1.0, geometryNormal, material.diffuseContribution, reflectedLight );
+      #else
+        RE_Direct_Physical( lightDirection, lightColor, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+      #endif
       #ifdef USE_SUBSURFACE
         reflectedLight.directDiffuse += subsurfaceScatter( lightDirection, lightColor, nonPerturbedNormal, material.diffuseContribution );
       #endif
@@ -382,10 +400,19 @@ void main() {
   #if NUM_DIR_LIGHTS > 0
     for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
       vec3 lightColor = directionalLightColor[ i ];
+      #ifdef USE_TOON
+        // (The shadow cut as the light's own edge is: the cel shading takes it whole.)
+        float toonShadow = 1.0;
+        #if NUM_DIR_LIGHT_SHADOWS > 0
+          if ( i == 0 && receiveShadow ) toonShadow = directionalShadow();
+        #endif
+        toonDirect( directionalLightDirection[ i ], lightColor, toonShadow, geometryNormal, material.diffuseContribution, reflectedLight );
+      #else
       #if NUM_DIR_LIGHT_SHADOWS > 0
         if ( i == 0 ) lightColor *= receiveShadow ? directionalShadow() : 1.0;
       #endif
       RE_Direct_Physical( directionalLightDirection[ i ], lightColor, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+      #endif
       #ifdef USE_SUBSURFACE
         reflectedLight.directDiffuse += subsurfaceScatter( directionalLightDirection[ i ], lightColor, nonPerturbedNormal, material.diffuseContribution );
       #endif
@@ -397,9 +424,15 @@ void main() {
 
   vec3 iblIrradiance = vec3( 0.0 );
   vec3 irradiance = ambientLightColor;
+  // The normal the light all round is taken by: the form's own, or under cel shading one turned mostly to the eye,
+  // so that it lifts the whole form evenly and draws no soft gradient over the flat tones.
+  vec3 indirectNormal = geometryNormal;
+  #ifdef USE_TOON
+    indirectNormal = normalize( mix( geometryNormal, geometryViewDir, 0.75 ) );
+  #endif
   #if NUM_HEMI_LIGHTS > 0
     for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
-      float dotNL = dot( geometryNormal, hemisphereLightDirection[ i ] );
+      float dotNL = dot( indirectNormal, hemisphereLightDirection[ i ] );
       float hemiDiffuseWeight = 0.5 * dotNL + 0.5;
       irradiance += mix( hemisphereLightGroundColor[ i ], hemisphereLightSkyColor[ i ], hemiDiffuseWeight );
     }
@@ -408,15 +441,24 @@ void main() {
   vec3 radiance = vec3( 0.0 );
   vec3 clearcoatRadiance = vec3( 0.0 );
   #ifdef USE_ENVMAP
-    iblIrradiance += getIBLIrradiance( geometryNormal );
-    radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+    iblIrradiance += getIBLIrradiance( indirectNormal );
+    #ifndef USE_TOON
+      radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+    #endif
     #ifdef USE_CLEARCOAT
       clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );
     #endif
   #endif
 
-  RE_IndirectDiffuse_Physical( irradiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
-  RE_IndirectSpecular_Physical( radiance, iblIrradiance, clearcoatRadiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  RE_IndirectDiffuse_Physical( irradiance, geometryPosition, indirectNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #ifdef USE_TOON
+    // The diffuse light all round, as the physical model would have it with no reflection taken from it.
+    reflectedLight.indirectDiffuse += iblIrradiance * BRDF_Lambert( material.diffuseContribution );
+    // A rim of light round the edge of the form, where it turns from the eye.
+    totalEmissiveRadiance += toonRim * smoothstep( 0.32, 0.22, saturate( dot( geometryNormal, geometryViewDir ) ) );
+  #else
+    RE_IndirectSpecular_Physical( radiance, iblIrradiance, clearcoatRadiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #endif
 
   vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
   vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
