@@ -81,6 +81,28 @@ for (const name of ZENITH_HEROES) {
         }
       }
     }
+    // Sample the two spots where the accessories cross a second layer.
+    // Axes are in the Blender pattern coordinates used above.
+    function section(slot, inside, axis) {
+      const values = [];
+      for (const mesh of active(slot + ' ')) {
+        const p = mesh.geometry.attributes.position.array;
+        for (let i = 0; i < p.length; i += 3) {
+          if (inside(p[i] / unit, p[i + 1] / unit, p[i + 2] / unit)) values.push(p[i + axis] / unit);
+        }
+      }
+      assert.ok(values.length, slot);
+      return values;
+    }
+    const collar = name === 'solan' ? 165 : 163;
+    const nape = (x, y, z) => Math.abs(x) < 1.4 && Math.abs(y - collar + 1.8) < 0.85 && z < 0;
+    const ribs = (x, y, z) => x > 16 && Math.abs(z - 2.55) < 1.6 && Math.abs(y - 117) < 2;
+    for (const features of [{ Mass: -0.15, Waist: -0.18 }, { Mass: 0.23, Waist: 0.19 }]) {
+      hero.customize({ ...hero.looks.Gallery, features });
+      assert.ok(Math.min(...section('Neck', nape, 2)) > Math.max(...section('Outer', nape, 2)), 'chain under blazer');
+      hero.customize(hero.looks.Transit);
+      assert.ok(Math.min(...section('Bag', ribs, 0)) > Math.max(...section('Outer', ribs, 0)), 'sling over vest');
+    }
     // View the underside of every hem during a high kick. The pleats have
     // independent fitted shorts while trouser linings share the cuff ring.
     hero.customize(hero.looks.Harbour);

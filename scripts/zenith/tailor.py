@@ -1133,11 +1133,15 @@ def bag(number,layer,rule,ease,loose):
     def sling(t,u):
         # Return around the ribs from the back strap to the side buckle.
         p=ribbon(1,u,True);q=pouch(.42+.23*u,pi*.5)
-        a=.72+(pi-1.44)*(1-t)
-        arc=torso(p[1],a,ease,loose)
-        x,y,z=direction*arc[0],p[1]+(u-.5)*width,arc[2]+padding*cos(a)
-        w=sm(0,.24,t)
-        return mix(mix(p,(x,y,z),w),q,sm(.72,1,t))
+        # Bend on the surface of the coat. A chord from the shoulder
+        # strap to the side seam disappears into the quilted panels.
+        r=torso(p[1],pi*.5,ease,loose)[0]+padding
+        start=pi-math.asin(sp(min(.985,abs(p[0])/r),1/.946))
+        a=start+(.72-start)*t
+        y=p[1]+(u-.5)*width*sm(0,.18,t)
+        x,_,z=torso(y,a,ease,loose)
+        arc=direction*(x+padding*sin(a)),y,z+padding*cos(a)
+        return mix(mix(p,arc,sm(0,.09,t)),q,sm(.72,1,t))
     ob.grid('bag',33,6,sling)
     ob.ring('bag',12,pouch,56,flip=satchel)
     for t in (0,1):
@@ -1174,7 +1178,10 @@ def accessories():
         x=10.65*sin(a)
         # Roll over the collar instead of jumping between front and back.
         front_z=front(x,h,1.39,.33)+1.08
-        z=2.36+10.89*cos(a)
+        # Tuck the return under the jacket at the nape. The front drop
+        # still has to clear the shirt and its raised collar.
+        rear=7.35 if F else 8.03
+        z=2.36+(rear if cos(a)<0 else 10.89)*cos(a)
         z+=(front_z-z)*sm(-.06,.45,cos(a))
         return x,h,z
     ob.cord('metal',chain,.235,92);ob.stud('metal',chain(0),1.16,depth=.38)
