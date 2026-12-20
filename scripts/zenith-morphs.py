@@ -125,7 +125,6 @@ for sex in ("male", "female"):
         actor = json.load(stream)
     actor["limits"] = {}
     capture(actor, scenes / (sex + ".blend"))
-    print(sex, actor["limits"], flush=True)
     for code, cut in cuts.items():
         if cut != actor["cut"]:
             capture(actor, scenes / (sex + code + ".blend"), code)
