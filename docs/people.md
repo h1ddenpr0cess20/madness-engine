@@ -247,6 +247,7 @@ lashes and hair are updated before the skin is posed.
 | Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink, cheek plane, chin dimple, nose tip, half smile and three iris maps |
 | Hair | Quiff, crop, bob, ponytail, fade, coils, sweep, knot, waves, tint and visibility |
 | Suit | Four suit patterns, six palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
+| [Style](zenith-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
 
 **Save design** downloads a small JSON preset. **Load design** applies
 it to the same base hero. A game can pass the saved data directly to

@@ -6,9 +6,44 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 STYLES=['Fade','Coils','Sweep','Knot','Waves']
+
+def viewport_dye(material,rig,drive,gain=1.):
+    # Solid shading reads the material color instead of the shader graph.
+    for j in range(3):
+        drive(material,'diffuse_color',f'v * {gain}',j,source=rig,props={'v':'Hair'})
+
+def dye_cards(material,rig,drive):
+    """Keep the original alpha and convert baked strand color to neutral detail."""
+    nt=material.node_tree
+    texture=next(n for n in nt.nodes if n.type=='TEX_IMAGE')
+    color=next(n for n in nt.nodes if n.type=='RGB' and n.label=='Hair')
+    pixels=np.empty(len(texture.image.pixels),dtype='f')
+    texture.image.pixels.foreach_get(pixels)
+    rgba=pixels.reshape(-1,4)
+    # Blender samples the image in linear light. Measure only visible strands.
+    gray=rgba[:,:3]@np.array([.2126,.7152,.0722],dtype='f')
+    mean=float(np.dot(gray,rgba[:,3])/max(1.,rgba[:,3].sum()))
+    for node in list(nt.nodes):
+        if node.type=='MIX_RGB':nt.nodes.remove(node)
+    luminance=nt.nodes.new('ShaderNodeRGBToBW');luminance.location=(-830,520)
+    detail=nt.nodes.new('ShaderNodeMapRange');detail.location=(-625,520)
+    detail.label='Strand shading';detail.clamp=True
+    detail.inputs['From Max'].default_value=max(.001,2*mean)
+    detail.inputs['To Min'].default_value=.36
+    dye=nt.nodes.new('ShaderNodeMixRGB');dye.location=(-300,455)
+    dye.blend_type='MULTIPLY';dye.inputs[0].default_value=1.
+    nt.links.new(texture.outputs['Color'],luminance.inputs[0])
+    nt.links.new(luminance.outputs[0],detail.inputs[0])
+    nt.links.new(color.outputs[0],dye.inputs[1])
+    nt.links.new(detail.outputs[0],dye.inputs[2])
+    nt.links.new(dye.outputs[0],nt.nodes['Principled BSDF'].inputs['Base Color'])
+    viewport_dye(material,rig,drive)
+
 def build_hair(rig,body,F,U,drive):
     rng=random.Random(77)
     coll=next(o for o in rig.children if o.name.startswith('Hair ')).users_collection[0]
+    for obj in rig.children:
+        if obj.name.startswith('Hair '):dye_cards(obj.data.materials[0],rig,drive)
     rig.id_properties_ui('Haircut').update(min=0,max=8,description='0 Quiff    1 Crop    2 Bob    3 Ponytail    4 Fade    5 Coils    6 Sweep    7 Knot    8 Waves')
     def cm(p):return Vector((p.x,p.z,-p.y))/U
     def world(p):return (p[0]*U,-p[2]*U,p[1]*U)
@@ -27,6 +62,7 @@ def build_hair(rig,body,F,U,drive):
     def mat(title,gain,rough):
         m=bpy.data.materials.new(title);m.use_nodes=True
         m.diffuse_color=(*(c*gain for c in rig['Hair'][:]),1)
+        viewport_dye(m,rig,drive,gain)
         nt=m.node_tree;bs=nt.nodes['Principled BSDF']
         bs.inputs['Roughness'].default_value=rough;bs.inputs['Specular IOR Level'].default_value= .135
         bs.inputs['Sheen Weight'].default_value=.008
@@ -41,7 +77,7 @@ def build_hair(rig,body,F,U,drive):
         noise.inputs['Scale'].default_value=1.47;noise.inputs['Detail'].default_value=2.4
         nt.links.new(scale.outputs[0],noise.inputs['Vector'])
         tone=nt.nodes.new('ShaderNodeMapRange');tone.location=(-571,135)
-        for i,v in enumerate((.24,.76,gain*.17,gain*2.1)):tone.inputs[i+1].default_value=v
+        for i,v in enumerate((.24,.76,gain*.55,gain*1.35)):tone.inputs[i+1].default_value=v
         nt.links.new(noise.outputs[0],tone.inputs[0])
         mul=nt.nodes.new('ShaderNodeMixRGB');mul.location=(-276,388);mul.blend_type='MULTIPLY';mul.inputs[0].default_value=1
         nt.links.new(rgb.outputs[0],mul.inputs[1]);nt.links.new(tone.outputs[0],mul.inputs[2])
@@ -53,9 +89,12 @@ def build_hair(rig,body,F,U,drive):
             nt.links.new(fade.outputs['Fac'],bs.inputs['Alpha'])
         m['shade']=gain
         return m
-    root=mat('Atelier hair   /   roots',.129,.75)
-    fiber=mat('Atelier hair   /   fiber',.179,.59)
-    sheen=mat('Atelier hair   /   ribbon',.218,.58)
+    # The fade has no highlight strands, so its single material takes the
+    # full dye. The other cuts keep darker roots and intermediate fibers.
+    fade_root=mat('Atelier hair   /   fade roots',1.,.75)
+    root=mat('Atelier hair   /   roots',.129/.218,.75)
+    fiber=mat('Atelier hair   /   fiber',.179/.218,.59)
+    sheen=mat('Atelier hair   /   ribbon',1.,.58)
     for n,name in enumerate(STYLES,4):
         vertices=[];faces=[];uv=[];pat=[];fade=[]
         def grid(mat,rows,cols,fn,alpha=None):
@@ -181,7 +220,7 @@ def build_hair(rig,body,F,U,drive):
                          .69,.39,1,.55,24,10)
         title='Hair   /   '+name
         mesh=bpy.data.meshes.new(title);mesh.from_pydata([world(v) for v in vertices],[],faces);mesh.update()
-        for m in [root,fiber,sheen]:mesh.materials.append(m)
+        for m in [fade_root if name=='Fade' else root,fiber,sheen]:mesh.materials.append(m)
         mesh.polygons.foreach_set('material_index',np.asarray(pat,'i'))
         mesh.polygons.foreach_set('use_smooth',[True]*len(faces))
         mesh.uv_layers.new(name='Fibers').data.foreach_set('uv',np.asarray(uv,'f').ravel())

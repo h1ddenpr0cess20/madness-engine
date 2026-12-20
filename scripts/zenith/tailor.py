@@ -161,6 +161,7 @@ material('jersey','Shirt',.74,grain=660);material('shirt rib','Shirt',.79,shade=
 material('wool','Coat',.68,grain=580);material('lapel','Coat',.49,shade=.82,grain=420)
 material('hide','Coat',.415,grain=365);material('calf','Sleeve',.47,grain=410)
 material('rib','Coat',.84,shade=.57,grain=780);material('denim','Pants',.76,grain=665)
+material('lining','Pants',.84,shade=.32,grain=610)
 material('welt','Pants',.62,shade=.60,grain=550);material('satin','Tie',.33,grain=880)
 material('stripe','Accent',.52);material('metal','Accent',.26,.78);material('zip','A69E92',.32,.74)
 material('cream','E9E0D0',.71,grain=850);material('sole','242127',.62);material('shoe','Shoe',.38,grain=480)
@@ -225,6 +226,7 @@ def patch(label,keep,expr):
     for md in list(o.modifiers):
         if md.type=='COLLISION':o.modifiers.remove(md)
     show(o,'Top > 0 and '+expr)
+    return o
 # Only the neck fits inside the collar. A horizontal slice across the
 # shoulders leaves part of the scapula outside the fabric when the arm turns.
 neck=163 if F else 165
@@ -235,7 +237,16 @@ gi_sleeve='( Outer == 0 or Outer == 6 ) and Top == 10'
 patch('hands',arm&(hh<102),'not ( '+short+' ) and not ( '+gi_sleeve+' )')
 patch('forearms',arm&(hh<(135 if F else 137)),short)
 patch('wrists',arm&(hh<117),gi_sleeve)
-patch('shins',(hh<67)&~arm&(hh>15),'( Bottom == 5 or Bottom == 6 )')
+# Carry each leg up inside its own short, even when the pleats swing
+# away from the knee. Narrow only the hidden portion under the lining.
+legs=patch('shins and thighs',(hh<80)&~arm&(hh>15),'( Bottom == 5 or Bottom == 6 )')
+for v in legs.data.vertices:
+    x,h,z=tocm(v.co)
+    taper=.29*sm(68,78,h)
+    if taper:
+        shift=Vector(xyz(((math.copysign(11.4,x)-x)*taper,0,((5 if F else 4)-z)*taper)))
+        v.co+=shift
+        for shape in legs.data.shape_keys.key_blocks:shape.data[v.index].co+=shift
 # Transfer the five live body shape keys from the source. Arm and trunk
 # searches stay separate across the narrow gap at the underarm.
 trees={}
@@ -275,7 +286,8 @@ class Piece:
                 a=start+i*stride+j;b=start+i*stride+(j+1)%stride
                 face=[a,b,b+stride,a+stride]
                 uv=[(j/cols,i/rows),((j+1)/cols,i/rows),((j+1)/cols,(i+1)/rows),(j/cols,(i+1)/rows)]
-                self.faces.append(face[::-1] if flip else face);self.uv.extend(uv[::-1] if flip else uv);self.mi.append(mat)
+                self.faces.append(face[::-1] if flip else face);self.uv.extend(uv[::-1] if flip else uv)
+                self.mi.append(mat(i) if callable(mat) else mat)
     def ring(self,mat,n,fn,cols=48,flip=False,weight=None):
         self.grid(mat,n,cols,lambda t,u:fn(t,u*pi*2),flip,weight,True)
     def cord(self,mat,line,r=.12,n=26,w=None):
@@ -532,7 +544,14 @@ def body_panel(obj,mat,lo,hi,ease,loose,opening=lambda y:0,warp=lambda a,t:0,ste
         h=lo+(hi-lo)*t+warp(2*pi*u,t)
         edge=opening(h);angle=edge+(2*pi-2*edge)*u
         return torso(h,angle,ease,loose)
-    obj.grid(mat,steps,72,at)
+    if obj.slot=='Top' and obj.num==8:
+        # Knit the Breton bands into the panel. Offset overlay rings can
+        # cross the underlying shirt as the waist bends or twists.
+        steps=60
+        def stripe(row):
+            return 'cream' if 6<=row<50 and (row-6)%4<2 else mat
+        obj.grid(stripe,steps,72,at)
+    else:obj.grid(mat,steps,72,at)
     return at
 def collar(obj,mat,h,high,r,gap=0):
     def pt(t,a):
@@ -573,9 +592,6 @@ def top(i):
             x,h,z=placket(.16+.23*j,.5)
             ob.stud('cream',(x,h,z+.12),.54,depth=.16)
             for off in (-.175,.175):ob.stud('shirt rib',(off,h,z+.27),.082,depth=.08)
-    if i==8:
-        for j in range(11):
-            ob.ring('cream',4,lambda t,a:torso(110+j*3.94+t*1.69,a,ease+.2,loose),72)
     if i==9:
         collar(ob,'cream',neck-3.38,3.56,7.6 if F else 8.5)
         for sign in [-1,1]:
@@ -798,7 +814,8 @@ def pants(i):
         ob.ring('black',6,lambda t,a:(19.44*sin(a),107.3+t*4.26,2.92+13.78*cos(a)),64,weight={'hips':1})
         ob.cord('metal',lambda t:(2.48*sp(sin(2*pi*t),.31),109.34+1.63*sp(cos(2*pi*t),.32),16.95),.216,43,{'hips':1})
         ob.cord('welt',lambda t:skirt(0,t*pi*2),.31,152,swing)
-        ob.finish();return
+        # Built-in cycling shorts follow each thigh independently from the pleats.
+        lo=71
     # Join each leg to a half waistband at the fly and center back.
     for sign,k in [(1,'L'),(-1,'R')]:
         cx=13.1 if F else 11.8
@@ -821,7 +838,7 @@ def pants(i):
             ripple=(.19*sin(a*7+h*.073)+.14*cos(4*a-.085*h))
             q=h-lo
             # The front break sits on the vamp, with a longer drop over the heel.
-            if i!=5:
+            if i not in (5,6):
                 d=q-2.54*z+1.84*x+.8*sin(2*a)+sign*.54
                 wave=1.18*gauss(d,3.9,1.73)-.91*gauss(d,6.14,1.18)+.74*gauss(d,8.47,2.24)
                 wave+=1.07*gauss(d-3.76*x+sign,11,1.53)-.48*gauss(d-3.76*x,13,1.09)
@@ -842,12 +859,12 @@ def pants(i):
             # Pattern the break over the shoe vamp and keep the trouser leg
             # outside high-tops even on the inside of the ankle crease.
             ankle=sm(32,19,h)
-            if i!=5:
+            if i not in (5,6):
                 room=(7.66-min(rx,rz)+.34*ripple-.17*cos(3*a))*ankle-2*(1-ankle)
                 r=max(r,room+extra)
             tx=cx+(10.71-cx)*sm(55,90,h)+(rx+r)*sp(x,.94)
             tz=cz+(rz+r)*sp(z,.9)
-            if i!=5:
+            if i not in (5,6):
                 tz+=.36*z*gauss(q,7,6)
                 h+=(max(1.26,10.45-lo)*max(0,z)**2+.35*sin(3*a+.4*sign))*sm(9,0,q)
             # Gather the inside seam into the crotch.
@@ -863,7 +880,23 @@ def pants(i):
             left=sm(99,81,p[1]);knee=sm(64,47,p[1])
             foot=sm(17,8,p[1])
             return {'hips':1-left,'thigh'+k:left*(1-knee),'shin'+k:left*knee-foot,'foot'+k:foot}
-        ob.ring('denim',88,lambda t,a:leg(lo+(111-lo)*t,a),44,sign<0,pose)
+        if i==6:
+            ob.ring('lining',32,lambda t,a:leg(lo+(105-lo)*t,a,-.53),44,sign<0,pose)
+            ob.cord('welt',lambda t:leg(lo+.28,2*pi*t,-.4),.16,44,pose)
+        else:
+            ob.ring('denim',88,lambda t,a:leg(lo+(111-lo)*t,a),44,sign<0,pose)
+        # Turn the hem inward to meet the thigh, sock or bare ankle.
+        # Use the same boundary ring and weights as the exterior.
+        def turn(t,a):
+            x,y,z=leg(lo,a,-.53 if i==6 else 0)
+            if i in (5,6):
+                target=(sign*(11.4+5.4*sin(a)),lo+4,(5 if F else 4)+5.4*cos(a))
+            else:
+                ankle=tocm(rig.data.bones['foot'+k].head_local)
+                target=(ankle[0]+sign*(.7+2.3*sin(a)),lo+4,ankle[2]+2.5*cos(a))
+            return mix((x,y,z),target,t)
+        ob.ring('lining',5,turn,44,sign>0,pose)
+        if i==6:continue
         if i==10:
             ob.ring('denim',7,lambda t,a:leg(lo+3.74*t,a,.19),44,sign<0,pose)
             for h in (lo+.53,lo+1.16,lo+3.44):
@@ -891,6 +924,7 @@ def pants(i):
             for a in [.59,1.7]:
                 ob.stud('metal',leg(bottom+12.3,a,1.81),.48,pose)
                 ob.cord('welt',lambda t:leg(bottom+t*10,a,.99),.13,23,pose)
+    if i==6:ob.finish();return
     hips={'hips':1}
     def waist(a,h,pad):
         return (19.5+pad)*sin(a),h,2.19+(12.52+pad)*cos(a)

@@ -19,6 +19,8 @@ Use Object.keys(hero.looks) for named outfits. Inspect hero.choices for the Top,
 
 **Style → Outfits → Gi** equips the wrap jacket, training pants and bare feet together. Each is also a separate garment choice. The Gi jacket, Belt and Belt stripes controls use the existing Shirt, Tie and Accent colors in saved designs.
 
+The pleated skirt includes fitted shorts that follow each thigh during kicks. Trouser and short hems have an inner lining. These pieces switch with the bottom and use its fabric color.
+
 ```js
 hero.customize(hero.looks.Gi);
 hero.setColors({ Tie: '#284b93' });
@@ -53,3 +55,5 @@ blender -b --factory-startup --python-exit-code 1 -P tailor.py -- SCENES/female.
 ```
 
 Each file contains the editable clothing, control object, fitted hair, original rig and named actions. Press Space to play the sword reel. For outfit and motion buttons run the embedded Wardrobe panel in the Text Editor, then open Wardrobe in the 3D View sidebar. The WARDROBE object's custom properties also work without running a script.
+
+Use the armature's **Hair** color control for all nine cuts. For a quick color check in Solid view, set Color to Material. Material Preview also shows the strand shading and transparency.

@@ -3,6 +3,19 @@ import { test } from 'node:test';
 import * as GFX from 'madness-engine/gfx';
 import { createZenithHero, ZENITH_HEROES } from 'madness-engine/people';
 
+// A material boundary splits the exported vertices. Both sides of a
+// stitched edge must still coincide, even after posing and changing build.
+function sharedPoints(a, b) {
+  function points(mesh) {
+    const p = mesh.geometry.attributes.position.array;
+    const result = new Set();
+    for (let i = 0; i < p.length; i += 3) result.add(p.subarray(i, i + 3).join('/'));
+    return result;
+  }
+  const left = points(a), right = points(b);
+  return [...left].filter((v) => right.has(v)).length;
+}
+
 for (const name of ZENITH_HEROES) {
   test(name + ' plays Blender outfits with the same skeleton and clips', async () => {
     const hero = await createZenithHero(GFX, { name, includeWardrobe: true });
@@ -58,7 +71,36 @@ for (const name of ZENITH_HEROES) {
       if (!['None', 'Cropped blazer'].includes(look.Outer)) {
         assert.ok(waist('Outer ') < Math.min(shirt, belt), title + ' jacket');
       }
+      const legs = active('Skin   /   shins');
+      const short = ['Shorts', 'Knife pleats'].includes(look.Bottom);
+      assert.equal(legs.length, short ? 1 : 0, title);
+      if (short) {
+        const p = legs[0].geometry.attributes.position.array;
+        for (const side of [-1, 1]) {
+          assert.ok(p.some((x, i) => i % 3 === 0 && side * x > 0 && p[i + 1] > 76 * unit), title + ' thigh');
+        }
+      }
     }
+    // View the underside of every hem during a high kick. The pleats have
+    // independent fitted shorts while trouser linings share the cuff ring.
+    hero.customize(hero.looks.Harbour);
+    hero.setFeatures({ Mass: 0.23, Waist: 0.19, Hips: 0.2 });
+    hero.livePose({ clip: 'roundhouse', t: 0.42 });
+    const fabric = (slot, name) => active(slot + ' ').find((m) =>
+      !m.name.endsWith(' sleeves') && m.material.name.endsWith('/   ' + name));
+    assert.ok(sharedPoints(fabric('Top', 'jersey'), fabric('Top', 'cream')) >= 11 * 2 * 72);
+    for (const Bottom of hero.choices.Bottom) {
+      hero.customize({ Bottom });
+      const lining = fabric('Bottom', 'lining');
+      assert.ok(lining, Bottom);
+      if (Bottom === 'Knife pleats') {
+        assert.ok(lining.geometry.attributes.position.count > 2000);
+      } else {
+        assert.ok(sharedPoints(fabric('Bottom', 'denim'), lining) >= 2 * 44, Bottom);
+      }
+    }
+    hero.reset();
+    hero.livePose({ after: (k) => k.reset() });
     hero.customize(hero.looks.Gi);
     assert.equal(hero.design.Top, 'Gi jacket');
     assert.equal(hero.design.Bottom, 'Gi pants');
