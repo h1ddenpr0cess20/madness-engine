@@ -39,10 +39,10 @@ ctrl=bpy.data.objects.new('WARDROBE',None);root.objects.link(ctrl)
 ctrl.empty_display_type='CIRCLE';ctrl.empty_display_size=.45
 ctrl.hide_render=True;ctrl.show_name=True
 slots={
- 'Top':['Hero suit','Rib crew','Oxford','Mock neck','Box tee','Cross wrap','Zip polo','Henley','Breton','Tennis knit'],
+ 'Top':['Hero suit','Rib crew','Oxford','Mock neck','Box tee','Cross wrap','Zip polo','Henley','Breton','Tennis knit','Gi jacket'],
  'Outer':['None','Varsity','Moto','Blazer','Trench','Cropped blazer','Flight vest','Hooded jacket','Field jacket','Shawl cardigan'],
- 'Bottom':['Jeans','Pleated slacks','Cargo','Track pants','Shorts','Knife pleats','Wide leg','Cuffed chinos','Flares'],
- 'Footwear':['Court sneakers','Derbies','Combat boots','High tops','Horsebit loafers','Chelsea boots'],
+ 'Bottom':['Jeans','Pleated slacks','Cargo','Track pants','Shorts','Knife pleats','Wide leg','Cuffed chinos','Flares','Gi pants'],
+ 'Footwear':['Court sneakers','Derbies','Combat boots','High tops','Horsebit loafers','Chelsea boots','Barefoot'],
  'Neck':['None','Necktie','Silk scarf','Chain','Bow tie','Compass pendant'],
  'Eyewear':['None','Dark acetate','Wire frames','Aviators'],
  'Bag':['None','Crossbody','Mini satchel'],
@@ -74,7 +74,7 @@ panel=bpy.data.texts.new("01  Wardrobe panel.py")
 panel.write((here/"wardrobe_panel.py").read_text())
 panel.cursor_set(0)
 readme[2:2]=[
- "Optional named buttons and twenty looks. In the Scripting workspace select",
+ "Optional named buttons and outfit presets. In the Scripting workspace select",
  "01  Wardrobe panel.py and press Alt P in the Text Editor. In Layout",
  "press N and choose Wardrobe. The panel only runs when you ask.",
  "Hairstyles on the armature. 0 Quiff    1 Crop    2 Bob    3 Ponytail.",
@@ -225,11 +225,17 @@ def patch(label,keep,expr):
     for md in list(o.modifiers):
         if md.type=='COLLISION':o.modifiers.remove(md)
     show(o,'Top > 0 and '+expr)
-patch('head and nape',(hh>148)&~arm,'1')
+# Only the neck fits inside the collar. A horizontal slice across the
+# shoulders leaves part of the scapula outside the fabric when the arm turns.
+neck=163 if F else 165
+nape=(hh>neck-6)&((abs(xx)<(6.8 if F else 7.8))|(hh>neck+.15))
+patch('head and nape',nape&~arm,'1')
 short='( Outer == 0 or Outer == 6 ) and ( Top == 1 or Top == 4 or Top == 6 or Top == 8 )'
-patch('hands',arm&(hh<102),'not ( '+short+' )')
-patch('forearms',arm&(hh<141),short)
-patch('shins',(hh<67)&~arm&(hh>6),'( Bottom == 5 or Bottom == 6 )')
+gi_sleeve='( Outer == 0 or Outer == 6 ) and Top == 10'
+patch('hands',arm&(hh<102),'not ( '+short+' ) and not ( '+gi_sleeve+' )')
+patch('forearms',arm&(hh<(135 if F else 137)),short)
+patch('wrists',arm&(hh<117),gi_sleeve)
+patch('shins',(hh<67)&~arm&(hh>15),'( Bottom == 5 or Bottom == 6 )')
 # Transfer the five live body shape keys from the source. Arm and trunk
 # searches stay separate across the narrow gap at the underarm.
 trees={}
@@ -308,8 +314,13 @@ class Piece:
                     return [k for v,k,d in near],[c/total for c in co]
                 if isinstance(region,tuple):
                     seam,w=region
-                    ia,ca=proximity('arm',p,6);it,ct=proximity('core',seam,6)
-                    ii=ia+it;co=[c*(1-w) for c in ca]+[c*w for c in ct]
+                    # Coincident rings must have the same weights at the
+                    # shaft and armhole or they split when the elbow bends.
+                    if w==0:ii,co=proximity('arm',p,12)
+                    elif w==1:ii,co=proximity('core',seam,12)
+                    else:
+                        ia,ca=proximity('arm',p,6);it,ct=proximity('core',seam,6)
+                        ii=ia+it;co=[c*(1-w) for c in ca]+[c*w for c in ct]
                 else:ii,co=proximity(region,p,12)
                 ids.append(ii);blend.append(co)
                 w={}
@@ -317,6 +328,18 @@ class Piece:
                 else:
                     for i,c in zip(ii,co):
                         for name,v in weights[i].items():w[name]=w.get(name,0)+c*v
+            # The waist is attached to the pelvis. Don't sample a moving
+            # thigh or arm for a hem, belt loop or facing near the joint.
+            x,h,z=p
+            if region=='core' and self.slot in ('Top','Outer','Bag') and h<121:
+                free=sm(112,121,h)
+                w={b:v*free for b,v in w.items()}
+                w['hips']=w.get('hips',0)+1-free
+                if h<99:
+                    # Split tails travel with the leg on their own side.
+                    stride=sm(99,72,h)*.92
+                    side=sm(-7,7,x)
+                    w={'hips':1-stride,'thighL':stride*side,'thighR':stride*(1-side)}
             for name,v in w.items():
                 if v>.001:bind.setdefault(name,{}).setdefault(round(v,3),[]).append(idx)
         for name,bins in bind.items():
@@ -367,25 +390,49 @@ def torso(h,a,ease=0,loose=0,cloth=1):
     fold=cloth*amplitude*(drape*sm(155,120,h)+(compression*(.52+side*.71)+stress)*sm(100,107,h))
     if outer:
         fold+=.18*cos(8*a+.06*h)*sm(159,121,h)
-    tuck=sm(115.8,110,h) if ease<.3 else 0
     # Front tailoring darts release at the chest, suppressing excess at the waist.
     dart=abs(x)-(.555+.025*sin(.12*h))
     fold-=.205*gauss(dart,0,.026)*gauss(h,126,15)
-    width=r+ease+fold-tuck*1.42
-    height=(b+f)*.5+((f-b)*.5+ease+fold-tuck*2.51)*sp(z,.96 if F else .91)
+    # Use concentric patterns at the belt line. Tucked shirts terminate
+    # inside the waistband. Knits clear the buckle, coats clear the knits.
+    width=r+ease+fold
+    center=(b+f)*.5
+    depth=(f-b)*.5+ease+fold
+    if ease<.46:
+        fit=sm(118,112,h)
+        waist=(18.05,2.19,11.42)
+    else:
+        fit=sm(128 if outer else 124,112,h)
+        hem=sm(107,97,h)
+        drape=.28*fold+.42*max(0,ease-(2 if outer else .54))
+        allowance=drape+hem*(1.57 if outer else 1.04)
+        waist=((22.92 if outer else 21.34)+allowance,2.55,
+               (16.7 if outer else 14.54)+allowance)
+        if outer:
+            # Extra depth at the back for the shoulder blades, less width
+            # beside the forearm. Both are independent of the front opening.
+            width-=.75*gauss(h,124,12)*side**4
+            skirt=max(0,97-h)
+            # Leave space for the fingers at the sides of the trench.
+            waist=(waist[0]+.103*skirt,waist[1],waist[2]+.146*skirt)
+            # Keep the back dart and side seams clear of relaxed base layers.
+            room=(1.18 if F else .65)*sm(158,134,h)
+            width+=room;depth+=room
+    width,center,depth=mix((width,center,depth),waist,fit)
+    height=center+depth*sp(z,.96 if F else .91)
     if F:
         height+=(.52*gauss(side,.38,.25)-.45*gauss(side,0,.17))*gauss(h,138,7)*sm(.55,.91,z)
     return width*sp(x,.946),h,height
 def front(x,h,e=0,l=0):
     r=torso(h,pi*.5,e,l)[0]
     return torso(h,math.asin(sp(max(-.996,min(.996,x/r)),1/.946)),e,l)[2]
-neck=163 if F else 165
 def sleeve(piece,mat,dy,full,style,widen,band,ease,loose):
     piece.region='arm'
-    sporty=style=='varsity';tailored=style=='tailored'
+    sporty=style=='varsity';tailored=style=='tailored';gi=style=='gi'
     for s,k in [(1,'L'),(-1,'R')]:
         shoulder,elbow,wrist=[tocm(rig.data.bones[n+k].head_local) for n in ['arm','fore','hand']]
         end=wrist[1]+(.65 if tailored else -.18) if full else (128 if F else 130)+dy
+        if gi:end=wrist[1]+12
         mid=max(end+3,129 if F else 131)
         cuff=4.8 if sporty else 4.05 if full else 1.7
         def shaft(h,a,extra=0):
@@ -396,6 +443,10 @@ def sleeve(piece,mat,dy,full,style,widen,band,ease,loose):
             radius=interp([(94,3.46),(101,3.93),(114,5.38),(124,5.88),(135,5.95),(147,6.7)],h)[0]
             if F:radius*=.823
             radius+=room+widen*.34
+            if gi:
+                radius+=.5+1.55*sm(140,109,h)
+                x+=1.36*sm(136,110,h)
+                radius-=1.66*max(0,-sin(a))**2*sm(136,110,h)
             w=sm(end+cuff-.6,end+cuff+1.78,h)
             radius+=.25*cos(5*a+.7*sin(.08*h))*w
             if full:
@@ -413,6 +464,9 @@ def sleeve(piece,mat,dy,full,style,widen,band,ease,loose):
             else:
                 radius+=.33+.3*sin(6*a+.2*h)*sm(mid+4,end,h)
                 if widen>1:radius+=1.1
+            # A rolled wrist needs room for the heel of the hand.
+            if full:radius+=.49*sm(107,97,h)
+            else:radius+=.32
             radius+=extra
             return s*(x+radius*sin(a)),h,z+(radius+.51+.46*sm(122,145,h))*cos(a)
         # A set-in sleeve cap with a closed line of stitching along the armhole.
@@ -431,6 +485,10 @@ def sleeve(piece,mat,dy,full,style,widen,band,ease,loose):
                 R=mix(R,mix(p,q,.78),-sin(a))
             x,h,z=mix(mix(mix(p,L,t),mix(L,R,t),t),mix(mix(L,R,t),mix(R,q,t),t),t)
             warp=(.27*sin(a*5+.26*h)+.38*gauss(h+sin(a)*2,136,1.4)-.42*gauss(h+sin(a)*3,139,1.3))*sin(t*pi)
+            # Ease the high point into the shoulder seam. Keep a low
+            # sleeve head so the tips stay inside the quilted vest.
+            if piece.slot=='Top':
+                x-=s*(1.72 if F else 1.21)*sm(147,153,h)*sin(pi*t)
             return x+s*warp*sin(a),h,z+warp*cos(a)
         def field(lo,hi,extra,material,n):
             piece.ring(material,n,lambda t,a:shaft(lo+(hi-lo)*t,a,extra),40,flip=s<0)
@@ -492,7 +550,7 @@ def lapel(obj,mat,s,outline,ease,loose,depth):
 def top(i):
     style=slots['Top'][i];ob=Piece('Top',i)
     loose=[0,.21,.06,.01,.64,.07,.17,.135,.51,.38][i]
-    hem=[0,105,109,109,100 if not F else 111,109,109,107,104,104][i]
+    hem=[0,105,109,109,100 if not F else 106,109,109,108,104,104][i]
     ease=1.15 if i in (4,8,9) else .54 if i==1 else 0
     def cut(a,t):return -(2.8 if i!=3 else 1.8)*max(0,cos(a))**6*t**10+.7*cos(3*a)*(1-t)**6
     panel=body_panel(ob,'jersey',hem,neck,ease,loose,warp=cut)
@@ -546,7 +604,7 @@ def cover(i):
     long=i==4;crop=i==5;tail=i in (3,4,5)
     low=[0,105,109,90.5,70,114,106,100,91,96][i]
     loose=.73 if i in [1,4,6,7,8,9] else .22 if i==2 else .12
-    ease=2.98 if i in [1,4,6,7,8,9] else 2.34 if i==2 else 2.18
+    ease=3.25 if i in [1,4,6,7,8,9] else 2.86 if i==2 else 2.78
     mat='hide' if i==2 else 'wool'
     def gap(y):
         if tail:
@@ -687,7 +745,11 @@ def cover(i):
             a=.597+(2*pi-1.194)*u
             back=(1-cos(a))*.5
             r=9.65+4.7*sin(pi*t)+back*3.05
-            return r*sin(a),neck-5.2+t*7.97-19*back*(1-t)+1.37*sin(a*3+t),3.1+(r+2.07+3.12*back)*cos(a)
+            h=neck-5.2+t*7.97-19*back*(1-t)+1.37*sin(a*3+t)
+            x=r*sin(a)
+            z=3.1+(r+2.07+3.12*back)*cos(a)
+            if cos(a)>0:z+=max(0,front(x,h,1.53,.51)+.75-z)*sm(.06,.49,cos(a))
+            return x,h,z
         ob.grid('wool',22,60,hood)
         ob.cord('rib',lambda t:hood(.99,t),.68,66)
         for side in [0,1]:
@@ -696,18 +758,32 @@ def cover(i):
             ob.stud('metal',(x,h,z),.64)
             def lace(t):
                 y=h-t*(17+2*side)
-                return x+.61*sin(5*t),y,z*(1-t)+(front(x,y,ease,loose)+1.64)*t+2.13*sin(pi*t)
+                return x+.61*sin(5*t),y,max(front(x,y,1.54,.51)+.57,z*(1-t)+(front(x,y,ease,loose)+1.64)*t+2.13*sin(pi*t))
             ob.cord('cream',lace,.255,33)
             ob.cord('metal',lambda t:lace(.91+.09*t),.31,9)
     if i==6:
+        # A continuous yoke covers the gap between the last two quilt rows
+        # where they turn over the top of the arm.
+        for side in (-1,1):
+            def yoke(t,u):
+                h=(152 if F else 154)+6.1*t
+                a=pi*.5+(u-.5)*1.06
+                return torso(h,side*a,ease+.12+2.06*(sin(pi*t)*sin(pi*u))**.32,loose)
+            ob.grid('wool',12,21,yoke,flip=side<0)
+        # Bind the armhole along the puffer's lifted shoulder seam.
+        for side in (-1,1):
+            def armhole(t,a):
+                h=(145 if F else 147)+(11.8+1.16*t)*sin(a)
+                angle=pi/2-(.56+.086*t)*cos(a)
+                return torso(h,side*angle,ease+1.76+.29*sin(t*pi),loose)
+            ob.ring('rib',4,armhole,54,flip=side<0)
         for h in range(112,157,7):
             ob.grid('wool',8,64,lambda t,u:torso(h+6.9*t,gap(h)+(2*pi-2*gap(h))*u,ease+.25+1.32*sin(t*pi),loose))
     else:sleeve(ob,'calf' if i==1 else mat,0,True,'varsity' if i==1 else 'moto' if i==2 else 'simple' if i>=7 else 'tailored',1.63 if tail else 2.57,'rib' if i==1 else mat,ease,loose)
     ob.finish()
 def pants(i):
     ob=Piece('Bottom',i,area='leg')
-    baggy=i in [3,4,7]
-    lo=[0,6.65,5.6,8.7,8.45,62,65,3.8,12.3,4.8][i]
+    lo=[0,8.1,7.6,9.6,9.55,62,65,5.6,12.3,6.2,15.8][i]
     if i==6:
         def skirt(t,a):
             h=lo+t*(111-lo);k=sm(107,85,h)
@@ -715,8 +791,8 @@ def pants(i):
             pleat=(1.12*cos(a*19)+.54*sin(a*38)+.31*sin(a*57))*k
             return (r+pleat)*sin(a),h+.41*sin(a*19),3+(13+5*k+7*(1-t)+pleat)*cos(a)
         def swing(p):
-            w=sm(99,67,p[1])*.96
-            side=sm(-12,12,p[0])
+            w=sm(104,75,p[1])*.88
+            side=sm(-16,16,p[0])
             return {'hips':1-w,'thighL':w*side,'thighR':w*(1-side)}
         ob.ring('denim',34,skirt,228,weight=swing)
         ob.ring('black',6,lambda t,a:(19.44*sin(a),107.3+t*4.26,2.92+13.78*cos(a)),64,weight={'hips':1})
@@ -733,6 +809,7 @@ def pants(i):
             t=sm(84,99,h)
             x,z=sin(a),cos(a)
             wide=2.17 if i==7 else 1.31 if i==3 else .78 if i==4 else .1 if i==2 else -.31
+            if i==10:wide=2.03+.48*sm(48,17,h)
             wide*=sm(99,75,h)
             if i in [3,4]:wide*=sm(lo,lo+11,h)
             if i==5:wide=1.86*sm(89,70,h)
@@ -762,12 +839,17 @@ def pants(i):
                 ripple+=.65*abs(z)**101
                 ripple+= (.47*gauss(a,.26,.1)-.37*gauss(a,.38,.097))*sm(62,90,h)
             r=(ripple+wide)*(1-t)+extra
+            # Pattern the break over the shoe vamp and keep the trouser leg
+            # outside high-tops even on the inside of the ankle crease.
+            ankle=sm(32,19,h)
+            if i!=5:
+                room=(7.66-min(rx,rz)+.34*ripple-.17*cos(3*a))*ankle-2*(1-ankle)
+                r=max(r,room+extra)
             tx=cx+(10.71-cx)*sm(55,90,h)+(rx+r)*sp(x,.94)
             tz=cz+(rz+r)*sp(z,.9)
             if i!=5:
-                tz+=.82*sm(lo+7,lo,h)+.36*z*gauss(q,7,6)
-                tz+=2.42*sm(10,0,q)*max(0,z)**2 if i in (1,2,7) else 0.
-                h+=(1.12*max(0,z)**2-.38+.46*sin(3*a+.4*sign))*sm(9,0,q)
+                tz+=.36*z*gauss(q,7,6)
+                h+=(max(1.26,10.45-lo)*max(0,z)**2+.35*sin(3*a+.4*sign))*sm(9,0,q)
             # Gather the inside seam into the crotch.
             ang=(a+pi/2)%(2*pi)-pi/2
             u=max(0.,min(1.,(ang+.48)/(pi+.96)))
@@ -778,9 +860,16 @@ def pants(i):
                 q=2.25+(2*f-1)*12
             return sign*(tx*(1-t)+w*t),h,(tz+(1.3 if F else 0))*(1-t)+q*t
         def pose(p):
-            left=sm(102,81,p[1]);knee=sm(64,47,p[1])
-            return {'hips':1-left,'thigh'+k:left*(1-knee),'shin'+k:left*knee}
+            left=sm(99,81,p[1]);knee=sm(64,47,p[1])
+            foot=sm(17,8,p[1])
+            return {'hips':1-left,'thigh'+k:left*(1-knee),'shin'+k:left*knee-foot,'foot'+k:foot}
         ob.ring('denim',88,lambda t,a:leg(lo+(111-lo)*t,a),44,sign<0,pose)
+        if i==10:
+            ob.ring('denim',7,lambda t,a:leg(lo+3.74*t,a,.19),44,sign<0,pose)
+            for h in (lo+.53,lo+1.16,lo+3.44):
+                ob.cord('welt',lambda t:leg(h,2*pi*t,.21),.087,48,pose)
+            for a in (1.48,1.54):
+                ob.cord('welt',lambda t:leg(lo+(102-lo)*t,a,.13),.084,76,pose)
         if i==8:
             ob.ring('denim',7,lambda t,a:leg(lo-.34+4.23*t,a,.55+sin(pi*t)*.3),44,sign<0,pose)
             ob.cord('welt',lambda u:leg(lo+3.76,2*pi*u,.74),.21,48,pose)
@@ -807,7 +896,7 @@ def pants(i):
         return (19.5+pad)*sin(a),h,2.19+(12.52+pad)*cos(a)
     ob.ring('denim',6,lambda t,a:waist(a,106.7+5.1*t,.22),64,weight=hips)
     for h in (107.1,111.4):ob.cord('welt',lambda t:waist(t*2*pi,h,.25),.104,80,hips)
-    if i==4:
+    if i in (4,10):
         for s in (-1,1):
             ob.stud('zip',(s*1.31,109,15.33),.39,hips)
             ob.cord('cream',lambda t:(s*(1.32+.84*sin(4.2*t)),109-t*(8.3+s),15.61+.45*t),.19,21,hips)
@@ -848,7 +937,7 @@ def shoes(i):
             obj.ring(mat,16 if mat=='shoe' else 4,lambda q,a:foot(b+(t-b)*q,a,e),44,weight=weight)
         obj.ring('sole',3,lambda q,a:mix(transform(0,-2.64,5),foot(-2.63,a,.44),q),44,weight=weight)
         def sock(q,a):
-            return transform((3.92+.67*q)*sin(a)+.94*q,6+q*17,(4.49+.67*q)*cos(a)-q*(.8 if F else 1.29))
+            return transform((3.92+1.12*q)*sin(a)+.94*q,6+q*17,(4.49+1.17*q)*cos(a)-q*(.8 if F else 1.29))
         obj.ring('sole',9,sock,36,weight=weight)
         for q in [.85,.94]:
             obj.cord('sole',lambda t:sock(q,t*2*pi),.23,40,weight)
@@ -876,6 +965,158 @@ def shoes(i):
         if high:
             obj.ring('shoe',3,lambda t,a:foot(last-2.1+t*1.1,a,.48),40,weight=weight)
     obj.finish()
+def gi():
+    # A double wrap with a reinforced collar. The skirt flares out below
+    # the obi, with a vent at each side seam to let the leg come forward.
+    material('canvas','Shirt',.8,grain=545)
+    material('binding','Shirt',.76,shade=.69,grain=725)
+    material('obi','Tie',.78,grain=640)
+    material('obi edge','Tie',.68,shade=.68,grain=750)
+    jacket=Piece('Top',10)
+    arm=Piece('Top',10,'Gi jacket sleeves',' and ( Outer == 0 or Outer == 6 )')
+    sleeve(arm,'canvas',0,True,'gi',2.34,'binding',1.21,.52)
+    arm.finish()
+    def wrap(t,u):
+        a=2*pi*u
+        slit=8.4*gauss(abs(sin(a)),1,.021)*(1-t)**12
+        h=92.5+t*(neck-92.5)+slit-2.18*t**8*max(0,cos(a))**4
+        return torso(h,a,1.21,.52)
+    jacket.grid('canvas',74,84,wrap)
+    jacket.cord('binding',lambda u:wrap(0,u),.28,112)
+    for v in (.012,.034):jacket.cord('binding',lambda u:wrap(v,u),.09,112)
+    # Cross the left panel over the right. Layer the underlap only to the V.
+    def facing(t,u):
+        x,h=interp([(0,-14.8,94.1),(.24,-13.2,111),(.68,.15,143),(1,6.57,neck-1.8)],t)
+        x+=5.35*(u-.5)
+        # Flatten the overlap under the belt, including the stitch cords.
+        press=sm(105,109,h)*sm(120,115.6,h)
+        return x,h,front(x,h,1.21,.52)+(.74+.58*sin(pi*u))*(1-.97*press)
+    def under(t,u):
+        x,h,z=facing(.659+.341*t,u)
+        return -x,h,z-.41
+    for fn,rev in [(under,True),(facing,False)]:
+        jacket.grid('binding',46,12,fn,flip=rev)
+        for j in range(6):
+            jacket.cord('canvas',lambda t:fn(t,.055+.178*j),.108 if j in (0,5) else .062,54)
+    collar(jacket,'binding',neck-3.3,2.95,7.42 if F else 8.36,.77)
+    # Topstitch the facing through the wrap, catching the edge at the hem.
+    jacket.cord('binding',lambda t:mix(wrap(.003,.889),facing(0,.46),t),.17,18)
+    # Two passes of the belt, a wrapped square knot and flexible hanging ends.
+    def band(t,a):
+        h=109.4+5.12*t+1.22*(1-cos(a))+.39*sin(a)
+        return 22.87*sin(a),h,2.56+(16.48+.23*sin(pi*t))*cos(a)
+    jacket.ring('obi',9,band,96)
+    for t in (.03,.13,.49,.84,.97):
+        jacket.cord('obi edge',lambda u:band(t,2*pi*u),.19 if t==.49 else .11,96)
+    for side in (-1,1):
+        def tail(t,u):
+            x=side*(1.33+(7.63+side)*t+2.04*(2*u-1)+1.39*sin(t*pi))
+            h=111.6-(17.1+1.86*side)*t+1.41*(2*u-1)
+            return x,h,20.03+.84*sin(pi*t)+.45*cos(u*pi)
+        jacket.grid('obi',23,7,tail,flip=side>0)
+        for u in (.04,.96):jacket.cord('obi edge',lambda t:tail(t,u),.14,26)
+        if side==1:
+            for d in (.78,.87):
+                jacket.grid('stripe',2,9,lambda t,u:tuple(np.array(tail(d+.046*t,u))+[0,0,.13]),flip=True)
+        def knot(t,a):
+            return side*(t-.5)*8.24,111.8+(t-.5)*2.25+2.03*cos(a),19.58+2.22*sin(a)
+        jacket.ring('obi',12,knot,28,flip=side<0)
+    jacket.ring('obi edge',12,lambda t,a:((2.43+.32*cos(2*pi*t))*sp(sin(a),.71),
+                109.19+5.37*t,20.61+2.15*sp(cos(a),.72)),40)
+    jacket.finish()
+
+def bare_feet():
+    # The original booted figure stops at the ankles. Extend the calf skin,
+    # with a raised arch and individually shaped toes on the existing toe rig.
+    obj=Piece('Footwear',7,area='rigid')
+    mats['bare']=anatomy.data.materials[1]
+    for sign,k in [(1,'L'),(-1,'R')]:
+        ankle=tocm(rig.data.bones['foot'+k].head_local)
+        def weight(p):
+            shin=sm(8,16,p[1])
+            toe=sm(11,17,p[2]-ankle[2])*(1-shin)
+            return {'foot'+k:1-shin-toe,'toes'+k:toe,'shin'+k:shin}
+        def local(x,h,z):
+            return sign*(abs(ankle[0])+x+.06*z),h,ankle[2]+z
+        def surface(t,a):
+            h=-2.65+t*23.1
+            w,b,f=interp([(-2.65,3.54,-5.3,15.55),(-1.77,4.61,-6.06,16.94),
+              (.16,4.94,-6.37,16.9),(1.44,4.49,-6.04,13.42),(3.6,3.98,-5.7,8.46),
+              (7.3,3.62,-5.24,4.57),(10,3.17,-4.98,3.84),(15,3.14,-4.94,3.28),(20.45,3.48,-4.63,3.35)],h)
+            z=(b+f)*.5+sp(cos(a),.71)*(f-b)*.5
+            x=(w-.98*sm(8,-3,z))*sp(sin(a),.79)+sm(9,21,h)*1.03
+            h+=1.42*gauss(z,3.12,4.43)*sm(1,-4,x)*sm(1,-2.65,h)
+            return local(x,h,z)
+        obj.ring('bare',39,surface,52,sign<0,weight)
+        obj.ring('bare',6,lambda t,a:mix(local(0,-2.48,4),surface(0,a),t),52,sign>0,weight)
+        for x,r,end in [(-3.35,1.34,20.7),(-.98,1.01,20.92),(1.03,.96,20.07),(2.91,.87,18.95),(4.39,.76,17.41)]:
+            def toe(t,a):
+                z=13.6+(end-13.6)*t
+                d=r*sp(sin(t*pi),.49)
+                return local(x+d*sin(a),-1.16+d*cos(a)*1.06,z)
+            obj.ring('bare',14,toe,18,sign>0,weight)
+    # Sample a continuous patch of the character's own lower-leg albedo.
+    calf=min(bm.polygons,key=lambda p: (p.center-Vector(xyz((14.1,33,6)))).length)
+    uv=bm.uv_layers.active.data
+    center=np.mean([uv[k].uv[:] for k in calf.loop_indices],axis=0)
+    obj.uv=[tuple(center+.004*(np.array(p)-.5)) for p in obj.uv]
+    obj.finish()
+
+def bag(number,layer,rule,ease,loose):
+    # A strap fitted to a shirt will disappear inside a coat. Cut three
+    # lengths on the actual torso blocks and let Blender select the right one.
+    satchel=number==2
+    name=layer+'   /   '+slots['Bag'][number]
+    ob=Piece('Bag',number,name,' and '+rule)
+    direction=-1 if satchel else 1
+    width=2.42 if satchel else 3.68
+    padding=1.86 if layer=='Quilted' else .66
+    height=98 if satchel else 110
+    depth=(17.76 if satchel else 19.48)+(3.67 if ease>2 else 0)
+    radius=3.84 if satchel else 4.24
+    length=10 if satchel else 12.26
+    cx=11 if satchel else 9
+    def pouch(t,a):
+        u=sp(sin(a),.34)
+        return direction*(cx+length*u),height+13*t+1.66*u,depth+radius*sp(cos(a),.36)-3.24*u
+    def ribbon(t,u,back=False):
+        # Round the strap over the shoulder, then follow the front and
+        # back panels. The front ends directly on the top seam of the bag.
+        along=t*(2-t) if t<.05 else .0975+(t-.05)*.95
+        h=neck-1.34+(height+(7 if back else 12)-neck+1.34)*along
+        x=direction*(-12.61+((26.7 if back else 12.61+cx)*along)+width*(u-.5))
+        r=torso(h,pi*.5,ease,loose)[0]
+        a=math.asin(sp(max(-.985,min(.985,x/r)),1/.946))
+        z=torso(h,pi-a if back else a,ease,loose)[2]
+        z+=(-1 if back else 1)*padding
+        z=3.04+(z-3.04)*sm(0,.063,t)
+        if not back:z+=(depth-z)*sm(.83,1,t)
+        return x,h,z
+    for rear in (False,True):
+        ob.grid('bag',70,6,lambda t,u:ribbon(t,u,rear),flip=rear!=satchel)
+        for edge in (.08,.92):
+            ob.cord('metal' if satchel else 'stripe',lambda t:ribbon(t,edge,rear),.086,64)
+    def sling(t,u):
+        # Return around the ribs from the back strap to the side buckle.
+        p=ribbon(1,u,True);q=pouch(.42+.23*u,pi*.5)
+        a=.72+(pi-1.44)*(1-t)
+        arc=torso(p[1],a,ease,loose)
+        x,y,z=direction*arc[0],p[1]+(u-.5)*width,arc[2]+padding*cos(a)
+        w=sm(0,.24,t)
+        return mix(mix(p,(x,y,z),w),q,sm(.72,1,t))
+    ob.grid('bag',33,6,sling)
+    ob.ring('bag',12,pouch,56,flip=satchel)
+    for t in (0,1):
+        ob.ring('bag',4,lambda v,a:mix((direction*cx,height+13*t,depth),pouch(t,a),v),56,flip=bool(t)!=satchel)
+        ob.cord('black',lambda q:pouch(t,q*2*pi),.22,56)
+    if satchel:
+        ob.grid('bag',7,36,lambda t,u:tuple(np.array(pouch(.44+.56*t,(u-.5)*2.74))+[0,0,.38]),flip=True)
+        ob.stud('metal',(-cx,height+6.4,depth+radius+.53),1.17,depth=.52)
+    else:
+        ob.cord('zip',lambda q:pouch(.73,(q-.5)*2.78),.22,35)
+        ob.stud('metal',pouch(.69,-.68),.6)
+    ob.finish()
+
 def accessories():
     ob=Piece('Neck',1)
     def tie(t,u):
@@ -888,7 +1129,7 @@ def accessories():
     ob=Piece('Neck',2)
     for j in range(3):
         def loop(t,a):
-            r=8.7+j*.91+1.4*sin(pi*t)
+            r=10.32+j*.91+1.4*sin(pi*t)
             return r*sin(a),neck-6.3+j*2.45+t*5.4-2.1*cos(a)+1.5*sin(a+j),3.8+(r+2.7)*cos(a)
         ob.ring('satin',9,loop)
         ob.cord('stripe',lambda t:loop(.08,t*2*pi),.15,60)
@@ -896,7 +1137,11 @@ def accessories():
     ob=Piece('Neck',3)
     def chain(t):
         a=t*2*pi;h=neck-1.8-17*max(0,cos(a))**2
-        x=10.9*sin(a);z=front(x,h,.8,.12)+.85 if cos(a)>0 else 2+10*cos(a)
+        x=10.65*sin(a)
+        # Roll over the collar instead of jumping between front and back.
+        front_z=front(x,h,1.39,.33)+1.08
+        z=2.36+10.89*cos(a)
+        z+=(front_z-z)*sm(-.06,.45,cos(a))
         return x,h,z
     ob.cord('metal',chain,.235,92);ob.stud('metal',chain(0),1.16,depth=.38)
     ob.finish()
@@ -912,28 +1157,10 @@ def accessories():
             ob.cord(metal,lambda t:mix(rim(.25),(sign*7.64,eye[1]-.02,2.25),t),.21 if j==1 else .14,26,w)
         ob.cord(metal,lambda t:((t-.5)*2.32,eye[1]+1.08+.21*sin(pi*t),eye[2]+3.83),.19,15,w)
         ob.finish()
-    ob=Piece('Bag',1)
-    def strap(t,u):
-        x=-16+31*t+3.84*(u-.5);h=neck-1.5-46*t
-        return x,h,front(x,h,4.8,.83)+1.33
-    ob.grid('bag',44,5,strap)
-    def back(t,u):
-        x=-16+35*t+3.84*(u-.5);h=neck-1.5-48*t
-        tuck=sm(.18,0,t)
-        z=2.6-(17.8*sqrt(max(.02,1-(x/26)**2)))
-        return x,h,z*(1-tuck)+tuck*strap(0,u)[2]
-    ob.grid('bag',45,5,back,True)
-    ob.grid('bag',22,5,lambda t,u:(19+(10-4*u)*sin(pi*t)+3.84*(u-.5),back(1,u)[1]+4*u*t,back(1,u)[2]*(1-t)+19*t))
-    for j in [0,1]:ob.cord('stripe',lambda t:strap(t,.075+.85*j),.1,46)
-    def pouch(t,a):
-        return 9+13.4*sp(sin(a),.36),110+13*t+1.95*sin(a),19+4.7*sp(cos(a),.36)-3.85*sin(a)
-    ob.ring('bag',12,pouch,52)
-    for t in [0,1]:
-        ob.ring('bag',3,lambda q,a:mix((9,110+13*t,19),pouch(t,a),q),52)
-        ob.cord('black',lambda q:pouch(t,q*2*pi),.26,52)
-    ob.cord('zip',lambda q:pouch(.73,(q-.5)*2.78),.22,35)
-    ob.stud('metal',pouch(.69,-.68),.6)
-    ob.finish()
+    for number in (1,2):
+        bag(number,'Shirt','Outer == 0',.65,.19)
+        bag(number,'Quilted','Outer == 6',3.25,.73)
+        bag(number,'Coat','Outer != 0 and Outer != 6',3.25,.73)
 
     ob=Piece('Neck',4)
     h=neck-5.08
@@ -967,23 +1194,6 @@ def accessories():
     for h in (.57,1.82):
         ob.cord('metal',lambda t:((t-.5)*3.97,eye[1]+h+sin(t*pi)*.25,eye[2]+3.93),.127,26,head)
     ob.finish()
-    ob=Piece('Bag',2)
-    def belt(t,u):
-        h=neck-2-t*55.4
-        x=14.5-27*t+2.43*(u-.5)
-        return x,h,front(x,h,4.45,.77)+.96
-    ob.grid('bag',48,6,belt)
-    ob.grid('bag',42,5,lambda t,u:(14.5-28*t+2.43*(u-.5),neck-2-54*t,(1-sm(0,.13,t))*belt(0,u)[2]+sm(0,.13,t)*(-11.6)),True)
-    for v in (.1,.9):ob.cord('metal',lambda t:belt(t,v),.066,53)
-    def purse(t,a):
-        return -11+9.95*sp(sin(a),.29),98+13.38*t-.9*sin(a),18.92+3.81*sp(cos(a),.29)+2.47*sin(a)
-    ob.ring('bag',12,purse,60)
-    for t in [0,1]:
-        ob.ring('bag',5,lambda v,a:mix((-11,98+13.38*t,18.92),purse(t,a),v),56)
-        ob.cord('black',lambda q:purse(t,q*2*pi),.18,54)
-    ob.grid('bag',7,36,lambda t,u:tuple(np.array(purse(.44+.56*t,(u-.5)*2.74))+[0,0,.38]))
-    ob.stud('metal',(-11,104.4,23.25),1.17,depth=.52)
-    ob.finish()
     for k in range(1,4):
         ob=Piece('Earrings',k,area='rigid')
         for side in (-1,1):
@@ -998,9 +1208,9 @@ def accessories():
         ob=Piece('Wrist',k,area='rigid')
         x,h,z=tocm(rig.data.bones['handL'].head_local)
         hand={'handL':1}
-        rad=3.21 if F else 3.7
+        rad=3.91 if F else 4.14
         def bracelet(t,a):
-            return x+rad*sin(a),h-2.61+2.4*t,z+(rad+.35)*cos(a)
+            return x+rad*sin(a),h-4.51+2.4*t,z+(rad+.35)*cos(a)
         if k==3:
             for j in [0,.38,.91]:
                 ob.cord('metal' if j!=.38 else 'zip',lambda t:bracelet(j,t*pi*2),.33,48,hand)
@@ -1019,8 +1229,10 @@ def accessories():
         ob.finish()
 
 for i in range(1,10):top(i);cover(i)
-for i in range(1,10):pants(i)
+gi()
+for i in range(1,11):pants(i)
 for i in range(1,7):shoes(i)
+bare_feet()
 accessories()
 module('repertoire.py')['build_actions'](rig,ctrl,sc,here,F,U,drive)
 bpy.context.view_layer.update()

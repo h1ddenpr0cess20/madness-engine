@@ -11,10 +11,26 @@ for (const name of ZENITH_HEROES) {
     const meshes = hero.group.children[0].children;
     const active = (prefix) => meshes.filter((m) => m.visible && m.name.startsWith(prefix));
     const styles = (prefix) => new Set(active(prefix).map((m) => m.name));
-    assert.equal(Object.keys(hero.looks).length, 20);
+    assert.equal(Object.keys(hero.looks).length, 21);
     assert.ok(active('body / Suit').length);
     assert.equal(active('Top ').length, 0);
-    for (const look of Object.values(hero.looks)) {
+    hero.livePose({ after: (k) => k.reset() });
+    // Check the back of the waistband in pattern coordinates. More negative
+    // Z is closer to the viewer from behind.
+    const unit = hero.defaults.features.Height / 190;
+    function waist(prefix) {
+      let rear = Infinity;
+      for (const m of active(prefix)) {
+        const p = m.geometry.attributes.position.array;
+        for (let i = 0; i < p.length; i += 3) {
+          if (Math.abs(p[i]) < 4 * unit && Math.abs(p[i + 1] - 109.5 * unit) < 1.6 * unit) {
+            rear = Math.min(rear, p[i + 2] / unit);
+          }
+        }
+      }
+      return rear;
+    }
+    for (const [title, look] of Object.entries(hero.looks)) {
       hero.customize(look);
       assert.equal(active('body / Suit').length, 0);
       assert.equal(active('cape').length, 0);
@@ -26,6 +42,54 @@ for (const name of ZENITH_HEROES) {
       assert.equal(styles('Bottom ').size, 1);
       assert.equal(styles('Top ').size, ['None', 'Flight vest'].includes(look.Outer) ? 2 : 1);
       assert.equal(styles('Outer ').size, look.Outer === 'None' ? 0 : 1);
+      assert.equal(styles('Bag ').size, look.Bag === 'None' ? 0 : 1);
+      if (look.Bag !== 'None') {
+        const layer = look.Outer === 'None' ? 'Shirt' : look.Outer === 'Flight vest' ? 'Quilted' : 'Coat';
+        assert.ok(active('Bag ').every((m) => m.name.endsWith(layer + '   /   ' + look.Bag)), title);
+      }
+      const neck = active('Skin   /   head')[0].geometry.attributes.position.array;
+      for (let i = 0; i < neck.length; i += 3) {
+        assert.ok(neck[i + 1] > 157 * unit && Math.abs(neck[i]) < 12 * unit, title + ' exposed shoulder');
+      }
+      const shirt = waist('Top '), belt = waist('Bottom ');
+      const loose = ['Rib crew', 'Box tee', 'Breton', 'Tennis knit', 'Gi jacket'].includes(look.Top);
+      assert.ok(Number.isFinite(shirt) && Number.isFinite(belt), title);
+      assert.ok(loose ? shirt < belt : shirt > belt, title + ' waistband');
+      if (!['None', 'Cropped blazer'].includes(look.Outer)) {
+        assert.ok(waist('Outer ') < Math.min(shirt, belt), title + ' jacket');
+      }
+    }
+    hero.customize(hero.looks.Gi);
+    assert.equal(hero.design.Top, 'Gi jacket');
+    assert.equal(hero.design.Bottom, 'Gi pants');
+    assert.equal(hero.design.Footwear, 'Barefoot');
+    assert.equal(active('Skin   /   wrists').length, 1);
+    assert.equal(active('Skin   /   hands').length, 0);
+    const feet = active('Footwear ')[0];
+    assert.equal(feet.material.color.getHexString(), hero.colors.Skin.slice(1).toLowerCase());
+    const belt = active('Top ').find((m) => m.material.name.endsWith('/   obi'));
+    hero.setColors({ Tie: '#2673af' });
+    assert.equal(belt.material.color.getHexString(), '2673af');
+    // The sleeve cap and shaft have distinct UVs at their seam. Find
+    // coincident vertices in the rest pose and check both sides in motion.
+    const sleeve = active('Top ').find((m) => m.name.endsWith('sleeves') && m.material.name.endsWith('canvas'));
+    const arm = sleeve.geometry.attributes.position.array;
+    const seen = new Map(), seam = [];
+    for (let i = 0; i < arm.length; i += 3) {
+      if (arm[i + 1] < 128 * unit || arm[i + 1] > 132 * unit) continue;
+      const point = arm.subarray(i, i + 3).join('/');
+      if (seen.has(point)) seam.push([seen.get(point), i]);
+      else seen.set(point, i);
+    }
+    assert.ok(seam.length >= 80);
+    for (const clip of ['cross', 'front-kick', 'roundhouse']) {
+      hero.livePose({ clip, t: 0.46 });
+      for (const [i, j] of seam) {
+        assert.ok(Math.hypot(arm[i] - arm[j], arm[i + 1] - arm[j + 1], arm[i + 2] - arm[j + 2]) < 0.0001, clip);
+      }
+      for (const m of [...active('Top '), ...active('Bottom '), feet]) {
+        assert.ok(m.geometry.attributes.position.array.every(Number.isFinite), clip + ' ' + m.name);
+      }
     }
     for (const key of ['Top', 'Outer', 'Bottom', 'Footwear', 'Neck', 'Eyewear', 'Bag', 'Earrings', 'Wrist']) {
       for (const option of hero.choices[key]) {

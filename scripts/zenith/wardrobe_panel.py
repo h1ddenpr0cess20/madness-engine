@@ -27,6 +27,7 @@ LOOKS = {
     "City break": ("708130212", "475766 9D8A72 C5A585 D0BD9F F2EDE8 DFA657 693E29 3A3B45"),
     "Downtown": ("899630030", "1D2533 A16D48 A18F7D 26374D 271F23 F0BF77 513A34 833F46"),
     "Matinee": ("956530023", "F1D7B3 823F4D 3E2529 3C2529 261B1B E3B973 3C2421 844C29"),
+    "Gi": ((10,0,10,7,0,0,0,0,0), "EEECE4 1A202C 1A202C EEECE4 15181F D0A459 342924 191B22"),
 }
 def objects(context):
     ctrl = context.scene.objects.get("WARDROBE")
@@ -109,10 +110,10 @@ class ZENITH_PT_items(ZenithPanel, bpy.types.Panel):
             col.label(text=key.split('  ')[-1])
             buttons(col, ctrl, key, names)
 
-def fields(layout, ob, keys):
+def fields(layout, ob, keys, labels=None):
     for key in keys:
         if key in ob:
-            layout.prop(ob, '["' + key + '"]', text=key, slider=isinstance(ob[key], float))
+            layout.prop(ob, '["' + key + '"]', text=(labels or {}).get(key,key), slider=isinstance(ob[key], float))
 
 class ZENITH_PT_palette(ZenithPanel, bpy.types.Panel):
     bl_label = "Colors"
@@ -120,7 +121,8 @@ class ZENITH_PT_palette(ZenithPanel, bpy.types.Panel):
     def draw(self, context):
         ctrl, rig = objects(context)
         if ctrl['01  Top']:
-            fields(self.layout, ctrl, DYES + ('Chalk stripe',))
+            labels = {'Shirt':'Gi jacket', 'Tie':'Belt', 'Accent':'Belt stripes'} if ctrl['01  Top'] == 10 else None
+            fields(self.layout, ctrl, DYES + ('Chalk stripe',), labels)
         else:
             fields(self.layout, rig, ('Suit','Panels','Leather','Alloy','Core','Cape','Wear cape','Wear crest','Wind'))
 

@@ -16,6 +16,7 @@ const palettes = {
 };
 const buildKeys = ['Muscle', 'Mass', 'V taper', 'Waist', 'Hips'];
 const dyeKeys = ['Suit', 'Panels', 'Leather', 'Alloy', 'Core', 'Cape'];
+const giLabels = { Shirt: 'Gi jacket', Tie: 'Belt', Accent: 'Belt stripes' };
 const keyed = (names, values) => Object.fromEntries(names.map((k, i) => [k, values[i]]));
 const label = (key) => ({ bluegreen: 'Sea green', lightblue: 'Ice blue', cuffs: 'Boot cuffs', Wind: 'Cape wind' })[key] ?? key[0].toUpperCase() + key.slice(1);
 
@@ -56,13 +57,17 @@ export function editHero(hero, root, { el, focus }) {
       set({ colors: { [key]: input.value } });
       value.textContent = input.value;
     };
-    return row(key, input, value);
+    const title = hero.design.Top === 'Gi jacket' ? giLabels[key] ?? key : key;
+    return row(title, input, value);
   }
 
   function choose(key, title) {
     const menu = el('select', {}, ...hero.choices[key].map((v) => el('option', { value: v }, label(v))));
     menu.value = hero.design[key];
-    menu.onchange = () => set({ [key]: menu.value });
+    menu.onchange = () => {
+      set({ [key]: menu.value });
+      if (key === 'Top') render();
+    };
     return row(title, menu);
   }
 

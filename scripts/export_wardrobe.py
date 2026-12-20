@@ -110,7 +110,7 @@ for o in objects:
         unique,remap=np.unique(combined,axis=0,return_inverse=True)
         assert len(unique)<65536
         v=unique[:,0]
-        patch=o.name.startswith('Skin ')
+        patch=mat.name.startswith('Skin   /')
         p=next((n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
         key=mat.get("dye")
         color=key if key in colors else None

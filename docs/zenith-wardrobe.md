@@ -1,6 +1,6 @@
 # Zenith wardrobe playback
 
-Solan and Vesper have optional clothing packs exported directly from the Blender 4.3 wardrobe scenes. The packs include the skinned surfaces, material groups, sparse shape changes, garment visibility rules and twenty looks. They depend on the corresponding Zenith hero modules in this checkout.
+Solan and Vesper have optional clothing packs exported directly from the Blender 4.3 wardrobe scenes. The packs include the skinned surfaces, material groups, sparse shape changes, garment visibility rules and 21 looks. They depend on the corresponding Zenith hero modules in this checkout.
 
 In the asset viewer, choose either hero under People and open **Style**. Select an outfit, switch individual items or change fabric colors. Save design and Load design preserve the choices. **Return to hero suit** switches back to the original suit. A previously saved design with its own Top selection enables the pack automatically when passed to createZenithHero.
 
@@ -17,6 +17,14 @@ hero.pose({ clip: 'front-kick', t: 0.47 });
 
 Use Object.keys(hero.looks) for named outfits. Inspect hero.choices for the Top, Outer, Bottom, Footwear, Neck, Eyewear, Bag, Earrings and Wrist options. Calling hero.customize({ Top: hero.defaults.Top }) restores the suit while keeping body edits. Calling hero.reset() resets the whole design.
 
+**Style → Outfits → Gi** equips the wrap jacket, training pants and bare feet together. Each is also a separate garment choice. The Gi jacket, Belt and Belt stripes controls use the existing Shirt, Tie and Accent colors in saved designs.
+
+```js
+hero.customize(hero.looks.Gi);
+hero.setColors({ Tie: '#284b93' });
+hero.livePose({ clip: 'roundhouse', t: 0.46 });
+```
+
 ## Re-export
 
 Run from the root of a checkout with the original src/people/zenith/solan.js and vesper.js. The exporter reads the original rig order and texture references. It writes only the two wardrobe modules. Give it the editable Wardrobe files. Keep the embedded control names, visibility drivers and panel presets when editing the clothing.
@@ -27,7 +35,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/export_wardrobe.py 
 node --test test/zenith.test.js test/wardrobe.test.js test/zenith-live.test.js
 ```
 
-The engine uses its standard material shader with the exported colors, roughness, texture references and metalness. Blender's procedural fabric grain, pinstripes, portrait shaders and studio lighting remain in the authoring scenes. The two optional modules are about 32 MB each before HTTP compression. Games using the original default configuration load just the base hero. The viewer loads both the chosen character and that character's clothing pack.
+The engine uses its standard material shader with the exported colors, roughness, texture references and metalness. Blender's procedural fabric grain, pinstripes, portrait shaders and studio lighting remain in the authoring scenes. The two optional modules are about 36 MB each before HTTP compression. Games using the original default configuration load just the base hero. The viewer loads both the chosen character and that character's clothing pack.
 
 ## Build editable Blender scenes
 
