@@ -6,6 +6,21 @@ import { createZenithHero, FIGURES, ZENITH_HEROES } from 'madness-engine/people'
 import { Skeleton } from '../src/models/rig.js';
 import { bones } from '../src/people/human/skeleton.js';
 import { moveHuman } from '../src/people/human/motion.js';
+import { hairDetail } from '../src/people/zenith/hair.js';
+
+test('hair cards retain strand contrast and transparency without tinting the dye', () => {
+  const pixels = new Uint8ClampedArray([
+    255, 255, 255, 0,  12, 6, 3, 128,  48, 24, 12, 255,  84, 42, 21, 128,
+  ]);
+  hairDetail(pixels);
+  assert.deepEqual([...pixels.filter((_, i) => i % 4 === 3)], [0, 128, 255, 128]);
+  for (let i = 0; i < pixels.length; i += 4) {
+    assert.equal(pixels[i], pixels[i + 1]);
+    assert.equal(pixels[i], pixels[i + 2]);
+  }
+  assert.ok(pixels[4] < pixels[8] && pixels[8] < pixels[12]);
+  assert.ok(pixels[8] >= 200);
+});
 
 test('the people entry point offers both Zenith skins and rejects an unknown one', async () => {
   assert.deepEqual(ZENITH_HEROES, ['solan', 'vesper']);

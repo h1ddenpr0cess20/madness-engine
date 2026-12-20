@@ -37,9 +37,18 @@ for (const name of ZENITH_HEROES) {
       }
     }
     assert.equal(hero.choices.hairStyle.length, 9);
+    hero.setPart('hair', false);
+    hero.setColors({ Hair: '#0000ff' });
+    hero.setPart('hair', true);
     for (const hairStyle of hero.choices.hairStyle) {
       hero.customize({ hairStyle });
       assert.equal(styles('hair').size, 1);
+      const colors = active('hair').map((m) => m.material.color);
+      assert.ok(colors.every((c) => c.r === 0 && c.g === 0 && c.b > 0.5), hairStyle);
+      assert.ok(colors.some((c) => c.b > 0.99), hairStyle);
+      hero.setColors({ Hair: '#ffffff' });
+      assert.ok(colors.every((c) => c.r === c.b && c.g === c.b && c.b > 0.5), hairStyle);
+      hero.setColors({ Hair: '#0000ff' });
     }
     for (const [top, prefix] of [['Henley', 'Skin   /   head'], ['Hero suit', 'body / Skin']]) {
       hero.customize({ Top: top });

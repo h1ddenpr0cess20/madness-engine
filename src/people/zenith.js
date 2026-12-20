@@ -1,6 +1,7 @@
 import { liveMotion } from './zenith/live.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './zenith/creator.js';
+import { hairDetail, prepareHair } from './zenith/hair.js';
 import { FIGURES } from './human/skeleton.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
@@ -29,13 +30,24 @@ async function load(name, source = loaders) {
   return new Response(stream).json();
 }
 
-async function imageMap(GFX, encoded) {
+async function imageMap(GFX, encoded, hair) {
   // The pose and geometry also work in a headless simulation without DOM images.
   if (typeof Image === 'undefined') return null;
   const image = new Image();
   image.src = 'data:image/webp;base64,' + encoded;
   await image.decode();
-  const map = new GFX.Texture(image);
+  let source = image;
+  if (hair) {
+    source = document.createElement('canvas');
+    source.width = image.width;
+    source.height = image.height;
+    const ctx = source.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, image.width, image.height);
+    hairDetail(pixels.data);
+    ctx.putImageData(pixels, 0, 0);
+  }
+  const map = new GFX.Texture(source);
   map.colorSpace = GFX.SRGBColorSpace;
   map.needsUpdate = true;
   return map;
@@ -191,8 +203,9 @@ export async function createZenithHero(GFX, options = {}) {
   group.add(body);
   const skeleton = new Skeleton(data.rig);
   const textures = {};
+  const hairMaps = prepareHair(data.groups);
   await Promise.all(Object.entries(data.textures).map(async ([key, encoded]) => {
-    textures[key] = await imageMap(GFX, encoded);
+    textures[key] = await imageMap(GFX, encoded, hairMaps.has(key));
   }));
   const suit = knit(GFX, data.suit);
   const parts = data.groups.map((p) => part(GFX, p, suit, textures));
