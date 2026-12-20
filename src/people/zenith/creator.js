@@ -37,11 +37,13 @@ export function creator(data, parts, group, body, skeleton, textures, suit) {
   const { height, offset } = data;
   const limits = { Height: [1.55, 2.15, height], ...data.limits };
   const choices = {
+    ...data.wardrobe?.choices,
     hairStyle: parts.filter((p) => p.cut).map((p) => p.cut),
     eyes: ['brown', 'lightblue', 'bluegreen'],
     pattern: Object.keys(data.suit.patterns),
   };
   const initial = {
+    ...data.wardrobe?.defaults,
     name: data.name.toLowerCase(), callsign: data.name,
     features: Object.fromEntries(Object.entries(limits).map(([k, range]) => [k, range[2]])),
     colors: Object.fromEntries(Object.entries(data.swatches).map(([k, hex]) => [k, '#' + hex])),
@@ -50,6 +52,18 @@ export function creator(data, parts, group, body, skeleton, textures, suit) {
   };
   let current = initial;
   const clone = (design) => ({ ...design, colors: { ...design.colors }, parts: { ...design.parts }, features: { ...design.features } });
+
+  function visible(part, state) {
+    if (part.visibility) {
+      const rule = part.visibility;
+      return rule.values.includes(rule.axes.map((key) => state[key]).join('|'));
+    }
+    if (data.wardrobe && state.Top !== data.wardrobe.defaults.Top) {
+      // The civilian skin patches replace the full suit and exposed face.
+      return part.cut || part.iris || part.mesh.material.name.startsWith('Brows');
+    }
+    return true;
+  }
 
   function customize(patch) {
     const next = checked(current, patch, (v, key) => {
@@ -77,12 +91,13 @@ export function creator(data, parts, group, body, skeleton, textures, suit) {
     }
     for (const p of parts) {
       const { mesh, slot, swatch, cut } = p;
-      const shown = (next.parts[slot] ?? true) && (!cut || next.hairStyle === cut);
+      const shown = (next.parts[slot] ?? true) && (!cut || next.hairStyle === cut) && !!visible(p, next);
       const reveal = shown && !mesh.visible;
       mesh.visible = shown;
       if (p.iris) mesh.material.map = textures[next.eyes + '_eye.png'];
       if (Object.hasOwn(next.colors, swatch)) {
         mesh.material.color.set(next.colors[swatch]);
+        if (p.shade && p.shade !== 1) mesh.material.color.multiplyScalar(p.shade);
         if (swatch === 'Core') mesh.material.emissive.copy(mesh.material.color);
       }
       // Recompute only affected pieces, and always from the original shape.
@@ -101,7 +116,7 @@ export function creator(data, parts, group, body, skeleton, textures, suit) {
     get parts() { return { ...current.parts }; },
     get features() { return { ...current.features }; },
     get height() { return current.features.Height; },
-    limits, choices, customize,
+    limits, choices, customize, looks: data.wardrobe?.presets,
     setColors: (colors) => customize({ colors }),
     setFeatures: (features) => customize({ features }),
     setPart: (slot, on) => customize({ parts: { [slot]: on } }),

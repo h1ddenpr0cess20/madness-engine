@@ -173,7 +173,7 @@ const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215
 
 Solan (1.91 m) and Vesper (1.79 m) are fully costumed, rigged Blender
 characters. In the [asset viewer](../examples/asset-viewer/), choose **People →
-Zenith**. Open the Body, Face, Hair and Suit tabs in the right sidebar.
+Zenith**. Use the Body, Face, Hair, Suit and [Style](zenith-wardrobe.md) tabs in the right sidebar.
 Choose a clip under Animation to check the fit in motion. Face and Hair
 switch to an idle close-up. Double-click a slider to restore its default.
 

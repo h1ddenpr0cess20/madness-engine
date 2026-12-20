@@ -109,6 +109,26 @@ export function editHero(hero, root, { el, focus }) {
     ],
   };
 
+  if (hero.looks) {
+    pages.Style = () => {
+      const presets = el('select', {}, ...['Select a look', ...Object.keys(hero.looks)]
+        .map((v) => el('option', { value: v }, v)));
+      presets.onchange = () => {
+        if (Object.hasOwn(hero.looks, presets.value)) {
+          set(hero.looks[presets.value]);
+          render();
+        }
+      };
+      const look = Object.values(hero.looks)[0];
+      return [
+        heading('Blender wardrobe'), row('Outfits', presets),
+        ...Object.keys(look).filter((k) => k !== 'colors').map((k) => choose(k, k)),
+        heading('Fabric colors'), ...Object.keys(look.colors).map(color),
+        button('Return to hero suit', () => { set({ Top: hero.defaults.Top }); render(); }),
+      ];
+    };
+  }
+
   let current = 'Body';
   function render() {
     fields.replaceChildren(...pages[current]());

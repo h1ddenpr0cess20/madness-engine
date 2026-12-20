@@ -3,7 +3,7 @@
 aside:has(.zenith) #animgroup { order: -1; }
 .zenith { display: grid; gap: 12px; min-width: 0; }
 .zenith .zen-fields { display: grid; gap: 9px; }
-.zenith .zen-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.zenith .zen-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(38px, 1fr)); gap: 4px; }
 .zenith .zen-tabs button { padding: 6px 3px; }
 .zenith .zen-actions { display: flex; gap: 5px; }
 .zenith .zen-actions button { flex: 1; padding-inline: 5px; }

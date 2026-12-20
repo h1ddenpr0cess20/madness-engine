@@ -1052,7 +1052,7 @@ function zenithItem(name) {
     id: `people/${key}`, category: 'People', group: 'zenith', name, source: 'people/zenith', kind: 'object',
     async build() {
       const { createZenithHero } = await import('../../../src/people/zenith.js');
-      const hero = await createZenithHero(GFX, { name: key });
+      const hero = await createZenithHero(GFX, { name: key, includeWardrobe: true });
       const loops = Object.fromEntries(hero.clips.map((clip) => [clip, hero.duration(clip)]));
       const ui = [{ type: 'editor', mount: (root, tools) => editHero(hero, root, tools) }];
       return {

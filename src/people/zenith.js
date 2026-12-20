@@ -16,9 +16,14 @@ function bytes(text) {
   return result;
 }
 
-async function load(name) {
+const wardrobes = {
+  solan: () => import('./zenith/solan-wardrobe.js'),
+  vesper: () => import('./zenith/vesper-wardrobe.js'),
+};
+
+async function load(name, source = loaders) {
   if (!Object.hasOwn(loaders, name)) throw new RangeError('Unknown Zenith hero: ' + name);
-  const { default: encoded } = await loaders[name]();
+  const { default: encoded } = await source[name]();
   const stream = new Blob([bytes(encoded)]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).json();
 }
@@ -95,7 +100,7 @@ function part(GFX, data, suit, textures) {
     position.needsUpdate = normal.needsUpdate = true;
   }
   return {
-    mesh, deform, slot: data.slot, swatch: pattern ? null : data.swatch,
+    mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: pattern ? null : data.swatch,
     cut: data.cut, iris: data.material.startsWith('Iris'),
     keys: Object.keys(data.shapes), sculpt: sculptor(rest, data.shapes, bytes),
   };
@@ -167,8 +172,15 @@ function motion(skeleton, clips, ratio, skin) {
  *     hero.setColors({ Suit: '#13264a' });
  */
 export async function createZenithHero(GFX, options = {}) {
-  const { name = 'solan', cape = true, crest = true, hair = true, ...settings } = options;
+  const { name = 'solan', cape = true, crest = true, hair = true, includeWardrobe = false, ...settings } = options;
   const data = await load(name);
+  if (includeWardrobe || settings.Top !== undefined) {
+    // The Blender export owns the meshes, shapes, palettes and visibility rules.
+    const { groups, colors, ...catalog } = await load(name, wardrobes);
+    data.wardrobe = catalog;
+    data.groups.push(...groups);
+    Object.assign(data.swatches, colors);
+  }
   const group = new GFX.Group(), body = new GFX.Group();
   group.name = data.name;
   body.position.y = data.offset;
