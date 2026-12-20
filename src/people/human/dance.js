@@ -250,11 +250,12 @@ export const DANCE_DATA = {
         for (let j = 0; j < 3; j++) { k.bone(`arm${S}`).rot[j] = a[j]; k.bone(`fore${S}`).rot[j] = fo[j]; }
       }
       k.turn('head', 0, A.head + (B.head - A.head) * f, 0);
-      k.turn('chest', 0, 0.12 * (B.head - A.head) * f, 0);
+      k.turn('chest', 0, 0.12 * (A.head + (B.head - A.head) * f), 0);
       leg(k, 'L', { c: 0, knee: 0.04 }); leg(k, 'R', { c: 0, knee: 0.04 });
       // A step in place on the beat, the leg locked straight.
       const step = Math.floor(u * 2) % 2 ? 1 : 0;
-      leg(k, step ? 'L' : 'R', { c: -0.35 * ease(((u * 2) % 1) / 0.12), knee: 0.04 });
+      const phase = (u * 2) % 1;
+      leg(k, step ? 'L' : 'R', { c: -0.35 * ease(phase / 0.24) * ease((1 - phase) / 0.24), knee: 0.04 });
     },
   },
   // The moonwalk: the feet glide back flat while the heels lift to carry each across in turn, the body easy and leaning back a little, one hand to the hat.
@@ -464,12 +465,12 @@ export const DANCE_DATA = {
     period: 2, hands: 'loose',
     move(k, b) {
       // Per foot, [thigh forward, knee, out]: crossed over, kicked out, stepped wide behind, back home.
-      const STEP = [[0.3, 0.35, -0.3], [0.75, 0.15, 0.05], [-0.15, 0.3, 0.35], [0.05, 0.3, 0.08]];
       const HOME = [0.05, 0.3, 0.08];
+      const STEP = [HOME, [0.3, 0.35, -0.3], [0.75, 0.15, 0.05], [-0.15, 0.3, 0.35]];
       for (const [S, off] of [['R', 0], ['L', 0.5]]) {
         const u = round(b, -off);
-        const [c, knee, out] = u < 0.5 ? cycle(u / 0.5 * 0.999, STEP) : HOME;
-        leg(k, S, { c, knee: knee + 0.1 * (1 - Math.cos(b * 4)) / 2, out, yaw: out < 0 ? -0.3 : 0 });
+        const [c, knee, out] = u < 0.5 ? cycle(u * 2, STEP) : HOME;
+        leg(k, S, { c, knee: knee + 0.1 * (1 - Math.cos(b * 4)) / 2, out, yaw: -0.3 * ease(-out / 0.3) });
       }
       const s = Math.sin(b), open = 0.5 - 0.5 * Math.cos(b * 2);
       k.turn('hips', 0.05, -0.25 * s, 0); k.turn('spine', 0.1, 0.1 * s, 0); k.turn('chest', 0.05, 0.15 * s, 0);
@@ -595,10 +596,10 @@ export const DANCE_DATA = {
     period: 1, hands: 'fist',
     move(k, b) {
       for (const [S, off] of [['L', 0], ['R', 0.5]]) {
-        const u = round(b, -off), up = hump(Math.min(1, u / 0.5));
+        const u = round(b, -off), up = hump(u * 2) ** 2;
         // Up behind on the first beat, out in front on the next.
-        const front = u < 0.25 ? 0 : 1;
-        leg(k, S, { c: front ? 0.6 * up : -0.15 * up, knee: 0.1 + (front ? 0.2 : 1.4) * up, toe: 0.7 * up, out: 0.02 });
+        const front = ease((u - 0.16) / 0.18);
+        leg(k, S, { c: (0.75 * front - 0.15) * up, knee: 0.1 + (1.4 - 1.2 * front) * up, toe: 0.7 * up, out: 0.02 });
       }
       k.turn('spine', -0.04, 0, 0); k.turn('head', -0.05, 0, 0);
       arms(k, [[0, 0, 0.06], [0, 0, 0]]);

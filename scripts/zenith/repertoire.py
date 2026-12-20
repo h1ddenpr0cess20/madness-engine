@@ -121,8 +121,14 @@ def build_actions(rig,ctrl,sc,here,F,U,drive):
                 data[i,j,:4]=prev[j][:]
                 data[i,j,4:]=(rr.inverted()@delta)[:]
         return data
+    def smooth_curve(curve):
+        for point in curve.keyframe_points:
+            point.interpolation='BEZIER'
+            point.handle_left_type=point.handle_right_type='AUTO_CLAMPED'
+        curve.update()
     def action(label,data):
-        a=bpy.data.actions.new(label)
+        a=bpy.data.actions.get(label) or bpy.data.actions.new(label)
+        for curve in list(a.fcurves):a.fcurves.remove(curve)
         a.use_fake_user=True
         group_paths={}
         for j,k in enumerate(dofs):
@@ -138,8 +144,7 @@ def build_actions(rig,ctrl,sc,here,F,U,drive):
                     fc.keyframe_points.add(len(vals))
                     pts=np.stack([frames,vals],axis=1).astype(np.float32).ravel()
                     fc.keyframe_points.foreach_set('co',pts)
-                    for pt in fc.keyframe_points:pt.interpolation='LINEAR'
-                    fc.update()
+                    smooth_curve(fc)
         a.use_frame_range=True;a.frame_start=1;a.frame_end=len(data)
         return a
     def grip_tracks(a,grips):
@@ -155,8 +160,12 @@ def build_actions(rig,ctrl,sc,here,F,U,drive):
                 curve=a.fcurves.new('pose.bones["'+key+'"].rotation_quaternion',index=j,action_group=key)
                 curve.keyframe_points.add(len(qs))
                 for i,q in enumerate(qs):
-                    p=curve.keyframe_points[i];p.co=(i+1,q[j]);p.interpolation='LINEAR'
-                curve.update()
+                    curve.keyframe_points[i].co=(i+1,q[j])
+                smooth_curve(curve)
+    # Replace the kit's older takes in place so the action picker and
+    # existing references both use the corrected hips and foot plants.
+    for label,frames in motion['standard'].items():
+        action('ME   /   '+label,pose_array(frames))
     for a in bpy.data.actions:grip_tracks(a,{})
     for label,rec in motion['clips'].items():
         a=action('Live / '+label,pose_array(rec['frames']))
@@ -176,11 +185,11 @@ def build_actions(rig,ctrl,sc,here,F,U,drive):
     for label,index in reel['cues']:
         a.pose_markers.new(label).frame=index
         sc.timeline_markers.new(label,frame=index)
-    fit_support(rig,motion,ratio)
+    fit_support(rig,motion,ratio,smooth_curve)
     sc.frame_set(1)
 
 
-def fit_support(rig,motion,ratio):
+def fit_support(rig,motion,ratio,smooth_curve):
     """Keep both grip centers on the prop despite hero-specific limb lengths."""
     names=motion['bones']
     conversion=Matrix.Rotation(pi/2,3,'X')
@@ -207,5 +216,5 @@ def fit_support(rig,motion,ratio):
                     if np.ptp(values)<.000001:values=[values[0],values[0]]
                     fc.keyframe_points.add(len(values))
                     for i,v in enumerate(values):
-                        key=fc.keyframe_points[i];key.co=(i+1,v);key.interpolation='LINEAR'
-                    fc.update()
+                        fc.keyframe_points[i].co=(i+1,v)
+                    smooth_curve(fc)

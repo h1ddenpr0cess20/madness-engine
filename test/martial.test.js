@@ -24,6 +24,35 @@ const soles = (k) => ['L', 'R'].map((S) => {
 });
 const rots = (k) => k.pose.flatMap((p) => [...p.rot, ...p.move]);
 
+test('kicks release smoothly and dance steps return to the support foot', () => {
+  for (const sex of ['male', 'female']) {
+    const k = new Skeleton(bones(sex));
+    function check(state, style, bone, seconds, maxStep) {
+      let last;
+      const count = Math.ceil(seconds * 120);
+      for (let i = 0; i <= count; i++) {
+        k.reset();
+        moveHuman(k, { ...state, time: seconds * i / count, t: i / count }, style);
+        k.compute();
+        const p = k.point(bone, k.pivots[k.index.get(bone)]);
+        if (last) {
+          const step = Math.hypot(...p.map((v, j) => v - last[j]));
+          assert.ok(step < maxStep, `${sex} ${state.dance ?? style.attack ?? state.clip} ${bone} at ${i}: ${step} m`);
+        }
+        last = p;
+      }
+    }
+    for (const [attack, foot, seconds] of [
+      ['front-kick', 'R', 0.9], ['knee', 'R', 0.7], ['stop-kick', 'L', 1.2],
+      ['teep', 'L', 1.2], ['side-kick', 'L', 1.03], ['lunge', 'R', 1.2],
+    ]) check({ clip: 'attack' }, { attack }, 'foot' + foot, seconds, 0.15);
+    for (const dance of ['jig', 'robot', 'toprock']) {
+      for (const foot of ['footL', 'footR']) check({ clip: 'dance', dance }, {}, foot, DANCE_DATA[dance].period, 0.15);
+    }
+    check({ clip: 'run' }, {}, 'hips', 2 * Math.PI / 15, 0.02);
+  }
+});
+
 test('the fighting vocabulary is listed', () => {
   assert.ok(CLIPS.includes('stance') && CLIPS.includes('bow'));
   for (const s of ['boxing', 'karate', 'horse', 'crane', 'muaythai', 'taekwondo', 'fencing', 'kendo', 'hasso', 'waki', 'gedan', 'taiji', 'tiger', 'cat', 'wingchun', 'beckon', 'seiza', 'jodan', 'iai', 'batter', 'krav', 'fence', 'jkd', 'ginga', 'wrestling', 'sumo']) assert.ok(STANCES.includes(s), s);

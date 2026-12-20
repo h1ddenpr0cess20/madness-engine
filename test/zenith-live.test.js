@@ -10,6 +10,49 @@ const weapon = (hands = 'one-handed') => ({
 });
 
 for (const name of ZENITH_HEROES) {
+  test(name + ' keeps the pelvis stable, loops smoothly and blends from the displayed frame', async () => {
+    const hero = await createZenithHero(GFX, { name });
+    const k = hero.skeleton;
+    const belt = hero.group.children[0].children.filter((m) => m.name.startsWith('belt /'));
+    assert.ok(belt.length);
+    hero.livePose({ after: (skeleton) => skeleton.reset() });
+    const rest = belt.map((m) => m.geometry.attributes.position.array.slice());
+    for (const clip of ['sit', 'sweep-kick', 'roundhouse', 'side-kick']) {
+      hero.livePose({ clip, t: 0.46 });
+      belt.forEach((mesh, j) => {
+        const p = mesh.geometry.attributes.position.array;
+        for (let i = 0; i < p.length; i += 3) {
+          const expected = k.point('hips', rest[j].subarray(i, i + 3));
+          assert.ok(expected.every((v, axis) => Math.abs(v - p[i + axis]) < 1e-5), clip + ' belt');
+        }
+      });
+    }
+    // The two sides of an automatic replay should meet. The same take
+    // at explicit t=1 still holds the final pose for games.
+    for (const clip of ['jump', 'leap', 'sit', 'win', 'knockdown', 'noto', 'read', 'talk']) {
+      const end = hero.duration(clip);
+      hero.pose({ clip, time: end - 1e-6 });
+      const previous = k.matrices.slice();
+      hero.pose({ clip, time: end + 1e-6 });
+      assert.ok(previous.every((v, i) => Math.abs(v - k.matrices[i]) < 0.001), clip);
+    }
+    hero.pose({ clip: 'knockdown', t: 1 });
+    assert.ok(k.bone('hips').move[1] < -0.65);
+    for (const clip of ['whirl', 'front-kick', 'men']) {
+      if (clip === 'men') hero.hold(createKatana(GFX));
+      hero.livePose({ clip, t: clip === 'whirl' ? 0.98 : 0.43 });
+      const previous = k.matrices.slice();
+      hero.freeze().livePose({ from: 'frozen', mix: 0, clip: 'idle' });
+      assert.deepEqual(k.matrices, previous);
+      hero.livePose({ from: 'frozen', mix: 0.5, clip: 'idle' });
+      if (clip === 'whirl') assert.ok(k.matrices[0] > 0.98, 'do not unwind a spin');
+      const midway = k.matrices.slice();
+      hero.freeze().livePose({ from: 'frozen', mix: 0, clip: 'run', time: 0.2 });
+      assert.deepEqual(k.matrices, midway);
+    }
+    hero.dispose();
+  });
+
   test(name + ' performs the human repertoire and grips items independently and with both hands', async () => {
     const hero = await createZenithHero(GFX, { name });
     const k = hero.skeleton;

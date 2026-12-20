@@ -1448,7 +1448,11 @@ export function createHuman(GFX, options = {}) {
     skeleton.pose.forEach((p, b) => {
       const o = b * 9;
       for (let a = 0; a < 3; a++) {
-        p.rot[a] = fromPose[o + a] + (p.rot[a] - fromPose[o + a]) * mix;
+        // Exit a spinning move facing the nearest equivalent direction.
+        // A full revolution in the source track must not unwind on exit.
+        const turn = p.rot[a] - fromPose[o + a];
+        const delta = Math.abs(turn) > Math.PI ? Math.atan2(Math.sin(turn), Math.cos(turn)) : turn;
+        p.rot[a] = fromPose[o + a] + delta * mix;
         p.move[a] = fromPose[o + 3 + a] + (p.move[a] - fromPose[o + 3 + a]) * mix;
         p.scale[a] = fromPose[o + 6 + a] + (p.scale[a] - fromPose[o + 6 + a]) * mix;
       }

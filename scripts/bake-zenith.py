@@ -2,6 +2,7 @@
 """Pack the two Blender exports from Zenith-Source into lazy ES modules.
 
     pip install numpy pillow
+    node scripts/zenith/sample-actions.mjs SCENES
     python3 scripts/bake-zenith.py SCENES
 
 Run zenith-morphs.py first to fit hair and capture shape keys. Each .zen contains
@@ -127,6 +128,11 @@ def batches(parts):
 def bake(path):
     with gzip.open(path) as stream:
         hero = json.load(stream)
+    with gzip.open(path.with_name(path.stem + "-actions.json.gz")) as stream:
+        motion = json.load(stream)
+    assert motion["bones"] == [bone[0] for bone in hero["rig"] if bone[0] != "Mantle"]
+    assert motion["standard"].keys() == hero["clips"].keys()
+    hero["clips"] = motion["standard"]
     assert len(hero["limits"]) == 20 and len([p for p in hero["groups"] if "cut" in p]) == 4
     if hero["sex"] == "male":
         fit_mantle(hero["groups"])

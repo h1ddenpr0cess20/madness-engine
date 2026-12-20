@@ -205,6 +205,8 @@ def module(file):
     namespace={}
     exec(compile((here/file).read_text(),str(here/file),'exec'),namespace)
     return namespace
+paint_waist=module('waist.py')['paint_waist']
+for ob in origin:paint_waist(ob,U)
 module('portrait.py')['portrait'](rig,anatomy,F,U,drive,swatch)
 module('groom.py')['build_hair'](rig,anatomy,F,U,drive)
 rig['Haircut']=7 if F else 4
@@ -877,7 +879,12 @@ def pants(i):
                 q=2.25+(2*f-1)*12
             return sign*(tx*(1-t)+w*t),h,(tz+(1.3 if F else 0))*(1-t)+q*t
         def pose(p):
-            left=sm(99,81,p[1]);knee=sm(64,47,p[1])
+            # Spread the bend over the seat and side seams. Keep the
+            # centre seam anchored when only one thigh is raised.
+            x,h,z=p
+            rise=sm(1.5,10,abs(x))
+            left=sm(98+6*rise,78,h)*(1-sm(81,95,h)*(1-rise))
+            knee=sm(64,47,h)
             foot=sm(17,8,p[1])
             return {'hips':1-left,'thigh'+k:left*(1-knee),'shin'+k:left*knee-foot,'foot'+k:foot}
         if i==6:

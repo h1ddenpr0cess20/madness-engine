@@ -13,6 +13,9 @@ import sys
 
 import bpy
 import numpy as np
+from runpy import run_path
+
+paint_waist = run_path(str(Path(__file__).with_name("zenith") / "waist.py"))["paint_waist"]
 
 kit, scenes = map(lambda s: Path(s).resolve(), sys.argv[sys.argv.index("--") + 1:])
 cuts = {"short01": "quiff", "short04": "crop", "bob01": "bob", "ponytail01": "ponytail"}
@@ -26,6 +29,27 @@ def surface(mesh, attr):
     values = np.empty(len(mesh.vertices) * 3, "f")
     mesh.vertices.foreach_get(attr, values)
     return values.reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1]
+
+
+def waist_weights(group, obj, mesh, ids, bones, unit):
+    """Resample the painted vertices after subdivision and UV splitting."""
+    lookup = {g.index: bones.index(g.name) for g in obj.vertex_groups if g.name in bones}
+    indices, weights = [np.frombuffer(base64.b64decode(group[k]), "u1").copy().reshape(-1, 4)
+                        for k in ("bones", "weights")]
+    for i, index in enumerate(ids):
+        vertex = mesh.vertices[index]
+        if not obj.name.startswith("Belt") and not 82 < vertex.co.z / unit < 124:
+            continue
+        values = sorted(((w.weight, lookup[w.group]) for w in vertex.groups
+                         if w.group in lookup and w.weight > .0001), reverse=True)[:4]
+        total = sum(w for w, _ in values)
+        assert total > 0, obj.name
+        indices[i] = weights[i] = 0
+        for j, (w, bone) in enumerate(values):
+            indices[i, j] = bone
+            weights[i, j] = round(w / total * 255)
+        weights[i, 0] = 255 - sum(map(int, weights[i, 1:]))
+    group.update(bones=encode(indices, "u1"), weights=encode(weights, "u1"))
 
 
 def channels(mesh, material, index):
@@ -57,7 +81,9 @@ def capture(hero, path, style=None):
     rig.data.pose_position = "REST"
     objects = [o for o in scene.objects if o.parent == rig and o.type == "MESH"
                and o.data.shape_keys and (not style or o.name.startswith("Hair"))]
+    unit = hero["height"] / 190
     for obj in objects:
+        paint_waist(obj, unit)
         for md in obj.modifiers:
             if md.type == "SUBSURF" and not obj.name.startswith(("Anatomy", "Eyes", "Hair", "Boots")):
                 md.show_viewport = False
@@ -87,6 +113,8 @@ def capture(hero, path, style=None):
                 hero["groups"].append(group)
             else:
                 group = groups[obj.name, material.name]
+                if group["swatch"] == "Suit" or obj.name.startswith("Belt"):
+                    waist_weights(group, obj, mesh, ids, [b[0] for b in hero["rig"]], unit)
                 if group["swatch"] == "Hair":
                     group["cut"] = cuts[obj.name.split()[-1]]
                     hero["cut"] = group["cut"]

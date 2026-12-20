@@ -8,12 +8,22 @@ const alias = { guard: 'stance', knockdown: 'ko', kick: 'front-kick', block: 'hi
 const slug = (s) => s.toLowerCase().replaceAll(' ', '-');
 const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yell: 2.2, flip: 1.6, bow: 1.6 };
 
+// One-shot actions finish in a different pose. Only automatic replays
+// include a recovery. Explicit t still reaches and holds the authored end.
+const recovery = { ko: 0.52, sit: 0.64, read: 0.78, noto: 0.62 };
+function replay(clip, t) {
+  const start = recovery[clip];
+  if (!start) return t;
+  const end = clip === 'ko' || clip === 'noto' ? 0.85 : start;
+  return end * (t <= start ? t / start : (1 - t) / (1 - start));
+}
+
 // Keep the original clip sampler for authored takes. The live path uses the
 // engine's motion solver, hand articulation, grip sizing and two-handed IK.
 export function liveMotion(GFX, hero, body, sampled, ratio) {
   const clips = [...new Set([...sampled.clips, ...CLIPS, ...attacks])];
   const actions = { attacks, stances: STANCES, dances: DANCES, bows: Object.keys(BOWS), hands: Object.keys(HAND_POSES) };
-  let guide, current = { clip: 'idle' }, style = {}, custom = false;
+  let guide, current = { clip: 'idle' }, style = {}, custom = false, frozen;
   function driver() {
     if (!guide) {
       guide = createHuman(GFX, { sex: hero.sex, outfit: [], detail: 0.3, motionOnly: true,
@@ -43,8 +53,10 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
     if (attack && !attacks.includes(attack)) throw new RangeError('Unknown Zenith attack: ' + attack);
     const d = duration(key);
     const time = state.time ?? (state.t ?? 0) * d;
-    const t = state.t ?? (((time * (state.speed ?? 1)) % d + d) % d) / d;
-    return { ...state, clip, t, time, attack, from: state.from && stateOf(state.from) };
+    const phase = state.t ?? (((time * (state.speed ?? 1)) % d + d) % d) / d;
+    const loop = state.loop ?? state.t == null;
+    const t = loop ? replay(clip === 'attack' ? attack : clip, phase) : phase;
+    return { ...state, clip, t, time, attack, loop, from: state.from && stateOf(state.from) };
   }
 
   // Convert the carrier matrix through the two wrist frames. The blade
@@ -71,9 +83,42 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
       object.matrixWorldNeedsUpdate = true;
     }
   }
+  // Keep the actual displayed pose. Re-solving the starting frame would
+  // apply shoulder, finger and grip corrections to it a second time.
+  function freeze() {
+    frozen ??= hero.skeleton.pose.map(() => new Float64Array(9));
+    hero.skeleton.pose.forEach((p, i) => {
+      frozen[i].set(p.rot);
+      frozen[i].set(p.move, 3);
+      frozen[i].set(p.scale, 6);
+    });
+    guide?.freeze();
+    return hero;
+  }
+  const rotation = new GFX.Euler(), source = new GFX.Quaternion(), target = new GFX.Quaternion();
+  function blendSnapshot(dst, mix) {
+    // Rig turns are ZYX. Their inverses are XYZ, supported by both renderers.
+    dst.pose.forEach((p, i) => {
+      const a = frozen[i];
+      if (mix > 0) {
+        source.setFromEuler(rotation.set(-a[0], -a[1], -a[2]));
+        target.setFromEuler(rotation.set(-p.rot[0], -p.rot[1], -p.rot[2]));
+        rotation.setFromQuaternion(source.slerp(target, mix));
+        p.rot[0] = -rotation.x; p.rot[1] = -rotation.y; p.rot[2] = -rotation.z;
+      }
+      for (let j = 0; j < 3; j++) {
+        if (mix === 0) p.rot[j] = a[j];
+        p.move[j] = a[j + 3] * (1 - mix) + p.move[j] * mix;
+        p.scale[j] = a[j + 6] * (1 - mix) + p.scale[j] * mix;
+      }
+    });
+  }
   function livePose(state = {}) {
     const resolved = stateOf(state);
     current = state;
+    const snapshot = frozen && resolved.from === 'frozen' && resolved.mix < 1;
+    const armed = held('L') || held('R');
+    if (snapshot && !armed) delete resolved.from;
     driver().pose(resolved);
     sampled.follow(guide.skeleton, ratio, (dst) => {
       // The wider shoulders leave the support hand off the handle. Match
@@ -91,6 +136,13 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
           }
         }
       }
+      // For held items let the two-hand solver take over as the blend
+      // progresses. Unarmed transitions interpolate the solved poses directly.
+      if (snapshot) {
+        const u = Math.max(0, resolved.mix);
+        const mix = armed ? 1 - (1 - u) ** 4 : u;
+        blendSnapshot(dst, mix);
+      }
       state.after?.(dst);
     });
     place(true);
@@ -101,6 +153,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
       if (!s) return true;
       if (s === 'frozen' || s.stance || s.dance || s.bow || s.speaking) return false;
       const key = slug(s.clip ?? 'idle');
+      if ((s.loop ?? s.t == null) && (recovery[alias[key] ?? key] || ['talk', 'win', 'wave', 'yell'].includes(key))) return false;
       return sampled.clips.includes(key === 'attack' ? s.attack : key);
     };
     if (custom || held('L') || held('R') || !baked(state) || !baked(state.from)) return livePose(state);
@@ -131,7 +184,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
     setStyle(next) { style = next; custom = true; driver().setStyle(style); return livePose(current); },
     hands(shape, options) { custom = true; driver().hands(shape, options); return livePose(current); },
     face(change) { custom = true; driver().face(change); return livePose(current); },
-    freeze() { livePose(current); guide.freeze(); return hero; },
+    freeze,
     point(name, point) { return hero.skeleton.point(name, point); },
   };
   return { api, disposeDriver };

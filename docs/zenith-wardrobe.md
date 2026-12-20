@@ -44,7 +44,8 @@ The engine uses its standard material shader with the exported colors, roughness
 From the repository root run `node scripts/zenith/sample-actions.mjs BUILD`
 where BUILD is an existing directory. This samples the human motion solver
 and hand transforms for each rig. Keep both compressed JSON files beside
-`tailor.py`. The downloadable source kit includes these samples.
+`tailor.py`. Regenerate these samples after changing the motion solver.
+The same files supply the 32 standard actions for the base hero export.
 
 Use the original Zenith Blender kit described in [People](people.md). Generate the two base scenes and the alternate hair scenes for the morph exporter. Run the following from a separate local build directory. Copy the Python files from `scripts/zenith/` into that directory first. Replace SCENES with the directory containing the base and alternate hair scenes.
 

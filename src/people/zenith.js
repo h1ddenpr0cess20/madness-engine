@@ -122,6 +122,12 @@ function part(GFX, data, suit, textures) {
 const slug = (name) => name.toLowerCase().replaceAll(' ', '-');
 const aliases = { stance: 'guard', ko: 'knockdown', punch: 'cross', block: 'high-block', kick: 'front-kick', dodge: 'slip' };
 
+// Uniformly spaced samples. A harmonic tangent carries speed through
+// each frame and goes flat at an extremum, without overshooting a joint.
+function tangent(before, after) {
+  return before * after > 0 ? 2 * before * after / (before + after) : 0;
+}
+
 /** The motion samples are in the human's local space, at 30 fps. Only translations scale with height. */
 function motion(skeleton, clips, ratio, skin) {
   const actions = new Map(Object.entries(clips).map(([name, frames]) => [slug(name), frames]));
@@ -133,20 +139,31 @@ function motion(skeleton, clips, ratio, skin) {
     return list;
   }
   const duration = (clip) => (frames(clip).length - 1) / 30;
+  const cycles = new Set(['idle', 'walk', 'run', 'dance', 'guard'].map((clip) => frames(clip)));
 
-  function sample({ clip = 'idle', time = 0, t, speed = 1, attack }, mix) {
+  function sample({ clip = 'idle', time = 0, t, speed = 1, attack, loop = t == null }, mix) {
     const list = frames(clip, attack), end = list.length - 1;
     const at = t == null ? ((time * 30 * speed % end) + end) % end : Math.min(1, Math.max(0, t)) * end;
-    const i = Math.floor(at), left = list[i], right = list[Math.min(i + 1, end)];
+    const i = Math.min(Math.floor(at), end - 1), left = list[i], right = list[i + 1];
+    const wrap = cycles.has(list);
+    const before = list[i - 1] ?? (wrap ? list[end - 1] : left);
+    const after = list[i + 2] ?? (wrap ? list[1] : right);
+    const u = at - i, v = 1 - u, blend = u * u * (3 - 2 * u);
+    const incoming = u * v * v, outgoing = u * u * v;
+    // Breathing and finger tracks can end slightly off their initial
+    // values even when the action returns to its stance. Close that drift
+    // during recovery without retiming the strike or an explicit pose.
+    const finish = loop && !wrap ? Math.max(0, at / end * 5 - 4) : 0;
+    const close = finish * finish * (3 - 2 * finish);
     for (let j = 0; j < names.length; j++) {
       const bone = skeleton.pose[j], a = left[j], b = right[j];
-      for (let axis = 0; axis < 3; axis++) {
-        const rot = a[axis] + (b[axis] - a[axis]) * (at - i);
-        const move = (a[axis + 3] + (b[axis + 3] - a[axis + 3]) * (at - i)) * ratio;
-        const scale = a[axis + 6] + (b[axis + 6] - a[axis + 6]) * (at - i);
-        bone.rot[axis] = bone.rot[axis] * (1 - mix) + rot * mix;
-        bone.move[axis] = bone.move[axis] * (1 - mix) + move * mix;
-        bone.scale[axis] = bone.scale[axis] * (1 - mix) + scale * mix;
+      for (let c = 0; c < 9; c++) {
+        const d = b[c] - a[c], axis = c % 3;
+        const channel = c < 3 ? bone.rot : c < 6 ? bone.move : bone.scale;
+        let value = d === 0 ? a[c] : a[c] + d * blend
+          + incoming * tangent(a[c] - before[j][c], d) - outgoing * tangent(d, after[j][c] - b[c]);
+        if (close) value += close * (list[0][j][c] - list[end][j][c]);
+        channel[axis] = channel[axis] * (1 - mix) + value * (channel === bone.move ? ratio : 1) * mix;
       }
     }
   }

@@ -1057,6 +1057,9 @@ function zenithItem(name) {
       const { CLIPS } = await import('../../../src/people/human.js');
       const clips = [...new Set([...CLIPS, ...hero.clips])];
       const loops = Object.fromEntries(clips.map((clip) => [clip, hero.duration(clip)]));
+      // Leave room for the recovery when previewing one-shot takes repeatedly.
+      loops.ko = loops.knockdown = 2.3;
+      loops.noto = 1.8;
       const style = { attack: 'slash', dance: 'bounce', bow: 'rei' };
       const { attacks, stances, dances, bows, hands } = hero.actions;
       const items = { L: 'none', R: 'none' }, pending = { L: 0, R: 0 };
@@ -1077,7 +1080,10 @@ function zenithItem(name) {
       }
       const select = (label, key, options) => ({
         type: 'select', label, options, clip: key === 'lead' ? undefined : key, get: () => style[key] ?? 'auto',
-        set(value) { style[key] = value === 'auto' ? undefined : value; hero.setStyle(style); },
+        set(value) {
+          style[key] = value === 'auto' ? undefined : value;
+          changed = true;
+        },
       });
       function handPose(hand) {
         let shape = 'relaxed';
@@ -1091,10 +1097,30 @@ function zenithItem(name) {
         select('Bow', 'bow', bows), handPose('R'), handPose('L'),
         { type: 'editor', mount: (root, tools) => editHero(hero, root, tools) },
       ];
-      hero.setStyle(style);
+      let previous, changed = false, start = -Infinity;
+      hero.setStyle({ ...style });
+      function pose({ clip, t, time, speed, paused }) {
+        if (previous !== clip || changed) {
+          // Snapshot before replacing a style, including interrupted blends.
+          if (previous && !paused) {
+            hero.freeze();
+            start = time;
+          } else start = -Infinity;
+          if (changed) hero.setStyle({ ...style });
+          previous = clip;
+          changed = false;
+        }
+        const state = { clip, t: t / loops[clip], time, speed, loop: true };
+        const u = (time - start) / 0.16;
+        if (u >= 0 && u < 1) {
+          state.from = 'frozen';
+          state.mix = u * u * (3 - 2 * u);
+        }
+        return hero.livePose(state);
+      }
       return {
         object: hero.group, clips, loops, ui, dispose() { disposed = true; hero.dispose(); },
-        pose: ({ clip, t, time, speed }) => hero.livePose({ clip, t: t / loops[clip], time, speed }),
+        pose,
         info: { Source: 'people/zenith', get Height() { return `${hero.height} m`; }, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
     },

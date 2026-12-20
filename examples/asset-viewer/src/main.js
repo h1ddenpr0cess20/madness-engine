@@ -903,7 +903,7 @@ function poseNow() {
   // The one-shot clips loop, so there is always something to see.
   // A thing that says how long its clips take (a bouncy ball's bounce) loops each on its own length.
   const own = view.built.loops?.[view.clip];
-  view.built.pose({ clip: view.clip, t: own ? t % own : view.clip === 'idle' || view.clip === 'walk' || view.clip === 'run' ? t : t % 1.6, time: view.clock, seed: 1, speed: 1 });
+  view.built.pose({ clip: view.clip, t: own ? t % own : view.clip === 'idle' || view.clip === 'walk' || view.clip === 'run' ? t : t % 1.6, time: view.clock, seed: 1, speed: 1, paused: view.paused });
 }
 
 /** Moves the camera and lights as they follow what is looked at, and draws. */
@@ -1210,7 +1210,11 @@ $('clip').addEventListener('change', () => { $('capsecs').value = loopSeconds($(
 $('gridbtn').onclick = () => { floor.visible = !floor.visible; $('gridbtn').classList.toggle('on', floor.visible); };
 $('pause').onclick = () => { view.paused = !view.paused; $('pause').classList.toggle('on', view.paused); };
 $('speed').oninput = () => { view.speed = Number($('speed').value); };
-$('clip').onchange = () => { view.clip = $('clip').value; view.clipStart = view.clock; };
+$('clip').onchange = () => {
+  view.clip = $('clip').value;
+  view.clipStart = view.clock;
+  if (view.paused) poseNow();
+};
 $('detail').onchange = () => { options.detail = Number($('detail').value); show(view.item); };
 for (const id of ['keyi', 'keyc', 'ambi', 'filli', 'keyaz', 'keyel', 'shadows']) $(id).oninput = applyLights;
 $('mood').replaceChildren(el('option', { value: '' }, 'None'), ...Object.keys(MOODS).map((n) => el('option', { value: n }, n)));

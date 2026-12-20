@@ -203,6 +203,13 @@ The actor faces +z. Move its group to travel through the world.
   `hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 })` samples a kick.
   To blend into the next clip, pass the outgoing pose as `from` and raise
   `mix` from 0 to 1. An optional `after(skeleton)` callback can adjust bones before skinning.
+  Automatic repeats include a recovery for actions such as sitting, winning
+  and falling. To hold a final pose, use an explicit fraction, for example
+  `hero.pose({ clip: 'knockdown', t: 1 })`.
+  The viewer blends between actions over 160 ms. In a game, call
+  `hero.freeze()` once when switching actions, then use
+  `hero.livePose({ clip: 'run', time, from: 'frozen', mix })`. This starts
+  from the displayed pose even when a previous transition is in progress.
 - **Use the human moves.** `hero.actions` lists attacks, stances, hand poses, dances and bows.
   The 32 original tracks are in `hero.bakedClips`. The live driver starts automatically
   when holding a prop, applying a style or using an additional move. Use
@@ -293,7 +300,9 @@ separate SCENES folder.
 3. Run `blender -b --factory-startup -P scripts/zenith-morphs.py -- KIT SCENES`
    using those two directory paths. This writes the expanded .zen files
    into SCENES, preserving the original exports in KIT.
-4. With NumPy and Pillow installed, run `python3 scripts/bake-zenith.py SCENES`.
+4. Run `node scripts/zenith/sample-actions.mjs SCENES` to refresh the 32
+   standard takes and the wardrobe actions with the current motion solver.
+5. With NumPy and Pillow installed, run `python3 scripts/bake-zenith.py SCENES`.
    It batches compatible materials, packs sparse shape deltas, encodes the
    four pattern masks and compresses textures into the lazy modules in
    `src/people/zenith/`.
