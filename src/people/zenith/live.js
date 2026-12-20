@@ -17,8 +17,9 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
   function driver() {
     if (!guide) {
       guide = createHuman(GFX, { sex: hero.sex, outfit: [], detail: 0.3, motionOnly: true,
-        hair: null, brows: null, beard: null, style });
-      guide.group.remove(guide.body);
+        hair: null, brows: null, beard: null, glasses: null, style });
+      // Only items equipped after setup belong in the hero's scene.
+      guide.group.clear();
       guide.group.name = 'Held items';
       body.add(guide.group);
     }

@@ -63,10 +63,38 @@ for (const name of ZENITH_HEROES) {
         assert.ok(m.geometry.attributes.normal.array.every(Number.isFinite), m.name);
       }
     }
+    // The Blender frames alone should be visible, following the head even
+    // when facial features change and the motion solver is active.
+    const glasses = () => {
+      const meshes = [];
+      hero.group.traverseVisible((o) => { if (/eyewear|sunglasses/i.test(o.name)) meshes.push(o); });
+      return meshes;
+    };
+    for (const Eyewear of hero.choices.Eyewear) {
+      hero.customize({ Eyewear });
+      hero.livePose({ after: (k) => k.reset() });
+      if (Eyewear === 'None') {
+        assert.equal(glasses().length, 0);
+        continue;
+      }
+      const frames = glasses();
+      assert.ok(frames.length && frames.every((m) => m.name.endsWith(Eyewear)));
+      const rest = frames.map((m) => m.geometry.attributes.position.array.slice());
+      hero.setFeatures({ 'Nose bridge': -0.2, 'Eye spacing': 0.16 });
+      hero.livePose({ clip: 'run', time: 0.42, after: (k) => k.turn('head', 0.2, -0.5, 0) });
+      frames.forEach((m, j) => {
+        const pos = m.geometry.attributes.position.array;
+        for (let i = 0; i < pos.length; i += 3) {
+          const expected = hero.skeleton.point('head', rest[j].subarray(i, i + 3));
+          for (let a = 0; a < 3; a++) assert.ok(Math.abs(pos[i + a] - expected[a]) < 0.0001, m.name);
+        }
+      });
+    }
     const design = JSON.parse(JSON.stringify(hero.design));
     assert.throws(() => hero.customize({ Bottom: 'unknown' }), RangeError);
     hero.reset();
     assert.deepEqual(hero.features, portrait);
+    assert.equal(glasses().length, 0);
     assert.equal(active('Skin ').length, 0);
     assert.equal(active('Top ').length, 0);
     assert.ok(active('body / Suit').length);

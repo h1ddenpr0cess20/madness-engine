@@ -13,6 +13,15 @@ for (const name of ZENITH_HEROES) {
   test(name + ' performs the human repertoire and grips items independently and with both hands', async () => {
     const hero = await createZenithHero(GFX, { name });
     const k = hero.skeleton;
+    // The viewer activates live motion even when the hero is empty-handed.
+    const visible = () => {
+      const meshes = [];
+      hero.group.traverseVisible((o) => { if (o.isMesh) meshes.push(o.name); });
+      return meshes;
+    };
+    const original = visible();
+    hero.setStyle({ attack: 'slash' });
+    assert.deepEqual(visible(), original, 'motion guide must not add its own meshes');
     const wrist = (side) => {
       const key = 'hand' + side;
       return new GFX.Vector3(...k.point(key, k.pivots[k.index.get(key)]));
@@ -64,6 +73,7 @@ for (const name of ZENITH_HEROES) {
       near(katana, 'L', at - katana.secondGrip);
     }
     assert.equal(hero.release(), katana);
+    assert.deepEqual(visible(), original, 'only the hero remains after release');
     hero.hands('fist', { hand: 'L' }).setStyle({ stance: 'boxing', lead: 'R' }).pose({ clip: 'stance' });
     hero.dispose();
   });
