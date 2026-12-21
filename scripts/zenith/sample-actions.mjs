@@ -1,4 +1,4 @@
-// Bake live engine motion and wrist-relative grips at 30 fps for Blender 4.3.
+// Bake live engine motion and wrist-relative grips at 30 fps for Blender.
 import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';

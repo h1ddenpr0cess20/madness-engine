@@ -1,5 +1,5 @@
 """Optional Zenith controls for Blender. Run in the Text Editor to show the Wardrobe sidebar."""
-bl_info = {"name": "Zenith Wardrobe", "author": "Zenith", "version": (1, 0, 0), "blender": (4, 3, 0),
+bl_info = {"name": "Zenith Wardrobe", "author": "Zenith", "version": (1, 0, 0),
            "location": "3D View > Sidebar > Wardrobe", "category": "3D View"}
 
 import bpy
