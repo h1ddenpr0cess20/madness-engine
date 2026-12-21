@@ -174,7 +174,11 @@ function run(k, T, speed, heavy, armed) {
   // The hips ride on whichever leg is down (so its foot stays on the ground), and rise off both between.
   // (Each rise eased in and out, and the hand-over from one leg to the other rounded off: the hips do not jolt at either.)
   const flight = (x) => { x = ((x % 0.5) + 0.5) % 0.5; return Math.sin(Math.PI * Math.max(0, Math.min(1, (x - 0.3) / 0.2))) ** 2; };
-  const down = smax(legHeight(L[0] + 0.12, L[1]), legHeight(R[0] + 0.12, R[1]), 0.02);
+  // The thigh already counters the pelvis lean below. Use its world
+  // angle here, and roll onto the ball of the foot as the heel lifts.
+  const reach = ([thigh, knee, foot]) => legHeight(thigh, knee)
+    + 0.09 * pos(Math.sin(thigh + knee + foot));
+  const down = smax(reach(L), reach(R), 0.055);
   k.move('hips', 0, down - LEG + 0.035 * flight(u), 0.02);
   // Leaning into it from the hips, the pelvis and shoulders turning against each other.
   const twist = Math.sin(ph);
@@ -203,14 +207,16 @@ function run(k, T, speed, heavy, armed) {
 }
 
 function jump(k, t, leap, armed) {
-  const t0 = leap ? 0.18 : 0.24, drive = 0.1, air = leap ? 0.56 : 0.44, land = leap ? 0.36 : 0.3;
+  const t0 = leap ? 0.18 : 0.24, drive = 0.1, air = leap ? 0.56 : 0.44;
   const liftoff = t0 + drive, touchdown = liftoff + air;
   const down = win(t, 0, t0) * (1 - win(t, t0, liftoff));
   // Give the limbs room to unwind before the feet meet the ground.
   // Keep the root trajectory, takeoff and landing times in sync with gameplay.
   const flight = win(t, t0, liftoff + 0.15) * (1 - win(t, touchdown - 0.22, touchdown));
   const arc = Math.sin(Math.max(0, Math.min(1, (t - liftoff) / air)) * Math.PI);
-  const give = win(t, touchdown - 0.04, touchdown + 0.08) * (1 - win(t, touchdown + 0.08, touchdown + land));
+  // Finish absorbing the impact before the clip wraps to standing.
+  const settle = touchdown + (1 - touchdown) * 0.32;
+  const give = win(t, touchdown - 0.04, settle) * (1 - win(t, settle, 1));
   const bent = Math.max(down, give * 0.75);
   k.move('root', 0, (leap ? 0.32 : 0.45) * arc, 0);
   k.move('hips', 0, -drop(1.0 * bent, 1.9 * bent), 0);
@@ -532,7 +538,7 @@ export function moveHuman(k, state = {}, style = {}) {
       break;
     }
     case 'win': {
-      const up = win(t, 0, 0.3);
+      const up = win(t, 0, 0.3) * (state.loop ? 1 - win(t, 0.65, 1) : 1);
       const hop = Math.max(0, Math.sin(Math.min(1, t / 0.5) * Math.PI)) * 0.08;
       k.move('root', 0, hop, 0);
       k.turn('armR', -2.7 * up, 0, -0.25 * up);

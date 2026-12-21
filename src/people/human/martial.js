@@ -359,8 +359,8 @@ function sole(k, S) {
 
 /**
  * Puts the feet on the floor: the hips are moved up or down so the lowest sole is on y = 0, and a foot
- * that is not far off it (under 10 cm: it is meant to be down) has its leg straightened till it is
- * down too, less and less so the higher it is (none past 22 cm), so a lifted foot is left alone.
+ * close to it has its knee straightened toward contact. The correction fades away as the foot
+ * rises (earlier for a lifted thigh), so a kick can leave the floor cleanly.
  */
 export function plant(k, kneeling = false) {
   if (typeof k.compute !== 'function') return;
@@ -377,20 +377,28 @@ export function plant(k, kneeling = false) {
   for (const S of ['L', 'R']) {
     k.compute();
     const h = sole(k, S);
-    if (h < 0.0005 || h > 0.22) continue;
-    const want = h * ease((h - 0.1) / 0.12), shin = k.bone(`shin${S}`).rot, foot = k.bone(`foot${S}`).rot;
+    if (h <= 0 || h >= 0.22) continue;
+    const shin = k.bone(`shin${S}`).rot, foot = k.bone(`foot${S}`).rot;
+    // Release the foot early as the thigh rises into a kick. Pulling a
+    // lifting foot to the floor straightens it just before it folds back.
+    const lift = ease((-k.bone(`thigh${S}`).rot[0] - 0.35) / 0.65);
+    const want = h * ease((h - 0.1 + 0.09 * lift) / (0.12 - 0.03 * lift));
     for (let i = 0; i < 5; i++) {
       k.compute();
       const here = sole(k, S), err = here - want;
-      if (Math.abs(err) < 0.0005) break;
+      if (err <= 0.00001) break;
       // How the sole's height changes with the knee (the foot kept flat as it bends), by trying a little more bend.
       const x0 = shin[0], f0 = foot[0];
       shin[0] = x0 + 0.04; foot[0] = f0 - 0.04; k.compute();
       const slope = (sole(k, S) - here) / 0.04;
-      if (slope < 0.02) { shin[0] = x0; foot[0] = f0; break; }
-      // (Never bent past 2.4, unless it already was: a crouch's knee is not straightened through the floor by the limit.)
-      const x1 = Math.max(0.03, Math.min(Math.max(2.4, x0), x0 - err / slope));
+      // A near-vertical shin has almost no leverage. Dividing by that
+      // slope used to snap a chambered knee straight in a single frame.
+      // Damped least squares fades the correction as leverage disappears.
+      const leverage = Math.max(0, slope);
+      const step = err * leverage / (leverage * leverage + 0.105 ** 2);
+      const x1 = Math.max(Math.min(x0, 0.03), x0 - 0.16 * Math.tanh(step / 0.16));
       shin[0] = x1; foot[0] = f0 + x0 - x1;
+      if (x1 === x0) break;
     }
   }
 }
@@ -585,10 +593,10 @@ export const MOVE_DATA = {
   'sweep-kick': {
     stance: 'horse', from: ['horse', 'taekwondo', 'boxing'], hands: 'fist', pivot: 'R',
     keys: [at(0, {}),
-      at(0.2, { '+thighR': [-0.5, 0, 0], '+shinR': [1.0, 0, 0], '+footR': [-0.5, 0, 0], armL: [-0.6, 0.2, 0.9], foreL: [-0.3, 0, 0], armR: [-0.1, 0, -0.9], '+spine': [0.3, 0, 0] }),
-      at(0.4, { '@spin': [-2.4, 0, 0], '+thighL': [0.1, 0, 1.35], '+shinL': [-1.3, 0, 0], '+thighR': [-1.1, 0, 0], '+shinR': [1.9, 0, 0], '+footR': [-0.5, 0, 0], armL: [-0.1, 0.2, 1.2], foreL: [-0.2, 0, 0], armR: [0.3, 0, -1.2], foreR: [-1.2, 0, 0], '+spine': [0.45, 0, 0] }),
-      at(0.62, { '@spin': [-4.6, 0, 0], '+thighL': [0.1, 0, 1.35], '+shinL': [-1.3, 0, 0], '+thighR': [-1.1, 0, 0], '+shinR': [1.9, 0, 0], '+footR': [-0.5, 0, 0], armL: [-0.1, 0.2, 1.2], foreL: [-0.2, 0, 0], armR: [0.3, 0, -1.2], foreR: [-1.2, 0, 0], '+spine': [0.45, 0, 0] }),
-      at(0.85, { '@spin': [-2 * Math.PI, 0, 0], '+thighR': [-0.5, 0, 0], '+shinR': [1.0, 0, 0] }),
+      at(0.2, { '+thighR': [-0.38, 0, 0], '+shinR': [0.78, 0, 0], '+footR': [-0.5, 0, 0], armL: [-0.6, 0.2, 0.9], foreL: [-0.3, 0, 0], armR: [-0.1, 0, -0.9], '+spine': [0.3, 0, 0] }),
+      at(0.4, { '@spin': [-2.4, 0, 0], '+thighL': [0.25, 0, 0.88], '+shinL': [-1.3, 0, 0], '+thighR': [-0.7, 0, 0], '+shinR': [1.34, 0, 0], '+footR': [-0.5, 0, 0], armL: [-0.1, 0.2, 1.2], foreL: [-0.2, 0, 0], armR: [0.3, 0, -1.2], foreR: [-1.2, 0, 0], '+spine': [0.45, 0, 0] }),
+      at(0.62, { '@spin': [-4.6, 0, 0], '+thighL': [0.25, 0, 0.88], '+shinL': [-1.3, 0, 0], '+thighR': [-0.7, 0, 0], '+shinR': [1.34, 0, 0], '+footR': [-0.5, 0, 0], armL: [-0.1, 0.2, 1.2], foreL: [-0.2, 0, 0], armR: [0.3, 0, -1.2], foreR: [-1.2, 0, 0], '+spine': [0.45, 0, 0] }),
+      at(0.85, { '@spin': [-2 * Math.PI, 0, 0], '+thighR': [-0.38, 0, 0], '+shinR': [0.78, 0, 0] }),
       at(1, { '@spin': [-2 * Math.PI, 0, 0] })],
   },
   // The rising block (jodan uke): the forearm swept up across the front to turn a blow over the head.

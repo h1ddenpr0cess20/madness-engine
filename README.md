@@ -85,7 +85,7 @@ The README describes the project and its main parts. Practical guides, API refer
 - **[API references](docs/reference/)** — Stage, graphics, physics, input, and module imports.
 - **[Generated library catalog](docs/library.md)** — Extracted game-derived assets and their source projects.
 - **[Adding an existing game to the engine](docs/dropping-in.md)** — Integration and migration process.
-- **[People and characters](docs/people.md)** — Human models, clothing, animation, and related systems.
+- **[People and characters](docs/people.md)** — Human models, clothing, animation and the [Solan and Vesper action heroes](docs/people.md#zenith-heroes).
 - **[Weapons](docs/weapons.md)** — Weapon assets and their construction.
 - **[Venue systems](docs/venue.md)** — Venue components and setup.
 
