@@ -1231,22 +1231,40 @@ function paperSky(PAPER) {
 }
 
 /**
- * The shonen fighter (people/shonen): his own figure, cel-shaded and inked, on the human's clips; or, `heroine`, his
- * female counterpart (people/shonen/heroine.js) on the same. Either can be drawn in pencil instead (a sketch on paper,
- * in color or in black and white), the paper hung round the stage while it is.
+ * The shonen fighter (people/shonen): his own figure, cel-shaded and inked, on the human's clips; or another `who` on
+ * the same: `heroine`, his female counterpart (people/shonen/heroine.js), or `xx`, Model XX (people/shonen/model_xx.js),
+ * drawn as manga. Any can be drawn in pencil instead (a sketch on paper, in color or in black and white) or as a manga
+ * panel, the page hung round the stage while it is.
  */
-function shonenItem({ heroine = false } = {}) {
+const SHONEN_FIGURES = {
+  hero: { id: 'people/shonen', name: 'Shonen fighter (anime, training gi)', module: 'people/shonen', load: () => null },
+  heroine: { id: 'people/shonen-heroine', name: 'Shonen heroine (anime, training gi)', module: 'people/shonen/heroine', load: () => import('../../../src/people/shonen/heroine.js') },
+  xx: { id: 'people/model-xx', name: 'Model XX (manga, black gi)', module: 'people/shonen/model_xx', load: () => import('../../../src/people/shonen/model_xx.js') },
+};
+
+/** A manga page round everything: flat black or white. */
+function pageSky(color) {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = color;
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+function shonenItem(who = 'hero') {
+  const { id, name, module, load } = SHONEN_FIGURES[who];
   return {
-    id: heroine ? 'people/shonen-heroine' : 'people/shonen',
+    id,
     category: 'People',
     group: 'people',
-    name: heroine ? 'Shonen heroine (anime, training gi)' : 'Shonen fighter (anime, training gi)',
+    name,
     source: 'people/shonen',
     kind: 'object',
     async build({ stage = null, setSky = null } = {}) {
       const [{ createShonen, SHONEN_HANDS }, figure, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons, { PAPER }] = await Promise.all([
         import('../../../src/people/shonen.js'),
-        heroine ? import('../../../src/people/shonen/heroine.js') : null,
+        load(),
         import('../../../src/people/human.js'),
         import('../../../src/people/human/martial.js'),
         import('../../../src/people/human/dance.js'),
@@ -1254,14 +1272,20 @@ function shonenItem({ heroine = false } = {}) {
         import('../../../src/people/shonen/pencil.js'),
       ]);
       const hero = createShonen(GFX, figure ? { figure } : {});
-      // Drawn in pencil, on paper; in cel, on the viewer's own backdrop again.
-      let paper = null;
-      const drawAs = (mode) => {
+      // Drawn in pencil, on paper; as manga, on a black page or a white one; in cel, on the viewer's own backdrop again.
+      const pages = {};
+      let drawing = hero.drawing;
+      const drawAs = (choice) => {
+        drawing = choice;
+        const mode = choice === 'manga-white' ? 'manga' : choice;
         hero.setDrawing(mode, { pixelRatio: stage?.renderer?.getPixelRatio?.() ?? 1 });
         if (!setSky) return;
-        if (mode === 'cel') setSky(null);
-        else setSky(paper ??= paperSky(PAPER));
+        if (choice === 'cel') setSky(null);
+        else if (choice === 'manga') setSky(pages.black ??= pageSky('#000'));
+        else if (choice === 'manga-white') setSky(pages.white ??= pageSky('#f3f3f3'));
+        else setSky(pages.paper ??= paperSky(PAPER));
       };
+      if (drawing !== 'cel') drawAs(drawing);
       const style = { stance: 'karate', attack: 'punch' };
       hero.setStyle(style);
       const restyle = (k, v) => { style[k] = v; hero.setStyle(style); };
@@ -1297,15 +1321,15 @@ function shonenItem({ heroine = false } = {}) {
       ];
       ui.unshift({
         type: 'select', label: 'Drawing',
-        options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white']],
-        get: () => hero.drawing, set: drawAs,
+        options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white'], ['manga', 'Manga, black page'], ['manga-white', 'Manga, white page']],
+        get: () => drawing, set: drawAs,
       });
       return {
         object: hero.group,
         pose: (s) => hero.pose(s),
         clips,
         ui,
-        info: { Source: heroine ? 'people/shonen/heroine' : 'people/shonen', Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+        info: { Source: module, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
     },
   };
@@ -1557,7 +1581,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem({ heroine: true }), zenithItem('Solan'), zenithItem('Vesper'));
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'));
   items.push(...vehicleItems());
   items.push(...buildingItems());
 

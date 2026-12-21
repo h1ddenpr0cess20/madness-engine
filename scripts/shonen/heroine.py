@@ -220,8 +220,9 @@ def tresses(model):
 
 # ———————————————————————————————————————————————— her proportions
 
-def retarget(model, parts, skeleton):
-    """Move her rest skeleton, meshes, normals and face keys to her proportions, in place (and in Blender)."""
+def retarget(model, parts, skeleton, overall=SCALE, bone_scale=bone_scale):
+    """Move her rest skeleton, meshes, normals and face keys to her proportions, in place (and in Blender). Another
+    figure (model_xx.py) gives its own `overall` scale and `bone_scale`."""
     bones = skeleton['bones']
     names = [b[0] for b in bones]
     parent = {b[0]: b[1] for b in bones}
@@ -235,10 +236,10 @@ def retarget(model, parts, skeleton):
         return False
 
     head_bones = {n for n in names if under(n, 'head')}
-    A = {n: SCALE*np.array(bone_scale(n, head_bones)) for n in names}
+    A = {n: overall*np.array(bone_scale(n, head_bones)) for n in names}
     moved = {}
     for n, p, at in bones:
-        moved[n] = pivot[n]*SCALE if p is None else moved[p] + A[p]*(pivot[n] - pivot[p])
+        moved[n] = pivot[n]*overall if p is None else moved[p] + A[p]*(pivot[n] - pivot[p])
     order = np.array([moved[n] for n in names]), np.array([pivot[n] for n in names]), np.array([A[n] for n in names])
 
     def points(P, I, W):

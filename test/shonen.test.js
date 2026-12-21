@@ -7,6 +7,7 @@ import { moduleSource } from '../src/gfx/shaders/wgsl.js';
 import { programSources } from '../src/gfx/shaders/glsl.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from '../src/people/shonen/data.js';
 import * as HEROINE from '../src/people/shonen/heroine.js';
+import * as MODEL_XX from '../src/people/shonen/model_xx.js';
 import { createMadnessGiantSword, createMadnessSword } from '../src/weapons/index.js';
 
 const heightOf = (hero) => {
@@ -410,7 +411,7 @@ test('his arms and hers stay out of their bodies: what put a hand into a hip, a 
     ['dance', 0, 0.57, { dance: 'cossack' }], ['bow', 0.5, 1.3, { bow: 'deep' }],
     ['stance', 0, 0, { stance: 'seiza' }], ['bow', 0.25, 1.3, { bow: 'zarei' }], ['bow', 0.5, 1.3, { bow: 'zarei' }], ['bow', 0.875, 1.3, { bow: 'zarei' }],
   ];
-  for (const [who, hero] of [['he', createShonen(GFX)], ['she', createShonen(GFX, { figure: HEROINE })]]) {
+  for (const [who, hero] of [['he', createShonen(GFX)], ['she', createShonen(GFX, { figure: HEROINE })], ['Model XX', createShonen(GFX, { figure: MODEL_XX, drawing: 'cel' })]]) {
     for (const [clip, t, time, style] of poses) {
       hero.setStyle({ stance: 'karate', ...style });
       hero.pose({ clip, t, time });
@@ -421,7 +422,7 @@ test('his arms and hers stay out of their bodies: what put a hand into a hip, a 
 });
 
 test('kneeling, the hands are laid down: on the thighs in seiza, on the floor before the knees in the bow, smoothly between', () => {
-  for (const [who, hero] of [['he', createShonen(GFX)], ['she', createShonen(GFX, { figure: HEROINE })]]) {
+  for (const [who, hero] of [['he', createShonen(GFX)], ['she', createShonen(GFX, { figure: HEROINE })], ['Model XX', createShonen(GFX, { figure: MODEL_XX, drawing: 'cel' })]]) {
     const k = hero.skeleton, lowest = () => Math.min(...['L', 'R'].map((S) => {
       let lo = Infinity;
       const p = hero.parts.find((q) => q.name === 'hands'), A = p.position.array, I = p.data.skinIndex;
@@ -461,7 +462,7 @@ test('kneeling, the hands are laid down: on the thighs in seiza, on the floor be
 });
 
 test('drawn in pencil: every surface sketched in its own colors, the line gone over twice, what he holds with him, and back', () => {
-  assert.deepEqual([...SHONEN_DRAWINGS], ['cel', 'pencil', 'pencil-mono']);
+  assert.deepEqual([...SHONEN_DRAWINGS], ['cel', 'pencil', 'pencil-mono', 'manga']);
   const hero = createShonen(GFX);
   const cel = new Map(hero.parts.map((p) => [p, p.mesh.material]));
   const width = new Map(hero.parts.filter((p) => p.line).map((p) => [p, p.line.width]));
@@ -525,4 +526,48 @@ test('the heroine is drawn in pencil as he is, from the start if asked', () => {
   const heroine = createShonen(GFX, { figure: HEROINE, drawing: 'pencil-mono' });
   assert.equal(heroine.drawing, 'pencil-mono');
   for (const p of heroine.parts) assert.ok(p.mesh.material.isShaderMaterial && p.mesh.material.uniforms.uMono.value === 1, `${p.name}: in black and white`);
+});
+
+test('Model XX: his own figure on the same bones, drawn as manga from the start, in his own colors in cel', () => {
+  const him = createShonen(GFX), xx = createShonen(GFX, { figure: MODEL_XX });
+  assert.deepEqual(MODEL_XX.BONES.map((b) => b[0]), BONES.map((b) => b[0]), 'the same bones, by name, in order');
+  assert.equal(xx.drawing, 'manga');
+  assert.equal(xx.group.name, 'model xx');
+  assert.equal(xx.look.eyes, 'sunken');
+  assert.ok(!him.eyes.includes('sunken'), 'the fighter does not have his eyes');
+  assert.ok(xx.parts.some((p) => p.name === 'stitches') && xx.parts.some((p) => p.name === 'pins'));
+  const { lo, hi } = heightOf(xx);
+  assert.ok(Math.abs(lo) < 0.01 && hi > 1.55 && hi < heightOf(him).hi, `he stands on the ground, shorter (${lo}..${hi})`);
+  assert.notEqual(xx.look.gi, him.look.gi);
+  xx.setDrawing('cel');
+  const gi = (h) => h.parts.find((p) => p.data.material === 'gi').mesh.material.color;
+  assert.ok(gi(xx).r < 0.05 && gi(him).r > 0.9, 'a black gi, the fighter\'s still orange');
+});
+
+test('drawn as manga: black, toned and white surfaces, white lines round the dark, written for both backends', () => {
+  const xx = createShonen(GFX, { figure: MODEL_XX });
+  const part = (name) => xx.parts.find((p) => p.name === name);
+  const fill = (name) => part(name).mesh.material.uniforms.uFill.value;
+  assert.deepEqual(['hair', 'gi', 'stitches', 'body', 'belt', 'pins'].map(fill), [0, 0, 0, 1, 2, 2]);
+  assert.equal(part('hair').line.mesh.material.uniforms.uWhite.value, 1);
+  assert.equal(part('body').line.mesh.material.uniforms.uWhite.value, 0);
+  const sword = createMadnessSword(GFX), own = [];
+  (sword.group ?? sword).traverse((o) => { if (o.isMesh) own.push([o, o.material]); });
+  xx.hold(sword);
+  for (const [o] of own) assert.match(o.material.name, /^shonen manga for /);
+  // From one hand to the other, and back to cel: what he holds goes with him and gets its own material back.
+  xx.setDrawing('pencil');
+  for (const [o] of own) assert.match(o.material.name, /^shonen pencil for /);
+  xx.setDrawing('manga', { pixelRatio: 2 });
+  assert.equal(part('gi').mesh.material.uniforms.uPixel.value, 2);
+  const seen = new Set();
+  xx.group.traverse((o) => { if (o.isMesh) seen.add(o.material); });
+  for (const m of seen) {
+    assert.match(moduleSource({ kind: 'custom', output: 'srgb', material: m.id }, m), /@fragment fn fs/);
+    const [vertex] = programSources({ kind: 'custom', output: 'srgb', material: m.id }, m);
+    // (Only a fragment shader is told how its output is encoded: asked in a vertex shader, it does not compile.)
+    assert.ok(!vertex.includes('OUTPUT_SRGB'), `${m.name}: its vertex shader compiles`);
+  }
+  xx.setDrawing('cel');
+  for (const [o, m] of own) assert.equal(o.material, m);
 });

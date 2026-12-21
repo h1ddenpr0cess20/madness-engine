@@ -179,8 +179,8 @@ and trousers use skin weights to follow his movements. The engine does not simul
 
 ### Editing the fighter in Blender
 
-With Blender 4.3 installed as the Python module `bpy` and NumPy available, run the following from the root of the
-repository. Use an empty working directory for the intermediate files.
+With Blender installed as the Python module `bpy` (`pip install bpy`) and NumPy available, run the following from
+the root of the repository. Use an empty working directory for the intermediate files.
 
 ```sh
 python scripts/shonen/export.py work/shonen --from-asset
@@ -221,8 +221,7 @@ color's lightness. `--seed` draws him differently.
 The strokes are real Grease Pencil strokes, baked, on the layers `silhouette`, `hair`, `skin`, `cloth` and
 `hatching` (which multiplies). `--save` writes the scene with the drawing in it, ready to redraw by hand.
 `python scripts/shonen/pencil.py work/shonen [--mono]` only builds the drawing and saves `pencil.blend`.
-Blender 4.2 and 4.3 name Eevee `BLENDER_EEVEE_NEXT`, and the script picks whichever name is present. Rendering
-without a display needs an EGL library (Mesa's, with `EGL_PLATFORM=surfaceless`).
+Rendering without a display needs an EGL library (Mesa's, with `EGL_PLATFORM=surfaceless`).
 
 To redo the underlying sculpt and the hand rig, run the original high-resolution stages in order with the
 same working directory. `sculpt.py` creates the figure, `features.py` adds the initial face and hair, `sew.py`
@@ -266,7 +265,7 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
   expressions follow the clip. Speech uses a timed mouth cycle, and the face keys blend during crossfades.
 - `setInk(v)` scales his ink lines (0 hides them); `createShonen(GFX, { outline })` sets it at the start.
 - `setDrawing(mode, { pixelRatio })` changes how he is drawn (`SHONEN_DRAWINGS`): `cel` (the default), `pencil` or
-  `pencil-mono` ([drawn in pencil](#drawn-in-pencil), below). `hero.drawing` reads it, and
+  `pencil-mono` ([drawn in pencil](#drawn-in-pencil), below), or `manga` ([Model XX](#model-xx-manga)). `hero.drawing` reads it, and
   `createShonen(GFX, { drawing })` sets it at the start.
 - `hold(thing, { hand })` puts a weapon in his hand (`'R'`, the default, or `'L'`): anything `weapons/` builds (its
   `gripBounds` say where its grip is; anything without them throws). It is added to his `group`. His fist closes round the grip
@@ -360,13 +359,52 @@ its joint: narrower shoulders and waist, wider hips, slimmer arms, smaller hands
 her height). Build her, and study her in Blender, as him:
 
 ```sh
-python scripts/shonen/export.py work/heroine --from-asset --figure heroine
+python scripts/shonen/export.py work/heroine --figure heroine
 python scripts/shonen/pose.py work/heroine attack 0.4 1 --attack punch
 python scripts/shonen/render.py work/heroine --file posed.blend --view hero --eyes doe
 ```
 
 The first command writes `src/people/shonen/heroine.js`. The asset viewer lists her under **People** as **Shonen
 heroine (anime, training gi)**, with his controls.
+
+### Model XX (manga)
+
+A third figure, separate from both, made to be drawn as a black-and-white manga panel, in Blender and live: shaggy black hair
+over a pale face, hollow eyes turned up under their lids, stitches down one cheek, a slight build, and black clothes
+with a white sash and wraps. `scripts/shonen/model_xx.py` designs him (his face, the `sunken` eyes, his hair and
+proportions). In the engine he is `createShonen` given his data, and plays everything the fighter does:
+
+```js
+import { createShonen } from 'madness-engine/people';
+import * as MODEL_XX from 'madness-engine/people/shonen/model_xx.js';
+
+const xx = createShonen(GFX, { figure: MODEL_XX });                          // drawn as manga unless `drawing` says
+xx.setDrawing('manga', { pixelRatio: renderer.getPixelRatio() });
+```
+
+`setDrawing('manga')` (`people/shonen/manga.js`) draws any of the three figures so: the dark surfaces solid black with
+broken white lines toward the light, the skin a halftone screen fixed to the page, the shadows feathered, the sash,
+wraps and trim white, and what he holds black, toned or white by its lightness. It is drawn for a black page or a white
+one: the scene's background is the page. `setLook` colors do not show in it, and it has no loose hairs or cast
+shadows, which only the Blender drawing has. The asset viewer lists him under **People** as **Model XX (manga, black
+gi)**, and offers **Manga, black page** and **Manga, white page** under **Drawing** for all three.
+
+To rebuild him and ink him in Blender:
+
+```sh
+python scripts/shonen/export.py work/model-xx --figure model_xx
+python scripts/shonen/pose.py work/model-xx idle 0 0.4 --figure model_xx
+python scripts/shonen/render.py work/model-xx --file posed.blend --look manga --eyes sunken --view upturned --save panel.blend
+```
+
+`--look manga` (`manga.py`) fills everything dark with solid black, on a black page (`--page white` for a white one),
+and the skin with a halftone screen. The rest is Grease Pencil strokes, on a layer each: `feathering`, the shadows in
+strokes that close to black and are drawn out to points toward the light; `ink`, the black lines round what is pale;
+`scratches`, broken white lines where a dark form's edge catches the light; and `strays`, loose hairs. `--save` keeps
+them in the scene to redraw by hand. `--seed` inks him differently. The strokes are laid for the view they are drawn
+from, so draw each view anew.
+
+The first command writes `src/people/shonen/model_xx.js` and, in the work directory, his rigged `fighter.blend`.
 
 ## Zenith heroes
 
@@ -485,7 +523,7 @@ simulation remains in Blender.
 ### Source and bake
 
 The checked-in modules are ready to use. Rebuilding requires the external
-Zenith Blender kit (the builder, data, and exporter) and Blender 4.3.
+Zenith Blender kit (the builder, data, and exporter) and Blender.
 Use one Blender version for both the .zen export and shape sampling so
 evaluated vertices have the same order. Keep the generated scenes in a
 separate SCENES folder.
@@ -1103,6 +1141,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
 | `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |
 | `people/shonen/pencil.js` | The pencil sketch's materials (`setDrawing`): wash, hatching, contours, lines. |
+| `people/shonen/manga.js` | The manga panel's materials (`setDrawing('manga')`): blacks, screentone, feathering, lines. |
+| `people/shonen/model_xx.js` | Model XX's data (generated). |
 | `people/shonen/grip.js` | How he holds: the fist round a grip, each finger's curl to it, his arm's reach. |
 | `people/shonen/data.js` | His baked parts, skeleton and weights (generated by `scripts/shonen/export.py`). |
 | `people/shonen/heroine.js` | The heroine's, his female counterpart's (`export.py --figure heroine`), for `createShonen`'s `figure`. |

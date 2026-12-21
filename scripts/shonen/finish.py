@@ -1,5 +1,7 @@
 """Game mesh, articulated on the heat-weighted sculpt and its hand rig."""
 
+import importlib
+
 import numpy as np
 
 from mane import mane
@@ -39,20 +41,20 @@ def anatomy(model, p):
 
 
 def build(skeleton, source, who='hero'):
-    """Build `who` ('hero', or 'heroine' to his design with her face, hair and figure: heroine.py)."""
-    heroine = who == 'heroine'
-    if heroine:
-        import heroine as her
-        her.configure()
+    """Build `who`: 'hero', or another figure to his design with its own face, hair and proportions ('heroine':
+    heroine.py, 'model_xx': model_xx.py)."""
+    other = None if who == 'hero' else importlib.import_module(who)
+    if other:
+        other.configure()
     model = Model(skeleton)
     anatomy(model, source)
     portrait(model)
-    (her.tresses if heroine else mane)(model)
+    (other.tresses if other else mane)(model)
     jacket(model)
     sleeves(model)
     trousers(model)
     sash(model)
     parts = model.finish(expression)
-    if heroine:
-        her.retarget(model, parts, skeleton)
+    if other:
+        other.retarget(model, parts, skeleton)
     return parts

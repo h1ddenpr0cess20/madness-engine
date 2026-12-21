@@ -1,4 +1,4 @@
-"""Blender 4.3. Export evaluated Zenith wardrobe parts, fit keys and visibility tables.
+"""Export evaluated Zenith wardrobe parts, fit keys and visibility tables.
 blender -b -P export_wardrobe.py -- Solan-Wardrobe.blend /path/to/madness-engine/src/people/zenith
 """
 import sys, base64, gzip, json, itertools, ast

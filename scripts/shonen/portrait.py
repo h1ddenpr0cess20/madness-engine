@@ -127,6 +127,27 @@ EYE_STYLES = {
         ticks=[[(42, 1529.8, .55), (41.6, 1528, .3), (41.2, 1526.4, .05)],
                [(51, 1531.6, .55), (51.6, 1530, .3), (52.2, 1528.4, .05)]],
     ),
+    # Wide and hollow, tall in the middle and drawn down to a point at the nose, the upper line heavy, lashes raked off
+    # the outer corner and a bag under the eye: Model XX's.
+    'sunken': dict(
+        lids=[(12, 1537, 1538), (15, 1534.5, 1547), (20, 1531.5, 1556), (28, 1528.5, 1562.5), (37, 1527.2, 1565.5),
+              (46, 1528, 1565.5), (54, 1531, 1562.5), (60, 1536, 1557), (64, 1542, 1550), (65.5, 1545.5, 1546.5)],
+        iris=(38, 1548),
+        upper=[(10, 1534.5, .08), (13, 1541, 1.0), (16, 1549.5, 1.7), (21, 1558, 2.4), (28, 1564.3, 2.9),
+               (37, 1567.4, 3.2), (46, 1567.4, 3.4), (54, 1564.6, 3.5), (60, 1559.4, 3.3), (65, 1551.5, 2.4),
+               (69.5, 1547.5, .08)],
+        corner=[(62, 1557, .3), (66, 1547.5, 1.9), (64, 1541, 1.1), (59, 1534.5, .06)],
+        lower=[(20, 1531, .05), (31, 1527.3, .7), (44, 1527, .95), (54, 1530.4, .9), (61, 1536.4, .08)],
+        crease=[(17, 1558, .06), (28, 1569.5, .55), (44, 1573, .6), (57, 1570, .05)],
+        under=[(22, 1524.5, .06), (34, 1520.8, .6), (47, 1521.4, .6), (57, 1525.5, .06)],
+        lashes=[[(53, 1566, 1.3), (58, 1570.5, .7), (63, 1573, .06)],
+                [(59, 1562, 1.4), (65, 1565, .8), (71, 1565.8, .06)],
+                [(64, 1554.5, 1.3), (70, 1556, .7), (75.5, 1555, .06)]],
+        ticks=[[(36, 1527, .6), (35.4, 1524.4, .3), (34.6, 1522.8, .05)],
+               [(45, 1527, .65), (45.4, 1524.2, .35), (45.6, 1522.6, .05)],
+               [(53, 1530, .65), (54.6, 1527.4, .35), (55.8, 1526, .05)],
+               [(59, 1535, .6), (61.4, 1533, .3), (63, 1532.2, .05)]],
+    ),
     # Big and soft, the top of the opening arched high, the upper line thickening out to a lifted wing with three
     # long lashes swept off the outer corner and two short ones under the eye.
     'doe': dict(
@@ -147,9 +168,10 @@ EYE_STYLES = {
     ),
 }
 EYES = ('bright', *EYE_STYLES)
-# Who the face is drawn for (heroine.py sets hers): the brows ('hero' or 'heroine'), and the eye shapes in order,
-# the first his default. The brows and the cheek lines are drawn with the bright eye.
-FACE = dict(brows='hero', eyes=EYES)
+# Who the face is drawn for (heroine.py and model_xx.py set theirs): the brows ('hero', 'heroine' or 'model_xx'), and
+# the eye shapes in order, the first his default. The brows and the cheek lines are drawn with the bright eye.
+# ('sunken' is Model XX's alone: model_xx.py.)
+FACE = dict(brows='hero', eyes=tuple(e for e in EYES if e != 'sunken'))
 
 
 def eye_style(name):
@@ -200,7 +222,10 @@ def eye(model, s, side, style=None):
           (55, 1568.2, .06)], 'umber', 'lid crease')
     line([(33, 1526.8, .07), (45, 1526, .48), (53, 1528, .07)], 'umber', 'lid crease')
     b = 'brow'+side
-    if FACE['brows'] == 'heroine':
+    if FACE['brows'] == 'model_xx':
+        # Model XX's: thin, short and level, a little raised at the nose, so the stare is blank and not a frown.
+        line([(15, 1573, .1), (23, 1575.5, 1.5), (36, 1577, 1.55), (50, 1575.5, 1.0), (60, 1571.5, .06)], group=b)
+    elif FACE['brows'] == 'heroine':
         # Hers: fine, long and arched high over the eye.
         line([(12, 1571, .12), (20, 1575.5, 1.35), (33, 1581, 1.65), (46, 1583, 1.4), (58, 1580.5, .95),
               (67, 1575.5, .06)], group=b)
@@ -285,10 +310,11 @@ def mouth(model):
     u = np.linspace(-1, 1, 33)[:, None]
     t = np.array([0, .5, 1])
     x = 24*u
+    smile = FACE.get('smile', 1)  # (how far its corners turn up, of the fighter's smirk)
     for name, material, half, lift in [('mouth', 'ink', 1.15, 1.8), ('teethUp', 'teeth', .24, 1.4),
                                        ('teethLow', 'teeth', .23, 1.35), ('tongue', 'tongue', .28, 1.31)]:
         edge = np.maximum(.055, (1-u**2)**.6)
-        y = 1469 + 4*u*u + 1.7*u*u*u + half*edge*(2*t-1)
+        y = 1469 + smile*4*u*u + smile*1.7*u*u*u + half*edge*(2*t-1)
         z = surface(x, y)+lift
         face = xyz(x, y, z)
         mesh = np.concatenate([face, face[:, ::-1] - [0, 0, 1.9]], axis=1)
