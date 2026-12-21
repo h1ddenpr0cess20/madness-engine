@@ -13,6 +13,7 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Morningstar](#morningstar)
 - [Named weapon families](#named-weapon-families)
 - [Default finishes](#default-finishes)
+- [Giant Madness Sword](#giant-madness-sword)
 - [Krystal sword and dagger](#krystal-sword-and-dagger)
 - [Wizard staff](#wizard-staff)
 - [Baseball bat](#baseball-bat)
@@ -212,6 +213,30 @@ hilt metal with a black wrap. Krystal Sword and Dagger default to platinum
 metal with their independently customizable blue-charcoal leather and
 ice-blue thread. These remain factory defaults; callers can override the
 metals, leather and thread independently.
+
+## Giant Madness Sword
+
+`createMadnessGiantSword(GFX, options)` is the Madness Greatsword grown into an anime hero's giant sword, taller than
+he is: the whole greatsword made `GIANT_SCALE` (1.5) times larger (blade, swept guard, banded grip and glass marble),
+its blade first made broader and thicker for its length (`GIANT_SWORD_SPEC`), so that it is a slab of steel, and its
+grip thinner (37 mm across once grown, where the greatsword's grown would be 51: still one a hand closes round).
+It is finished in mirror chrome, blade and hilt, its grip wrapped in the marble's own color (the terracotta of its
+spark, `SPARK.color`); the metals and grip take any of the usual options.
+
+| | Overall | Blade | Blade width | Blade thickness | Grip | Guard span |
+|---|---|---|---|---|---|---|
+| Madness Greatsword | 1.524 m | 1.180 m | 88 mm | 5 mm | 280 mm | 220 mm |
+| Giant Madness Sword | 2.286 m | 1.770 m | 225 mm | 21 mm | 420 mm | 330 mm |
+
+Everything it reports of itself is at its own size (its `gripBounds`, `dimensions`, reach and handling: two-handed,
+long), so a hand holds it by its grip as it holds any other weapon. The asset viewer lists it in the **Madness Set**.
+
+```js
+import { createMadnessGiantSword } from 'madness-engine/weapons';
+
+const sword = createMadnessGiantSword(GFX);
+hero.hold(sword);
+```
 
 ## Krystal sword and dagger
 

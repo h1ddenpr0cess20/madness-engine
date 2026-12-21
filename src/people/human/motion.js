@@ -292,14 +292,15 @@ const SWINGS = {
     [0.92, READY_R],
     [1, READY_R],
   ],
-  // A straight right: the hip and shoulder turning through it.
+  // A straight right, from a guard with the fists up by the chin and the elbows in: the hip and shoulder
+  // turning through it, the fist turning over palm down as the arm straightens, the left drawn back to the cheek.
   punch: [
-    [0, { armR: [-0.35, 0, 0.2], foreR: [-1.9, 0.4, 0], armL: [-0.45, 0, -0.2], foreL: [-1.9, -0.4, 0] }],
-    [0.22, { chest: [0, -0.4, 0], armR: [-0.15, 0, 0.1], foreR: [-2.0, 0.4, 0], armL: [-0.5, 0, -0.2], foreL: [-1.9, -0.4, 0] }],
-    [0.34, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.45, 0, 0.4], foreR: [-0.08, 0.6, 0], armL: [-0.3, 0, -0.1], foreL: [-1.9, -0.4, 0] }],
-    [0.48, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.45, 0, 0.4], foreR: [-0.08, 0.6, 0], armL: [-0.3, 0, -0.1], foreL: [-1.9, -0.4, 0] }],
-    [0.9, { armR: [-0.35, 0, 0.2], foreR: [-1.9, 0.4, 0], armL: [-0.45, 0, -0.2], foreL: [-1.9, -0.4, 0] }],
-    [1, { armR: [-0.35, 0, 0.2], foreR: [-1.9, 0.4, 0], armL: [-0.45, 0, -0.2], foreL: [-1.9, -0.4, 0] }],
+    [0, { armR: [-0.82, 0.3, 0.42], foreR: [-2.12, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
+    [0.22, { chest: [0, -0.4, 0], armR: [-0.71, 0.3, 0.42], foreR: [-2.19, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
+    [0.34, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.56, -0.14, -0.49], foreR: [0.3, 1.42, 0], armL: [-1.16, -0.51, 0.15], foreL: [-1.75, -0.8, 0] }],
+    [0.48, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.56, -0.14, -0.49], foreR: [0.3, 1.42, 0], armL: [-1.16, -0.51, 0.15], foreL: [-1.75, -0.8, 0] }],
+    [0.9, { armR: [-0.82, 0.3, 0.42], foreR: [-2.12, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
+    [1, { armR: [-0.82, 0.3, 0.42], foreR: [-2.12, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
   ],
   // Both hands drawn in to the chest, then pushed out.
   shove: [

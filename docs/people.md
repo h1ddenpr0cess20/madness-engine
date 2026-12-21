@@ -20,6 +20,7 @@ by casting rays onto that body.
 - [The woman](#the-woman)
 - [Scale and proportions](#scale-and-proportions)
 - [The robot](#the-robot)
+- [The shonen fighter](#the-shonen-fighter)
 - [Zenith heroes](#zenith-heroes)
 - [Use](#use)
 - [Dressing](#dressing)
@@ -168,6 +169,204 @@ Gear (`ROBOT_GEAR`, `createRobot(GFX, { gear, number })` or `bot.setGear(name, {
 const lineman = createRobot(GFX, { build: 'heavy', gear: 'football', number: 99, color: '#b3202a', accent: '#ffffff' });
 const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215', frame: 'silver', accent: '#ffd21f' });
 ```
+
+## The shonen fighter
+
+`createShonen(GFX, options)` creates a cel-shaded martial artist in an orange crossover gi with a navy
+undershirt, tied sash and trousers gathered into boots. He stands about 1.78 m tall including his hair.
+His 66-bone rig uses the human's bone names, so he can play all the human clips. The sleeves, sash ends
+and trousers use skin weights to follow his movements. The engine does not simulate collisions between garments.
+
+### Editing the fighter in Blender
+
+With Blender 4.3 installed as the Python module `bpy` and NumPy available, run the following from the root of the
+repository. Use an empty working directory for the intermediate files.
+
+```sh
+python scripts/shonen/export.py work/shonen --from-asset
+python scripts/shonen/pose.py work/shonen stance 0.35 0.6 --stance karate
+python scripts/shonen/render.py work/shonen --file posed.blend --view hero
+```
+
+The first command reuses the sculpted hands, finger axes and skeleton in the existing game asset. It builds
+`fighter.blend` with editable vertex groups, an armature modifier on each part, UVs, materials and facial shape
+keys. It writes `fighter.npz` and `bones.json` for the pose script and regenerates `src/people/shonen/data.js`.
+The pose script makes a static Blender study of the selected skeletal pose. The viewer also applies the animated
+face keys and weapon grip solver.
+
+Edit the Blender sources before regenerating. `model.py` builds the meshes and weights. `finish.py` fits the
+arms to the sculpted hands. `portrait.py` defines the face, eyelids, ears and mouth. `mane.py` builds the layered
+locks, cap and glints. `uniform.py` defines the jacket, sash, embroidery, trousers, wraps and footwear.
+`export.py` packs the positions and indices at 16 bits, normals and weights at 8 bits and the face keys as
+signed 16-bit displacements. Each key is stored only on the parts it changes.
+
+#### The Grease Pencil sketch
+
+`render.py --look pencil` draws him as a loose pencil sketch in Grease Pencil, on paper:
+
+```sh
+python scripts/shonen/render.py work/shonen --file posed.blend --look pencil
+python scripts/shonen/render.py work/shonen --file posed.blend --look pencil --mono --save sketch.blend
+```
+
+Line Art finds his lines: the outer silhouette, and each form's contour, creases, material borders and
+intersections. `pencil.py` then redraws every line by hand. It breaks lines at their corners and into short
+strokes, draws each one in two to four offset, wavering passes that overshoot their ends, and gives each stroke
+pressure that tapers off at the end. The shadows the key light casts, and the forms turned away from it, get short
+parallel hatching strokes, found by casting rays from the camera. The deepest shadows are cross-hatched. His skin
+is hatched lightly and in one direction only. The strokes carry a graphite grain, and the color is a wash with the
+paper's grain showing through. `--mono` draws him in black and white: graphite lines and a gray wash set by each
+color's lightness. `--seed` draws him differently.
+
+The strokes are real Grease Pencil strokes, baked, on the layers `silhouette`, `hair`, `skin`, `cloth` and
+`hatching` (which multiplies). `--save` writes the scene with the drawing in it, ready to redraw by hand.
+`python scripts/shonen/pencil.py work/shonen [--mono]` only builds the drawing and saves `pencil.blend`.
+Blender 4.2 and 4.3 name Eevee `BLENDER_EEVEE_NEXT`, and the script picks whichever name is present. Rendering
+without a display needs an EGL library (Mesa's, with `EGL_PLATFORM=surfaceless`).
+
+To redo the underlying sculpt and the hand rig, run the original high-resolution stages in order with the
+same working directory. `sculpt.py` creates the figure, `features.py` adds the initial face and hair, `sew.py`
+and `trim.py` fit the pattern study, and `rig.py` generates the skeleton and bone heat weights. Then run
+`export.py` without `--from-asset` to take the hands and skeleton from that new sculpt. The final game meshes
+for the face, hair and uniform are authored in the last stage.
+
+### Posing and appearance
+
+`SHONEN_PALETTE` defines the linear colors and shadow tints for the cel shader. Each fighter owns its materials.
+Use `setLook` to change individual colors in sRGB. The roots and highlights follow the hair color.
+The two eyes share an iris map, leaving the pupils and whites unchanged when the iris changes.
+
+```js
+import { createShonen } from 'madness-engine/people';
+
+const hero = createShonen(GFX);
+scene.add(hero.group);
+hero.setLook({ hair: '#862733', iris: '#11cccc', gi: '#fbecc6', pants: '#fbecc6', belt: '#196c81', emblem: '#571324' });
+hero.setStyle({ stance: 'karate', attack: 'jab' });
+// every frame, the human's states:
+hero.pose({ clip: 'stance', t, time });
+hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix });   // crossfade
+```
+
+- `pose(state)` takes the human's states (`clip`, `t`, `time`; `from` and `mix` to crossfade from another state;
+  `stance` and `attack` to override the style for this state).
+- `setStyle({ stance, attack, dance, bow, hands })`: his fighting style for the clips (`STANCES`, `MOVES`, `DANCES`,
+  `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist`, `open` or `flat`) to hold his hands so whatever the
+  clip. By default they make fists in a stance or an attack, lie flat kneeling (in `seiza` and the `zarei` bow) and
+  hang relaxed otherwise. Each finger curls about its own axis (`people/shonen/hands.js`).
+- `setLook(patch)` accepts `hair`, `iris`, `skin`, `gi`, `pants`, `belt`, `gold` (trim), `emblem` (chest and back
+  crests), `wraps` and `midnight` (base layer), and `eyes`, the shape of his eyes (`SHONEN_EYES`): `bright` (the
+  default: broad, arched and open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded, drooping
+  outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged), `bold` (a
+  thick flat line with lashes standing off it) or `doe` (big and soft, a lifted wing with long lashes swept off the
+  outer corner: the heroine's default). Each shape has its own opening, eyeball, lash lines, lid crease and
+  blink (`EYE_STYLES` in `portrait.py`), and only the chosen shape is drawn and posed. Read the current colors and
+  eye shape from `hero.look`, or supply `{ look }` when creating the fighter.
+- `expression` in `setStyle` or a pose state accepts `auto`, `smirk`, `focused`, `shout` or `closed`. Automatic
+  expressions follow the clip. Speech uses a timed mouth cycle, and the face keys blend during crossfades.
+- `setInk(v)` scales his ink lines (0 hides them); `createShonen(GFX, { outline })` sets it at the start.
+- `setDrawing(mode, { pixelRatio })` changes how he is drawn (`SHONEN_DRAWINGS`): `cel` (the default), `pencil` or
+  `pencil-mono` ([drawn in pencil](#drawn-in-pencil), below). `hero.drawing` reads it, and
+  `createShonen(GFX, { drawing })` sets it at the start.
+- `hold(thing, { hand })` puts a weapon in his hand (`'R'`, the default, or `'L'`): anything `weapons/` builds (its
+  `gripBounds` say where its grip is; anything without them throws). It is added to his `group`. His fist closes round the grip
+  as it is, each finger curled until it meets it and the thumb laid over them (`people/shonen/grip.js`), and the
+  weapon is carried by the hand from then on. `release(hand)` lets it go (both hands with no argument), `held(hand)`
+  says what he holds.
+- `group`, `skeleton` and `parts` (each `{ name, mesh, line }`) are there to place, read or recolor him.
+
+His arms are kept out of his body, his gi, its collar, the sash and his trousers in every clip, as the human's are
+([arms clear of the body](#arms-clear-of-the-body)): measured off his own rest meshes, down to each finger (his
+curled fingers reach past his palm), up to the root of his neck (an arm crossing his chest meets the gi's high
+collar) and down each shin as well as each thigh (his trousers bag out below the knee, where a hand is laid on the
+floor in the kneeling bow). An arm the turn at the shoulder cannot clear, and would leave further in, is left where
+the clip has it. Kneeling, his hands are not turned away but laid on what they rest on (below), on his thighs where
+his own trousers stand over them as he sits (measured once, posing him so).
+
+A weapon made for two hands (a greatsword, a staff, the giant Madness sword) takes his other hand too, as the human
+does: in a stance made for both (`kendo`, `hasso`, `jodan`, `batter`) and in an attack, from its start to its end,
+the other fist closes on the grip below the first, the arm reaching there by its own two bones, and in a stance the
+grip is drawn to the middle of his chest with the blade turned straight ahead. In any other stance it stays in one
+hand. A weapon held in his left hand frees his right, and one for two hands frees the other.
+
+```js
+import { createMadnessGiantSword } from 'madness-engine/weapons';
+
+const sword = createMadnessGiantSword(GFX);
+hero.hold(sword);                    // in his group, placed by his hand from now on
+hero.setStyle({ stance: 'kendo', attack: 'slash' });
+```
+
+### Drawn in pencil
+
+`setDrawing('pencil')` draws him live as the Blender renders' pencil sketch is drawn (`people/shonen/pencil.js`), in
+the game and the asset viewer alike. `setDrawing('pencil-mono')` draws the same sketch in black and white, each color
+as the gray a pencil gives it by its lightness:
+
+- Each surface is a wash of its own color on warm paper. It splits loosely into two tones where it turns from the
+  light, with the paper's tooth showing through. A recolor with `setLook` shows in the sketch too.
+- Where a surface turns away from the light it is hatched in short parallel strokes. Each stroke has its own
+  length and weight and tapers at its ends, and the strokes thin out toward the light. The deepest shadow is
+  cross-hatched. His skin is hatched lightly, one way only.
+- His ink shell is drawn twice in graphite, heavier than the cel's ink, each pass wavering a little off the other
+  and broken by the grain. Inside the outline, a line a couple of pixels wide follows wherever a form turns from the
+  eye: an arm before his body, a fold of the gi.
+- Six times a second the whole drawing is redrawn a little differently, so it boils as a hand-drawn film does.
+- The light comes from the drawer's side, high on the left, however he is turned, as a drawing's does.
+- What he holds is sketched with him, in its own colors, and gets its own materials back when he puts it down or
+  returns to cel.
+
+Pass the renderer's `getPixelRatio()` as `pixelRatio`, so the strokes and the grain are the same size on every
+screen. The shaders are written for both backends, GLSL for WebGL 2 and WGSL for WebGPU.
+
+```js
+import { createShonen, SHONEN_DRAWINGS } from 'madness-engine/people';
+
+const hero = createShonen(GFX, { drawing: 'pencil' });
+hero.setDrawing('pencil-mono', { pixelRatio: renderer.getPixelRatio() });
+```
+
+The asset viewer lists him under **People** as **Shonen fighter (anime, training gi)**, with the drawing, attack,
+stance, dance, bow, hand pose, weapon, expression, eye shape, color and ink controls. **Drawing** chooses **Cel
+(inked)**, **Pencil sketch** or **Pencil, black and white**, and hangs a sheet of paper round the stage while he is
+drawn in pencil. `render.py --eyes` renders any eye shape
+in Blender.
+A weapon for two hands puts him in `kendo` from his fists' stance, and its attacks in place of the unarmed ones.
+
+### The heroine
+
+His female counterpart is built by the same pipeline from his design, and drawn, posed and dressed by the same
+`createShonen`, given her data as its `figure`:
+
+```js
+import { createShonen } from 'madness-engine/people';
+import * as HEROINE from 'madness-engine/people/shonen/heroine.js';
+
+const heroine = createShonen(GFX, { figure: HEROINE });
+heroine.setStyle({ stance: 'boxing', attack: 'cross' });
+```
+
+She stands about 1.62 m with her hair, has his 66 bones by name at her own joints, and plays every clip, stance,
+move, dance and bow he does, and holds what he holds. She has her own face (a narrower jaw and a smaller chin, fine
+arched brows), the `doe` eyes by default (any of his shapes can be set with `setLook({ eyes })`; `heroine.eyes`
+lists them, hers first), a bust under the gi, and her hair combed back to a high ponytail tied with a band, a fringe
+swept across the brow from a side part, and long locks framing her face. The tail turns with her head where it is
+tied and with her chest at its tip. Her colors are his to start, changed as his are.
+
+`scripts/shonen/heroine.py` draws her: `configure` sets the face, eyes and bust in the modules she shares with him,
+`tresses` builds her hair, and `retarget` then moves her rest skeleton and every vertex, normal and face key to her
+proportions together, bone by bone through the skin weights (her scale, 0.94 of his, and each bone's own scale about
+its joint: narrower shoulders and waist, wider hips, slimmer arms, smaller hands and feet, a head a little large for
+her height). Build her, and study her in Blender, as him:
+
+```sh
+python scripts/shonen/export.py work/heroine --from-asset --figure heroine
+python scripts/shonen/pose.py work/heroine attack 0.4 1 --attack punch
+python scripts/shonen/render.py work/heroine --file posed.blend --view hero --eyes doe
+```
+
+The first command writes `src/people/shonen/heroine.js`. The asset viewer lists her under **People** as **Shonen
+heroine (anime, training gi)**, with his controls.
 
 ## Zenith heroes
 
@@ -840,6 +1039,17 @@ taken in both hands from the guards that call for it.
 the thighs), `deep` (the formal bow, lower and held longer), `salute` (the fist in the palm at the chest, a nod)
 and `zarei` (the kneeling bow, from seiza, the hands laid on the floor).
 
+Kneeling, the hands are put where they rest rather than posed by turns and left to fall where they may: in `seiza`
+palm down on the thighs, most of the way to the knee, the fingers turned in a little and the elbows out by the
+sides; in `zarei` they leave the thighs, go up over the knees and come down flat on the floor before them, the
+fingers turned in to make a triangle, the elbows out past the thighs, and come back the same way. Each arm reaches
+its hand by its own two bones, worked out exactly (the elbow bending only as an elbow does, out toward a point
+beside him; half of the hand's turn over taken by the forearm, half at the wrist), so the arms move smoothly however
+the hand moves. The hand is then let down until the lowest of its heel, its thumb and its fingertips is just on
+the floor, or on the thigh. How high the thigh stands, with what is worn on it, a figure can give in its style
+(`lap`: over the line from the hip to the knee where the knuckles lie; `thigh`: that height a tenth of the way down
+the thigh at a time, as the shonen does from his trousers); a human is taken to be 0.1 m.
+
 **Dances** (`DANCES`, `style.dance` or `state.dance`, the `dance` clip):
 
 - On the floor: `disco` (the full strut: the right hand thrown up high to the sky and slung down across to the
@@ -890,6 +1100,12 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/motion.js` | The clips. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
+| `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
+| `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |
+| `people/shonen/pencil.js` | The pencil sketch's materials (`setDrawing`): wash, hatching, contours, lines. |
+| `people/shonen/grip.js` | How he holds: the fist round a grip, each finger's curl to it, his arm's reach. |
+| `people/shonen/data.js` | His baked parts, skeleton and weights (generated by `scripts/shonen/export.py`). |
+| `people/shonen/heroine.js` | The heroine's, his female counterpart's (`export.py --figure heroine`), for `createShonen`'s `figure`. |
 
 The asset viewer lists him, and her (**Human, female**), under **People**, with his wardrobe, colors,
 what each hand holds (**Holds**: a weapon, a staff, the book open or shut, a hero, a planet or a coin; **Left

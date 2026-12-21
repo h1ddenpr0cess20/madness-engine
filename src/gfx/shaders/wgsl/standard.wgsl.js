@@ -125,6 +125,16 @@ fn subsurfaceScatter(L: vec3f, lightColor: vec3f, N: vec3f, albedo: vec3f) -> ve
 }
 #endif
 
+#ifdef USE_TOON
+// Cel shading, as anime is drawn: a light falls on the form or it does not, in two flat tones split where the form
+// turns from it (and where a shadow falls), the edge a little soft; the shadow side is the color darkened by its own
+// tint (skin to a warm rose, not to grey), not the light's falloff.
+fn toonDirect(L: vec3f, lightColor: vec3f, shadow: f32, N: vec3f, albedo: vec3f) {
+  let lit = smoothstep(u_draw.toonThreshold - u_draw.toonSoft, u_draw.toonThreshold + u_draw.toonSoft, dot(N, L)) * smoothstep(0.3, 0.7, shadow);
+  directDiffuse += lightColor * albedo * RECIPROCAL_PI * 0.9 * mix(u_draw.toonShade, vec3f(1.0), lit);
+}
+#endif
+
 #ifdef USE_ENVMAP
 fn getIBLIrradiance(normal: vec3f) -> vec3f {
   let worldNormal = transformNormalByInverseViewMatrix(normal, u_frame.viewMatrix);
@@ -140,6 +150,35 @@ fn getIBLRadiance(viewDir: vec3f, normal: vec3f, roughness: f32) -> vec3f {
   return envMapColor.rgb * u_draw.envMapIntensity;
 }
 #endif
+// What a shiny surface reflects of the light all round as the lights have it (over any environment map's): the ambient
+// everywhere, and each hemisphere light's sky above its horizon and its ground below (the step whose irradiance falls
+// off as the hemisphere light's does), the horizon sharp in a mirror and softer as the surface roughens; and the ground
+// below the horizon lit by the lights from above as well (the hemisphere's ground is only what the ground throws back
+// of the sky), as much of each as falls on level ground, given back as a common ground gives it (a fifth). As radiance:
+// the irradiance a whole sky of it would give, over pi. (The diffuse has always taken the light all round; without it
+// in the reflections too a metal, which has no diffuse color, was black but for its highlights and whatever bright the
+// map had.)
+fn getLightsRadiance(viewDir: vec3f, normal: vec3f, roughness: f32) -> vec3f {
+  var reflectVec = reflect(-viewDir, normal);
+  reflectVec = normalize(mix(reflectVec, normal, pow4(roughness)));
+  var radiance = u_frame.ambientLightColor;
+  let edge = mix(0.04, 1.0, roughness);
+  #if NUM_HEMI_LIGHTS > 0
+  for (var i = 0; i < NUM_HEMI_LIGHTS; i++) {
+    let above = smoothstep(-edge, edge, dot(reflectVec, u_frame.hemiLightDirection[i].xyz));
+    radiance += mix(u_frame.hemiLightGroundColor[i].xyz, u_frame.hemiLightSkyColor[i].xyz, above);
+  }
+  #endif
+  #if NUM_DIR_LIGHTS > 0
+  let up = normalize((u_frame.viewMatrix * vec4f(0.0, 1.0, 0.0, 0.0)).xyz);
+  var sunlit = vec3f(0.0);
+  for (var i = 0; i < NUM_DIR_LIGHTS; i++) {
+    sunlit += u_frame.dirLightColor[i].xyz * saturate1(dot(u_frame.dirLightDirection[i].xyz, up));
+  }
+  radiance += 0.2 * sunlit * (1.0 - smoothstep(-edge, edge, dot(reflectVec, up)));
+  #endif
+  return radiance * RECIPROCAL_PI;
+}
 #if NUM_POINT_LIGHTS > 0
 fn getDistanceAttenuation(lightDistance: f32, cutoffDistance: f32, decayExponent: f32) -> f32 {
   var distanceFalloff = 1.0 / max(pow(lightDistance, decayExponent), 0.01);
@@ -341,7 +380,11 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
     let lightDistance = length(lVector);
     var lightColor = u_frame.pointLightColor[i].xyz;
     lightColor *= getDistanceAttenuation(lightDistance, u_frame.pointLightPosition[i].w, u_frame.pointLightColor[i].w);
+    #ifdef USE_TOON
+    toonDirect(lightDirection, lightColor, 1.0, geometryNormal, material.diffuseContribution);
+    #else
     RE_Direct_Physical(lightDirection, lightColor, geometryNormal, geometryViewDir, geometryClearcoatNormal, material);
+    #endif
     #ifdef USE_SUBSURFACE
     directDiffuse += subsurfaceScatter(lightDirection, lightColor, nonPerturbedNormal, material.diffuseContribution);
     #endif
@@ -357,10 +400,19 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   #if NUM_DIR_LIGHTS > 0
   for (var i = 0; i < NUM_DIR_LIGHTS; i++) {
     var lightColor = u_frame.dirLightColor[i].xyz;
+    #ifdef USE_TOON
+    // (The shadow cut as the light's own edge is: the cel shading takes it whole.)
+    var toonShadow = 1.0;
+    #if NUM_DIR_LIGHT_SHADOWS > 0
+    if (i == 0) { toonShadow = shadow; }
+    #endif
+    toonDirect(u_frame.dirLightDirection[i].xyz, lightColor, toonShadow, geometryNormal, material.diffuseContribution);
+    #else
     #if NUM_DIR_LIGHT_SHADOWS > 0
     if (i == 0) { lightColor *= shadow; }
     #endif
     RE_Direct_Physical(u_frame.dirLightDirection[i].xyz, lightColor, geometryNormal, geometryViewDir, geometryClearcoatNormal, material);
+    #endif
     #ifdef USE_SUBSURFACE
     directDiffuse += subsurfaceScatter(u_frame.dirLightDirection[i].xyz, lightColor, nonPerturbedNormal, material.diffuseContribution);
     #endif
@@ -372,9 +424,15 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
 
   var iblIrradiance = vec3f(0.0);
   var irradiance = u_frame.ambientLightColor;
+  // The normal the light all round is taken by: the form's own, or under cel shading one turned mostly to the eye,
+  // so that it lifts the whole form evenly and draws no soft gradient over the flat tones.
+  var indirectNormal = geometryNormal;
+  #ifdef USE_TOON
+  indirectNormal = normalize(mix(geometryNormal, geometryViewDir, 0.75));
+  #endif
   #if NUM_HEMI_LIGHTS > 0
   for (var i = 0; i < NUM_HEMI_LIGHTS; i++) {
-    let dotNL = dot(geometryNormal, u_frame.hemiLightDirection[i].xyz);
+    let dotNL = dot(indirectNormal, u_frame.hemiLightDirection[i].xyz);
     let hemiDiffuseWeight = 0.5 * dotNL + 0.5;
     irradiance += mix(u_frame.hemiLightGroundColor[i].xyz, u_frame.hemiLightSkyColor[i].xyz, hemiDiffuseWeight);
   }
@@ -383,15 +441,34 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   var radiance = vec3f(0.0);
   var clearcoatRadiance = vec3f(0.0);
   #ifdef USE_ENVMAP
-  iblIrradiance += getIBLIrradiance(geometryNormal);
+  iblIrradiance += getIBLIrradiance(indirectNormal);
+  #ifndef USE_TOON
   radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);
+  #endif
   #ifdef USE_CLEARCOAT
   clearcoatRadiance += getIBLRadiance(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness);
   #endif
   #endif
+  #ifndef USE_TOON
+  // The lights all round reflected too, and the light taken from them (diffuse, and reflected more than once)
+  // reckoned with an environment's, below.
+  radiance += getLightsRadiance(geometryViewDir, geometryNormal, material.roughness);
+  #ifdef USE_CLEARCOAT
+  clearcoatRadiance += getLightsRadiance(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness);
+  #endif
+  iblIrradiance += irradiance;
+  irradiance = vec3f(0.0);
+  #endif
 
-  RE_IndirectDiffuse_Physical(irradiance, geometryNormal, geometryViewDir, material);
+  RE_IndirectDiffuse_Physical(irradiance, indirectNormal, geometryViewDir, material);
+  #ifdef USE_TOON
+  // The diffuse light all round, as the physical model would have it with no reflection taken from it.
+  indirectDiffuse += iblIrradiance * BRDF_Lambert(material.diffuseContribution);
+  // A rim of light round the edge of the form, where it turns from the eye.
+  totalEmissiveRadiance += u_draw.toonRim * smoothstep(0.32, 0.22, saturate1(dot(geometryNormal, geometryViewDir)));
+  #else
   RE_IndirectSpecular_Physical(radiance, iblIrradiance, clearcoatRadiance, geometryNormal, geometryViewDir, geometryClearcoatNormal, material);
+  #endif
 
   var totalDiffuse = directDiffuse + indirectDiffuse;
   let totalSpecular = directSpecular + indirectSpecular;

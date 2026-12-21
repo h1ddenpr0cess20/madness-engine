@@ -620,6 +620,7 @@ function describe(object, geometry, material, side, context, frame) {
       // How many cells each repeat is split into for it: [across, up], as whole numbers.
       emissiveCells: material.emissiveScatter > 0 && !!material.map ? cellsOf(material.emissiveCells) : null,
       subsurface: physical && material.subsurface > 0,
+      toon: material.toon === true,
       vertexColors: material.vertexColors === true,
       flat: material.flatShading === true || !hasNormal,
       doubleSided: side === DoubleSide,
@@ -652,7 +653,14 @@ function describe(object, geometry, material, side, context, frame) {
       detailScale: material.detailMap ? (side === BackSide ? -material.detailScale : material.detailScale) : 0,
       subsurfaceColor: [0, 0, 0],
       transmission: 0, thickness: 0, attenuationDistance: Infinity, attenuationColor: [1, 1, 1],
+      toonShade: [1, 1, 1], toonThreshold: 0, toonSoft: 0.03, toonRim: [0, 0, 0],
     };
+    if (material.toon === true) {
+      params.toonShade = colorArray(material.toonShade);
+      params.toonThreshold = material.toonThreshold;
+      params.toonSoft = Math.max(1e-4, material.toonSoft);
+      params.toonRim = colorArray(material.toonRim);
+    }
     if (physical) {
       params.ior = material.ior;
       params.specularIntensity = material.specularIntensity;

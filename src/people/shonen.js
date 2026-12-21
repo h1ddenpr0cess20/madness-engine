@@ -1,0 +1,639 @@
+/**
+ * The shonen fighter: an anime hero in a training gi, his own figure (not the human's), sculpted, sewn, rigged and
+ * weighted in Blender (scripts/shonen) and drawn as cel animation is drawn: each surface in two flat tones, light
+ * and shadow, split clean where it turns from the light, and an ink line round every form (a shell of it pushed a
+ * little out along its normals, its inside showing).
+ *
+ * He has the human's skeleton (the same bones, by name, at his own joints), so every clip the human plays poses him
+ * (motion.js), stances, attacks, dances and all; his fingers curl about their own axes (shonen/hands.js).
+ *
+ *     const hero = createShonen(GFX);
+ *     scene.add(hero.group);
+ *     hero.pose({ clip: 'stance', t, time, stance: 'karate' });   // every frame
+ *     hero.hold(createMadnessGiantSword(GFX));                    // in his right hand; both hands on it to swing it
+ */
+import { Skeleton, skinDual } from '../models/rig.js';
+import { armDepth, clearArms, measure } from './human/clearance.js';
+import { CLIPS, moveHuman } from './human/motion.js';
+import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } from './human/martial.js';
+import * as HERO from './shonen/data.js';
+import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
+import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
+import { pencilMaterials } from './shonen/pencil.js';
+
+export { CLIPS, SHONEN_HANDS };
+
+/**
+ * How he can be drawn: `cel` (the default: flat light and shadow, inked), `pencil` (a sketch in graphite over a wash of
+ * color on paper, the shadows hatched: shonen/pencil.js) and `pencil-mono` (that sketch in black and white).
+ */
+export const SHONEN_DRAWINGS = Object.freeze(['cel', 'pencil', 'pencil-mono']);
+
+/**
+ * The shapes his eyes can take, each its own opening, eyeball, lash lines and lid crease (scripts/shonen/portrait.py):
+ * `bright` (the default: broad, arched, open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded,
+ * drooping outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged) and
+ * `bold` (a thick flat line, lashes standing off it).
+ */
+export const SHONEN_EYES = eyesOf(HERO);
+
+/** The eye shapes a figure's data (`createShonen`'s `figure`) is drawn with, its default first. */
+export function eyesOf(figure) {
+  return Object.freeze([...new Set(figure.PARTS.map((p) => p.eyes).filter(Boolean))]);
+}
+
+/**
+ * His colors, linear: each surface's lit tone and its shadow's (the lit tone times `shade`), and a rim of light
+ * round the edge where it has one. Warm skin, black hair with a blue cast, amber eyes, an orange gi, a navy sash.
+ */
+export const SHONEN_PALETTE = Object.freeze({
+  skin: { lit: [1.0, 0.65, 0.43], shade: [0.74, 0.48, 0.46] },
+  hair: { lit: [0.026, 0.036, 0.089], shade: [0.20, 0.19, 0.23], rim: [0.012, 0.016, 0.034] },
+  roots: { lit: [0.014, 0.018, 0.046], shade: [0.33, 0.30, 0.41] },
+  glint: { lit: [0.100, 0.157, 0.308], shade: [0.30, 0.34, 0.51] },
+  gold: { lit: [1, 0.55, 0.085], shade: [0.58, 0.36, 0.34] },
+  light: { lit: [1.0, 0.89, 0.68] },
+  umber: { lit: [0.50, 0.193, 0.125], shade: [0.61, 0.40, 0.49] },
+  eye: { lit: [1, 1, 1], shade: [0.75, 0.75, 0.85] },
+  ink: { lit: [0.008, 0.005, 0.014] },
+  teeth: { lit: [0.92, 0.90, 0.86], shade: [0.65, 0.62, 0.67] },
+  tongue: { lit: [0.62, 0.22, 0.22], shade: [0.56, 0.45, 0.55] },
+  gi: { lit: [1, 0.218, 0.018], shade: [0.67, 0.41, 0.50] },
+  pants: { lit: [1, 0.218, 0.018], shade: [0.67, 0.41, 0.50] },
+  belt: { lit: [0.029, 0.078, 0.307], shade: [0.30, 0.28, 0.44] },
+  midnight: { lit: [0.026, 0.058, 0.213], shade: [0.3, 0.28, 0.4] },
+  edge: { lit: [0.055, 0.115, 0.36], shade: [0.30, 0.31, 0.38] },
+  ivory: { lit: [1, 0.92, 0.72], shade: [0.59, 0.52, 0.59] },
+  selvedge: { lit: [0.56, 0.064, 0.011], shade: [0.61, 0.46, 0.48] },
+  emblem: { lit: [0.014, 0.024, 0.081], shade: [0.44, 0.42, 0.45] },
+  rubber: { lit: [0.074, 0.051, 0.076], shade: [0.31, 0.30, 0.42] },
+  wraps: { lit: [0.027, 0.075, 0.28], shade: [0.37, 0.32, 0.44] },
+});
+
+// The swings made with a weapon (a swing the motion does not know is a slash), and the one always made with both
+// hands; how far a wrist bends toward the little finger, and how much more of a clip's bend a grip takes across the
+// palm (as the human's: see human.js).
+const WEAPON_SWINGS = new Set(['slash', 'chop', 'thrust', 'smite', ...BLADE_MOVES]);
+const UNARMED = new Set(['punch', 'shove', ...MOVES.filter((m) => !BLADE_MOVES.includes(m))]);
+const WRIST = Object.freeze({ ulnar: 0.62, diagonal: 0.5 });
+// How far below the first hand on a grip the second takes it (meters, between their middles).
+const SECOND_GRIP = 0.09;
+const unitOf = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+
+// How thick his ink line is round each part (meters); none round the eyes, lashes, brows and mouth's insides,
+// which are drawn in ink or lie inside him.
+const LINE = { skin: 0.00135, hair: 0.0013, roots: 0.0012, gold: 0.00045, gi: 0.0015, midnight: 0.0012, rubber: 0.001, pants: 0.0015, belt: 0.0012, wraps: 0.0010 };
+
+/** The bytes a base64 string holds, in a buffer of their own (so any typed array may view them). */
+function bytes(s) {
+  const b = atob(s), out = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+  return out;
+}
+
+/**
+ * What his hands are laid on, kneeling (martial.js's handsOnThighs: `style.thigh` and `style.lap`): how high his
+ * trousers stand over the line from his hip to his knee as he sits in seiza (the hip's fold bunches them), every
+ * tenth of the way down it and a little past the knee, across the breadth a hand lying on it covers; and so how
+ * far over that line his knuckles lie there, with as much again as his hand is thick below them. Worked out once,
+ * posing him so; the left side (he is the same both sides).
+ */
+function lapOf(parts, skeleton) {
+  const at = (n) => skeleton.pivots[skeleton.index.get(n)];
+  const topBone = (d, v) => { let b = 0; for (let j = 1; j < 4; j++) if (d.skinWeight[v * 4 + j] > d.skinWeight[v * 4 + b]) b = j; return d.skinIndex[v * 4 + b]; };
+  skeleton.reset();
+  moveHuman(skeleton, { clip: 'stance', t: 0, time: 0 }, { stance: 'seiza' });
+  skeleton.compute();
+  const hip = skeleton.point('thighL', at('thighL')), knee = skeleton.point('shinL', at('shinL'));
+  const run = [0, 1, 2].map((i) => knee[i] - hip[i]), len = Math.hypot(...run), t = run.map((v) => v / len);
+  // (Thirteen heights, from the hip to a fifth past the knee.)
+  const thigh = new Array(13).fill(-Infinity), step = 1.2 / (thigh.length - 1);
+  for (const name of ['pants', 'belt tails']) {
+    const d = parts.find((p) => p.name === name)?.data;
+    if (!d) continue;
+    const P = new Float32Array(d.position.length), N = new Float32Array(d.position.length);
+    skinDual(d, skeleton, P, N);
+    for (let v = 0; v < d.count; v++) {
+      const e = [P[v * 3] - hip[0], P[v * 3 + 1] - hip[1], P[v * 3 + 2] - hip[2]], a = e[0] * t[0] + e[1] * t[1] + e[2] * t[2];
+      const side = e[0] - a * t[0];
+      if (side < -0.09 || side > 0.06) continue;
+      const i = Math.round(a / len / step);
+      if (i >= 0 && i < thigh.length) thigh[i] = Math.max(thigh[i], e[1] - a * t[1]);
+    }
+  }
+  for (let i = 0; i < thigh.length; i++) if (!Number.isFinite(thigh[i])) thigh[i] = i ? thigh[i - 1] : 0;
+  skeleton.reset();
+  skeleton.compute();
+  // How far the hand reaches below its knuckles, palm down: across it, square to the wrist-to-knuckle line and the
+  // knuckles' row (the thumb too).
+  const hands = parts.find((p) => p.name === 'hands').data;
+  const mine = new Set(['handL', 'thumb1L', 'thumb2L', 'thumb3L'].map((n) => skeleton.index.get(n)));
+  const wr = at('handL'), kn = at('middle1L'), along = [0, 1, 2].map((i) => kn[i] - wr[i]);
+  const row = [0, 1, 2].map((i) => at('index1L')[i] - at('pinky1L')[i]);
+  const n0 = [along[1] * row[2] - along[2] * row[1], along[2] * row[0] - along[0] * row[2], along[0] * row[1] - along[1] * row[0]];
+  const nl = Math.hypot(...n0), normal = n0.map((v) => v / nl);
+  let below = 0;
+  for (let v = 0; v < hands.count; v++) {
+    if (!mine.has(topBone(hands, v))) continue;
+    const e = [0, 1, 2].map((i) => hands.position[v * 3 + i] - kn[i]);
+    below = Math.max(below, e[0] * normal[0] + e[1] * normal[1] + e[2] * normal[2]);
+  }
+  const k = THIGH_REST / step, i0 = Math.min(thigh.length - 2, Math.floor(k));
+  return { thigh, lap: thigh[i0] + (thigh[i0 + 1] - thigh[i0]) * (k - i0) + below };
+}
+
+/** A part's rest data, decoded: positions, normals, the triangles, its bones and their weights, its UVs. */
+export function decodePart(part, bounds = HERO.BOUNDS) {
+  const [lo, hi] = bounds;
+  const q = new Int16Array(bytes(part.position).buffer);
+  const position = new Float32Array(q.length);
+  for (let i = 0; i < q.length; i++) {
+    const a = i % 3;
+    position[i] = lo[a] + ((q[i] + 32768) / 65535) * (hi[a] - lo[a]);
+  }
+  const n8 = new Int8Array(bytes(part.normal).buffer);
+  const normal = new Float32Array(n8.length);
+  for (let v = 0; v < n8.length; v += 3) {
+    const x = n8[v], y = n8[v + 1], z = n8[v + 2], l = Math.hypot(x, y, z) || 1;
+    normal[v] = x / l; normal[v + 1] = y / l; normal[v + 2] = z / l;
+  }
+  const index = new Uint16Array(bytes(part.index).buffer);
+  const skinIndex = Uint16Array.from(bytes(part.bone));
+  const w8 = bytes(part.weight), skinWeight = new Float32Array(w8.length);
+  for (let i = 0; i < w8.length; i++) skinWeight[i] = w8[i] / 255;
+  const uv = part.uv ? Float32Array.from(new Uint16Array(bytes(part.uv).buffer), (u) => u / 65535) : null;
+  const delta = part.delta ? Float32Array.from(new Int16Array(bytes(part.delta).buffer), (d) => d / 500000) : null;
+  return { name: part.name, material: part.material, count: part.count, position, normal, index, skinIndex, skinWeight, uv, shape: part.shape, delta, eyes: part.eyes ?? null };
+}
+
+// Weights for Blender's relative face keys. Sampling time directly keeps seeking and crossfades deterministic.
+function expression(state, style) {
+  const { clip, time = 0, t = 0 } = state;
+  const face = state.expression ?? style.expression ?? 'auto';
+  const automatic = face === 'auto';
+  const blinkPhase = Math.abs((time + 0.78) % 3.7 - 1.85);
+  const closing = Math.min(1, Math.max(0, 1 - blinkPhase / 0.095));
+  const attack = clip === 'attack' ? Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 4 : 0;
+  const focus = face === 'focused' || face === 'shout' || (automatic && ['stance', 'attack', 'yell', 'hit'].includes(clip));
+  let speak = face === 'shout' ? 1 : 0;
+  if (automatic) {
+    if (clip === 'yell') speak = 0.94 + Math.sin(time * 24) * 0.06;
+    else if (clip === 'talk') speak = 0.06 + 0.62 * Math.abs(Math.sin(time * 10) * Math.cos(time * 3.8));
+    else speak = 0.54 * attack;
+  }
+  const blink = face === 'closed' || (automatic && clip === 'ko') ? 1 : closing * closing * (3 - 2 * closing);
+  return { blink, speak, focus: Number(focus) };
+}
+
+function shapeFace(part, value, irisHeight) {
+  const { data, shaped } = part;
+  if (value === part.lastValue) return;
+  part.lastValue = value;
+  for (let i = 0; i < data.position.length; i++) shaped.position[i] = data.position[i] + value * data.delta[i];
+  // A closing lid covers a stationary iris. Slide its V coordinate by the lid's displacement.
+  if (data.material === 'eye') {
+    const uv = part.mesh.geometry.attributes.uv;
+    for (let i = 1, j = 1; i < uv.array.length; i += 2, j += 3) uv.array[i] = data.uv[i] - value * data.delta[j] / irisHeight;
+    uv.needsUpdate = true;
+  }
+}
+
+const AMBER = [1, 0.58, 0.052];
+// How many times a second a pencil drawing of him is drawn again.
+const BOIL = 6;
+// How much heavier his outline is drawn in pencil than in ink.
+const PENCIL_LINE = 1.4;
+/**
+ * The surfaces the arms are kept out of, and measured off (the skin first: its middle is the body's): the skin, the gi
+ * and what is under it, the sash wound round, the trousers; the arms' own sleeves, bands and hands.
+ */
+const SURFACES = ['body', 'hands', 'gi', 'lapel', 'undershirt', 'base layer', 'shoulder rolls', 'sleeve binding', 'wrapL', 'wrapR', 'belt', 'sash tucks', 'pants'];
+
+const TINTS = ['skin', 'hair', 'iris', 'gi', 'pants', 'belt', 'gold', 'emblem', 'wraps', 'midnight'];
+const toSRGB = (c) => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+
+/**
+ * His eyes' texture (by the eye's UV, a disc seen from the front, its middle at 0.5, 0.5): the white, a dark ring
+ * round the iris, the iris amber (bright low, dark under the lid's shadow above), the pupil, two highlights high
+ * on the side the light comes from.
+ */
+export function irisTexels(size = 512, bright = AMBER) {
+  const data = new Uint8Array(size * size * 4);
+  const dark = bright.map((v) => 0.14 * v * v + 0.005);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size, v = 1 - (y + 0.5) / size;
+      // (Measured a little short up and down: the iris an upright oval, as anime draws it, filling the eye's height.)
+      const du = u - 0.5, dv = 0.5 - v, r = Math.hypot(du, dv * 0.86);
+      let c;
+      if (r < 0.133) c = [0.006, 0.004, 0.012];
+      else if (r < 0.292) {
+        const angle = Math.atan2(dv, du);
+        const rays = Math.sin(35 * angle + r * 19) * Math.sin(57 * angle);
+        const t = Math.max(0, Math.min(1, 0.57 - dv * 2.85 - 0.08 * rays));
+        const shine = Math.max(0, dv * 4.5) * Math.exp(-(((r - 0.233) / 0.034) ** 2));
+        c = bright.map((b, i) => Math.min(1, b + (dark[i] - b) * t + shine * [0.22, 0.25, 0.10][i]));
+        if (r < 0.164) c = c.map((a) => a * 0.45);
+      } else if (r < 0.325) c = [0.01, 0.005, 0.012];
+      else c = dv < -0.213 + 0.36 * du * du ? [0.68, 0.64, 0.71] : [1, 0.98, 0.93];
+      if (Math.hypot(u - 0.355, v - 0.63) < 0.060 || Math.hypot(u - 0.68, v - 0.38) < 0.034
+          || Math.hypot(u - 0.433, v - 0.68) < 0.018) c = [1, 1, 1];
+      const o = (y * size + x) * 4;
+      data[o] = toSRGB(c[0]); data[o + 1] = toSRGB(c[1]); data[o + 2] = toSRGB(c[2]); data[o + 3] = 255;
+    }
+  }
+  return { data, width: size, height: size };
+}
+
+function materials(GFX) {
+  const out = {};
+  const iris = irisTexels();
+  const map = new GFX.DataTexture(iris.data, iris.width, iris.height);
+  map.colorSpace = GFX.SRGBColorSpace;
+  map.generateMipmaps = true;
+  map.minFilter = GFX.LinearMipmapLinearFilter;
+  map.needsUpdate = true;
+  for (const [key, c] of Object.entries(SHONEN_PALETTE)) {
+    if (!c.shade) {
+      out[key] = new GFX.MeshBasicMaterial({ color: new GFX.Color(...c.lit) });
+      continue;
+    }
+    const side = GFX.FrontSide;
+    const m = new GFX.MeshStandardMaterial({ color: new GFX.Color(...c.lit), roughness: 1, metalness: 0, map: key === 'eye' ? map : null, side });
+    Object.assign(m, { toon: true, toonThreshold: key === 'gi' || key === 'pants' ? 0.32 : 0.08, toonSoft: 0.025 });
+    m.toonShade.setRGB(...c.shade);
+    m.toonRim.setRGB(...(c.rim ?? [0, 0, 0]));
+    m.name = `shonen ${key}`;
+    out[key] = m;
+  }
+  out.line = new GFX.MeshBasicMaterial({ color: new GFX.Color(...SHONEN_PALETTE.ink.lit), side: GFX.BackSide });
+  out.line.name = 'shonen ink line';
+  return out;
+}
+
+/**
+ * The shonen fighter. `outline` scales his ink lines (0 for none). Returns { group, skeleton, parts, pose(state),
+ * setStyle(style), style, hold(weapon, { hand }), release(hand), held(hand) }: `pose` takes the human's states (clip,
+ * t, time, from/mix to crossfade; stance, attack), and `style` his fighting style for them (stance, attack, dance,
+ * bow) and `hands` (a SHONEN_HANDS key) to hold his hands so whatever the clip. A weapon (anything with a
+ * `gripBounds`, as weapons/ builds them) is held in his fist; one made for two hands takes both in the swings and
+ * the two-handed stances (kendo, hasso, jodan), as the human wields it. `figure` is who is drawn: his data
+ * (shonen/data.js, the default) or another figure's built by the same pipeline, as his female counterpart's
+ * (shonen/heroine.js, made by scripts/shonen/export.py --figure heroine), with his bone names at her own joints:
+ *
+ *     const heroine = createShonen(GFX, { figure: await import('./people/shonen/heroine.js') });
+ *
+ * `drawing` is how the figure is drawn (one of SHONEN_DRAWINGS; `setDrawing` changes it).
+ */
+export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawing = 'cel' } = {}) {
+  const { BONES, BOUNDS, FINGERS, IRIS_HEIGHT, PARTS } = figure;
+  const EYES = figure === HERO ? SHONEN_EYES : eyesOf(figure);
+  let eyes = EYES[0];
+  const skeleton = new Skeleton(BONES);
+  const group = new GFX.Group();
+  group.name = figure === HERO ? 'shonen' : 'shonen heroine';
+  const mats = materials(GFX);
+  const colors = Object.fromEntries(TINTS.map((key) => [key, '#' + new GFX.Color(...(key === 'iris' ? AMBER : SHONEN_PALETTE[key].lit)).getHexString()]));
+  // Keep linked accents on the same hue, with a separate value for reads at a distance.
+  function tint(patch) {
+    if (patch.eyes != null) {
+      if (!EYES.includes(patch.eyes)) throw new Error(`shonen: no eye shape '${patch.eyes}' (${EYES.join(', ')})`);
+      eyes = patch.eyes;
+      // (Only the chosen shape's eyes, lashes and creases are drawn, and posed.)
+      for (const p of parts ?? []) if (p.data.eyes) p.mesh.visible = p.data.eyes === eyes;
+    }
+    for (const key of TINTS) {
+      if (patch[key] == null) continue;
+      const color = new GFX.Color(patch[key]);
+      colors[key] = '#' + color.getHexString();
+      if (key === 'iris') {
+        const map = mats.eye.map;
+        const { data } = irisTexels(map.image.width, [color.r, color.g, color.b]);
+        map.image.data.set(data);
+        map.needsUpdate = true;
+        continue;
+      }
+      mats[key].color.copy(color);
+      if (key === 'hair') {
+        mats.roots.color.copy(color).multiplyScalar(0.5);
+        mats.glint.color.copy(color).lerp(new GFX.Color(0.39, 0.6, 1), 0.21);
+      } else if (key === 'skin') {
+        mats.umber.color.copy(color).multiply(new GFX.Color(0.5, 0.3, 0.29));
+        mats.light.color.copy(color).lerp(new GFX.Color(1, 1, 0.92), 0.5);
+      } else if (key === 'gi') {
+        mats.selvedge.color.copy(color).multiply(new GFX.Color(0.56, 0.36, 0.45));
+      } else if (key === 'midnight') {
+        mats.edge.color.copy(color).lerp(new GFX.Color(0.23, 0.42, 0.95), 0.16);
+      }
+    }
+  }
+  let parts = null, clearance = null;
+  tint(look);
+  parts = PARTS.map((p) => {
+    const data = decodePart(p, BOUNDS);
+    const geometry = new GFX.BufferGeometry();
+    const position = new GFX.BufferAttribute(data.position.slice(), 3);
+    const normal = new GFX.BufferAttribute(data.normal.slice(), 3);
+    geometry.setAttribute('position', position);
+    geometry.setAttribute('normal', normal);
+    if (data.uv) geometry.setAttribute('uv', new GFX.BufferAttribute(data.uv.slice(), 2));
+    geometry.setIndex(new GFX.BufferAttribute(data.index, 1));
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere.radius *= 1.6;
+    const mesh = new GFX.Mesh(geometry, mats[data.material] ?? mats.gi);
+    mesh.name = data.name;
+    mesh.castShadow = data.material !== 'skin';
+    mesh.receiveShadow = true;
+    mesh.visible = !data.eyes || data.eyes === eyes;
+    group.add(mesh);
+    const part = { name: data.name, mesh, data, position, normal, line: null };
+    if (data.delta) part.shaped = { ...data, position: data.position.slice() };
+    const width = (LINE[data.material] ?? 0) * outline;
+    if (LINE[data.material]) {
+      const lg = new GFX.BufferGeometry();
+      const lp = new GFX.BufferAttribute(new Float32Array(data.position.length), 3);
+      lg.setAttribute('position', lp);
+      lg.setIndex(geometry.index);
+      lg.boundingSphere = geometry.boundingSphere;
+      const line = new GFX.Mesh(lg, mats.line);
+      line.name = `${data.name} line`;
+      line.castShadow = false;
+      group.add(line);
+      line.visible = width > 0;
+      part.line = { mesh: line, position: lp, width, base: LINE[data.material] };
+      // (A second pass of the pencil's line, on the same shell: shown only while he is drawn in pencil.)
+      const again = new GFX.Mesh(lg, mats.line);
+      again.name = `${data.name} line again`;
+      again.castShadow = false;
+      again.visible = false;
+      group.add(again);
+      part.line.again = again;
+    }
+    return part;
+  });
+
+  let style = { stance: 'karate' };
+  let ink = outline, last = { clip: 'idle', t: 0, time: 0 };
+  // How he is drawn, and the pencil's materials (made the first time he is drawn in pencil).
+  let drawn = 'cel', pencil = null, pixelRatio = 1;
+  // (A pencil's line is heavier than the cel's ink.)
+  const lineWidth = (p) => p.line.base * ink * (drawn === 'cel' ? 1 : PENCIL_LINE);
+  function draw(mode) {
+    if (!SHONEN_DRAWINGS.includes(mode)) throw new Error(`shonen: no drawing '${mode}' (${SHONEN_DRAWINGS.join(', ')})`);
+    drawn = mode;
+    const sketch = mode !== 'cel';
+    if (sketch) pencil ??= pencilMaterials(GFX, mats);
+    for (const p of parts) {
+      const key = p.data.material;
+      p.mesh.material = sketch ? pencil.surface(key) : mats[key] ?? mats.gi;
+      if (!p.line) continue;
+      const [first, second] = sketch ? pencil.lines(key) : [mats.line, mats.line];
+      p.line.mesh.material = first;
+      p.line.again.material = second;
+      p.line.again.visible = sketch && ink > 0;
+      p.line.width = lineWidth(p);
+    }
+    for (const h of Object.values(held)) if (h) sketchHeld(h.object, sketch);
+    if (sketch) pencil.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
+  }
+  /** What he holds drawn in pencil with him (`on`), or in its own materials again. */
+  function sketchHeld(object, on) {
+    object.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.ownMaterial ??= o.material;
+      const own = o.userData.ownMaterial;
+      const sketched = (m) => (m.isShaderMaterial ? m : pencil.sketch(m));
+      o.material = !on ? own : Array.isArray(own) ? own.map(sketched) : sketched(own);
+      if (!on) delete o.userData.ownMaterial;
+    });
+  }
+  const fromPose = new Float32Array(skeleton.names.length * 9);
+  // What each hand holds: { thing, object, y (where up its grip the fist is), second (where a second hand takes
+  // it), hands, fist (fistRound's), scale, slant }.
+  const held = { L: null, R: null };
+  const handOf = { L: skeleton.index.get('handL'), R: skeleton.index.get('handR') };
+  const wrist = skeleton.pivots[handOf.L];
+  const own = (s) => ({ ...style, ...(s.attack ? { attack: s.attack } : {}), ...(s.stance ? { stance: s.stance } : {}) });
+  const { lap, thigh } = lapOf(parts, skeleton);
+
+  /** The clip `state` names, posed; `mix` of the way on from the clip in `state.from`, if it has one. */
+  function move(state) {
+    const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
+    // Only a weapon in his hand puts him in a fighting stance with it; one made for two hands is swung with both.
+    const armed = held.R && held.L ? 'both' : held.R ? 'R' : held.L ? 'L' : null;
+    const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
+    const styled = (s) => ({ ...own(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, lap, thigh });
+    if (mix < 1 && typeof state.from === 'object') {
+      moveHuman(skeleton, state.from, styled(state.from));
+      skeleton.pose.forEach((p, b) => { fromPose.set(p.rot, b * 9); fromPose.set(p.move, b * 9 + 3); fromPose.set(p.scale, b * 9 + 6); });
+      skeleton.reset();
+    }
+    moveHuman(skeleton, state, styled(state));
+    if (mix >= 1 || typeof state.from !== 'object') return;
+    skeleton.pose.forEach((p, b) => {
+      const o = b * 9;
+      for (let a = 0; a < 3; a++) {
+        p.rot[a] = fromPose[o + a] + (p.rot[a] - fromPose[o + a]) * mix;
+        p.move[a] = fromPose[o + 3 + a] + (p.move[a] - fromPose[o + 3 + a]) * mix;
+        p.scale[a] = fromPose[o + 6 + a] + (p.scale[a] - fromPose[o + 6 + a]) * mix;
+      }
+    });
+  }
+
+  /**
+   * How much the other hand takes the weapon in hand `side` too, in `state`: in the stances made with both hands,
+   * and in every swing of a weapon made for two (on as the swing starts, off as it ends).
+   */
+  function twoHanded(state, side) {
+    const other = side === 'R' ? 'L' : 'R';
+    if (!held[side] || held[other]) return 0;
+    const o = own(state);
+    if ((state.clip === 'stance' || state.clip === 'attack') && stanceTakesBoth(state, o)) return 1;
+    if (state.clip !== 'attack') return 0;
+    const swing = WEAPON_SWINGS.has(o.attack) || UNARMED.has(o.attack) ? o.attack : 'slash';
+    if (!(swing === 'chop' || (WEAPON_SWINGS.has(swing) && held[side].hands === 'two-handed'))) return 0;
+    const t = state.t ?? 0;
+    return Math.min(1, Math.max(0, (t - 0.04) / 0.12)) * Math.min(1, Math.max(0, (0.88 - t) / 0.12));
+  }
+
+  /** Where the thing in hand `S` is (3×4, its own frame to his), the hand as it is posed now. */
+  const heldMatrix = (S) => compose(boneMatrix(skeleton, handOf[S]), heldRest(held[S].fist, S, held[S].y, held[S].scale, held[S].slant));
+
+  function pose(state = {}) {
+    last = state;
+    skeleton.reset();
+    move(state);
+    // A pencil drawing is drawn again a few times a second (it boils, as a hand-drawn film's lines do).
+    if (pencil && drawn !== 'cel') pencil.set({ boil: Math.floor((state.time ?? 0) * BOIL) });
+    // A grip turns across the palm as far as a clip bends the wrist past what a wrist does (as the human's).
+    for (const S of ['L', 'R']) {
+      const h = held[S];
+      if (!h) continue;
+      const rot = skeleton.bone(`hand${S}`).rot;
+      h.slant = Math.min(WRIST.diagonal, Math.max(0, rot[0] - WRIST.ulnar * 0.5));
+      rot[0] -= h.slant;
+    }
+    // The other hand on the grip of a weapon made for two (part way, crossfading in or out of a move that takes it).
+    const holder = held.R && !held.L ? 'R' : held.L && !held.R ? 'L' : null;
+    const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
+    const grip = !holder ? 0 : twoHanded(state, holder) * mix + (mix < 1 && typeof state.from === 'object' ? twoHanded(state.from, holder) * (1 - mix) : 0);
+    skeleton.compute();
+    if (grip > 0) {
+      const h = held[holder], O = holder === 'R' ? 'L' : 'R';
+      // The holding hand brought in front of him first, the grip's middle (between the fists) over his breastbone.
+      // (In a stance, the blade straight ahead of him too: a swing goes where the swing takes it.)
+      const W = heldMatrix(holder), mid = applyMatrix(W, [0, (h.y + h.second) / 2, 0]);
+      const heading = state.clip === 'stance' ? unitOf([W[1], W[5], W[9]]) : null;
+      centerOn(skeleton, holder, mid, heading, grip);
+      // The second hand's matrix that puts its fist round the grip at `second`: the weapon where the first has it.
+      const target = compose(heldMatrix(holder), invert(heldRest(h.fist, O, h.second, h.scale)));
+      reachHand(skeleton, O, target, grip);
+    }
+    const fighting = state.clip === 'stance' || state.clip === 'attack';
+    // Kneeling, the hands are laid flat on his thighs, or on the floor in the kneeling bow.
+    const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling
+      : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling;
+    for (const S of ['L', 'R']) {
+      const O = S === 'R' ? 'L' : 'R';
+      const shape = held[S] ? wrapShape(FINGERS, held[S].fist, held[S].slant)
+        : held[O] && grip > 0.5 ? wrapShape(FINGERS, held[O].fist) : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
+      curlFingers(skeleton, FINGERS, shape, S);
+    }
+    skeleton.compute();
+    // The arms kept out of the body and what is worn on it (clearance.js, as the human's are): one that would pass
+    // into it is swung out from the shoulder just enough, eased in so it never jolts. (Not those on a grip held in
+    // both hands: they are where the grip has them.)
+    clearance ??= measure(SURFACES.map((n) => parts.find((p) => p.name === n)?.data).filter(Boolean), skeleton.names, skeleton.pivots, 1, { fingers: true, fingerRoom: 0.012, toNeck: true, shins: true });
+    // (Nor those laid on his thighs or on the floor, kneeling: they are put down on him, or it, as they should be.)
+    const clearing = grip > 0 || kneeling ? [] : ['L', 'R'];
+    const was = armDepth(skeleton, clearance), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());
+    if (clearing.length && clearArms(skeleton, clearance, skeleton.pivots, clearing)) {
+      skeleton.compute();
+      // (Again after the shoulder's turn has carried the rest of the arm: a bent elbow can still meet a lapel.)
+      for (let pass = 0; pass < 3; pass++) {
+        const deep = armDepth(skeleton, clearance), inside = clearing.filter((S) => deep[S] > 0.002);
+        if (!inside.length || !clearArms(skeleton, clearance, skeleton.pivots, inside, 0.16)) break;
+        skeleton.compute();
+      }
+      // An arm the turn could not clear, and left further in (arms folded across the chest, the hands swung into
+      // it), goes back to where the clip has it.
+      const now = armDepth(skeleton, clearance);
+      let back = false;
+      clearing.forEach((S, i) => {
+        if (now[S] <= was[S] + 0.01) return;
+        skeleton.bone(`arm${S}`).rot.splice(0, 3, ...clip[i]);
+        back = true;
+      });
+      if (back) skeleton.compute();
+    }
+    for (const S of ['L', 'R']) {
+      const h = held[S];
+      if (!h) continue;
+      const M = heldMatrix(S);
+      h.object.matrix.set(M[0], M[1], M[2], M[3], M[4], M[5], M[6], M[7], M[8], M[9], M[10], M[11], 0, 0, 0, 1);
+      h.object.matrixWorldNeedsUpdate = true;
+    }
+    const face = expression(state, style);
+    if (mix < 1 && typeof state.from === 'object') {
+      const previous = expression(state.from, style);
+      for (const key of Object.keys(face)) face[key] = previous[key] * (1 - mix) + face[key] * mix;
+    }
+    for (const p of parts) {
+      if (!p.mesh.visible) continue;
+      const P = p.position.array, N = p.normal.array;
+      if (p.shaped) shapeFace(p, face[p.data.shape], IRIS_HEIGHT);
+      skinDual(p.shaped ?? p.data, skeleton, P, N);
+      p.position.needsUpdate = p.normal.needsUpdate = true;
+      if (!p.line) continue;
+      const L = p.line.position.array, w = p.line.width;
+      for (let i = 0; i < P.length; i++) L[i] = P[i] + N[i] * w;
+      p.line.position.needsUpdate = true;
+    }
+  }
+
+  /** Puts down what hand `S` holds (nothing is posed again). */
+  function letGo(S) {
+    const h = held[S];
+    if (!h) return;
+    group.remove(h.object);
+    if (pencil) sketchHeld(h.object, false);
+    h.object.matrixAutoUpdate = true;
+    held[S] = null;
+  }
+
+  /**
+   * Takes weapon `thing` (anything weapons/ builds: its `gripBounds` say where its grip is) in hand `hand` ('R' or
+   * 'L'), by its grip just under its guard, his fingers closed round it as thick as it is. One made for two hands
+   * (its `handling`) takes the other hand too, in the moves that call for it: what that hand held is put down.
+   */
+  function hold(thing, { hand = 'R' } = {}) {
+    const S = hand === 'L' || hand === 'left' ? 'L' : 'R', O = S === 'R' ? 'L' : 'R';
+    const object = thing.group ?? thing;
+    const bounds = thing.gripBounds;
+    if (!bounds) throw new Error('shonen: hold takes a weapon (something with gripBounds)');
+    letGo(S);
+    const hands = thing.handling?.hands ?? 'one-handed';
+    if (held[O] && (hands === 'two-handed' || held[O].hands === 'two-handed')) letGo(O);
+    const y = Math.max((bounds.bottom + bounds.top) / 2, bounds.top - 0.05);
+    const gap = typeof thing.secondGrip === 'number' ? thing.secondGrip : SECOND_GRIP;
+    const fist = fistRound(FINGERS, wrist, gripRadius(GFX, object, bounds));
+    object.matrixAutoUpdate = false;
+    group.add(object);
+    if (drawn !== 'cel') sketchHeld(object, true);
+    held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: [object.scale.x, object.scale.y, object.scale.z], slant: 0 };
+    pose(last);
+    return api;
+  }
+
+  if (drawing !== 'cel') draw(drawing);
+  pose({ clip: 'idle', t: 0, time: 0 });
+  const api = {
+    group, skeleton, parts, pose, hold,
+    /** The shapes the figure's eyes can take (as SHONEN_EYES, for his), its default first. */
+    eyes: EYES,
+    /** Puts down what hand `hand` holds ('R' or 'L'; both, if none is named). */
+    release(hand = null) {
+      for (const S of hand ? [hand === 'L' || hand === 'left' ? 'L' : 'R'] : ['L', 'R']) letGo(S);
+      pose(last);
+      return api;
+    },
+    /** What hand `hand` holds ('R' or 'L'), or null. */
+    held(hand = 'R') { return held[hand === 'L' || hand === 'left' ? 'L' : 'R']?.thing ?? null; },
+    /** His colors (sRGB hex, by TINTS key) and `eyes`, the shape of his eyes (one of SHONEN_EYES). */
+    get look() { return { ...colors, eyes }; },
+    setLook(patch) {
+      const before = eyes;
+      tint(patch);
+      if (eyes !== before) pose(last);
+      return api;
+    },
+    get style() { return style; },
+    setStyle(next) { style = { stance: 'karate', ...next }; return api; },
+    /** How thick his ink lines are, as a share of their own (0 hides them). */
+    get ink() { return ink; },
+    /** How he is drawn: one of SHONEN_DRAWINGS. */
+    get drawing() { return drawn; },
+    /**
+     * Draws him `mode` (one of SHONEN_DRAWINGS). `pixelRatio`, the device pixels to a CSS pixel the canvas is drawn at
+     * (the renderer's getPixelRatio()), keeps the pencil's strokes and grain the same size on every screen.
+     */
+    setDrawing(mode, { pixelRatio: ratio = pixelRatio } = {}) {
+      pixelRatio = ratio;
+      draw(mode);
+      pose(last);
+      return api;
+    },
+    setInk(v) {
+      ink = Math.max(0, v);
+      for (const p of parts) {
+        if (!p.line) continue;
+        p.line.width = lineWidth(p);
+        p.line.mesh.visible = ink > 0;
+        p.line.again.visible = ink > 0 && drawn !== 'cel';
+      }
+      pose(last);
+      return api;
+    },
+  };
+  return api;
+}

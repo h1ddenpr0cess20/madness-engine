@@ -47,28 +47,36 @@ function close(prof) {
 /**
  * What the arms must keep out of, from `meshes` (rest data: the skin and
  * what is worn, as he is shaped), on bones `names` with joints at `pivots`
- * (rest): the trunk and each thigh, and points down each arm.
+ * (rest): the trunk and each thigh, and points down each arm. With
+ * `fingers`, down each finger too, to its tip, kept `fingerRoom` further
+ * off (for a figure whose curled fingers reach past the palm: the shonen's);
+ * with `toNeck`, the trunk taken up to the root of the neck, not only to the
+ * armpits (for a high, thick collar an arm can cross: his gi's); with
+ * `shins`, each shin as each thigh is (for trousers that bag out below the
+ * knee, where a hand laid on the floor before the knees can meet them).
  */
-export function measure(meshes, names, pivots, scale = 1) {
+export function measure(meshes, names, pivots, scale = 1, { fingers = false, fingerRoom = 0, toNeck = false, shins = false } = {}) {
   // Sample the same cross-sections when resizing. Fixed world-space bins
   // would move the arm probes and change the pose as height is adjusted.
   const bin = BIN * scale, pad = 0.1 * scale;
   const at = (n) => pivots[names.indexOf(n)];
   const trunkBones = TRUNK.map((n) => names.indexOf(n));
   // The trunk: from below the hip joints to the armpits, a bin every 2 cm.
-  const y0 = at('thighL')[1] - 0.14 * scale, y1 = at('armL')[1] - 0.05 * scale;
+  const y0 = at('thighL')[1] - 0.14 * scale, y1 = toNeck ? at('neck')[1] + 0.02 * scale : at('armL')[1] - 0.05 * scale;
   const nT = Math.max(1, Math.ceil((y1 - y0) / bin));
   const trunk = { ...radial(nT), y0, mid: new Float32Array(nT), owner: new Int16Array(nT).fill(-1), bones: trunkBones };
   const votes = new Float32Array(nT * 3), zs = new Float32Array(nT), zn = new Float32Array(nT);
   const sides = ['L', 'R'];
   const thighs = {}, arms = {};
-  for (const S of sides) {
-    const hip = at(`thigh${S}`), knee = at(`shin${S}`);
+  // (Each thigh from its hip to its knee; with `shins`, each shin from its knee to its ankle, kept with them.)
+  const limbs = sides.flatMap((S) => [[S, `thigh${S}`, `shin${S}`], ...(shins ? [[`shin${S}`, `shin${S}`, `foot${S}`]] : [])]);
+  for (const [key, from, to] of limbs) {
+    const hip = at(from), knee = at(to);
     const axis = [knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]], len = Math.hypot(...axis);
     const t = axis.map((v) => v / len);
     const u0 = [1 - t[0] * t[0], -t[0] * t[1], -t[0] * t[2]], ul = Math.hypot(...u0), u = u0.map((v) => v / ul);
     const w = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
-    thighs[S] = { ...radial(Math.ceil((len + pad) / bin)), bone: names.indexOf(`thigh${S}`), hip, t, u, w, len };
+    thighs[key] = { ...radial(Math.ceil((len + pad) / bin)), bone: names.indexOf(from), hip, t, u, w, len };
   }
   // First the trunk's middle (front to back) at each height, then how far out it reaches round that. (The middle
   // is the body's own, the first mesh's: cloth hung out in front of her, or a thick coat, does not move it.)
@@ -100,8 +108,7 @@ export function measure(meshes, names, pivots, scale = 1) {
         trunk.r[o] = Math.max(trunk.r[o], Math.hypot(x, dz));
         continue;
       }
-      for (const S of sides) {
-        const T = thighs[S];
+      for (const T of Object.values(thighs)) {
         if (top !== T.bone) continue;
         const e = [x - T.hip[0], y - T.hip[1], z - T.hip[2]];
         const a = e[0] * T.t[0] + e[1] * T.t[1] + e[2] * T.t[2];
@@ -114,7 +121,7 @@ export function measure(meshes, names, pivots, scale = 1) {
     }
   }
   close(trunk);
-  for (const S of sides) close(thighs[S]);
+  for (const T of Object.values(thighs)) close(T);
   // Down each arm: the upper arm near the elbow (higher, it lies against the side, as an arm hanging does),
   // the elbow, the forearm, the wrist and the palm, each with how
   // thick the arm is there (what is worn on it too).
@@ -124,6 +131,11 @@ export function measure(meshes, names, pivots, scale = 1) {
       ...[0.85, 1].map((k) => ({ bone: `arm${S}`, a: sh, b: el, k })),
       ...[0.25, 0.5, 0.75, 1].map((k) => ({ bone: `fore${S}`, a: el, b: wr, k })),
       ...[0.5, 1].map((k) => ({ bone: `hand${S}`, a: wr, b: kn, k })),
+      // (Each finger's last two joints, and on past the last as far again, about to its tip.)
+      ...(fingers ? ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => {
+        const j2 = at(`${f}2${S}`), j3 = at(`${f}3${S}`);
+        return j2 && j3 ? [{ bone: `${f}2${S}`, a: j2, b: j3, k: 1 }, { bone: `${f}3${S}`, a: j2, b: j3, k: 1.8 }] : [];
+      }) : []),
     ].map(({ bone, a, b, k }) => ({ bone: names.indexOf(bone), p: [0, 1, 2].map((x) => a[x] + (b[x] - a[x]) * k), dir: [0, 1, 2].map((x) => b[x] - a[x]), r: 0 }));
     for (const data of meshes) {
       const P = data.position;
@@ -139,6 +151,7 @@ export function measure(meshes, names, pivots, scale = 1) {
       }
     }
     // Out, for this arm, is a turn about the forward axis toward its own side: + for the left (+x), − for the right.
+    if (fingers && fingerRoom) for (const s of spots) if (!/^(arm|fore|hand)/.test(names[s.bone])) s.r += fingerRoom * scale;
     arms[S] = { shoulder: names.indexOf(`arm${S}`), parent: names.indexOf(`clavicle${S}`), spots: spots.filter((s) => s.r > 0), out: S === 'L' ? 1 : -1 };
   }
   // The head, as far out as its own skin goes each way from its middle (not the hair), and the neck, as a rod from

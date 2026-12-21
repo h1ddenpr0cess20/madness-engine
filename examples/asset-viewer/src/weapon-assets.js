@@ -13,6 +13,7 @@ export const WEAPON_ASSETS = [
   { id: 'weapons/madness-sword', factory: 'createMadnessSword', name: 'Madness Sword', set: 'Madness Set', hands: ONE, paletteKind: 'weapon', bladeMetal: 'rose gold', hiltMetal: 'rose gold', grip: '#ffffff' },
   { id: 'weapons/madness-dagger', factory: 'createMadnessDagger', name: 'Madness Dagger', set: 'Madness Set', hands: ONE, paletteKind: 'weapon', bladeMetal: 'rose gold', hiltMetal: 'rose gold', grip: '#ffffff' },
   { id: 'weapons/madness-greatsword', factory: 'createMadnessGreatsword', name: 'Madness Greatsword', set: 'Madness Set', hands: TWO, paletteKind: 'weapon', bladeMetal: 'rose gold', hiltMetal: 'rose gold', grip: '#ffffff' },
+  { id: 'weapons/madness-giant-sword', factory: 'createMadnessGiantSword', name: 'Giant Madness Sword', set: 'Madness Set', hands: TWO, paletteKind: 'weapon', bladeMetal: 'chrome', hiltMetal: 'chrome', grip: '#d97757' },
   { id: 'weapons/madness-morningstar', factory: 'createMadnessMorningstar', name: 'Madness Morningstar', set: 'Madness Set', hands: ONE, paletteKind: 'morningstar', metal: 'rose gold', grip: '#ffffff' },
   { id: 'weapons/krystal-sword', factory: 'createKrystalSword', name: 'Krystal Sword', set: 'Krystal Set', hands: ONE, paletteKind: 'weapon', bladeMetal: 'platinum', hiltMetal: 'platinum', grip: '#25364a', thread: '#a7e6ff' },
   { id: 'weapons/krystal-dagger', factory: 'createKrystalDagger', name: 'Krystal Dagger', set: 'Krystal Set', hands: ONE, paletteKind: 'weapon', bladeMetal: 'platinum', hiltMetal: 'platinum', grip: '#25364a', thread: '#a7e6ff' },

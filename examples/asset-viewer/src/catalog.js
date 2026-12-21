@@ -753,9 +753,16 @@ const HUMAN_CARRIES = [
 ];
 
 /** Everything on the weapons shelf, and all else he can carry, for the human to hold. */
-/** The weapons that have their own modules rather than a place in the variants: the katana and the bat. */
-const HUMAN_SPECIALS = [['special:katana', 'Katana'], ['special:bat', 'Baseball Bat']];
+/**
+ * The weapons that have their own modules rather than a place in the variants: the katana and the bat, and the props
+ * made to be wielded as they are (a grip and a two-handed handling): the putter and the snow shovel.
+ */
+const HUMAN_SPECIALS = [
+  ['special:katana', 'Katana'], ['special:bat', 'Baseball Bat'], ['special:putter', 'Putter'], ['special:shovel', 'Snow Shovel'],
+];
 const HUMAN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_CARRIES];
+/** What the shonen fighter can take in his fist: everything with a grip (no balls, coins or books). */
+const SHONEN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES];
 /** What the left hand can hold besides: a one-handed weapon (dual wielding), a hero or a coin. */
 const HUMAN_LEFT = [['none', 'Nothing'], ...WEAPON_ASSETS.filter((w) => w.hands !== 'two-handed').map((w) => [w.factory, w.name]), ...HUMAN_CARRIES.filter(([v]) => v !== 'book')];
 
@@ -826,6 +833,8 @@ async function humanHeld(choice, weapons) {
   if (choice.startsWith('staff:')) return { thing: await humanStaff(choice), how: 'grip' };
   if (choice === 'special:katana') return { thing: (await import('../../../src/weapons/katana.js')).createKatana(GFX), how: 'grip' };
   if (choice === 'special:bat') return { thing: (await import('../../../src/weapons/bat.js')).createBaseballBat(GFX), how: 'grip' };
+  if (choice === 'special:putter') return { thing: (await import('../../../src/props/putter.js')).createPutter(GFX), how: 'grip' };
+  if (choice === 'special:shovel') return { thing: (await import('../../../src/props/snow-shovel.js')).createSnowShovel(GFX), how: 'grip' };
   if (HUMAN_CARRIES.some(([v]) => v === choice)) return humanCarry(choice);
   return { thing: weapons[choice](GFX, {}), how: 'grip' };
 }
@@ -1196,6 +1205,113 @@ function robotItem() {
 }
 
 /**
+ * A sheet of drawing paper round everything (the sky's equirectangular canvas): warm, a little uneven, as the pencil's
+ * paper is (people/shonen/pencil.js's PAPER, in sRGB).
+ */
+function paperSky(PAPER) {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const srgb = (v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+  const [r, gr, b] = PAPER.map(srgb);
+  g.fillStyle = `rgb(${r},${gr},${b})`;
+  g.fillRect(0, 0, c.width, c.height);
+  // (Its wash uneven in soft blotches, as the figure's paper is: lighter and darker by a few percent.)
+  let seed = 7;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * c.width, y = c.height * (0.2 + 0.6 * rand()), rad = 30 + rand() * 90, k = rand() < 0.5 ? 0 : 255;
+    const fill = g.createRadialGradient(x, y, 0, x, y, rad);
+    fill.addColorStop(0, `rgba(${k},${k},${k},0.035)`);
+    fill.addColorStop(1, `rgba(${k},${k},${k},0)`);
+    g.fillStyle = fill;
+    g.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
+  }
+  return c;
+}
+
+/**
+ * The shonen fighter (people/shonen): his own figure, cel-shaded and inked, on the human's clips; or, `heroine`, his
+ * female counterpart (people/shonen/heroine.js) on the same. Either can be drawn in pencil instead (a sketch on paper,
+ * in color or in black and white), the paper hung round the stage while it is.
+ */
+function shonenItem({ heroine = false } = {}) {
+  return {
+    id: heroine ? 'people/shonen-heroine' : 'people/shonen',
+    category: 'People',
+    group: 'people',
+    name: heroine ? 'Shonen heroine (anime, training gi)' : 'Shonen fighter (anime, training gi)',
+    source: 'people/shonen',
+    kind: 'object',
+    async build({ stage = null, setSky = null } = {}) {
+      const [{ createShonen, SHONEN_HANDS }, figure, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons, { PAPER }] = await Promise.all([
+        import('../../../src/people/shonen.js'),
+        heroine ? import('../../../src/people/shonen/heroine.js') : null,
+        import('../../../src/people/human.js'),
+        import('../../../src/people/human/martial.js'),
+        import('../../../src/people/human/dance.js'),
+        import('../../../src/weapons/variants.js'),
+        import('../../../src/people/shonen/pencil.js'),
+      ]);
+      const hero = createShonen(GFX, figure ? { figure } : {});
+      // Drawn in pencil, on paper; in cel, on the viewer's own backdrop again.
+      let paper = null;
+      const drawAs = (mode) => {
+        hero.setDrawing(mode, { pixelRatio: stage?.renderer?.getPixelRatio?.() ?? 1 });
+        if (!setSky) return;
+        if (mode === 'cel') setSky(null);
+        else setSky(paper ??= paperSky(PAPER));
+      };
+      const style = { stance: 'karate', attack: 'punch' };
+      hero.setStyle(style);
+      const restyle = (k, v) => { style[k] = v; hero.setStyle(style); };
+      // (A weapon may load after a later choice: only the latest is put in his hand.)
+      let weapon = 'none', arming = 0;
+      const arm = async () => {
+        const mine = ++arming;
+        hero.release('R');
+        if (weapon === 'none') return;
+        const { thing } = await humanHeld(weapon, weapons);
+        if (mine !== arming) return;
+        hero.hold(thing);
+        // One made for two hands: from his empty-handed stance into kendo's guard, both hands on it, and a cut to swing.
+        if (thing.handling?.hands === 'two-handed' && style.stance === 'karate') restyle('stance', 'kendo');
+        if (style.attack === 'punch' || style.attack === 'shove') restyle('attack', 'slash');
+      };
+      const ui = [
+        { type: 'select', label: 'Holds', options: SHONEN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; arm(); } },
+        { type: 'select', label: 'Attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
+        { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
+        { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
+        { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
+        { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
+        { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
+        { type: 'select', label: 'Eye shape', options: hero.eyes, get: () => hero.look.eyes, set: (v) => hero.setLook({ eyes: v }) },
+        ...Object.entries({
+          hair: 'Hair', iris: 'Eyes', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash',
+          emblem: 'Crest', gold: 'Trim', wraps: 'Wristbands', midnight: 'Base layer',
+        }).map(([key, label]) => ({
+          type: 'color', label, get: () => hero.look[key], set: (value) => hero.setLook({ [key]: value }),
+        })),
+        { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
+      ];
+      ui.unshift({
+        type: 'select', label: 'Drawing',
+        options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white']],
+        get: () => hero.drawing, set: drawAs,
+      });
+      return {
+        object: hero.group,
+        pose: (s) => hero.pose(s),
+        clips,
+        ui,
+        info: { Source: heroine ? 'people/shonen/heroine' : 'people/shonen', Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+      };
+    },
+  };
+}
+
+/**
  * Stands a staff up from the viewer's choices. `wood` is `{ species, finish }` for the wooden staff or `{ metal }` for
  * the metal one, passed on its own: the viewer hands every item all the options, and the other kind's must not leak in.
  * A planet topper is given its maps first.
@@ -1441,7 +1557,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
-  items.push(...humanItems(), robotItem(), zenithItem('Solan'), zenithItem('Vesper'));
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem({ heroine: true }), zenithItem('Solan'), zenithItem('Vesper'));
   items.push(...vehicleItems());
   items.push(...buildingItems());
 

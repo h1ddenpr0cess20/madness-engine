@@ -12,6 +12,7 @@ export { createKatana, KATANA_DIMENSIONS, KATANA_HAMON, KATANA_HANDLE_STYLES, KA
 
 export {
   createMadnessSword, createMadnessDagger, createMadnessGreatsword, createMadnessMorningstar,
+  createMadnessGiantSword, GIANT_SCALE, GIANT_SWORD_SPEC,
   createRegularSword, createRegularDagger, createRegularGreatsword, createRegularMorningstar,
   createMarcsSword, createMarcsDagger, createMarcsGreatsword, createMarcsMorningstar,
   createKrystalSword, createKrystalDagger,

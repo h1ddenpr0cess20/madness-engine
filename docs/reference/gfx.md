@@ -53,3 +53,37 @@ const stop = stage.run((dt) => {
 ```
 
 For custom geometry and asset construction, use the engine's geometry and modeling helpers rather than relying on unexported implementation details.
+
+## Reflections of the light all round
+
+A shiny surface reflects the light all round it and not only what lights it straight on: without that a metal (which
+has no diffuse color to take the light) would go black wherever no light glints on it. `MeshStandardMaterial` and
+`MeshPhysicalMaterial` reflect the ambient light, a hemisphere light's sky above the horizon and its ground below,
+the step between them as sharp as the surface is smooth, and below the horizon a floor lit by the directional lights
+(the more so the higher they stand). It is added to what the environment map reflects, so chrome reads as polished
+silver with or without one, in a dark room as in the open. The clearcoat reflects it too; `toon` materials take
+none. It works the same in both backends.
+
+## Cel shading
+
+`MeshStandardMaterial` (and so `MeshPhysicalMaterial`) can be drawn as anime is: `toon: true` puts the light in two
+flat tones instead of the physical falloff, and takes no reflections. Where the form turns from a light past
+`toonThreshold` (its N·L, default 0.05), or a shadow falls on it, it takes the shadow tone: its color times
+`toonShade` (a `Color`, a tint, so that skin darkens to a warm rose and not to grey). `toonSoft` is how soft that edge
+is (default 0.03); `toonRim` a rim of light round the form's edge, where it turns from the eye (black, the default,
+for none). The light all round lifts the whole form evenly, with no soft gradient over the tones. It works the same in
+both backends.
+
+```js
+const skin = new GFX.MeshStandardMaterial({
+  color: new GFX.Color(0.90, 0.62, 0.48),
+  toon: true,
+  toonShade: new GFX.Color(0.69, 0.53, 0.56),
+  toonThreshold: 0.08,
+  toonSoft: 0.025,
+});
+```
+
+For the ink line round a form, draw a second mesh of it a little larger (each point pushed out along its normal) in a
+dark `MeshBasicMaterial` with `side: GFX.BackSide`: only its inside shows, as a line round the edge. The shonen
+fighter (`createShonen`, see [people](../people.md#the-shonen-fighter)) is drawn so.
