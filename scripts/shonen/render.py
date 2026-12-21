@@ -484,9 +484,24 @@ VIEWS = {
 }
 
 
+# Where his eyes are as he stands (the head's views are framed round them).
+EYE_HEIGHT = 1.547
+
+
+def eye_height():
+    """How high the figure's eyes are in this scene (hers lower than his), or his where there are none."""
+    eyes = [ob for ob in bpy.data.objects if ob.type == 'MESH' and ob.name.startswith('eyeL')]
+    if not eyes:
+        return EYE_HEIGHT
+    return sum((eyes[0].matrix_world @ Vector(c)).z for c in eyes[0].bound_box) / 8
+
+
 def camera(view, size):
     scene = bpy.context.scene
     az, el, cy, h, lens, *rest = VIEWS[view]
+    # The head's views follow the eyes, so a shorter figure's face is framed as his is.
+    if view in ('face', 'bust') or view.startswith('head'):
+        cy += eye_height() - EYE_HEIGHT
     cx = rest[0] if rest else 0.0
     cz = rest[1] if len(rest) > 1 else 0.0  # (his frame's z: toward his front)
     cam_data = bpy.data.cameras.new('beauty')

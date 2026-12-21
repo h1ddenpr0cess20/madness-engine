@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
-import { createShonen, decodePart, irisTexels, SHONEN_HANDS, SHONEN_PALETTE } from '../src/people/shonen.js';
+import { createShonen, decodePart, irisTexels, SHONEN_DRAWINGS, SHONEN_HANDS, SHONEN_PALETTE } from '../src/people/shonen.js';
+import { moduleSource } from '../src/gfx/shaders/wgsl.js';
+import { programSources } from '../src/gfx/shaders/glsl.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from '../src/people/shonen/data.js';
 import * as HEROINE from '../src/people/shonen/heroine.js';
-import { createMadnessGiantSword } from '../src/weapons/index.js';
+import { createMadnessGiantSword, createMadnessSword } from '../src/weapons/index.js';
 
 const heightOf = (hero) => {
   let lo = Infinity, hi = -Infinity;
@@ -456,4 +458,71 @@ test('kneeling, the hands are laid down: on the thighs in seiza, on the floor be
     // before (a jolt changes a step by as much as the step).
     assert.ok(change < 0.3 * step, `${who}, zarei: a step changes by ${(change * 1000).toFixed(1)} mm (the largest step ${(step * 1000).toFixed(1)} mm)`);
   }
+});
+
+test('drawn in pencil: every surface sketched in its own colors, the line gone over twice, what he holds with him, and back', () => {
+  assert.deepEqual([...SHONEN_DRAWINGS], ['cel', 'pencil', 'pencil-mono']);
+  const hero = createShonen(GFX);
+  const cel = new Map(hero.parts.map((p) => [p, p.mesh.material]));
+  const width = new Map(hero.parts.filter((p) => p.line).map((p) => [p, p.line.width]));
+  const sword = createMadnessSword(GFX);
+  hero.hold(sword);
+  const swordMeshes = [];
+  (sword.group ?? sword).traverse((o) => { if (o.isMesh) swordMeshes.push([o, o.material]); });
+  assert.equal(hero.drawing, 'cel');
+  assert.throws(() => hero.setDrawing('watercolor'), /no drawing 'watercolor'/);
+
+  hero.setDrawing('pencil', { pixelRatio: 2 });
+  assert.equal(hero.drawing, 'pencil');
+  for (const p of hero.parts) {
+    assert.ok(p.mesh.material.isShaderMaterial, `${p.name}: drawn in pencil`);
+    assert.equal(p.mesh.material.uniforms.uPixel.value, 2, `${p.name}: its strokes sized to CSS pixels`);
+    if (!p.line) continue;
+    assert.ok(p.line.mesh.material.isShaderMaterial && p.line.again.material.isShaderMaterial && p.line.again.visible, `${p.name}: its line drawn twice`);
+    assert.notEqual(p.line.mesh.material, p.line.again.material, `${p.name}: each pass its own`);
+    assert.ok(p.line.width > width.get(p), `${p.name}: a pencil's line heavier than the ink's`);
+  }
+  for (const [o] of swordMeshes) assert.ok(o.material.isShaderMaterial, `the sword's ${o.name} drawn in pencil with him`);
+  // A recolor shows in the sketch: it shares the cel material's color.
+  const gi = hero.parts.find((p) => p.data.material === 'gi');
+  hero.setLook({ gi: '#00ff00' });
+  assert.equal(gi.mesh.material.uniforms.uColor.value.getHexString(), '00ff00');
+  assert.equal(gi.mesh.material.uniforms.uMono.value, 0);
+  // The drawing boils: drawn again a few times a second, not every frame.
+  hero.pose({ clip: 'idle', t: 0, time: 0 });
+  const first = gi.mesh.material.uniforms.uBoil.value;
+  hero.pose({ clip: 'idle', t: 0.05, time: 0.05 });
+  assert.equal(gi.mesh.material.uniforms.uBoil.value, first, 'held between redraws');
+  hero.pose({ clip: 'idle', t: 0.5, time: 0.5 });
+  assert.notEqual(gi.mesh.material.uniforms.uBoil.value, first, 'drawn again');
+
+  hero.setDrawing('pencil-mono');
+  assert.equal(gi.mesh.material.uniforms.uMono.value, 1);
+  const line = hero.parts.find((p) => p.line && p.data.material === 'gi').line.mesh.material.uniforms.uLine.value;
+  assert.ok(Math.abs(line.r - line.g) < 0.01 && Math.abs(line.g - line.b) < 0.01, 'its lines graphite gray');
+
+  // Every pencil material is written for both backends, its uniforms all of a kind they take.
+  const seen = new Set();
+  hero.group.traverse((o) => { if (o.isMesh && o.material.isShaderMaterial) seen.add(o.material); });
+  assert.ok(seen.size > 20);
+  for (const m of seen) {
+    assert.match(moduleSource({ kind: 'custom', output: 'srgb', material: m.id }, m), /@fragment fn fs/);
+    assert.equal(programSources({ kind: 'custom', output: 'srgb', material: m.id }, m).length, 2);
+  }
+
+  hero.setDrawing('cel');
+  for (const p of hero.parts) {
+    assert.equal(p.mesh.material, cel.get(p), `${p.name}: its cel material back`);
+    if (p.line) assert.ok(!p.line.again.visible && p.line.width === width.get(p), `${p.name}: one ink line again`);
+  }
+  for (const [o, own] of swordMeshes) assert.equal(o.material, own, `the sword's ${o.name}: its own material back`);
+  hero.setDrawing('pencil');
+  hero.release('R');
+  for (const [o, own] of swordMeshes) assert.equal(o.material, own, `put down, the sword's ${o.name} has its own material`);
+});
+
+test('the heroine is drawn in pencil as he is, from the start if asked', () => {
+  const heroine = createShonen(GFX, { figure: HEROINE, drawing: 'pencil-mono' });
+  assert.equal(heroine.drawing, 'pencil-mono');
+  for (const p of heroine.parts) assert.ok(p.mesh.material.isShaderMaterial && p.mesh.material.uniforms.uMono.value === 1, `${p.name}: in black and white`);
 });

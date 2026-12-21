@@ -174,7 +174,9 @@ async function show(item) {
     if (!values.includes(options[name])) options[name] = values.default ?? values[0];
   }
   try {
-    const built = await item.build({ ...options, colors: view.colors, lights: stage.fixtureLights, stage });
+    // (`setSky` lets an item hang its own sky round the stage while it shows, or the viewer's backdrop again with null.)
+    const setSky = (canvas) => { if (token === view.token) stage.setSky(canvas ?? solid($('bg').value)); };
+    const built = await item.build({ ...options, colors: view.colors, lights: stage.fixtureLights, stage, setSky });
     if (token !== view.token) return;
     view.built = built;
     scene.add(built.object);

@@ -19,8 +19,15 @@ import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } fr
 import * as HERO from './shonen/data.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
+import { pencilMaterials } from './shonen/pencil.js';
 
 export { CLIPS, SHONEN_HANDS };
+
+/**
+ * How he can be drawn: `cel` (the default: flat light and shadow, inked), `pencil` (a sketch in graphite over a wash of
+ * color on paper, the shadows hatched: shonen/pencil.js) and `pencil-mono` (that sketch in black and white).
+ */
+export const SHONEN_DRAWINGS = Object.freeze(['cel', 'pencil', 'pencil-mono']);
 
 /**
  * The shapes his eyes can take, each its own opening, eyeball, lash lines and lid crease (scripts/shonen/portrait.py):
@@ -192,6 +199,10 @@ function shapeFace(part, value, irisHeight) {
 }
 
 const AMBER = [1, 0.58, 0.052];
+// How many times a second a pencil drawing of him is drawn again.
+const BOIL = 6;
+// How much heavier his outline is drawn in pencil than in ink.
+const PENCIL_LINE = 1.4;
 /**
  * The surfaces the arms are kept out of, and measured off (the skin first: its middle is the body's): the skin, the gi
  * and what is under it, the sash wound round, the trousers; the arms' own sleeves, bands and hands.
@@ -271,8 +282,10 @@ function materials(GFX) {
  * (shonen/heroine.js, made by scripts/shonen/export.py --figure heroine), with his bone names at her own joints:
  *
  *     const heroine = createShonen(GFX, { figure: await import('./people/shonen/heroine.js') });
+ *
+ * `drawing` is how the figure is drawn (one of SHONEN_DRAWINGS; `setDrawing` changes it).
  */
-export function createShonen(GFX, { outline = 1, look = {}, figure = HERO } = {}) {
+export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawing = 'cel' } = {}) {
   const { BONES, BOUNDS, FINGERS, IRIS_HEIGHT, PARTS } = figure;
   const EYES = figure === HERO ? SHONEN_EYES : eyesOf(figure);
   let eyes = EYES[0];
@@ -348,12 +361,52 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO } = {}
       group.add(line);
       line.visible = width > 0;
       part.line = { mesh: line, position: lp, width, base: LINE[data.material] };
+      // (A second pass of the pencil's line, on the same shell: shown only while he is drawn in pencil.)
+      const again = new GFX.Mesh(lg, mats.line);
+      again.name = `${data.name} line again`;
+      again.castShadow = false;
+      again.visible = false;
+      group.add(again);
+      part.line.again = again;
     }
     return part;
   });
 
   let style = { stance: 'karate' };
   let ink = outline, last = { clip: 'idle', t: 0, time: 0 };
+  // How he is drawn, and the pencil's materials (made the first time he is drawn in pencil).
+  let drawn = 'cel', pencil = null, pixelRatio = 1;
+  // (A pencil's line is heavier than the cel's ink.)
+  const lineWidth = (p) => p.line.base * ink * (drawn === 'cel' ? 1 : PENCIL_LINE);
+  function draw(mode) {
+    if (!SHONEN_DRAWINGS.includes(mode)) throw new Error(`shonen: no drawing '${mode}' (${SHONEN_DRAWINGS.join(', ')})`);
+    drawn = mode;
+    const sketch = mode !== 'cel';
+    if (sketch) pencil ??= pencilMaterials(GFX, mats);
+    for (const p of parts) {
+      const key = p.data.material;
+      p.mesh.material = sketch ? pencil.surface(key) : mats[key] ?? mats.gi;
+      if (!p.line) continue;
+      const [first, second] = sketch ? pencil.lines(key) : [mats.line, mats.line];
+      p.line.mesh.material = first;
+      p.line.again.material = second;
+      p.line.again.visible = sketch && ink > 0;
+      p.line.width = lineWidth(p);
+    }
+    for (const h of Object.values(held)) if (h) sketchHeld(h.object, sketch);
+    if (sketch) pencil.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
+  }
+  /** What he holds drawn in pencil with him (`on`), or in its own materials again. */
+  function sketchHeld(object, on) {
+    object.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.ownMaterial ??= o.material;
+      const own = o.userData.ownMaterial;
+      const sketched = (m) => (m.isShaderMaterial ? m : pencil.sketch(m));
+      o.material = !on ? own : Array.isArray(own) ? own.map(sketched) : sketched(own);
+      if (!on) delete o.userData.ownMaterial;
+    });
+  }
   const fromPose = new Float32Array(skeleton.names.length * 9);
   // What each hand holds: { thing, object, y (where up its grip the fist is), second (where a second hand takes
   // it), hands, fist (fistRound's), scale, slant }.
@@ -410,6 +463,8 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO } = {}
     last = state;
     skeleton.reset();
     move(state);
+    // A pencil drawing is drawn again a few times a second (it boils, as a hand-drawn film's lines do).
+    if (pencil && drawn !== 'cel') pencil.set({ boil: Math.floor((state.time ?? 0) * BOIL) });
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does (as the human's).
     for (const S of ['L', 'R']) {
       const h = held[S];
@@ -501,6 +556,7 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO } = {}
     const h = held[S];
     if (!h) return;
     group.remove(h.object);
+    if (pencil) sketchHeld(h.object, false);
     h.object.matrixAutoUpdate = true;
     held[S] = null;
   }
@@ -523,11 +579,13 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO } = {}
     const fist = fistRound(FINGERS, wrist, gripRadius(GFX, object, bounds));
     object.matrixAutoUpdate = false;
     group.add(object);
+    if (drawn !== 'cel') sketchHeld(object, true);
     held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: [object.scale.x, object.scale.y, object.scale.z], slant: 0 };
     pose(last);
     return api;
   }
 
+  if (drawing !== 'cel') draw(drawing);
   pose({ clip: 'idle', t: 0, time: 0 });
   const api = {
     group, skeleton, parts, pose, hold,
@@ -553,9 +611,26 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO } = {}
     setStyle(next) { style = { stance: 'karate', ...next }; return api; },
     /** How thick his ink lines are, as a share of their own (0 hides them). */
     get ink() { return ink; },
+    /** How he is drawn: one of SHONEN_DRAWINGS. */
+    get drawing() { return drawn; },
+    /**
+     * Draws him `mode` (one of SHONEN_DRAWINGS). `pixelRatio`, the device pixels to a CSS pixel the canvas is drawn at
+     * (the renderer's getPixelRatio()), keeps the pencil's strokes and grain the same size on every screen.
+     */
+    setDrawing(mode, { pixelRatio: ratio = pixelRatio } = {}) {
+      pixelRatio = ratio;
+      draw(mode);
+      pose(last);
+      return api;
+    },
     setInk(v) {
       ink = Math.max(0, v);
-      for (const p of parts) if (p.line) { p.line.width = p.line.base * ink; p.line.mesh.visible = ink > 0; }
+      for (const p of parts) {
+        if (!p.line) continue;
+        p.line.width = lineWidth(p);
+        p.line.mesh.visible = ink > 0;
+        p.line.again.visible = ink > 0 && drawn !== 'cel';
+      }
       pose(last);
       return api;
     },

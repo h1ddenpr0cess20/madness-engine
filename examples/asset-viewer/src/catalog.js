@@ -1123,8 +1123,35 @@ function robotItem() {
 }
 
 /**
+ * A sheet of drawing paper round everything (the sky's equirectangular canvas): warm, a little uneven, as the pencil's
+ * paper is (people/shonen/pencil.js's PAPER, in sRGB).
+ */
+function paperSky(PAPER) {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const srgb = (v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+  const [r, gr, b] = PAPER.map(srgb);
+  g.fillStyle = `rgb(${r},${gr},${b})`;
+  g.fillRect(0, 0, c.width, c.height);
+  // (Its wash uneven in soft blotches, as the figure's paper is: lighter and darker by a few percent.)
+  let seed = 7;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * c.width, y = c.height * (0.2 + 0.6 * rand()), rad = 30 + rand() * 90, k = rand() < 0.5 ? 0 : 255;
+    const fill = g.createRadialGradient(x, y, 0, x, y, rad);
+    fill.addColorStop(0, `rgba(${k},${k},${k},0.035)`);
+    fill.addColorStop(1, `rgba(${k},${k},${k},0)`);
+    g.fillStyle = fill;
+    g.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
+  }
+  return c;
+}
+
+/**
  * The shonen fighter (people/shonen): his own figure, cel-shaded and inked, on the human's clips; or, `heroine`, his
- * female counterpart (people/shonen/heroine.js) on the same.
+ * female counterpart (people/shonen/heroine.js) on the same. Either can be drawn in pencil instead (a sketch on paper,
+ * in color or in black and white), the paper hung round the stage while it is.
  */
 function shonenItem({ heroine = false } = {}) {
   return {
@@ -1134,16 +1161,25 @@ function shonenItem({ heroine = false } = {}) {
     name: heroine ? 'Shonen heroine (anime, training gi)' : 'Shonen fighter (anime, training gi)',
     source: 'people/shonen',
     kind: 'object',
-    async build() {
-      const [{ createShonen, SHONEN_HANDS }, figure, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
+    async build({ stage = null, setSky = null } = {}) {
+      const [{ createShonen, SHONEN_HANDS }, figure, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons, { PAPER }] = await Promise.all([
         import('../../../src/people/shonen.js'),
         heroine ? import('../../../src/people/shonen/heroine.js') : null,
         import('../../../src/people/human.js'),
         import('../../../src/people/human/martial.js'),
         import('../../../src/people/human/dance.js'),
         import('../../../src/weapons/variants.js'),
+        import('../../../src/people/shonen/pencil.js'),
       ]);
       const hero = createShonen(GFX, figure ? { figure } : {});
+      // Drawn in pencil, on paper; in cel, on the viewer's own backdrop again.
+      let paper = null;
+      const drawAs = (mode) => {
+        hero.setDrawing(mode, { pixelRatio: stage?.renderer?.getPixelRatio?.() ?? 1 });
+        if (!setSky) return;
+        if (mode === 'cel') setSky(null);
+        else setSky(paper ??= paperSky(PAPER));
+      };
       const style = { stance: 'karate', attack: 'punch' };
       hero.setStyle(style);
       const restyle = (k, v) => { style[k] = v; hero.setStyle(style); };
@@ -1177,6 +1213,11 @@ function shonenItem({ heroine = false } = {}) {
         })),
         { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
       ];
+      ui.unshift({
+        type: 'select', label: 'Drawing',
+        options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white']],
+        get: () => hero.drawing, set: drawAs,
+      });
       return {
         object: hero.group,
         pose: (s) => hero.pose(s),
