@@ -1,0 +1,18 @@
+{
+  "name": "madness-engine-psa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "bake": "node scripts/bake-voice.mjs",
+    "render": "node scripts/render.mjs"
+  },
+  "dependencies": {
+    "madness-engine": "file:../.."
+  },
+  "devDependencies": {
+    "vite": "^7.1.0"
+  }
+}

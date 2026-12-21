@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Guardrails: a PSA from Gloomfist</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; color: #f1ede6; overflow: hidden; font: 16px/1.3 'Helvetica Neue', Arial, sans-serif; }
+      #game { position: fixed; inset: 0; }
+      .layer { position: fixed; inset: 0; pointer-events: none; }
+      #caption { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); width: min(86vw, 1100px); text-align: center;
+        font-size: clamp(18px, 2.7vw, 34px); font-weight: 600; text-shadow: 0 2px 4px #000, 0 0 18px #000; letter-spacing: 0.01em; }
+      #caption b { background: #000; color: #000; padding: 0 0.25em; box-shadow: 0 0 0 2px #ff2414; }
+      #caption.gary { font-style: italic; font-weight: 400; color: #cfc8bd; }
+      #lower { position: absolute; left: 6%; bottom: 22%; opacity: 0; transform: translateX(-24px); transition: opacity var(--ease, 0.25s), transform var(--ease, 0.25s); }
+      #lower.show { opacity: 1; transform: none; }
+      #lower b { display: block; background: #ff2414; color: #000; font-size: clamp(18px, 2.4vw, 30px); padding: 0.15em 0.5em; letter-spacing: 0.14em; }
+      #lower span { display: block; background: rgba(0, 0, 0, 0.82); padding: 0.3em 0.75em; font-size: clamp(12px, 1.3vw, 17px); letter-spacing: 0.06em; }
+      #card { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
+      #card.show { opacity: 1; }
+      #card h1 { margin: 0; font: 700 clamp(26px, 5vw, 64px)/1.05 Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase; }
+      #card p { margin: 1.2em 0 0; color: #9d968b; font-size: clamp(12px, 1.4vw, 18px); letter-spacing: 0.22em; text-transform: uppercase; }
+      #card small { position: absolute; bottom: 6%; color: #6c665d; font-size: clamp(10px, 1vw, 13px); letter-spacing: 0.05em; }
+      #card .seal { width: clamp(46px, 6vw, 80px); height: clamp(46px, 6vw, 80px); border-radius: 50%; border: 3px solid #ff2414; margin-bottom: 1.2em;
+        display: flex; align-items: center; justify-content: center; color: #ff2414; font: 700 clamp(20px, 3vw, 38px) Georgia, serif; }
+      #play { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.7); border: 0; color: #f1ede6;
+        font: 600 18px 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.3em; text-transform: uppercase; cursor: pointer; }
+      #play[hidden] { display: none; }
+      #play i { font-style: normal; display: block; border: 2px solid #ff2414; padding: 0.9em 1.6em; }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div class="layer">
+      <div id="lower"><b></b><span></span></div>
+      <div id="caption"></div>
+      <div id="card"></div>
+    </div>
+    <button id="play" type="button" hidden><i>Play the PSA</i></button>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

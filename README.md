@@ -66,6 +66,7 @@ The repository includes working projects that demonstrate different parts of the
 - **[Starter game](examples/starter/)** — A small playable project with a board, marble, moving character, collectibles, effects, and sound. It is the best starting point for a new game.
 - **[Human world](examples/human-world/)** — A test environment for the human character and animation systems.
 - **[Asset viewer](examples/asset-viewer/)** — A browser-based way to inspect the engine's assets.
+- **[Guardrails PSA](examples/psa/)** — A 30-second deadpan spot with a customized Zenith hero, baked text-to-speech, lip movement driven by the voice, scripted camera cuts and captions.
 
 Run the starter example:
 
