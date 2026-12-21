@@ -119,16 +119,16 @@ const VIEWS = [
 ];
 
 /** Put the camera `azimuth` round (0 = in front, since the models face +z) and `elevation` up, far enough to hold the whole thing. */
-function frame(azimuth, elevation, { fit = true } = {}) {
+function frame(azimuth, elevation, { fit = true, center = view.center, radius = view.radius } = {}) {
   const aspect = camera.aspect || 1;
   const half = (camera.fov * Math.PI) / 360;
   const reach = Math.atan(Math.tan(half) * Math.min(1, aspect));
-  const distance = fit ? (view.radius / Math.sin(reach)) * 1.05 : camera.position.distanceTo(controls.target);
+  const distance = fit ? (radius / Math.sin(reach)) * 1.05 : camera.position.distanceTo(controls.target);
   const d = new GFX.Vector3(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
-  controls.target.copy(view.center);
-  camera.position.copy(view.center).addScaledVector(d, distance);
+  controls.target.copy(center);
+  camera.position.copy(center).addScaledVector(d, distance);
   camera.up.set(0, 1, 0);
-  camera.lookAt(view.center);
+  camera.lookAt(center);
   controls.update();
 }
 
@@ -140,7 +140,11 @@ function sizeCamera() {
 
 function clearStage() {
   for (const l of stage.fixtureLights) l.intensity = 0;
-  if (view.built) scene.remove(view.built.object);
+  if (view.built) {
+    scene.remove(view.built.object);
+    view.built.dispose?.();
+    view.built = null;
+  }
   renderItemUi(null);
   plate.visible = false;
   markGroup.clear();
@@ -175,7 +179,7 @@ async function show(item) {
   }
   try {
     const built = await item.build({ ...options, colors: view.colors, lights: stage.fixtureLights, stage });
-    if (token !== view.token) return;
+    if (token !== view.token) { built.dispose?.(); return; }
     view.built = built;
     scene.add(built.object);
     renderItemUi(built.ui ?? []);
@@ -253,7 +257,17 @@ function renderItemUi(specs) {
   if (!specs?.length) return;
   const syncs = [];
   for (const sp of specs) {
-    if (sp.type === 'heading') {
+    if (sp.type === 'editor') {
+      sp.mount(rows, { el, focus(close, height) {
+        if (close && view.clip !== 'idle') {
+          $('clip').value = 'idle';
+          $('clip').dispatchEvent(new Event('change'));
+          poseNow();
+        }
+        const center = new GFX.Vector3(0, height * (close ? 0.936 : 0.51), 0);
+        frame(close ? 0.08 : 0.38, 0.05, { center, radius: height * (close ? 0.125 : 0.62) });
+      } });
+    } else if (sp.type === 'heading') {
       rows.append(el('div', { className: 'heading' }, sp.label));
     } else if (sp.type === 'readout') {
       const out = el('output', {});
@@ -275,7 +289,14 @@ function renderItemUi(specs) {
         syncs.push(() => { if (document.activeElement !== input || !sp.get) { if (sp.get) { input.value = sp.get(); readout.textContent = Number(input.value).toFixed(2); } } });
       } else if (sp.type === 'select') {
         input = el('select', {}, ...sp.options.map((o) => (Array.isArray(o) ? el('option', { value: o[0] }, o[1]) : el('option', { value: o }, o))));
-        input.onchange = () => sp.set(input.value);
+        input.onchange = () => {
+          sp.set(input.value);
+          if (sp.clip && view.built?.clips?.includes(sp.clip)) {
+            $('clip').value = sp.clip;
+            $('clip').dispatchEvent(new Event('change'));
+            poseNow();
+          }
+        };
         syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
       } else if (sp.type === 'color') {
         input = el('input', { type: 'color', style: 'padding:0;width:34px;height:22px' });
@@ -882,7 +903,7 @@ function poseNow() {
   // The one-shot clips loop, so there is always something to see.
   // A thing that says how long its clips take (a bouncy ball's bounce) loops each on its own length.
   const own = view.built.loops?.[view.clip];
-  view.built.pose({ clip: view.clip, t: own ? t % own : view.clip === 'idle' || view.clip === 'walk' || view.clip === 'run' ? t : t % 1.6, time: view.clock, seed: 1, speed: 1 });
+  view.built.pose({ clip: view.clip, t: own ? t % own : view.clip === 'idle' || view.clip === 'walk' || view.clip === 'run' ? t : t % 1.6, time: view.clock, seed: 1, speed: 1, paused: view.paused });
 }
 
 /** Moves the camera and lights as they follow what is looked at, and draws. */
@@ -1189,7 +1210,11 @@ $('clip').addEventListener('change', () => { $('capsecs').value = loopSeconds($(
 $('gridbtn').onclick = () => { floor.visible = !floor.visible; $('gridbtn').classList.toggle('on', floor.visible); };
 $('pause').onclick = () => { view.paused = !view.paused; $('pause').classList.toggle('on', view.paused); };
 $('speed').oninput = () => { view.speed = Number($('speed').value); };
-$('clip').onchange = () => { view.clip = $('clip').value; view.clipStart = view.clock; };
+$('clip').onchange = () => {
+  view.clip = $('clip').value;
+  view.clipStart = view.clock;
+  if (view.paused) poseNow();
+};
 $('detail').onchange = () => { options.detail = Number($('detail').value); show(view.item); };
 for (const id of ['keyi', 'keyc', 'ambi', 'filli', 'keyaz', 'keyel', 'shadows']) $(id).oninput = applyLights;
 $('mood').replaceChildren(el('option', { value: '' }, 'None'), ...Object.keys(MOODS).map((n) => el('option', { value: n }, n)));

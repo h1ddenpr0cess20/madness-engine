@@ -13,6 +13,7 @@ import { createBuildings, FOOTPRINTS } from '../../../src/buildings/index.js';
 import { CALIFORNIA_FOOTPRINTS } from '../../../src/buildings/california.js';
 import { NEWYORK_FOOTPRINTS } from '../../../src/buildings/newyork.js';
 import { PACK_FOOTPRINTS, PACK_LABELS, PACK_OF } from '../../../src/buildings/packs/index.js';
+import { editHero } from './zenith-editor.js';
 import { MOODS } from '../../../src/moods/index.js';
 import { tiled } from '../../../src/textures/painters.js';
 import { DICE_TYPES, createDieProp } from '../../../src/dice.js';
@@ -1045,6 +1046,87 @@ const vehicleItems = () => [
   vehicleItem({ id: 'freighter', name: 'Electric freighter', create: createFreighter, dimensions: FREIGHTER, drive: FREIGHTER_DRIVE }),
 ];
 
+function zenithItem(name) {
+  const key = name.toLowerCase();
+  return {
+    id: `people/${key}`, category: 'People', group: 'zenith', name, source: 'people/zenith', kind: 'object',
+    async build() {
+      const { createZenithHero } = await import('../../../src/people/zenith.js');
+      const hero = await createZenithHero(GFX, { name: key, includeWardrobe: true });
+      const weapons = await import('../../../src/weapons/variants.js');
+      const { CLIPS } = await import('../../../src/people/human.js');
+      const clips = [...new Set([...CLIPS, ...hero.clips])];
+      const loops = Object.fromEntries(clips.map((clip) => [clip, hero.duration(clip)]));
+      // Leave room for the recovery when previewing one-shot takes repeatedly.
+      loops.ko = loops.knockdown = 2.3;
+      loops.noto = 1.8;
+      const style = { attack: 'slash', dance: 'bounce', bow: 'rei' };
+      const { attacks, stances, dances, bows, hands } = hero.actions;
+      const items = { L: 'none', R: 'none' }, pending = { L: 0, R: 0 };
+      let disposed = false;
+      function equip(hand, label, options) {
+        const other = hand === 'L' ? 'R' : 'L';
+        return { type: 'select', label, options, get: () => items[hand], set: async (value) => {
+          const ticket = ++pending[hand];
+          items[hand] = value;
+          hero.release(hand);
+          if (value === 'none') return;
+          const { thing, how, open = true } = await humanHeld(value, weapons);
+          if (ticket !== pending[hand] || disposed) return;
+          if (items[other] === 'book' || (how === 'book' && open)) hero.release(other);
+          hero.hold(thing, { hand, how, open });
+          if (!hero.held(other)) items[other] = 'none';
+        } };
+      }
+      const select = (label, key, options) => ({
+        type: 'select', label, options, clip: key === 'lead' ? undefined : key, get: () => style[key] ?? 'auto',
+        set(value) {
+          style[key] = value === 'auto' ? undefined : value;
+          changed = true;
+        },
+      });
+      function handPose(hand) {
+        let shape = 'relaxed';
+        return { type: 'select', label: hand === 'L' ? 'Left hand' : 'Right hand', options: hands,
+          get: () => shape, set(v) { shape = v; hero.hands(v, { hand }); } };
+      }
+      const ui = [
+        equip('R', 'Holds', HUMAN_WEAPONS), equip('L', 'Left holds', HUMAN_LEFT),
+        select('Attack', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
+        select('Lead foot', 'lead', ['auto', 'L', 'R']), select('Dance', 'dance', dances),
+        select('Bow', 'bow', bows), handPose('R'), handPose('L'),
+        { type: 'editor', mount: (root, tools) => editHero(hero, root, tools) },
+      ];
+      let previous, changed = false, start = -Infinity;
+      hero.setStyle({ ...style });
+      function pose({ clip, t, time, speed, paused }) {
+        if (previous !== clip || changed) {
+          // Snapshot before replacing a style, including interrupted blends.
+          if (previous && !paused) {
+            hero.freeze();
+            start = time;
+          } else start = -Infinity;
+          if (changed) hero.setStyle({ ...style });
+          previous = clip;
+          changed = false;
+        }
+        const state = { clip, t: t / loops[clip], time, speed, loop: true };
+        const u = (time - start) / 0.16;
+        if (u >= 0 && u < 1) {
+          state.from = 'frozen';
+          state.mix = u * u * (3 - 2 * u);
+        }
+        return hero.livePose(state);
+      }
+      return {
+        object: hero.group, clips, loops, ui, dispose() { disposed = true; hero.dispose(); },
+        pose,
+        info: { Source: 'people/zenith', get Height() { return `${hero.height} m`; }, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+      };
+    },
+  };
+}
+
 function robotItem() {
   return {
     id: 'people/robot',
@@ -1359,7 +1441,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
-  items.push(...humanItems(), robotItem());
+  items.push(...humanItems(), robotItem(), zenithItem('Solan'), zenithItem('Vesper'));
   items.push(...vehicleItems());
   items.push(...buildingItems());
 

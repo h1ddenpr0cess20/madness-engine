@@ -20,6 +20,7 @@ by casting rays onto that body.
 - [The woman](#the-woman)
 - [Scale and proportions](#scale-and-proportions)
 - [The robot](#the-robot)
+- [Zenith heroes](#zenith-heroes)
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
@@ -167,6 +168,155 @@ Gear (`ROBOT_GEAR`, `createRobot(GFX, { gear, number })` or `bot.setGear(name, {
 const lineman = createRobot(GFX, { build: 'heavy', gear: 'football', number: 99, color: '#b3202a', accent: '#ffffff' });
 const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215', frame: 'silver', accent: '#ffd21f' });
 ```
+
+## Zenith heroes
+
+Solan (1.91 m) and Vesper (1.79 m) are fully costumed, rigged Blender
+characters. In the [asset viewer](../examples/asset-viewer/), choose **People →
+Zenith**. Use the Body, Face, Hair, Suit and [Style](zenith-wardrobe.md) tabs in the right sidebar.
+Choose a clip under Animation to check the fit in motion. Face and Hair
+switch to an idle close-up. Double-click a slider to restore its default.
+
+```js
+import * as GFX from 'madness-engine/gfx';
+import { createZenithHero } from 'madness-engine/people';
+
+const hero = await createZenithHero(GFX, {
+  name: 'solan',   // or 'vesper'
+  colors: { Suit: '#13264a', Alloy: '#e8bc74' },
+});
+stage.scene.add(hero.group);
+let time = 0;
+stage.run((dt) => {
+  time += dt;
+  hero.pose({ clip: 'run', time });
+});
+```
+
+Each model loads on demand with 32 original sampled clips and a live motion driver. The loader needs `DecompressionStream` (gzip). Games can also import
+`createZenithHero` and `ZENITH_HEROES` from `madness-engine/people/zenith`.
+The actor faces +z. Move its group to travel through the world.
+
+- **Play a clip.** `hero.clips` lists the names. `hero.duration('jab')` returns
+  seconds. Pass elapsed seconds as `time` for looping or a fraction from 0
+  to 1 as `t` to play a move once. For example,
+  `hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 })` samples a kick.
+  To blend into the next clip, pass the outgoing pose as `from` and raise
+  `mix` from 0 to 1. An optional `after(skeleton)` callback can adjust bones before skinning.
+  Automatic repeats include a recovery for actions such as sitting, winning
+  and falling. To hold a final pose, use an explicit fraction, for example
+  `hero.pose({ clip: 'knockdown', t: 1 })`.
+  The viewer blends between actions over 160 ms. In a game, call
+  `hero.freeze()` once when switching actions, then use
+  `hero.livePose({ clip: 'run', time, from: 'frozen', mix })`. This starts
+  from the displayed pose even when a previous transition is in progress.
+- **Use the human moves.** `hero.actions` lists attacks, stances, hand poses, dances and bows.
+  The 32 original tracks are in `hero.bakedClips`. The live driver starts automatically
+  when holding a prop, applying a style or using an additional move. Use
+  `hero.livePose(state)` to force the live solver, or `hero.follow(human.skeleton)`
+  to retarget an external rig. The driver also moves the cape.
+- **Equip a weapon.** In the viewer select **Holds** or **Left holds**.
+  Selecting an attack, stance, dance or bow switches the animation. Set the hand
+  to **Nothing** to release the item. Use two one-handed weapons for dual wielding.
+  A two-handed weapon clears the other weapon. The solver places the support
+  hand when the chosen stance or swing calls for it.
+
+```js
+import { createKatana } from 'madness-engine/weapons';
+
+const sword = createKatana(GFX);
+hero.hold(sword, { hand: 'R' });
+hero.pose({ clip: 'stance', stance: 'kendo', time: 0 });
+hero.freeze();
+hero.pose({ clip: 'attack', attack: 'men', t: 0.4, from: 'frozen', mix: 0.8 });
+hero.release('R');
+```
+
+Use `hero.held('L')` or `hero.held('R')` to inspect a grip. Weapons and props
+remain owned by the caller. A game is responsible for locomotion through
+the world, contact events, hit detection and damage.
+
+- **Customize.** `hero.setColors({ Cape: '#702043' })` accepts any subset of
+  `hero.colors` (Suit, Panels, Leather, Alloy, Core, Cape, Skin, Hair).
+  Toggle parts with `hero.setCape(false)`, `hero.setPart('crest', false)`
+  or `hero.setPart('hair', false)`. These switches are also factory options.
+  Use `hero.dispose()` when finished to detach it and release its resources.
+
+### Character creator
+
+The same controls work on a paused pose or during motion. The body and
+face sliders use the Blender shape keys. The fitted costume, eyes, brows,
+lashes and hair are updated before the skin is posed.
+
+| Tab | Controls |
+| --- | --- |
+| Body | Three build presets, height (1.55–2.15 m), muscle, mass, torso taper, waist, hips and skin tint |
+| Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink, cheek plane, chin dimple, nose tip, half smile and three iris maps |
+| Hair | Quiff, crop, bob, ponytail, fade, coils, sweep, knot, waves, tint and visibility |
+| Suit | Four suit patterns, six palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
+| [Style](zenith-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
+
+**Save design** downloads a small JSON preset. **Load design** applies
+it to the same base hero. A game can pass the saved data directly to
+`createZenithHero(GFX, design)`. Changes are local to each instance.
+
+```js
+hero.customize({
+  callsign: 'Aurora',
+  features: { Height: 1.88, Muscle: 0.15, Jaw: 0.18, Smile: 0.22, Wind: 0.4 },
+  eyes: 'brown',
+  hairStyle: 'crop',
+  pattern: 'nova',
+  parts: { belt: false, bracers: true },
+  colors: { Suit: '#173742', Alloy: '#e7b660' },
+});
+const saved = JSON.stringify(hero.design);
+hero.reset();
+hero.customize(JSON.parse(saved));
+```
+
+`hero.limits` gives each feature's [minimum, maximum, default] values.
+`hero.choices` lists the available styles. Use `hero.setFeatures({ Blink: 1 })`
+to update a single control. `hero.design` returns a snapshot, including
+the base name. The engine applies height to the inner model, leaving
+`hero.group` free for placement. Check the fit of accessories when combining
+extreme sliders and poses. Wind controls a rigged cape shape. Cloth
+simulation remains in Blender.
+
+### Source and bake
+
+The checked-in modules are ready to use. Rebuilding requires the external
+Zenith Blender kit (the builder, data, and exporter) and Blender 4.3.
+Use one Blender version for both the .zen export and shape sampling so
+evaluated vertices have the same order. Keep the generated scenes in a
+separate SCENES folder.
+
+1. Generate `male.blend` and `female.blend` with the default HAIR setting.
+   Use the kit's `export.py` to write their matching `runtime/male.zen`
+   and `runtime/female.zen` files. These include 30 fps human motion samples.
+2. Build the other HAIR settings on each figure. Name the scenes
+   `maleshort04.blend`, `malebob01.blend`, `maleponytail01.blend`,
+   `femaleshort01.blend`, `femaleshort04.blend` and `femaleponytail01.blend`.
+3. Run `blender -b --factory-startup --python-exit-code 1 -P scripts/zenith-morphs.py -- KIT SCENES`
+   using those two directory paths. This sculpts the face, samples the shape
+   keys and bakes the portrait materials in Cycles. It writes expanded .zen
+   files into SCENES, preserving the original exports in KIT.
+4. Run `node scripts/zenith/sample-actions.mjs SCENES` to refresh the 32
+   standard takes and the wardrobe actions with the current motion solver.
+5. With NumPy and Pillow installed, run `python3 scripts/bake-zenith.py SCENES`.
+   It batches compatible materials, packs sparse shape deltas, encodes the
+   four pattern masks and compresses textures into the lazy modules in
+   `src/people/zenith/`.
+
+The base, targets, weights, eyes, shoes and hair use the
+[MakeHuman Community](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data)
+and [system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html).
+The [skin pack](https://static.makehumancommunity.org/assets/assetpacks/skins01.html)
+includes Toigo's skin, and Mindfront made the
+[brows](https://static.makehumancommunity.org/assets/assetpacks/eyebrows01.html)
+and [lashes](https://static.makehumancommunity.org/assets/assetpacks/eyelashes01.html).
+These MakeHuman assets are CC0.
+
 
 ## Use
 

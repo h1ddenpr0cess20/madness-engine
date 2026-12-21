@@ -7,3 +7,4 @@ export { createRobot, RESIN_COLORS, SHELLS, ROBOT_GEAR } from './robot.js';
 export { ROBOT_BUILDS } from './robot-build.js';
 export { STANCES, MOVES, BOWS, BLADE_MOVES } from './human/martial.js';
 export { DANCES } from './human/dance.js';
+export { createZenithHero, ZENITH_HEROES } from './zenith.js';
