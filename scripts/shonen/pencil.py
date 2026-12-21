@@ -59,6 +59,11 @@ SHADE = {'gi': 0.30, 'pants': 0.30}
 SHADE_DEFAULT = 0.10
 
 
+def grease_pencils():
+    """Blender's Grease Pencil data (5.0 renamed it)."""
+    return bpy.data.grease_pencils_v3 if hasattr(bpy.data, 'grease_pencils_v3') else bpy.data.grease_pencils
+
+
 def family(ob):
     """Which layer an object's lines go on (None for an object drawn without its own lines)."""
     g, n = ob.get('garment'), ob.name
@@ -240,8 +245,9 @@ class View:
 
 # ---------------------------------------------------------------- finding his lines
 
-def trace_lines(scene, objects):
-    """His lines, as Line Art finds them: {layer: [stroke points (n×3, world)]}."""
+def trace_lines(scene, objects, family=family, outline=True):
+    """His lines, as Line Art finds them: {layer: [stroke points (n×3, world)]}. `family` says which layer each object's
+    lines go on, and `outline` whether the whole figure's silhouette is traced too."""
     groups = {}
     figure = bpy.data.collections.new('pencil figure')
     scene.collection.children.link(figure)
@@ -258,7 +264,7 @@ def trace_lines(scene, objects):
             scene.collection.children.link(groups[k])
         groups[k].objects.link(ob)
         figure.objects.link(ob)
-    gp = bpy.data.grease_pencils_v3.new('line art')
+    gp = grease_pencils().new('line art')
     finder = bpy.data.objects.new('line art', gp)
     scene.collection.objects.link(finder)
 
@@ -286,10 +292,10 @@ def trace_lines(scene, objects):
         m.smooth_tolerance = 0.0
         return m
 
-    finding('silhouette', figure, crease=False, material=False, intersection=False, silhouette=True)
-    for k in ('skin', 'hair', 'cloth'):
-        if k in groups:
-            finding(k, groups[k], crease_angle=118 if k == 'cloth' else 128)
+    if outline:
+        finding('silhouette', figure, crease=False, material=False, intersection=False, silhouette=True)
+    for k in sorted(groups):
+        finding(k, groups[k], crease_angle=118 if k.startswith('cloth') else 128)
     dg = bpy.context.evaluated_depsgraph_get()
     ev = finder.evaluated_get(dg).data
     out = {}
@@ -297,7 +303,9 @@ def trace_lines(scene, objects):
         if not len(layer.frames):
             continue
         d = layer.frames[0].drawing
-        n = len(d.attributes['position'].data)
+        n = len(d.attributes['position'].data) if 'position' in d.attributes else 0
+        if not n:
+            continue  # (nothing of this layer in view)
         P = np.zeros(n * 3)
         d.attributes['position'].data.foreach_get('vector', P)
         P = P.reshape(-1, 3)
@@ -313,7 +321,7 @@ def trace_lines(scene, objects):
             strokes.append(s)
         out[layer.name] = strokes
     bpy.data.objects.remove(finder)
-    bpy.data.grease_pencils_v3.remove(gp)
+    grease_pencils().remove(gp)
     return out
 
 
@@ -661,23 +669,25 @@ def graphite_texture(size=256):
     return img
 
 
-def build_drawing(scene, drawn, name='pencil sketch', mono=False):
-    """A Grease Pencil object holding the strokes, a layer and a material each, the strokes in front of him."""
-    gp = bpy.data.grease_pencils_v3.new(name)
+def build_drawing(scene, drawn, name='pencil sketch', mono=False, layers=None, textured=True):
+    """A Grease Pencil object holding the strokes, a layer and a material each, the strokes in front of him (`layers`
+    as LAYERS, bottom to top; clean ink rather than graphite where not `textured`)."""
+    gp = grease_pencils().new(name)
     gp.stroke_depth_order = '2D'
     ob = bpy.data.objects.new(name, gp)
     scene.collection.objects.link(ob)
     ob.show_in_front = True
-    grain = graphite_texture()
-    for i, (layer, spec) in enumerate(LAYERS.items()):
+    grain = graphite_texture() if textured else None
+    for i, (layer, spec) in enumerate((layers or LAYERS).items()):
         mat = bpy.data.materials.new(f'pencil {layer}')
         bpy.data.materials.create_gpencil_data(mat)
         g = mat.grease_pencil
         g.show_stroke, g.show_fill = True, False
         g.mode = 'LINE'
-        g.stroke_style = 'TEXTURE'
-        g.stroke_image = grain
-        g.mix_stroke_factor = 1.0
+        if textured:
+            g.stroke_style = 'TEXTURE'
+            g.stroke_image = grain
+            g.mix_stroke_factor = 1.0
         g.color = (*(MONO[layer] if mono else spec['color']), 1.0)
         gp.materials.append(mat)
         lay = gp.layers.new(layer)

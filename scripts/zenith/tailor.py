@@ -1,4 +1,4 @@
-"""Zenith / wardrobe builder. Blender 4.3. Open a source scene and run this text once.
+"""Zenith / wardrobe builder. Open a source scene and run this text once.
 Batch mode: blender -b --factory-startup --python-exit-code 1 -P tailor.py -- source.blend dressed.blend
 """
 import sys, math, bpy, bmesh

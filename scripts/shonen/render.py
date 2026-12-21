@@ -1,8 +1,8 @@
 """
 Beauty renders of the shonen figure, as he would be shown off: lit in a studio against a dark backdrop, in one of
-two looks.
+four looks.
 
-    python render.py <work dir> [--file head.blend] [--look toon|soft|pencil] [--view hero|front|side|back|face]
+    python render.py <work dir> [--file head.blend] [--look toon|soft|pencil|manga] [--view hero|front|side|back|face]
                                 [--size 1080] [--samples 48] [--seed 7] [--mono] [--eyes bright|sharp|calm|...]
                                 [--save name.blend] [--out name.png]
 
@@ -11,7 +11,8 @@ ink lines round him (an inverted hull: a shell of him pushed out a little, its i
 studio look in Eevee's full shading, for judging the form. `pencil` is a sketch of him in Grease Pencil on paper:
 loose graphite lines gone over more than once, a wash of color, the shadows hatched (pencil.py); `--seed` draws it
 differently, `--mono` draws it in black and white, and `--save` keeps the scene with the drawing in it, its strokes
-there to redraw by hand. `--eyes` gives him one of the eye shapes portrait.py draws (EYES); the default is `bright`.
+there to redraw by hand. `manga` is a black-and-white panel inked in Grease Pencil: solid blacks, screentone and
+white scratched lines (manga.py), which Model XX (model_xx.py) is made for. `--eyes` gives him one of the eye shapes portrait.py draws (EYES); the default is `bright`.
 
 The objects are dressed by name: body (skin), eyeL/eyeR (a painted iris), lash*/brow* (ink), teeth, tongue, hair, and
 garments by their 'garment' property (gi, pants, belt, wraps and boot materials).
@@ -461,6 +462,8 @@ VIEWS = {
     'side': (90, 0, 0.86, 1.95, 70),
     'back': (180, 0, 0.86, 1.95, 70),
     'face': (22, 2, 1.56, 0.34, 100),
+    # The face from below, turned away and looking up (Model XX's portrait).
+    'upturned': (46, -21, 1.56, 0.37, 100),
     'bust': (25, 2, 1.40, 0.75, 85),
     # The head alone, all round (to judge the hair's silhouette).
     'head-front': (0, 4, 1.58, 0.44, 100),
@@ -500,7 +503,7 @@ def camera(view, size):
     scene = bpy.context.scene
     az, el, cy, h, lens, *rest = VIEWS[view]
     # The head's views follow the eyes, so a shorter figure's face is framed as his is.
-    if view in ('face', 'bust') or view.startswith('head'):
+    if view in ('face', 'bust', 'upturned') or view.startswith('head'):
         cy += eye_height() - EYE_HEIGHT
     cx = rest[0] if rest else 0.0
     cz = rest[1] if len(rest) > 1 else 0.0  # (his frame's z: toward his front)
@@ -518,7 +521,7 @@ def camera(view, size):
     cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
     cam_data.clip_end = 100
     scene.camera = cam
-    scene.render.resolution_x = int(size * 0.8) if view != 'face' and not view.startswith(('head', 'hand', 'feet')) else size
+    scene.render.resolution_x = int(size * 0.8) if view not in ('face', 'upturned') and not view.startswith(('head', 'hand', 'feet')) else size
     scene.render.resolution_y = size
 
 
@@ -535,7 +538,7 @@ def turn_studio(azimuth):
             ob.matrix_world = turn @ ob.matrix_world
 
 
-def stage(look, view, size, seed=7, mono=False, eyes='bright'):
+def stage(look, view, size, seed=7, mono=False, eyes='bright', page='black'):
     """The open scene set for a beauty render: dressed, lit, framed (and, for the pencil, drawn: in black and white
     if `mono`), with his eyes in the shape `eyes` (one of portrait.EYES), the other shapes taken away."""
     from portrait import EYES, eye_style
@@ -547,6 +550,16 @@ def stage(look, view, size, seed=7, mono=False, eyes='bright'):
     camera(view, size)
     scene = bpy.context.scene
     aspect = scene.render.resolution_x / scene.render.resolution_y
+    if look == 'manga':
+        import manga
+        # (The screen a little finer for a whole figure than for a face.)
+        objects = manga.dress(aspect, 190 if VIEWS[view][3] < 0.8 else 300)
+        manga.lay_page(page)
+        turn_studio(VIEWS[view][0])
+        bpy.context.view_layer.update()
+        manga.draw(scene, list(objects.values()), scene.camera, bpy.data.objects['key'], scene.render.resolution_x,
+                   scene.render.resolution_y, seed=seed, page=page)
+        return
     objects = dress(look, aspect, mono)
     if look == 'toon':
         ink(objects, width=0.0011 if view == 'face' or view.startswith('head') else 0.0016)
@@ -563,21 +576,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('work')
     ap.add_argument('--file', default='head.blend')
-    ap.add_argument('--look', default='toon', choices=['toon', 'soft', 'pencil'])
+    ap.add_argument('--look', default='toon', choices=['toon', 'soft', 'pencil', 'manga'])
     ap.add_argument('--view', default='hero', choices=list(VIEWS))
     ap.add_argument('--size', type=int, default=1080)
     ap.add_argument('--samples', type=int, default=48)
     ap.add_argument('--seed', type=int, default=7)
     ap.add_argument('--mono', action='store_true')
     ap.add_argument('--eyes', default='bright')
+    ap.add_argument('--page', default='black', choices=['black', 'white'], help='the page under --look manga')
     ap.add_argument('--save')
     ap.add_argument('--out')
     a = ap.parse_args(sys.argv[1:])
     bpy.ops.wm.open_mainfile(filepath=os.path.join(a.work, a.file))
-    stage(a.look, a.view, a.size, a.seed, a.mono, a.eyes)
+    stage(a.look, a.view, a.size, a.seed, a.mono, a.eyes, a.page)
     scene = bpy.context.scene
     engines = scene.render.bl_rna.properties['engine'].enum_items.keys()
-    scene.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in engines else 'BLENDER_EEVEE_NEXT'  # (4.2 and 4.3)
+    scene.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in engines else 'BLENDER_EEVEE_NEXT'  # (its name varies by version)
     ee = scene.eevee
     ee.taa_render_samples = a.samples
     if hasattr(ee, 'use_shadows'):
@@ -585,7 +599,7 @@ def main():
     if hasattr(ee, 'shadow_resolution_scale'):
         ee.shadow_resolution_scale = 1.0
     scene.render.film_transparent = False
-    flat = a.look in ('toon', 'pencil')
+    flat = a.look != 'soft'
     scene.view_settings.view_transform = 'Standard' if flat else 'AgX'
     scene.view_settings.look = 'None' if flat else 'AgX - Medium High Contrast'
     if a.save:

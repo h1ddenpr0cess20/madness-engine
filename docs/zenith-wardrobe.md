@@ -1,6 +1,6 @@
 # Zenith wardrobe playback
 
-Solan and Vesper have optional clothing packs exported directly from the Blender 4.3 wardrobe scenes. The packs include the skinned surfaces, material groups, sparse shape changes, garment visibility rules and 21 looks. They depend on the corresponding Zenith hero modules in this checkout.
+Solan and Vesper have optional clothing packs exported directly from the Blender wardrobe scenes. The packs include the skinned surfaces, material groups, sparse shape changes, garment visibility rules and 21 looks. They depend on the corresponding Zenith hero modules in this checkout.
 
 In the asset viewer, choose either hero under People and open **Style**. Select an outfit, switch individual items or change fabric colors. Save design and Load design preserve the choices. **Return to hero suit** switches back to the original suit. A previously saved design with its own Top selection enables the pack automatically when passed to createZenithHero.
 
