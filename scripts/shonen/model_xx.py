@@ -42,11 +42,31 @@ def bone_scale(name, head_bones):
     base = base.rstrip('123')
     return {
         'hips': (0.92, 1, 0.92), 'spine': (0.86, 1, 0.86), 'chest': (0.86, 1, 0.86),
-        'neck': (0.78, 1.04, 0.80), 'clavicle': (0.84, 1, 1), 'arm': (0.80, 1, 0.80), 'fore': (0.80, 1, 0.80),
+        'neck': (0.78, 1.04, 0.80), 'clavicle': (0.84, 1, 1), 'arm': (0.86, 1, 0.86), 'fore': (0.86, 1, 0.86),
         'hand': (0.92, 1, 0.92), 'thigh': (0.9, 1, 0.9), 'shin': (0.9, 1, 0.9),
         'foot': (0.94, 0.94, 0.94), 'toes': (0.94, 0.94, 0.94),
         **{f: (0.88, 1, 0.88) for f in FINGERS},
     }.get(base, (1, 1, 1))
+
+
+# What the engine is told of him, written with his data (export.py): his name, that he is drawn as manga unless asked
+# otherwise, and his colors for the other drawings (linear, as SHONEN_PALETTE in src/people/shonen.js).
+ENGINE = dict(
+    NAME='model xx', DRAWING='manga', IRIS=[.42, .40, .44],
+    PALETTE={
+        'skin': dict(lit=[.80, .72, .70], shade=[.60, .54, .62]),
+        'hair': dict(lit=[.012, .012, .016], shade=[.30, .30, .34], rim=[.05, .05, .06]),
+        'roots': dict(lit=[.006, .006, .008], shade=[.33, .30, .41]),
+        'glint': dict(lit=[.16, .16, .19], shade=[.30, .30, .34]),
+        'umber': dict(lit=[.30, .22, .24], shade=[.61, .50, .56]),
+        'gi': dict(lit=[.020, .020, .024], shade=[.35, .35, .40]),
+        'pants': dict(lit=[.020, .020, .024], shade=[.35, .35, .40]),
+        'midnight': dict(lit=[.010, .010, .013], shade=[.35, .35, .40]),
+        'rubber': dict(lit=[.030, .030, .034], shade=[.35, .35, .40]),
+        **{k: dict(lit=[.80, .79, .78], shade=[.52, .50, .58])
+           for k in ('belt', 'wraps', 'gold', 'edge', 'ivory', 'emblem')},
+        'selvedge': dict(lit=[.22, .22, .24], shade=[.45, .45, .50]),
+    })
 
 
 def configure():

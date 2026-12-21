@@ -8,11 +8,12 @@ reuse the skeleton and heat-weighted hands in the existing export. This allows
 iterations on the rest of the character without repeating the high-poly sculpt.
 With --figure, build another figure from his asset (which --from-asset is then implied to
 mean): `heroine`, his female counterpart (heroine.py), to src/people/shonen/heroine.js, or
-`model_xx` (model_xx.py), who is for Blender only, to <work dir>/model_xx.js. --out says otherwise.
+`model_xx` (model_xx.py), to src/people/shonen/model_xx.js. --out says otherwise.
 """
 
 import argparse
 import base64
+import importlib
 import json
 import os
 import sys
@@ -153,8 +154,7 @@ def main():
     ap.add_argument('--figure', choices=['hero', 'heroine', 'model_xx'], default='hero')
     a = ap.parse_args(sys.argv[1:])
     his = os.path.join(ROOT, 'src', 'people', 'shonen', 'data.js')
-    a.out = a.out or {'hero': his, 'heroine': os.path.join(os.path.dirname(his), 'heroine.js'),
-                      'model_xx': os.path.join(a.work, 'model_xx.js')}[a.figure]
+    a.out = a.out or (his if a.figure == 'hero' else os.path.join(os.path.dirname(his), f'{a.figure}.js'))
     os.makedirs(a.work, exist_ok=True)
     rig, source = read_asset(his) if a.from_asset or a.figure != 'hero' else foundation(a.work)
     parts = build(rig, source, a.figure)
@@ -164,10 +164,11 @@ def main():
     np.savez_compressed(os.path.join(a.work, 'fighter.npz'), **weights)
     with open(os.path.join(a.work, 'bones.json'), 'w') as f:
         json.dump(rig, f)
-    write(a.out, rig, parts)
+    write(a.out, rig, parts, {} if a.figure == 'hero' else getattr(importlib.import_module(a.figure), 'ENGINE', {}))
 
 
-def write(path, rig, parts):
+def write(path, rig, parts, about):
+    """The engine's module of the figure (`about`: anything more it exports, by name)."""
     bones = rig['bones']
     lo = np.min([p['P'].min(0) for p in parts], axis=0) - 0.001
     hi = np.max([p['P'].max(0) for p in parts], axis=0) + 0.001
@@ -205,6 +206,8 @@ def write(path, rig, parts):
         f.write(f'export const BOUNDS = {json.dumps([[round(float(v), 6) for v in lo], [round(float(v), 6) for v in hi]])};\n')
         # (In metres, as the face keys move the lids: scaled with a retargeted head.)
         f.write(f'export const IRIS_HEIGHT = {round(IRIS_HEIGHT/1000*rig.get("iris_scale", 1), 6)};\n')
+        for key, value in about.items():
+            f.write(f'export const {key} = {json.dumps(value)};\n')
         f.write('export const PARTS = [\n')
         for e in out:
             f.write('  ' + json.dumps(e) + ',\n')

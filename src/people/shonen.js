@@ -19,15 +19,17 @@ import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } fr
 import * as HERO from './shonen/data.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
+import { mangaMaterials } from './shonen/manga.js';
 import { pencilMaterials } from './shonen/pencil.js';
 
 export { CLIPS, SHONEN_HANDS };
 
 /**
  * How he can be drawn: `cel` (the default: flat light and shadow, inked), `pencil` (a sketch in graphite over a wash of
- * color on paper, the shadows hatched: shonen/pencil.js) and `pencil-mono` (that sketch in black and white).
+ * color on paper, the shadows hatched: shonen/pencil.js), `pencil-mono` (that sketch in black and white) and `manga` (a
+ * black-and-white panel: solid blacks, screentone, feathered shadows and white scratched lines: shonen/manga.js).
  */
-export const SHONEN_DRAWINGS = Object.freeze(['cel', 'pencil', 'pencil-mono']);
+export const SHONEN_DRAWINGS = Object.freeze(['cel', 'pencil', 'pencil-mono', 'manga']);
 
 /**
  * The shapes his eyes can take, each its own opening, eyeball, lash lines and lid crease (scripts/shonen/portrait.py):
@@ -201,7 +203,7 @@ function shapeFace(part, value, irisHeight) {
 const AMBER = [1, 0.58, 0.052];
 // How many times a second a pencil drawing of him is drawn again.
 const BOIL = 6;
-// How much heavier his outline is drawn in pencil than in ink.
+// How much heavier his outline is drawn in pencil (or in the manga's ink) than in the cel's ink.
 const PENCIL_LINE = 1.4;
 /**
  * The surfaces the arms are kept out of, and measured off (the skin first: its middle is the body's): the skin, the gi
@@ -245,15 +247,15 @@ export function irisTexels(size = 512, bright = AMBER) {
   return { data, width: size, height: size };
 }
 
-function materials(GFX) {
+function materials(GFX, palette, bright) {
   const out = {};
-  const iris = irisTexels();
+  const iris = irisTexels(512, bright);
   const map = new GFX.DataTexture(iris.data, iris.width, iris.height);
   map.colorSpace = GFX.SRGBColorSpace;
   map.generateMipmaps = true;
   map.minFilter = GFX.LinearMipmapLinearFilter;
   map.needsUpdate = true;
-  for (const [key, c] of Object.entries(SHONEN_PALETTE)) {
+  for (const [key, c] of Object.entries(palette)) {
     if (!c.shade) {
       out[key] = new GFX.MeshBasicMaterial({ color: new GFX.Color(...c.lit) });
       continue;
@@ -266,7 +268,7 @@ function materials(GFX) {
     m.name = `shonen ${key}`;
     out[key] = m;
   }
-  out.line = new GFX.MeshBasicMaterial({ color: new GFX.Color(...SHONEN_PALETTE.ink.lit), side: GFX.BackSide });
+  out.line = new GFX.MeshBasicMaterial({ color: new GFX.Color(...palette.ink.lit), side: GFX.BackSide });
   out.line.name = 'shonen ink line';
   return out;
 }
@@ -283,17 +285,20 @@ function materials(GFX) {
  *
  *     const heroine = createShonen(GFX, { figure: await import('./people/shonen/heroine.js') });
  *
- * `drawing` is how the figure is drawn (one of SHONEN_DRAWINGS; `setDrawing` changes it).
+ * `drawing` is how the figure is drawn (one of SHONEN_DRAWINGS; `setDrawing` changes it). A figure's data may name
+ * itself (NAME), say how it is drawn unless asked (DRAWING: Model XX, shonen/model_xx.js, is drawn as manga) and give
+ * colors of its own (PALETTE, over SHONEN_PALETTE's, and IRIS).
  */
-export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawing = 'cel' } = {}) {
+export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawing = figure.DRAWING ?? 'cel' } = {}) {
   const { BONES, BOUNDS, FINGERS, IRIS_HEIGHT, PARTS } = figure;
+  const palette = { ...SHONEN_PALETTE, ...figure.PALETTE }, irisColor = figure.IRIS ?? AMBER;
   const EYES = figure === HERO ? SHONEN_EYES : eyesOf(figure);
   let eyes = EYES[0];
   const skeleton = new Skeleton(BONES);
   const group = new GFX.Group();
-  group.name = figure === HERO ? 'shonen' : 'shonen heroine';
-  const mats = materials(GFX);
-  const colors = Object.fromEntries(TINTS.map((key) => [key, '#' + new GFX.Color(...(key === 'iris' ? AMBER : SHONEN_PALETTE[key].lit)).getHexString()]));
+  group.name = figure.NAME ?? (figure === HERO ? 'shonen' : 'shonen heroine');
+  const mats = materials(GFX, palette, irisColor);
+  const colors = Object.fromEntries(TINTS.map((key) => [key, '#' + new GFX.Color(...(key === 'iris' ? irisColor : palette[key].lit)).getHexString()]));
   // Keep linked accents on the same hue, with a separate value for reads at a distance.
   function tint(patch) {
     if (patch.eyes != null) {
@@ -374,35 +379,36 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
 
   let style = { stance: 'karate' };
   let ink = outline, last = { clip: 'idle', t: 0, time: 0 };
-  // How he is drawn, and the pencil's materials (made the first time he is drawn in pencil).
-  let drawn = 'cel', pencil = null, pixelRatio = 1;
+  // How he is drawn, and the pencil's and the manga's materials (each made the first time he is drawn so); `hand` is
+  // the one he is drawn with now, if not cel.
+  let drawn = 'cel', pencil = null, manga = null, hand = null, pixelRatio = 1;
   // (A pencil's line is heavier than the cel's ink.)
   const lineWidth = (p) => p.line.base * ink * (drawn === 'cel' ? 1 : PENCIL_LINE);
   function draw(mode) {
     if (!SHONEN_DRAWINGS.includes(mode)) throw new Error(`shonen: no drawing '${mode}' (${SHONEN_DRAWINGS.join(', ')})`);
     drawn = mode;
     const sketch = mode !== 'cel';
-    if (sketch) pencil ??= pencilMaterials(GFX, mats);
+    hand = !sketch ? null : mode === 'manga' ? (manga ??= mangaMaterials(GFX, mats)) : (pencil ??= pencilMaterials(GFX, mats));
     for (const p of parts) {
       const key = p.data.material;
-      p.mesh.material = sketch ? pencil.surface(key) : mats[key] ?? mats.gi;
+      p.mesh.material = sketch ? hand.surface(key) : mats[key] ?? mats.gi;
       if (!p.line) continue;
-      const [first, second] = sketch ? pencil.lines(key) : [mats.line, mats.line];
+      const [first, second] = sketch ? hand.lines(key) : [mats.line, mats.line];
       p.line.mesh.material = first;
       p.line.again.material = second;
       p.line.again.visible = sketch && ink > 0;
       p.line.width = lineWidth(p);
     }
     for (const h of Object.values(held)) if (h) sketchHeld(h.object, sketch);
-    if (sketch) pencil.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
+    hand?.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
   }
-  /** What he holds drawn in pencil with him (`on`), or in its own materials again. */
+  /** What he holds drawn by the same hand as he is (`on`), or in its own materials again. */
   function sketchHeld(object, on) {
     object.traverse((o) => {
       if (!o.isMesh) return;
       o.userData.ownMaterial ??= o.material;
       const own = o.userData.ownMaterial;
-      const sketched = (m) => (m.isShaderMaterial ? m : pencil.sketch(m));
+      const sketched = (m) => (m.isShaderMaterial ? m : hand.sketch(m));
       o.material = !on ? own : Array.isArray(own) ? own.map(sketched) : sketched(own);
       if (!on) delete o.userData.ownMaterial;
     });
@@ -464,7 +470,7 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
     skeleton.reset();
     move(state);
     // A pencil drawing is drawn again a few times a second (it boils, as a hand-drawn film's lines do).
-    if (pencil && drawn !== 'cel') pencil.set({ boil: Math.floor((state.time ?? 0) * BOIL) });
+    hand?.set({ boil: Math.floor((state.time ?? 0) * BOIL) });
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does (as the human's).
     for (const S of ['L', 'R']) {
       const h = held[S];
@@ -556,7 +562,7 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
     const h = held[S];
     if (!h) return;
     group.remove(h.object);
-    if (pencil) sketchHeld(h.object, false);
+    if (hand) sketchHeld(h.object, false);
     h.object.matrixAutoUpdate = true;
     held[S] = null;
   }
