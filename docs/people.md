@@ -254,8 +254,12 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
   default they make fists in a stance or an attack and hang relaxed otherwise. Each finger curls about its own axis
   (`people/shonen/hands.js`).
 - `setLook(patch)` accepts `hair`, `iris`, `skin`, `gi`, `pants`, `belt`, `gold` (trim), `emblem` (chest and back
-  crests), `wraps` and `midnight` (base layer). Read the current colors from `hero.look` or supply `{ look }`
-  when creating the fighter.
+  crests), `wraps` and `midnight` (base layer), and `eyes`, the shape of his eyes (`SHONEN_EYES`): `bright` (the
+  default: broad, arched and open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded, drooping
+  outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged) or `bold` (a
+  thick flat line with lashes standing off it). Each shape has its own opening, eyeball, lash lines, lid crease and
+  blink (`EYE_STYLES` in `portrait.py`), and only the chosen shape is drawn and posed. Read the current colors and
+  eye shape from `hero.look`, or supply `{ look }` when creating the fighter.
 - `expression` in `setStyle` or a pose state accepts `auto`, `smirk`, `focused`, `shout` or `closed`. Automatic
   expressions follow the clip. Speech uses a timed mouth cycle, and the face keys blend during crossfades.
 - `setInk(v)` scales his ink lines (0 hides them); `createShonen(GFX, { outline })` sets it at the start.
@@ -281,7 +285,8 @@ hero.setStyle({ stance: 'kendo', attack: 'slash' });
 ```
 
 The asset viewer lists him under **People** as **Shonen fighter (anime, training gi)**, with the attack, stance,
-dance, bow, hand pose, weapon, expression, color and ink controls.
+dance, bow, hand pose, weapon, expression, eye shape, color and ink controls. `render.py --eyes` renders any eye shape
+in Blender.
 A weapon for two hands puts him in `kendo` from his fists' stance, and its attacks in place of the unarmed ones.
 
 ## Use

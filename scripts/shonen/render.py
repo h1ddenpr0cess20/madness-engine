@@ -3,15 +3,15 @@ Beauty renders of the shonen figure, as he would be shown off: lit in a studio a
 two looks.
 
     python render.py <work dir> [--file head.blend] [--look toon|soft|pencil] [--view hero|front|side|back|face]
-                                [--size 1080] [--samples 48] [--seed 7] [--mono] [--save name.blend]
-                                [--out name.png]
+                                [--size 1080] [--samples 48] [--seed 7] [--mono] [--eyes bright|sharp|calm|...]
+                                [--save name.blend] [--out name.png]
 
 `toon` is the anime look he is made for: flat light and shadow in two tones with a soft edge, a rim of light, dark
 ink lines round him (an inverted hull: a shell of him pushed out a little, its insides showing). `soft` is a gentle
 studio look in Eevee's full shading, for judging the form. `pencil` is a sketch of him in Grease Pencil on paper:
 loose graphite lines gone over more than once, a wash of color, the shadows hatched (pencil.py); `--seed` draws it
 differently, `--mono` draws it in black and white, and `--save` keeps the scene with the drawing in it, its strokes
-there to redraw by hand.
+there to redraw by hand. `--eyes` gives him one of the eye shapes portrait.py draws (EYES); the default is `bright`.
 
 The objects are dressed by name: body (skin), eyeL/eyeR (a painted iris), lash*/brow* (ink), teeth, tongue, hair, and
 garments by their 'garment' property (gi, pants, belt, wraps and boot materials).
@@ -520,11 +520,14 @@ def turn_studio(azimuth):
             ob.matrix_world = turn @ ob.matrix_world
 
 
-def stage(look, view, size, seed=7, mono=False):
+def stage(look, view, size, seed=7, mono=False, eyes='bright'):
     """The open scene set for a beauty render: dressed, lit, framed (and, for the pencil, drawn: in black and white
-    if `mono`)."""
+    if `mono`), with his eyes in the shape `eyes` (one of portrait.EYES), the other shapes taken away."""
+    from portrait import EYES, eye_style
+    if eyes not in EYES:
+        raise SystemExit(f'render: no eye shape {eyes!r} (there are {", ".join(EYES)})')
     for ob in list(bpy.data.objects):
-        if ob.type in ('CAMERA', 'LIGHT'):
+        if ob.type in ('CAMERA', 'LIGHT') or eye_style(ob.name) not in (None, eyes):
             bpy.data.objects.remove(ob)
     camera(view, size)
     scene = bpy.context.scene
@@ -551,11 +554,12 @@ def main():
     ap.add_argument('--samples', type=int, default=48)
     ap.add_argument('--seed', type=int, default=7)
     ap.add_argument('--mono', action='store_true')
+    ap.add_argument('--eyes', default='bright')
     ap.add_argument('--save')
     ap.add_argument('--out')
     a = ap.parse_args(sys.argv[1:])
     bpy.ops.wm.open_mainfile(filepath=os.path.join(a.work, a.file))
-    stage(a.look, a.view, a.size, a.seed, a.mono)
+    stage(a.look, a.view, a.size, a.seed, a.mono, a.eyes)
     scene = bpy.context.scene
     engines = scene.render.bl_rna.properties['engine'].enum_items.keys()
     scene.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in engines else 'BLENDER_EEVEE_NEXT'  # (4.2 and 4.3)

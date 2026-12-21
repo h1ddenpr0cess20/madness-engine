@@ -23,7 +23,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import blend  # noqa: E402
 from finish import build  # noqa: E402
-from portrait import IRIS_HEIGHT  # noqa: E402
+from portrait import IRIS_HEIGHT, eye_style  # noqa: E402
 from render import dress  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -177,6 +177,9 @@ def write(path, rig, parts):
             'position': b64(q), 'normal': b64(n8), 'index': b64(p['T'].astype(np.uint16)),
             'bone': b64(p['I'].astype(np.uint8)), 'weight': b64(w8.astype(np.uint8)),
         }
+        if eye_style(p['name']):
+            # (The eye shape the part is drawn for: the game shows one shape's eyes, lashes and creases at a time.)
+            entry['eyes'] = eye_style(p['name'])
         if p['uv'] is not None:
             entry['uv'] = b64(np.round(np.clip(p['uv'], 0, 1) * 65535).astype(np.uint16))
         if 'shape' in p:

@@ -22,6 +22,14 @@ import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 export { CLIPS, SHONEN_HANDS };
 
 /**
+ * The shapes his eyes can take, each its own opening, eyeball, lash lines and lid crease (scripts/shonen/portrait.py):
+ * `bright` (the default: broad, arched, open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded,
+ * drooping outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged) and
+ * `bold` (a thick flat line, lashes standing off it).
+ */
+export const SHONEN_EYES = Object.freeze([...new Set(PARTS.map((p) => p.eyes).filter(Boolean))]);
+
+/**
  * His colors, linear: each surface's lit tone and its shadow's (the lit tone times `shade`), and a rim of light
  * round the edge where it has one. Warm skin, black hair with a blue cast, amber eyes, an orange gi, a navy sash.
  */
@@ -91,7 +99,7 @@ export function decodePart(part, bounds = BOUNDS) {
   for (let i = 0; i < w8.length; i++) skinWeight[i] = w8[i] / 255;
   const uv = part.uv ? Float32Array.from(new Uint16Array(bytes(part.uv).buffer), (u) => u / 65535) : null;
   const delta = part.delta ? Float32Array.from(new Int16Array(bytes(part.delta).buffer), (d) => d / 500000) : null;
-  return { name: part.name, material: part.material, count: part.count, position, normal, index, skinIndex, skinWeight, uv, shape: part.shape, delta };
+  return { name: part.name, material: part.material, count: part.count, position, normal, index, skinIndex, skinWeight, uv, shape: part.shape, delta, eyes: part.eyes ?? null };
 }
 
 // Weights for Blender's relative face keys. Sampling time directly keeps seeking and crossfades deterministic.
@@ -198,6 +206,7 @@ function materials(GFX) {
  * the two-handed stances (kendo, hasso, jodan), as the human wields it.
  */
 export function createShonen(GFX, { outline = 1, look = {} } = {}) {
+  let eyes = SHONEN_EYES[0];
   const skeleton = new Skeleton(BONES);
   const group = new GFX.Group();
   group.name = 'shonen';
@@ -205,6 +214,12 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
   const colors = Object.fromEntries(TINTS.map((key) => [key, '#' + new GFX.Color(...(key === 'iris' ? AMBER : SHONEN_PALETTE[key].lit)).getHexString()]));
   // Keep linked accents on the same hue, with a separate value for reads at a distance.
   function tint(patch) {
+    if (patch.eyes != null) {
+      if (!SHONEN_EYES.includes(patch.eyes)) throw new Error(`shonen: no eye shape '${patch.eyes}' (${SHONEN_EYES.join(', ')})`);
+      eyes = patch.eyes;
+      // (Only the chosen shape's eyes, lashes and creases are drawn, and posed.)
+      for (const p of parts ?? []) if (p.data.eyes) p.mesh.visible = p.data.eyes === eyes;
+    }
     for (const key of TINTS) {
       if (patch[key] == null) continue;
       const color = new GFX.Color(patch[key]);
@@ -230,8 +245,9 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
       }
     }
   }
+  let parts = null;
   tint(look);
-  const parts = PARTS.map((p) => {
+  parts = PARTS.map((p) => {
     const data = decodePart(p);
     const geometry = new GFX.BufferGeometry();
     const position = new GFX.BufferAttribute(data.position.slice(), 3);
@@ -246,6 +262,7 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
     mesh.name = data.name;
     mesh.castShadow = data.material !== 'skin';
     mesh.receiveShadow = true;
+    mesh.visible = !data.eyes || data.eyes === eyes;
     group.add(mesh);
     const part = { name: data.name, mesh, data, position, normal, line: null };
     if (data.delta) part.shaped = { ...data, position: data.position.slice() };
@@ -368,6 +385,7 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
       for (const key of Object.keys(face)) face[key] = previous[key] * (1 - mix) + face[key] * mix;
     }
     for (const p of parts) {
+      if (!p.mesh.visible) continue;
       const P = p.position.array, N = p.normal.array;
       if (p.shaped) shapeFace(p, face[p.data.shape]);
       skinDual(p.shaped ?? p.data, skeleton, P, N);
@@ -422,8 +440,14 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
     },
     /** What hand `hand` holds ('R' or 'L'), or null. */
     held(hand = 'R') { return held[hand === 'L' || hand === 'left' ? 'L' : 'R']?.thing ?? null; },
-    get look() { return { ...colors }; },
-    setLook(patch) { tint(patch); return api; },
+    /** His colors (sRGB hex, by TINTS key) and `eyes`, the shape of his eyes (one of SHONEN_EYES). */
+    get look() { return { ...colors, eyes }; },
+    setLook(patch) {
+      const before = eyes;
+      tint(patch);
+      if (eyes !== before) pose(last);
+      return api;
+    },
     get style() { return style; },
     setStyle(next) { style = { stance: 'karate', ...next }; return api; },
     /** How thick his ink lines are, as a share of their own (0 hides them). */

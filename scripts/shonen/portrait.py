@@ -50,7 +50,100 @@ LIDS = curve([
 IRIS_HEIGHT = 46
 
 
-def eye(model, s, side):
+# The other shapes his eyes can take (the one above, `bright`, is the default): each its own opening (x from nose to
+# temple, the lower and upper edges), where the iris sits in it (x, y of its middle: its size is the same in all),
+# and its lines (x, y, radius), drawn on as the default's are: the upper lash line, the stroke round the outer
+# corner, the lower lash line, the lid's crease, a line under the eye, and any lashes standing off the lids.
+EYE_STYLES = {
+    # Long and narrow, the lid heavy and nearly flat across the iris, cut top and bottom, a wing past the corner.
+    'sharp': dict(
+        lids=[(12, 1540, 1541), (16, 1537.5, 1547), (22, 1535.5, 1553), (30, 1535, 1557), (39, 1536, 1559),
+              (48, 1538, 1559.5), (56, 1541, 1558), (62, 1545, 1555), (66, 1549.5, 1551)],
+        iris=(37, 1547),
+        upper=[(11.5, 1540.5, .09), (16, 1547.6, .8), (22, 1553.7, 1.4), (30, 1557.7, 1.9), (39, 1559.8, 2.2),
+               (48, 1560.3, 2.5), (56, 1558.9, 2.8), (62, 1556, 2.9), (66, 1552, 2.2), (70, 1553.6, 1.2),
+               (74, 1556, .08)],
+        corner=[(62, 1555.5, .3), (66, 1551, 2.0), (64, 1547, 1.2), (60, 1543, .08)],
+        lower=[(26, 1535.2, .05), (38, 1535.6, .4), (48, 1537.6, .6), (56, 1540.6, .75), (62, 1544.6, .08)],
+        crease=[(18, 1552, .06), (30, 1562, .45), (45, 1564, .5), (58, 1562, .05)],
+    ),
+    # Half-lidded and gentle: the lid low over the iris, the whole eye drooping toward its outer corner.
+    'calm': dict(
+        lids=[(13, 1544, 1545), (17, 1539, 1550), (23, 1535, 1554), (31, 1532.5, 1556), (40, 1532, 1556.5),
+              (49, 1533, 1555), (56, 1535, 1551.5), (61, 1537.5, 1546), (64, 1539.5, 1540.5)],
+        iris=(37, 1545.5),
+        upper=[(12.5, 1544, .09), (17, 1550.6, .9), (23, 1555, 1.35), (31, 1557, 1.6), (40, 1557.5, 1.8),
+               (49, 1556, 2.0), (56, 1552.5, 2.1), (61, 1547, 1.9), (65, 1540, .3)],
+        corner=[(60, 1546, .2), (64, 1541, 1.4), (62, 1538, .6), (58, 1535.5, .06)],
+        lower=[(28, 1532, .05), (40, 1531.4, .35), (52, 1533.5, .5), (59, 1536.5, .06)],
+        crease=[(18, 1553, .06), (30, 1560, .5), (45, 1561, .55), (58, 1556, .05)],
+        under=[(33, 1527.5, .07), (45, 1527, .4), (53, 1529, .07)],
+    ),
+    # Big, round and wide open, the white showing all round the iris, short lashes ticked under it.
+    'round': dict(
+        lids=[(14, 1541, 1542), (17, 1536, 1549), (22, 1531.5, 1556), (29, 1528.5, 1561), (37, 1527.5, 1563.5),
+              (45, 1528, 1564), (52, 1530.5, 1562.5), (57, 1535, 1559), (61, 1543, 1552), (62.5, 1547, 1548.5)],
+        iris=(37, 1546),
+        upper=[(13.5, 1541.5, .09), (17, 1549.8, .8), (22, 1557, 1.3), (29, 1562, 1.6), (37, 1564.5, 1.8),
+               (45, 1565, 2.0), (52, 1563.5, 2.2), (57, 1560, 2.3), (61, 1553, 1.8), (63, 1548, .3)],
+        corner=[(59, 1557, .2), (62.5, 1550, 1.6), (61, 1543.5, .9), (57, 1536, .07)],
+        lower=[(24, 1530.4, .05), (34, 1527.2, .45), (45, 1527.4, .6), (53, 1530, .7), (58, 1534.5, .07)],
+        crease=[(19, 1557, .06), (30, 1567, .4), (44, 1569.5, .45), (55, 1567.5, .05)],
+        lashes=[[(40, 1527, .5), (39.4, 1525, .3), (38.8, 1523.4, .05)],
+                [(48, 1527.6, .55), (48.4, 1525.5, .3), (48.8, 1524, .05)],
+                [(55, 1531, .5), (56.2, 1529.3, .3), (57.4, 1528, .05)]],
+    ),
+    # Tilted up hard at the outer corner, the upper line thick and flicked up into a wing: a glare.
+    'fierce': dict(
+        lids=[(14, 1537, 1538), (18, 1534.5, 1542), (25, 1533, 1547), (33, 1533.5, 1551.5), (42, 1535.5, 1555.5),
+              (50, 1539, 1558.5), (57, 1544, 1560), (62, 1550.5, 1559.5), (66, 1557, 1558)],
+        iris=(38, 1545.5),
+        upper=[(13.5, 1537.5, .09), (18, 1542.7, 1.0), (25, 1548, 1.6), (33, 1552.5, 2.0), (42, 1556.5, 2.4),
+               (50, 1559.5, 2.8), (57, 1561.2, 3.1), (62, 1560.6, 3.0), (66, 1559, 2.5), (70, 1562, 1.4),
+               (74.5, 1565.5, .08)],
+        corner=[(63, 1559.5, .3), (66, 1557, 1.6), (63.5, 1551.5, .9), (59.5, 1545.5, .06)],
+        lower=[(26, 1533, .05), (37, 1533.8, .4), (48, 1537.4, .6), (56, 1542.6, .75), (62, 1549.5, .08)],
+        crease=[(20, 1547, .06), (33, 1557, .45), (48, 1563, .5), (60, 1565, .05)],
+    ),
+    # Graphic: a thick, flat-topped upper line, lashes standing off it at the corner, two ticked under the eye.
+    'bold': dict(
+        lids=[(13, 1541, 1542), (16, 1536.5, 1550), (21, 1533, 1557), (28, 1531, 1561), (37, 1530.5, 1562.5),
+              (46, 1531, 1562.5), (54, 1533.5, 1561), (59, 1538, 1558), (62.5, 1546, 1551), (63.5, 1549, 1550)],
+        iris=(37, 1547),
+        upper=[(12.5, 1541.5, .09), (16, 1551, 1.2), (21, 1558.2, 2.2), (28, 1562.2, 2.8), (37, 1563.7, 3.0),
+               (46, 1563.7, 3.1), (54, 1562.2, 3.2), (59, 1559.2, 3.2), (62.5, 1552.2, 2.6), (64, 1549.5, .4)],
+        corner=[(61, 1556, .3), (63.5, 1550.5, 1.7), (62, 1545, .9), (58, 1538.5, .06)],
+        lower=[(24, 1532.2, .05), (35, 1529.8, .5), (46, 1530.4, .65), (55, 1534, .7), (60, 1539.5, .07)],
+        crease=[(19, 1556, .06), (30, 1566, .45), (44, 1568, .5), (56, 1566, .05)],
+        lashes=[[(54, 1564, .9), (57, 1568, .5), (60, 1570.5, .06)],
+                [(59, 1561, .9), (63, 1564, .5), (66.5, 1565.5, .06)],
+                [(62.5, 1553.5, .8), (66.5, 1554.8, .45), (70, 1554.8, .06)]],
+        ticks=[[(42, 1529.8, .55), (41.6, 1528, .3), (41.2, 1526.4, .05)],
+               [(51, 1531.6, .55), (51.6, 1530, .3), (52.2, 1528.4, .05)]],
+    ),
+}
+EYES = ('bright', *EYE_STYLES)
+
+
+def eye_style(name):
+    """The eye style a part is drawn for ('bright' for the default's eyes, lashes and creases), or None."""
+    style = name.rsplit(' ', 1)[-1] if ' ' in name else None
+    if style in EYE_STYLES:
+        return style
+    if name.startswith(('eye', 'lashUp', 'lashLow')) or name == 'lid crease':
+        return 'bright'
+    return None
+
+
+def lids_of(name):
+    """The opening a part's eye style has (x, lower, upper)."""
+    style = eye_style(name)
+    return LIDS if style in (None, 'bright') else curve(EYE_STYLES[style]['lids'], 5).T
+
+
+def eye(model, s, side, style=None):
+    if style is not None:
+        return styled_eye(model, s, side, style, EYE_STYLES[style])
     # Wrap the sclera around the cheek. Its extra depth is greatest at the
     # pupil and vanishes along the lids, even at the outside corner.
     x, low, high = LIDS
@@ -93,6 +186,36 @@ def eye(model, s, side):
              'umber', 'cheek hatching', 1)
 
 
+def styled_eye(model, s, side, style, spec):
+    """An eye in one of EYE_STYLES, built as the default is: its sclera on its own opening, its lines over it."""
+    lids = curve(spec['lids'], 5).T
+    x, low, high = lids
+    u = (x - x[0])/(x[-1] - x[0])
+    f = np.linspace(0, 1, 11)[:, None]
+    y = (1-f)*low + f*high
+    dome = sin(pi*u)*sin(pi*f)
+    z = surface(x, y) + 1.05 + 3.1*dome
+    lens = xyz(s*x, y, z)
+    grid = np.concatenate((lens, lens[::-1] - [0, 0, 9]), axis=0)
+    cx, cy = spec['iris']
+    uv = np.stack([.5 + (grid[..., 0] - s*cx)/44, .5 - (grid[..., 1]-cy)/IRIS_HEIGHT], axis=-1)
+    model.loft(f'eye{side} {style}', 'eye', grid.transpose(1, 0, 2), 'eye'+side, uv=uv.transpose(1, 0, 2), panel=True)
+
+    def line(points, mat='ink', group=f'lashUp{side} {style}', lift=2.1):
+        mark(model, group, mat, [(s*x, y, r) for x, y, r in points], lift)
+
+    line(spec['upper'])
+    line(spec['corner'])
+    for lash in spec.get('lashes', []):
+        line(lash)
+    line(spec['lower'], group=f'lashLow{side} {style}')
+    for tick in spec.get('ticks', []):
+        line(tick, group=f'lashLow{side} {style}')
+    line(spec['crease'], 'umber', f'lid crease {style}')
+    if 'under' in spec:
+        line(spec['under'], 'umber', f'lid crease {style}')
+
+
 def ear(model, s):
     def point(u, v, depth):
         return [s*(89 + .76*u + .65*depth), 1520+v, -10-.65*u+.76*depth]
@@ -117,6 +240,8 @@ def portrait(model):
     for s, side in [(1, 'L'), (-1, 'R')]:
         ear(model, s)
         eye(model, s, side)
+        for style in EYE_STYLES:
+            eye(model, s, side, style)
     mark(model, 'nose plane', 'umber', [(-5, 1506, .08), (-2, 1502, .62),
                                           (2, 1502, 1.05), (6, 1506, .11)])
     mark(model, 'nose glint', 'light', [(-1, 1517, .08), (-1.8, 1510, 1.25), (-1, 1507, .08)])
@@ -145,15 +270,20 @@ def expression(name, points):
     a = abs(x)
     if name.startswith(('eye', 'lashUp', 'lashLow')):
         # Follow the curved closed lid. Keep the iris behind the brush line.
-        seam = 1536 + .012*(a-35)**2
+        lids = lids_of(name)
+        low = np.interp(a, lids[0], lids[1])
+        high = np.interp(a, lids[0], lids[2])
+        default = eye_style(name) == 'bright'
+        # (The other styles close a sixth of the way up their own opening; lashes standing off the lid keep more of
+        # their length, so they lie along the shut lid rather than in a heap on it.)
+        seam = 1536 + .012*(a-35)**2 if default else low + .18*(high-low)
         if name.startswith('eye'):
             y1 = seam + .016*(y-seam)
             z1 = surface(x, y1) + .25 - 8*(z < surface(x, y) - 1)
         else:
             upper = name.startswith('lashUp')
-            low = np.interp(a, LIDS[0], LIDS[1])
-            high = np.interp(a, LIDS[0], LIDS[2])
-            dy = np.clip(y-(high if upper else low), -3, 3)
+            reach = (-3, 3) if default else (-3, 12) if upper else (-12, 3)
+            dy = np.clip(y-(high if upper else low), *reach)
             y1 = seam + dy*(.69 if upper else .31)
             z1 = surface(x, y1) + (z-surface(x, y))
         return 'blink', xyz(x, y1, z1)

@@ -260,3 +260,24 @@ test('sleeves follow each arm and the gathered trouser legs move independently',
   assert.deepEqual(influences('belt tails'), ['hips', 'thighR']);
   assert.deepEqual(influences('hair glints'), ['head']);
 });
+
+test('every eye shape has both eyes, both upper and lower lash lines and a crease, and only the chosen one is drawn', async () => {
+  const { SHONEN_EYES } = await import('../src/people/shonen.js');
+  assert.deepEqual([...SHONEN_EYES], ['bright', 'sharp', 'calm', 'round', 'fierce', 'bold']);
+  for (const shape of SHONEN_EYES) {
+    const names = PARTS.filter((p) => p.eyes === shape).map((p) => p.name.split(' ')[0]);
+    for (const want of ['eyeL', 'eyeR', 'lashUpL', 'lashUpR', 'lashLowL', 'lashLowR']) assert.ok(names.includes(want), `${shape}: ${want}`);
+    assert.ok(PARTS.some((p) => p.eyes === shape && p.name.startsWith('lid crease')), `${shape}: crease`);
+    // Each blinks: its eyes and lash lines carry the blink key.
+    for (const p of PARTS.filter((q) => q.eyes === shape && /^(eye|lash)/.test(q.name))) assert.equal(p.shape, 'blink', `${shape}: ${p.name}`);
+  }
+  const hero = createShonen(GFX, { look: { eyes: 'fierce' } });
+  const shown = () => [...new Set(hero.parts.filter((p) => p.data.eyes && p.mesh.visible).map((p) => p.data.eyes))];
+  assert.deepEqual(shown(), ['fierce']);
+  assert.equal(hero.look.eyes, 'fierce');
+  hero.setLook({ eyes: 'calm' });
+  assert.deepEqual(shown(), ['calm']);
+  assert.deepEqual(shown(), [hero.look.eyes]);
+  assert.throws(() => hero.setLook({ eyes: 'googly' }), /no eye shape/);
+  assert.equal(createShonen(GFX).look.eyes, 'bright');
+});

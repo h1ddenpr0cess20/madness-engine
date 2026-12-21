@@ -752,8 +752,13 @@ const HUMAN_CARRIES = [
 ];
 
 /** Everything on the weapons shelf, and all else he can carry, for the human to hold. */
-/** The weapons that have their own modules rather than a place in the variants: the katana and the bat. */
-const HUMAN_SPECIALS = [['special:katana', 'Katana'], ['special:bat', 'Baseball Bat']];
+/**
+ * The weapons that have their own modules rather than a place in the variants: the katana and the bat, and the props
+ * made to be wielded as they are (a grip and a two-handed handling): the putter and the snow shovel.
+ */
+const HUMAN_SPECIALS = [
+  ['special:katana', 'Katana'], ['special:bat', 'Baseball Bat'], ['special:putter', 'Putter'], ['special:shovel', 'Snow Shovel'],
+];
 const HUMAN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_CARRIES];
 /** What the shonen fighter can take in his fist: everything with a grip (no balls, coins or books). */
 const SHONEN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES];
@@ -827,6 +832,8 @@ async function humanHeld(choice, weapons) {
   if (choice.startsWith('staff:')) return { thing: await humanStaff(choice), how: 'grip' };
   if (choice === 'special:katana') return { thing: (await import('../../../src/weapons/katana.js')).createKatana(GFX), how: 'grip' };
   if (choice === 'special:bat') return { thing: (await import('../../../src/weapons/bat.js')).createBaseballBat(GFX), how: 'grip' };
+  if (choice === 'special:putter') return { thing: (await import('../../../src/props/putter.js')).createPutter(GFX), how: 'grip' };
+  if (choice === 'special:shovel') return { thing: (await import('../../../src/props/snow-shovel.js')).createSnowShovel(GFX), how: 'grip' };
   if (HUMAN_CARRIES.some(([v]) => v === choice)) return humanCarry(choice);
   return { thing: weapons[choice](GFX, {}), how: 'grip' };
 }
@@ -1125,7 +1132,7 @@ function shonenItem() {
     source: 'people/shonen',
     kind: 'object',
     async build() {
-      const [{ createShonen, SHONEN_HANDS }, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
+      const [{ createShonen, SHONEN_HANDS, SHONEN_EYES }, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
         import('../../../src/people/shonen.js'),
         import('../../../src/people/human.js'),
         import('../../../src/people/human/martial.js'),
@@ -1157,6 +1164,7 @@ function shonenItem() {
         { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
         { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
         { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
+        { type: 'select', label: 'Eye shape', options: SHONEN_EYES, get: () => hero.look.eyes, set: (v) => hero.setLook({ eyes: v }) },
         ...Object.entries({
           hair: 'Hair', iris: 'Eyes', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash',
           emblem: 'Crest', gold: 'Trim', wraps: 'Wristbands', midnight: 'Base layer',
