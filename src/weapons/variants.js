@@ -6,6 +6,7 @@ import { GREATSWORD_SPEC, createGreatsword } from './greatsword.js';
 import { createMorningstar } from './morningstar.js';
 import { createKatana } from './katana.js';
 import { GRANITES } from '../heroes/rock-granite.js';
+import { SPARK } from '../heroes/marble.js';
 
 function named(weapon, name) {
   weapon.name = name;
@@ -55,6 +56,7 @@ export const GIANT_SWORD_SPEC = Object.freeze({
   name: 'giant sword',
   bladeWidth: 0.150,
   bladeThickness: 0.018,  // (at its root, its section at its thickest a little under: 21 mm, enlarged)
+  gripDiameter: 0.025,  // (37 mm enlarged: a big sword's grip, but still one a hand closes round)
 });
 
 /**
@@ -92,10 +94,11 @@ function enlarge(weapon, scale) {
 
 /**
  * The Giant Madness Sword: the Madness Greatsword grown to an anime hero's giant sword, taller than he is (2.3 m),
- * its blade a broad slab, all in mirror chrome, with the set's white grip and glass marble. Two-handed.
+ * its blade a broad slab, all in mirror chrome, with the set's glass marble, its grip wrapped in the marble's own
+ * color (its spark's terracotta). Two-handed.
  */
 export function createMadnessGiantSword(GFX, options = {}) {
-  const sword = buildWeapon(GFX, GIANT_SWORD_SPEC, { bladeMetal: 'chrome', hiltMetal: 'chrome', gripColor: '#ffffff', ...options });
+  const sword = buildWeapon(GFX, GIANT_SWORD_SPEC, { bladeMetal: 'chrome', hiltMetal: 'chrome', gripColor: SPARK.color, ...options });
   return named(enlarge(sword, GIANT_SCALE), 'Giant Madness Sword');
 }
 

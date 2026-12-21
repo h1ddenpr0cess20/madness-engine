@@ -217,9 +217,11 @@ metals, leather and thread independently.
 ## Giant Madness Sword
 
 `createMadnessGiantSword(GFX, options)` is the Madness Greatsword grown into an anime hero's giant sword, taller than
-he is: the whole greatsword made `GIANT_SCALE` (1.5) times larger (blade, swept guard, white banded grip and glass
-marble), its blade first made broader and thicker for its length (`GIANT_SWORD_SPEC`), so that it is a slab of steel.
-It is finished in mirror chrome, blade and hilt; the metals and grip take any of the usual options.
+he is: the whole greatsword made `GIANT_SCALE` (1.5) times larger (blade, swept guard, banded grip and glass marble),
+its blade first made broader and thicker for its length (`GIANT_SWORD_SPEC`), so that it is a slab of steel, and its
+grip thinner (37 mm across once grown, where the greatsword's grown would be 51: still one a hand closes round).
+It is finished in mirror chrome, blade and hilt, its grip wrapped in the marble's own color (the terracotta of its
+spark, `SPARK.color`); the metals and grip take any of the usual options.
 
 | | Overall | Blade | Blade width | Blade thickness | Grip | Guard span |
 |---|---|---|---|---|---|---|

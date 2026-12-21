@@ -28,6 +28,7 @@ import {
 } from '../src/weapons/index.js';
 import { METALS } from '../src/props/metalglobe.js';
 import { GRANITE_CHOICES } from '../src/heroes/rock-granite.js';
+import { SPARK } from '../src/heroes/marble.js';
 
 function assertEggBezelOutsideShell(weapon) {
   const sleeve = weapon.bezel.children.find((part) =>
@@ -624,7 +625,8 @@ test('the Giant Madness Sword is the Madness Greatsword grown, in chrome, its bl
   assert.equal(giant.name, 'Giant Madness Sword');
   assert.equal(giant.bladeMetal, 'chrome');
   assert.equal(giant.hiltMetal, 'chrome');
-  assert.equal(giant.gripColor, '#ffffff');
+  // (Its grip wrapped in the marble's color: its spark's.)
+  assert.equal(giant.gripColor, SPARK.color);
   assert.equal(giant.pommelAsset.kind, 'marble');
   assert.equal(giant.guard.name, great.guard.name);
   const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs ${b}`);
