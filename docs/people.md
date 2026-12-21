@@ -171,10 +171,10 @@ const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215
 
 ## The shonen fighter
 
-`createShonen(GFX, options)` creates a cel-shaded martial artist in a crossover gi. He stands about 1.78 m
-tall including his hair. His own 66-bone rig uses the human's bone names, so he can play all the human clips.
-The split coat, cuffs and shoes follow the body through kicks and other poses. The cloth uses skin weights at
-runtime. The engine does not simulate collisions between garments.
+`createShonen(GFX, options)` creates a cel-shaded martial artist in an orange crossover gi with a navy
+undershirt, tied sash and trousers gathered into boots. He stands about 1.78 m tall including his hair.
+His 66-bone rig uses the human's bone names, so he can play all the human clips. The sleeves, sash ends
+and trousers use skin weights to follow his movements. The engine does not simulate collisions between garments.
 
 ### Editing the fighter in Blender
 
@@ -216,7 +216,7 @@ import { createShonen } from 'madness-engine/people';
 
 const hero = createShonen(GFX);
 scene.add(hero.group);
-hero.setLook({ hair: '#862733', iris: '#11cccc', gi: '#fbecc6', belt: '#196c81' });
+hero.setLook({ hair: '#862733', iris: '#11cccc', gi: '#fbecc6', pants: '#fbecc6', belt: '#196c81', emblem: '#571324' });
 hero.setStyle({ stance: 'karate', attack: 'jab' });
 // every frame, the human's states:
 hero.pose({ clip: 'stance', t, time });
@@ -229,8 +229,9 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
   `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist` or `open`) to hold his hands so whatever the clip. By
   default they make fists in a stance or an attack and hang relaxed otherwise. Each finger curls about its own axis
   (`people/shonen/hands.js`).
-- `setLook(patch)` accepts `hair`, `iris`, `skin`, `gi`, `pants`, `belt`, `gold`, `wraps` and `midnight` (the base
-  layer). Read the current colors from `hero.look` or supply `{ look }` when creating the fighter.
+- `setLook(patch)` accepts `hair`, `iris`, `skin`, `gi`, `pants`, `belt`, `gold` (trim), `emblem` (chest and back
+  crests), `wraps` and `midnight` (base layer). Read the current colors from `hero.look` or supply `{ look }`
+  when creating the fighter.
 - `expression` in `setStyle` or a pose state accepts `auto`, `smirk`, `focused`, `shout` or `closed`. Automatic
   expressions follow the clip. Speech uses a timed mouth cycle, and the face keys blend during crossfades.
 - `setInk(v)` scales his ink lines (0 hides them); `createShonen(GFX, { outline })` sets it at the start.

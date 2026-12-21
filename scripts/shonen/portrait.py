@@ -40,47 +40,56 @@ def mark(model, name, material, points, lift=1.1, binding='head'):
     model.loft(name, material, stroke(path, steps=1, flat=.48), binding)
 
 
+# Both lids, the rim of the sclera and the blink key follow this one drawing.
+# x from nose to temple, then the lower and upper edges of the opening.
+LIDS = curve([
+    (13, 1543, 1544), (15, 1539, 1549), (20, 1534.5, 1554.5),
+    (28, 1531.4, 1559), (37, 1530.6, 1561.7), (47, 1531.4, 1562.6),
+    (55, 1534.7, 1561.5), (60, 1541, 1559), (62, 1551, 1556)
+], 5).T
+IRIS_HEIGHT = 46
+
+
 def eye(model, s, side):
-    # The shallow domed lens sits just proud of the orbital plane. Double the
-    # perimeter back behind the skin so its edge stays hidden in profile.
-    u = np.linspace(0, 1, 29)
-    x = 12 + 51*u
-    low = np.interp(u, [0, .08, .28, .51, .73, .93, 1], [1543, 1538, 1534, 1533, 1534, 1539, 1553])
-    high = np.interp(u, [0, .18, .46, .74, .92, 1], [1544, 1551, 1557, 1560, 1560, 1556])
+    # Wrap the sclera around the cheek. Its extra depth is greatest at the
+    # pupil and vanishes along the lids, even at the outside corner.
+    x, low, high = LIDS
+    u = (x - x[0])/(x[-1] - x[0])
     f = np.linspace(0, 1, 11)[:, None]
     y = (1-f)*low + f*high
     dome = sin(pi*u)*sin(pi*f)
-    z = surface(x, y) + 1.5 + 3.8*dome
+    z = surface(x, y) + 1.05 + 3.1*dome
     lens = xyz(s*x, y, z)
     grid = np.concatenate((lens, lens[::-1] - [0, 0, 9]), axis=0)
-    uv = np.stack([.5 + (grid[..., 0] - s*35.8)/40, .5 - (grid[..., 1]-1546.1)/42], axis=-1)
-    model.loft('eye'+side, 'eye', grid.transpose(1, 0, 2), 'eye'+side, uv=uv.transpose(1, 0, 2))
+    uv = np.stack([.5 + (grid[..., 0] - s*36)/44, .5 - (grid[..., 1]-1547.8)/IRIS_HEIGHT], axis=-1)
+    model.loft('eye'+side, 'eye', grid.transpose(1, 0, 2), 'eye'+side, uv=uv.transpose(1, 0, 2), panel=True)
     name = 'lashUp'+side
 
-    def line(points, mat='ink', group=name, lift=2.6):
+    def line(points, mat='ink', group=name, lift=2.1):
         mark(model, group, mat, [(s*x, y, r) for x, y, r in points], lift)
 
-    line([(11, 1542, .22), (20, 1550, 1.25), (34, 1556.5, 2), (49, 1560, 2.45),
-          (60, 1561, 2.7), (68, 1564, .13)])
-    line([(52, 1561, .5), (62, 1559, 2.15), (60, 1542, .99), (56, 1537.5, .18)])
-    line([(58, 1559, .3), (63, 1557.5, 1.5), (66, 1559, .08)])
-    line([(13, 1540, .12), (22, 1534.6, .68), (38, 1533, .69), (50, 1534.3, .8),
-          (61, 1540, .99), (65, 1544, .06)], group='lashLow'+side)
-    line([(18, 1556, .08), (32, 1562, .49), (50, 1566, .69), (60, 1567, .08)], 'umber', 'lid crease')
-    line([(32, 1529, .1), (46, 1528.2, .63), (55, 1530, .08)], 'umber', 'lid crease')
-    # A little asymmetry in the brows and a split on his left.
+    # Broad arched upper stroke, a blunt outside turn and an open lower lid.
+    line([(12.5, 1543, .09), (15, 1549, .9), (20, 1555, 1.45), (28, 1559.6, 1.75),
+          (37, 1562.4, 2.1), (47, 1563.1, 2.38), (56, 1562, 2.8),
+          (62, 1559, 2.5), (64, 1555, .35)])
+    line([(55, 1562, .2), (61, 1559, 2.65), (62, 1550, 1.85), (60, 1541, 1.16),
+          (56, 1535.2, .08)])
+    line([(24, 1532.1, .05), (35, 1530.4, .49), (45, 1530.9, .74),
+          (53, 1533.5, .98), (59, 1539.2, .09)], group='lashLow'+side)
+    line([(16, 1556, .07), (27, 1564.4, .54), (42, 1568, .65),
+          (55, 1568.2, .06)], 'umber', 'lid crease')
+    line([(33, 1526.8, .07), (45, 1526, .48), (53, 1528, .07)], 'umber', 'lid crease')
     b = 'brow'+side
-    rise = 2 if s == 1 else 0
-    brow = [(9, 1559+rise, .25), (18, 1562+rise, 3.7), (40, 1573, 3.6)]
+    rise = 1.5 if s == 1 else 0
+    brow = [(10, 1564+rise, .18), (19, 1568+rise, 3.15), (38, 1575.4, 3.6)]
     if s == 1:
-        line(brow + [(47, 1575, 2.6)], group=b)
-        line([(51, 1576, 2.3), (59, 1577, 1.87), (72, 1575, .08)], group=b)
+        line(brow + [(47, 1577.5, 2.7)], group=b)
+        line([(51, 1578.2, 2.35), (59, 1579, 1.72), (70, 1575, .08)], group=b)
     else:
-        line(brow + [(56, 1577, 2.2), (68, 1576, .08)], group=b)
-    line([(8, 1556, .1), (12, 1560, .64), (12, 1567+rise, .08)], 'umber', 'lid crease')
+        line(brow + [(54, 1578.7, 2.15), (68, 1576, .08)], group=b)
     for i in range(3):
         x = 44 + i*5
-        line([(x+5, 1524-i, .06), (x, 1518+i*.32, .68), (x-1, 1517+i*.32, .05)],
+        line([(x+5, 1522-i, .06), (x, 1516+i*.32, .58), (x-1, 1515+i*.32, .05)],
              'umber', 'cheek hatching', 1)
 
 
@@ -97,10 +106,6 @@ def ear(model, s):
         [(2, -6, .5), (9, 5, 2), (12, 16, 2), (8, 20, 2), (-4, 15, 1)],
     ]:
         model.loft('body', 'skin', stroke([(*point(x, y, 9.2), r) for x, y, r in path], (s*.65, 0, .76)))
-    # Brushed brass ear cuff.
-    a = circle(9)
-    t = np.linspace(0, 2*pi, 19)[:, None]
-    model.loft('ear cuffs', 'gold', xyz(*point(1+(8+1.65*cos(a))*cos(t), -26+(10+1.65*cos(a))*sin(t), 7+2*sin(a))))
 
 
 def portrait(model):
@@ -140,14 +145,14 @@ def expression(name, points):
     a = abs(x)
     if name.startswith(('eye', 'lashUp', 'lashLow')):
         # Follow the curved closed lid. Keep the iris behind the brush line.
-        seam = 1536 + .014*(a-33)**2
+        seam = 1536 + .012*(a-35)**2
         if name.startswith('eye'):
             y1 = seam + .016*(y-seam)
             z1 = surface(x, y1) + .25 - 8*(z < surface(x, y) - 1)
         else:
             upper = name.startswith('lashUp')
-            low = np.interp(a, [12, 16, 26, 38, 49, 59, 63], [1543, 1538, 1534, 1533, 1534, 1539, 1553])
-            high = np.interp(a, [12, 21, 35, 50, 59, 63], [1544, 1551, 1557, 1560, 1560, 1556])
+            low = np.interp(a, LIDS[0], LIDS[1])
+            high = np.interp(a, LIDS[0], LIDS[2])
             dy = np.clip(y-(high if upper else low), -3, 3)
             y1 = seam + dy*(.69 if upper else .31)
             z1 = surface(x, y1) + (z-surface(x, y))

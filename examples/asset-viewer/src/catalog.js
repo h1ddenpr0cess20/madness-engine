@@ -1159,7 +1159,7 @@ function shonenItem() {
         { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
         ...Object.entries({
           hair: 'Hair', iris: 'Eyes', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash',
-          gold: 'Crest and trim', wraps: 'Wraps', midnight: 'Base layer',
+          emblem: 'Crest', gold: 'Trim', wraps: 'Wristbands', midnight: 'Base layer',
         }).map(([key, label]) => ({
           type: 'color', label, get: () => hero.look[key], set: (value) => hero.setLook({ [key]: value }),
         })),

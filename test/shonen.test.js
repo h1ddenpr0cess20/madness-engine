@@ -176,6 +176,24 @@ test('he holds a weapon in his fist, and one made for two hands in both in the g
   assert.throws(() => hero.hold(new GFX.Group()), /gripBounds/);
 });
 
+test('both arched eyelids close over a stationary iris', () => {
+  const hero = createShonen(GFX);
+  hero.pose({ clip: 'idle', t: 0, time: 0, expression: 'closed' });
+  for (const name of ['eyeL', 'eyeR']) {
+    const { data, mesh, shaped } = hero.parts.find((p) => p.name === name);
+    const span = (values) => Math.max(...values) - Math.min(...values);
+    const width = span(data.position.filter((_, i) => i % 3 === 0));
+    const height = span(data.position.filter((_, i) => i % 3 === 1));
+    assert.ok(height > width * 0.6 && height < width * 0.75, name);
+    const scale = height / span(data.uv.filter((_, i) => i % 2 === 1));
+    for (let v = 0; v < data.count; v++) {
+      const dy = shaped.position[3 * v + 1] - data.position[3 * v + 1];
+      const dv = mesh.geometry.attributes.uv.array[2 * v + 1] - data.uv[2 * v + 1];
+      assert.ok(Math.abs(dy + dv * scale) < 0.00005, name);
+    }
+  }
+});
+
 test('face keys close over the iris, blend across clips and return exactly to the rest pose', () => {
   const hero = createShonen(GFX);
   const part = (name) => hero.parts.find((p) => p.name === name);
@@ -209,10 +227,10 @@ test('the viewer can recolor one fighter, including hair roots, highlights, embr
   const first = createShonen(GFX), second = createShonen(GFX);
   const mat = (hero, name) => hero.parts.find((p) => p.name === name).mesh.material;
   const previous = mat(first, 'eyeL').map.image.data.slice();
-  first.setLook({ iris: '#19bbc9', hair: '#821513', gold: '#eeeaca', gi: '#98a4c9', belt: '#244356' });
+  first.setLook({ iris: '#19bbc9', hair: '#821513', gold: '#eeeaca', emblem: '#182729', gi: '#98a4c9', belt: '#244356' });
   assert.equal(first.look.hair, '#821513');
   assert.notEqual(first.look.hair, second.look.hair);
-  for (const n of ['hair', 'hair cap', 'hair glints', 'solar rays', 'lapel gold', 'gi skirt', 'knot', 'belt tails']) {
+  for (const n of ['hair', 'hair cap', 'hair glints', 'solar rays', 'boot braid', 'lapel', 'lapel seam', 'knot', 'belt tails']) {
     assert.notEqual(mat(first, n).color.getHex(), mat(second, n).color.getHex(), n);
   }
   assert.equal(mat(first, 'eyeL').map, mat(first, 'eyeR').map);
@@ -221,7 +239,7 @@ test('the viewer can recolor one fighter, including hair roots, highlights, embr
   assert.equal(mat(first, 'body').color.getHex(), mat(second, 'body').color.getHex());
 });
 
-test('sleeves follow the arms and the two halves of the gi have independent thigh weights', () => {
+test('sleeves follow each arm and the gathered trouser legs move independently', () => {
   const influences = (name) => {
     const { skinWeight, skinIndex } = decodePart(PARTS.find((p) => p.name === name));
     const names = new Set();
@@ -229,8 +247,15 @@ test('sleeves follow the arms and the two halves of the gi have independent thig
     return [...names].sort();
   };
   assert.deepEqual(influences('base layer'), ['armL', 'armR']);
-  for (const part of ['gi skirt', 'skirt stripe', 'skirt border']) {
-    assert.deepEqual(influences(part), ['hips', 'thighL', 'thighR']);
+  assert.deepEqual(influences('shoulder rolls'), ['armL', 'armR']);
+  assert.deepEqual(influences('arm welts'), ['armL', 'armR']);
+  assert.deepEqual(influences('pants'), ['hips', 'shinL', 'shinR', 'thighL', 'thighR']);
+  const pants = decodePart(PARTS.find((p) => p.name === 'pants'));
+  for (let v = 0; v < pants.count; v++) {
+    const height = pants.position[v * 3 + 1];
+    if (height < 0.56 || height > 0.67) continue;
+    const primary = BONES[pants.skinIndex[v * 4]][0];
+    assert.equal(primary, pants.position[v * 3] > 0 ? 'thighL' : 'thighR');
   }
   assert.deepEqual(influences('belt tails'), ['hips', 'thighR']);
   assert.deepEqual(influences('hair glints'), ['head']);

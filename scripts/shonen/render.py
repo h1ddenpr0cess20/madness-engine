@@ -10,7 +10,7 @@ ink lines round him (an inverted hull: a shell of him pushed out a little, its i
 studio look in Eevee's full shading, for judging the form.
 
 The objects are dressed by name: body (skin), eyeL/eyeR (a painted iris), lash*/brow* (ink), teeth, tongue, hair, and
-garments by their 'garment' property (gi, pants, belt, wraps, sandals).
+garments by their 'garment' property (gi, pants, belt, wraps and boot materials).
 """
 
 import argparse
@@ -25,7 +25,7 @@ from mathutils import Vector  # noqa: E402
 
 import blend  # noqa: E402
 
-# His colors (linear): warm skin, black hair with a blue cast, amber eyes, a navy gi, a crimson belt.
+# His colors (linear): warm skin, black hair with a blue cast, amber eyes, an orange gi, a navy sash.
 PALETTE = {
     'skin': ((1, 0.65, 0.43), (0.74, 0.312, 0.1978)),
     'hair': ((0.026, 0.036, 0.089), (0.0052, 0.0068, 0.0205)),
@@ -37,17 +37,16 @@ PALETTE = {
     'ink': ((0.008, 0.005, 0.014), (0.008, 0.005, 0.014)),
     'teeth': ((0.92, 0.9, 0.86), (0.598, 0.558, 0.5762)),
     'tongue': ((0.62, 0.22, 0.22), (0.3472, 0.099, 0.121)),
-    'gi': ((0.038, 0.113, 0.435), (0.0122, 0.0328, 0.1566)),
-    'pants': ((0.038, 0.056, 0.151), (0.011, 0.0162, 0.0498)),
-    'belt': ((0.84, 0.035, 0.031), (0.336, 0.0102, 0.0146)),
-    'midnight': ((0.016, 0.024, 0.059), (0.0035, 0.0062, 0.0195)),
-    'edge': ((0.072, 0.105, 0.224), (0.0216, 0.0325, 0.0851)),
-    'ivory': ((1, 0.911, 0.706), (0.59, 0.4737, 0.4165)),
-    'vermilion': ((1, 0.116, 0.045), (0.49, 0.0406, 0.0193)),
+    'gi': ((1, 0.218, 0.018), (0.67, 0.0894, 0.009)),
+    'pants': ((1, 0.218, 0.018), (0.67, 0.0894, 0.009)),
+    'belt': ((0.029, 0.078, 0.307), (0.0087, 0.0218, 0.1351)),
+    'midnight': ((0.026, 0.058, 0.213), (0.0078, 0.0162, 0.0852)),
+    'edge': ((0.055, 0.115, 0.36), (0.0165, 0.0357, 0.1368)),
+    'ivory': ((1, 0.92, 0.72), (0.59, 0.4784, 0.4248)),
+    'selvedge': ((0.56, 0.064, 0.011), (0.3416, 0.0294, 0.0053)),
+    'emblem': ((0.014, 0.024, 0.081), (0.0062, 0.0101, 0.0365)),
     'rubber': ((0.074, 0.051, 0.076), (0.0229, 0.0153, 0.0319)),
-    'wraps': ((0.8, 0.76, 0.66), (0.448, 0.4028, 0.4026)),
-    'sandals': ((0.2, 0.1, 0.05), (0.07, 0.035, 0.025)),
-    'cord': ((0.5, 0.4, 0.2), (0.22, 0.16, 0.08)),
+    'wraps': ((0.027, 0.075, 0.28), (0.01, 0.024, 0.1232)),
 }
 IRIS = ((1.0, 0.58, 0.052), (0.14, 0.028, 0.008))
 
@@ -191,8 +190,8 @@ def iris_nodes(nt, flip=False):
     ring.color_ramp.interpolation = 'CONSTANT'
     rg = ring.color_ramp.elements
     rg[0].position, rg[0].color = 0.0, (0.0, 0.0, 0.0, 1)        # pupil
-    rg[1].position, rg[1].color = 0.125, (1.0, 1.0, 1.0, 1)      # iris
-    ring.color_ramp.elements.new(0.285).color = (0.25, 0.25, 0.25, 1)  # the iris's dark edge
+    rg[1].position, rg[1].color = 0.133, (1.0, 1.0, 1.0, 1)      # iris
+    ring.color_ramp.elements.new(0.292).color = (0.25, 0.25, 0.25, 1)  # the iris's dark edge
     ring.color_ramp.elements.new(0.325).color = (2.0, 2.0, 2.0, 1)  # sclera marker
     L.new(r, ring.inputs['Fac'])
     sep_ring = N.new('ShaderNodeSeparateColor')
@@ -298,7 +297,7 @@ def ink(objects, width=0.0011):
     for name, ob in objects.items():
         if name.startswith(('eye', 'lash', 'brow', 'teeth', 'tongue')):
             continue
-        if ob.get('garment') in ('ink', 'umber', 'light', 'glint', 'gold', 'edge', 'ivory', 'vermilion'):
+        if ob.get('garment') in ('ink', 'umber', 'light', 'glint', 'gold', 'edge', 'ivory', 'emblem', 'selvedge'):
             continue
         w = width * (0.8 if name == 'hair' else 1.0)
         ob.data.materials.append(mat)

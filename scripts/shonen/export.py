@@ -23,6 +23,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import blend  # noqa: E402
 from finish import build  # noqa: E402
+from portrait import IRIS_HEIGHT  # noqa: E402
 from render import dress  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -192,6 +193,7 @@ def write(path, rig, parts):
         f.write(f'export const BONES = {json.dumps(bones)};\n')
         f.write(f'export const FINGERS = {json.dumps(rig["fingers"])};\n')
         f.write(f'export const BOUNDS = {json.dumps([[round(float(v), 6) for v in lo], [round(float(v), 6) for v in hi]])};\n')
+        f.write(f'export const IRIS_HEIGHT = {IRIS_HEIGHT/1000};\n')
         f.write('export const PARTS = [\n')
         for e in out:
             f.write('  ' + json.dumps(e) + ',\n')

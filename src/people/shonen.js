@@ -15,7 +15,7 @@
 import { Skeleton, skinDual } from '../models/rig.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { BLADE_MOVES, MOVES, stanceTakesBoth } from './human/martial.js';
-import { BONES, BOUNDS, FINGERS, PARTS } from './shonen/data.js';
+import { BONES, BOUNDS, FINGERS, IRIS_HEIGHT, PARTS } from './shonen/data.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 
@@ -23,7 +23,7 @@ export { CLIPS, SHONEN_HANDS };
 
 /**
  * His colors, linear: each surface's lit tone and its shadow's (the lit tone times `shade`), and a rim of light
- * round the edge where it has one. Warm skin, black hair with a blue cast, amber eyes, a navy gi, a crimson belt.
+ * round the edge where it has one. Warm skin, black hair with a blue cast, amber eyes, an orange gi, a navy sash.
  */
 export const SHONEN_PALETTE = Object.freeze({
   skin: { lit: [1.0, 0.65, 0.43], shade: [0.74, 0.48, 0.46] },
@@ -37,17 +37,16 @@ export const SHONEN_PALETTE = Object.freeze({
   ink: { lit: [0.008, 0.005, 0.014] },
   teeth: { lit: [0.92, 0.90, 0.86], shade: [0.65, 0.62, 0.67] },
   tongue: { lit: [0.62, 0.22, 0.22], shade: [0.56, 0.45, 0.55] },
-  gi: { lit: [0.038, 0.113, 0.435], shade: [0.32, 0.29, 0.36] },
-  pants: { lit: [0.038, 0.056, 0.151], shade: [0.29, 0.29, 0.33] },
-  belt: { lit: [0.84, 0.035, 0.031], shade: [0.40, 0.29, 0.47] },
-  midnight: { lit: [0.016, 0.024, 0.059], shade: [0.22, 0.26, 0.33] },
-  edge: { lit: [0.072, 0.105, 0.224], shade: [0.30, 0.31, 0.38] },
-  ivory: { lit: [1, 0.911, 0.706], shade: [0.59, 0.52, 0.59] },
-  vermilion: { lit: [1, 0.116, 0.045], shade: [0.49, 0.35, 0.43] },
+  gi: { lit: [1, 0.218, 0.018], shade: [0.67, 0.41, 0.50] },
+  pants: { lit: [1, 0.218, 0.018], shade: [0.67, 0.41, 0.50] },
+  belt: { lit: [0.029, 0.078, 0.307], shade: [0.30, 0.28, 0.44] },
+  midnight: { lit: [0.026, 0.058, 0.213], shade: [0.3, 0.28, 0.4] },
+  edge: { lit: [0.055, 0.115, 0.36], shade: [0.30, 0.31, 0.38] },
+  ivory: { lit: [1, 0.92, 0.72], shade: [0.59, 0.52, 0.59] },
+  selvedge: { lit: [0.56, 0.064, 0.011], shade: [0.61, 0.46, 0.48] },
+  emblem: { lit: [0.014, 0.024, 0.081], shade: [0.44, 0.42, 0.45] },
   rubber: { lit: [0.074, 0.051, 0.076], shade: [0.31, 0.30, 0.42] },
-  wraps: { lit: [0.80, 0.76, 0.66], shade: [0.56, 0.53, 0.61] },
-  sandals: { lit: [0.20, 0.10, 0.05], shade: [0.35, 0.35, 0.50] },
-  cord: { lit: [0.50, 0.40, 0.20], shade: [0.44, 0.40, 0.40] },
+  wraps: { lit: [0.027, 0.075, 0.28], shade: [0.37, 0.32, 0.44] },
 });
 
 // The swings made with a weapon (a swing the motion does not know is a slash), and the one always made with both
@@ -62,7 +61,7 @@ const unitOf = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0
 
 // How thick his ink line is round each part (meters); none round the eyes, lashes, brows and mouth's insides,
 // which are drawn in ink or lie inside him.
-const LINE = { skin: 0.00135, hair: 0.0013, roots: 0.0012, gold: 0.00045, gi: 0.0015, midnight: 0.0012, rubber: 0.001, pants: 0.0015, belt: 0.0012, wraps: 0.0010, sandals: 0.0010, cord: 0.0008 };
+const LINE = { skin: 0.00135, hair: 0.0013, roots: 0.0012, gold: 0.00045, gi: 0.0015, midnight: 0.0012, rubber: 0.001, pants: 0.0015, belt: 0.0012, wraps: 0.0010 };
 
 /** The bytes a base64 string holds, in a buffer of their own (so any typed array may view them). */
 function bytes(s) {
@@ -122,13 +121,13 @@ function shapeFace(part, value) {
   // A closing lid covers a stationary iris. Slide its V coordinate by the lid's displacement.
   if (data.material === 'eye') {
     const uv = part.mesh.geometry.attributes.uv;
-    for (let i = 1, j = 1; i < uv.array.length; i += 2, j += 3) uv.array[i] = data.uv[i] - value * data.delta[j] / 0.042;
+    for (let i = 1, j = 1; i < uv.array.length; i += 2, j += 3) uv.array[i] = data.uv[i] - value * data.delta[j] / IRIS_HEIGHT;
     uv.needsUpdate = true;
   }
 }
 
 const AMBER = [1, 0.58, 0.052];
-const TINTS = ['skin', 'hair', 'iris', 'gi', 'pants', 'belt', 'gold', 'wraps', 'midnight'];
+const TINTS = ['skin', 'hair', 'iris', 'gi', 'pants', 'belt', 'gold', 'emblem', 'wraps', 'midnight'];
 const toSRGB = (c) => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
 
 /**
@@ -145,16 +144,16 @@ export function irisTexels(size = 512, bright = AMBER) {
       // (Measured a little short up and down: the iris an upright oval, as anime draws it, filling the eye's height.)
       const du = u - 0.5, dv = 0.5 - v, r = Math.hypot(du, dv * 0.86);
       let c;
-      if (r < 0.126) c = [0.006, 0.004, 0.012];
+      if (r < 0.133) c = [0.006, 0.004, 0.012];
       else if (r < 0.292) {
         const angle = Math.atan2(dv, du);
         const rays = Math.sin(35 * angle + r * 19) * Math.sin(57 * angle);
         const t = Math.max(0, Math.min(1, 0.57 - dv * 2.85 - 0.08 * rays));
         const shine = Math.max(0, dv * 4.5) * Math.exp(-(((r - 0.233) / 0.034) ** 2));
         c = bright.map((b, i) => Math.min(1, b + (dark[i] - b) * t + shine * [0.22, 0.25, 0.10][i]));
-        if (r < 0.154) c = c.map((a) => a * 0.45);
+        if (r < 0.164) c = c.map((a) => a * 0.45);
       } else if (r < 0.325) c = [0.01, 0.005, 0.012];
-      else c = dv < -0.14 ? [0.68, 0.64, 0.71] : [1, 0.98, 0.93];
+      else c = dv < -0.213 + 0.36 * du * du ? [0.68, 0.64, 0.71] : [1, 0.98, 0.93];
       if (Math.hypot(u - 0.355, v - 0.63) < 0.060 || Math.hypot(u - 0.68, v - 0.38) < 0.034
           || Math.hypot(u - 0.433, v - 0.68) < 0.018) c = [1, 1, 1];
       const o = (y * size + x) * 4;
@@ -179,7 +178,7 @@ function materials(GFX) {
     }
     const side = GFX.FrontSide;
     const m = new GFX.MeshStandardMaterial({ color: new GFX.Color(...c.lit), roughness: 1, metalness: 0, map: key === 'eye' ? map : null, side });
-    Object.assign(m, { toon: true, toonThreshold: 0.08, toonSoft: 0.025 });
+    Object.assign(m, { toon: true, toonThreshold: key === 'gi' || key === 'pants' ? 0.32 : 0.08, toonSoft: 0.025 });
     m.toonShade.setRGB(...c.shade);
     m.toonRim.setRGB(...(c.rim ?? [0, 0, 0]));
     m.name = `shonen ${key}`;
@@ -224,8 +223,10 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
       } else if (key === 'skin') {
         mats.umber.color.copy(color).multiply(new GFX.Color(0.5, 0.3, 0.29));
         mats.light.color.copy(color).lerp(new GFX.Color(1, 1, 0.92), 0.5);
-      } else if (key === 'belt') {
-        mats.vermilion.color.copy(color).lerp(new GFX.Color(1, 0.72, 0.5), 0.15);
+      } else if (key === 'gi') {
+        mats.selvedge.color.copy(color).multiply(new GFX.Color(0.56, 0.36, 0.45));
+      } else if (key === 'midnight') {
+        mats.edge.color.copy(color).lerp(new GFX.Color(0.23, 0.42, 0.95), 0.16);
       }
     }
   }
