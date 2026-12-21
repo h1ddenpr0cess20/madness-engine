@@ -250,9 +250,9 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
 - `pose(state)` takes the human's states (`clip`, `t`, `time`; `from` and `mix` to crossfade from another state;
   `stance` and `attack` to override the style for this state).
 - `setStyle({ stance, attack, dance, bow, hands })`: his fighting style for the clips (`STANCES`, `MOVES`, `DANCES`,
-  `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist` or `open`) to hold his hands so whatever the clip. By
-  default they make fists in a stance or an attack and hang relaxed otherwise. Each finger curls about its own axis
-  (`people/shonen/hands.js`).
+  `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist`, `open` or `flat`) to hold his hands so whatever the
+  clip. By default they make fists in a stance or an attack, lie flat kneeling (in `seiza` and the `zarei` bow) and
+  hang relaxed otherwise. Each finger curls about its own axis (`people/shonen/hands.js`).
 - `setLook(patch)` accepts `hair`, `iris`, `skin`, `gi`, `pants`, `belt`, `gold` (trim), `emblem` (chest and back
   crests), `wraps` and `midnight` (base layer), and `eyes`, the shape of his eyes (`SHONEN_EYES`): `bright` (the
   default: broad, arched and open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded, drooping
@@ -270,6 +270,14 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
   weapon is carried by the hand from then on. `release(hand)` lets it go (both hands with no argument), `held(hand)`
   says what he holds.
 - `group`, `skeleton` and `parts` (each `{ name, mesh, line }`) are there to place, read or recolor him.
+
+His arms are kept out of his body, his gi, its collar, the sash and his trousers in every clip, as the human's are
+([arms clear of the body](#arms-clear-of-the-body)): measured off his own rest meshes, down to each finger (his
+curled fingers reach past his palm), up to the root of his neck (an arm crossing his chest meets the gi's high
+collar) and down each shin as well as each thigh (his trousers bag out below the knee, where a hand is laid on the
+floor in the kneeling bow). An arm the turn at the shoulder cannot clear, and would leave further in, is left where
+the clip has it. Kneeling, his hands are not turned away but laid on what they rest on (below), on his thighs where
+his own trousers stand over them as he sits (measured once, posing him so).
 
 A weapon made for two hands (a greatsword, a staff, the giant Madness sword) takes his other hand too, as the human
 does: in a stance made for both (`kendo`, `hasso`, `jodan`, `batter`) and in an attack, from its start to its end,
@@ -846,6 +854,17 @@ taken in both hands from the guards that call for it.
 **Bows** (`BOWS`, `style.bow` or `state.bow`): `rei` (a standing bow of about thirty degrees, hands sliding down
 the thighs), `deep` (the formal bow, lower and held longer), `salute` (the fist in the palm at the chest, a nod)
 and `zarei` (the kneeling bow, from seiza, the hands laid on the floor).
+
+Kneeling, the hands are put where they rest rather than posed by turns and left to fall where they may: in `seiza`
+palm down on the thighs, most of the way to the knee, the fingers turned in a little and the elbows out by the
+sides; in `zarei` they leave the thighs, go up over the knees and come down flat on the floor before them, the
+fingers turned in to make a triangle, the elbows out past the thighs, and come back the same way. Each arm reaches
+its hand by its own two bones, worked out exactly (the elbow bending only as an elbow does, out toward a point
+beside him; half of the hand's turn over taken by the forearm, half at the wrist), so the arms move smoothly however
+the hand moves. The hand is then let down until the lowest of its heel, its thumb and its fingertips is just on
+the floor, or on the thigh. How high the thigh stands, with what is worn on it, a figure can give in its style
+(`lap`: over the line from the hip to the knee where the knuckles lie; `thigh`: that height a tenth of the way down
+the thigh at a time, as the shonen does from his trousers); a human is taken to be 0.1 m.
 
 **Dances** (`DANCES`, `style.dance` or `state.dance`, the `dance` clip):
 

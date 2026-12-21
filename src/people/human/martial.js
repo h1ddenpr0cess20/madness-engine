@@ -211,10 +211,11 @@ export const STANCE_DATA = {
       thighL: [-1.25, 0, 0.06], shinL: [2.8, 0, 0], footL: [1.4, 0, 0],
       thighR: [-1.25, 0, -0.06], shinR: [2.8, 0, 0], footR: [1.4, 0, 0],
       '@hips': [0, 0, -0.12],
-      // The hands laid flat on the thighs, short of the knees.
+      // The hands laid flat on the thighs, short of the knees (and then put there: handsOnThighs).
       armL: [-0.2, -0.45, -0.2], foreL: [-0.2, -0.2, 0], handL: [0.2, 0, 0],
       armR: [-0.2, 0.45, 0.2], foreR: [-0.2, 0.2, 0], handR: [0.2, 0, 0],
     },
+    after: (k, style) => handsOnThighs(k, style.lap, style.thigh),
   },
   // Jodan: the sword held high above the head in both hands, the blade angled back, right foot forward, a cut waiting to fall.
   jodan: {
@@ -406,6 +407,7 @@ export function holdStance(k, name, T, style = {}) {
   if (amp) k.move('hips', 0, amp * (Math.sin(T * rate) * 0.5 - 0.5), 0);
   data.animate?.(k, T);
   plant(k, data.kneeling);
+  if (typeof k.compute === 'function') data.after?.(k, style);
   return pose;
 }
 
@@ -984,21 +986,206 @@ export const BOWS = Object.freeze({
 const winOf = (t, a, b) => ease((t - a) / (b - a));
 
 /** The bow from seiza: the body folded forward over the knees and the hands put down flat before them. */
-function kneelingBow(k, t, data) {
+function kneelingBow(k, t, data, style = {}) {
   setPose(k, STANCE_DATA.seiza.pose);
   const f = data.fold * winOf(t, 0, 0.35) * (1 - winOf(t, 0.35 + data.hold, 1));
-  k.turn('hips', 0.2 * f, 0, 0);
-  k.turn('spine', 0.4 * f, 0, 0);
-  k.turn('chest', 0.3 * f, 0, 0);
-  k.turn('neck', 0.2 * f, 0, 0);
+  // Deep enough for the hands to reach the floor before the knees, the back long and the head between the arms.
+  k.turn('hips', 0.3 * f, 0, 0);
+  // (The legs kept where they knelt as the hips tip forward over them.)
+  k.turn('thighL', -0.3 * f, 0, 0); k.turn('thighR', -0.3 * f, 0, 0);
+  k.turn('spine', 0.6 * f, 0, 0);
+  k.turn('chest', 0.45 * f, 0, 0);
+  k.turn('neck', 0.15 * f, 0, 0);
   k.turn('head', 0.1 * f, 0, 0);
-  // The hands slide forward off the thighs to the floor, the fingers turned in to make a triangle.
-  for (const [S, m] of [['L', 1], ['R', -1]]) {
-    k.turn(`arm${S}`, -0.55 * f, m * -0.35 * f, m * -0.1 * f);
-    k.turn(`fore${S}`, 0.35 * f, 0, 0);
-  }
   k.move('hips', 0, 0, 0.06 * f);
   plant(k, true);
+  if (typeof k.compute !== 'function') return;
+  // The hands slide forward off the thighs, as he sat, to the floor, the fingers turned in to make a triangle.
+  const sat = handsOnThighs(k, style.lap, style.thigh);
+  if (f > 0) handsToFloor(k, f / data.fold, sat);
+}
+
+// (Small sums on 3-vectors and 3×3 turns, rows: for laying the hands down exactly.)
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mix3 = (a, b, s) => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
+const times3 = (A, v) => [dot3(A[0], v), dot3(A[1], v), dot3(A[2], v)];
+const mul33 = (A, B) => A.map((r) => [0, 1, 2].map((c) => r[0] * B[0][c] + r[1] * B[1][c] + r[2] * B[2][c]));
+const tr33 = (A) => [0, 1, 2].map((c) => [A[0][c], A[1][c], A[2][c]]);
+/** The turn taking the frame (a, toward b) to the frame (c, toward d). */
+function frameTurn(a, b, c, d) {
+  const f = (x, y) => { const u = unit3(x), v = unit3(sub3(y, u.map((q) => q * dot3(u, y)))); return [u, v, cross3(u, v)]; };
+  const F0 = f(a, b), F1 = f(c, d);
+  // F1ᵀ·F0 (as columns): Σ F1[i] ⊗ F0[i].
+  return [0, 1, 2].map((r) => [0, 1, 2].map((c2) => F1[0][r] * F0[0][c2] + F1[1][r] * F0[1][c2] + F1[2][r] * F0[2][c2]));
+}
+/** A turn about the unit axis `n` by `angle`. */
+function axisTurn(n, angle) {
+  const c = Math.cos(angle), s = Math.sin(angle), C = 1 - c, [x, y, z] = n;
+  return [[c + x * x * C, x * y * C - z * s, x * z * C + y * s], [y * x * C + z * s, c + y * y * C, y * z * C - x * s], [z * x * C - y * s, z * y * C + x * s, c + z * z * C]];
+}
+/** Euler x, y, z of the turn R = Rz·Ry·Rx (the rig's order). */
+const eulerOf = (R) => [Math.atan2(R[2][1], R[2][2]), Math.asin(Math.max(-1, Math.min(1, -R[2][0]))), Math.atan2(R[1][0], R[0][0])];
+const rotX = (a) => [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]];
+const turnOf = (k, b) => { const M = k.matrices, o = b * 12; return [[M[o], M[o + 1], M[o + 2]], [M[o + 4], M[o + 5], M[o + 6]], [M[o + 8], M[o + 9], M[o + 10]]]; };
+
+/**
+ * Puts side `S`'s hand exactly so, laid flat: its knuckles (the middle finger's) at the world point `knuckle`,
+ * the line from its wrist to its middle fingertip along `along` (both ends of it down on what it lies on, the
+ * knuckles arched a little between) and the row of its knuckles (little finger to index) along `across`, the
+ * arm reaching it with the elbow bending only as an elbow does (no sideways bend at it), out toward the world
+ * point `pole`. Worked out, not searched for: the same however it was posed before, and moving smoothly as the
+ * targets do. If the hand is out of reach, it goes as far toward it as it will.
+ */
+function placeHand(k, S, knuckle, along, across, pole) {
+  k.compute();
+  const idx = (n) => k.index.get(n), P = (n) => k.pivots[idx(n)];
+  const sh = P(`arm${S}`), el = P(`fore${S}`), wr = P(`hand${S}`), kn = P(`middle1${S}`);
+  // The hand as it is to lie, and so where the wrist is.
+  const m2 = P(`middle2${S}`), m3 = P(`middle3${S}`), tip = [0, 1, 2].map((i) => m3[i] + (m3[i] - m2[i]) * 0.85);
+  const H = frameTurn(sub3(tip, wr), sub3(P(`index1${S}`), P(`pinky1${S}`)), along, across);
+  const wrist = sub3(knuckle, times3(H, sub3(kn, wr)));
+  const shoulder = k.point(`arm${S}`, sh), Rp = turnOf(k, k.parents[idx(`arm${S}`)]);
+  const u0 = sub3(el, sh), f0 = sub3(wr, el), a = Math.hypot(...u0), b = Math.hypot(...f0);
+  const toWrist = sub3(wrist, shoulder), dir = unit3(toWrist);
+  // (Short of straight, the arm eases toward it rather than stopping dead: no jolt as a hand comes into reach.)
+  const far = Math.hypot(...toWrist), most = (a + b) * 0.99, ease0 = 0.04;
+  const d = Math.max(Math.abs(a - b) * 1.02, far < most - ease0 ? far : most - ease0 * Math.exp(-(far - most + ease0) / ease0));
+  // The elbow: on the circle it can lie on, toward `pole`.
+  const cosA = (a * a + d * d - b * b) / (2 * a * d), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const off = sub3(pole, shoulder), side = unit3(sub3(off, dir.map((q) => q * dot3(off, dir))));
+  const elbow = [0, 1, 2].map((q) => shoulder[q] + dir[q] * a * cosA + side[q] * a * sinA);
+  const u1 = unit3(sub3(elbow, shoulder)), f1 = unit3(sub3([0, 1, 2].map((q) => shoulder[q] + dir[q] * d), elbow));
+  // The elbow's bend: its turn about its own x that opens the arm to the angle the triangle has. (Of the two that
+  // do, the one that bends it the way an elbow bends, the forearm's x turn negative.)
+  const un = unit3(u0), fn = unit3(f0), want = dot3(u1, f1);
+  const A = un[0] * fn[0], B = Math.hypot(un[1], un[2]) * Math.hypot(fn[1], fn[2]);
+  const delta = Math.atan2(fn[2], fn[1]) - Math.atan2(un[2], un[1]);
+  const g = Math.acos(Math.max(-1, Math.min(1, B > 1e-9 ? (want - A) / B : 1)));
+  const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+  const roots = [wrap(-delta + g), wrap(-delta - g)];
+  const theta = roots.filter((r) => r <= 0.05).sort((p, q) => q - p)[0] ?? Math.min(...roots);
+  // The upper arm: its rest line onto the shoulder-to-elbow line, then turned about it till the bent forearm points at the wrist.
+  const base = (() => { const n = cross3(un, u1), sn = Math.hypot(...n), cn = dot3(un, u1); return sn < 1e-9 ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] : axisTurn(unit3(n), Math.atan2(sn, cn)); })();
+  const v = times3(base, times3(rotX(theta), fn));
+  const pv = sub3(v, u1.map((q) => q * dot3(u1, v))), pf = sub3(f1, u1.map((q) => q * dot3(u1, f1)));
+  const psi = Math.atan2(dot3(cross3(pv, pf), u1), dot3(pv, pf));
+  const Ra = mul33(axisTurn(u1, psi), base);
+  // The hand's turn on the forearm, half of its twist about the forearm taken by the forearm itself (it turns
+  // over, as a forearm does), the rest at the wrist: neither wrung right round.
+  const bent = rotX(theta), Q = mul33(tr33(mul33(Ra, bent)), H);
+  const w = Math.sqrt(Math.max(0, 1 + Q[0][0] + Q[1][1] + Q[2][2])) / 2;
+  const qv = [Q[2][1] - Q[1][2], Q[0][2] - Q[2][0], Q[1][0] - Q[0][1]].map((x) => x / (4 * Math.max(w, 1e-9)));
+  const tau = 2 * Math.atan2(dot3(qv, fn), w), twist = axisTurn(fn, tau * FOREARM_TWIST);
+  const Rf = mul33(Ra, mul33(bent, twist));
+  const arm = k.bone(`arm${S}`).rot, fore = k.bone(`fore${S}`).rot, hand = k.bone(`hand${S}`).rot;
+  arm.splice(0, 3, ...eulerOf(mul33(tr33(Rp), Ra)));
+  fore.splice(0, 3, ...eulerOf(mul33(bent, twist)));
+  hand.splice(0, 3, ...eulerOf(mul33(tr33(Rf), H)));
+  k.compute();
+}
+
+/** How much of the hand's twist about the forearm the forearm takes, laying a hand down (placeHand). */
+const FOREARM_TWIST = 0.5;
+
+/**
+ * Lays the hands on the thighs, kneeling: palm down on the top of each, most of the way to the knee, the
+ * fingers along it and turned in a little, the elbows out by his sides (the forearms over his hips, not
+ * through them). `lap` is how far over the line from the hip to the knee the knuckles lie: as thick as the
+ * thigh is there, and what is worn on it, and half the hand (the figure's own, if it knows; the human's
+ * otherwise). Returns, for each side, where the hand is put and how ([knuckle, along, across, pole]).
+ */
+function handsOnThighs(k, lap = 0.1, thigh = null) {
+  const P = (n) => k.pivots[k.index.get(n)];
+  const out = {};
+  for (const [S, m] of [['L', 1], ['R', -1]]) {
+    k.compute();
+    const hip = k.point(`thigh${S}`, P(`thigh${S}`)), knee = k.point(`shin${S}`, P(`shin${S}`));
+    const at = mix3(hip, knee, THIGH_REST), run = unit3(sub3(knee, hip)), inward = 0.6;
+    // Along the thigh (down it toward the knee as it slopes), turned in a little; the knuckles' row level.
+    const level = Math.hypot(run[0], run[2]), fwd = [run[0] / level, 0, run[2] / level];
+    const flat = [fwd[0] * Math.cos(inward) - m * Math.sin(inward) * fwd[2], 0, fwd[2] * Math.cos(inward) + m * Math.sin(inward) * fwd[0]];
+    const along = unit3([flat[0] * level, run[1], flat[2] * level]), across = [-m * flat[2], 0, m * flat[0]];
+    const shoulder = k.point(`arm${S}`, P(`arm${S}`));
+    const place = [[at[0] - m * 0.03, at[1] + lap, at[2]], along, across, [shoulder[0] + m * 0.2, hip[1] + 0.2, hip[2] - 0.05]];
+    placeHand(k, S, ...place);
+    // Then down (or up) onto the thigh, if how high it stands is known: its lowest point just on it.
+    if (thigh) {
+      const len = Math.hypot(...sub3(knee, hip)), t = sub3(knee, hip).map((v) => v / len);
+      const under = (p) => {
+        const a = dot3(sub3(p, hip), t) / len, f = Math.max(0, Math.min(thigh.length - 1.001, (a / 1.2) * (thigh.length - 1))), i = Math.floor(f);
+        return hip[1] + t[1] * a * len + thigh[i] + (thigh[i + 1] - thigh[i]) * (f - i);
+      };
+      for (let pass = 0; pass < 3; pass++) {
+        const low = handLow(k, S, under);
+        if (Math.abs(low) < 0.0005) break;
+        place[0][1] -= low;
+        placeHand(k, S, ...place);
+      }
+    }
+    out[S] = place;
+  }
+  return out;
+}
+
+/** How far down the thigh, from the hip to the knee, the knuckles lie as he sits kneeling (handsOnThighs). */
+export const THIGH_REST = 0.75;
+
+/**
+ * Lays the hands flat on the floor before the knees, `s` of the way there (0..1) from the thighs (`from`, as
+ * handsOnThighs put them): the palms down, the fingers forward and turned in, their tips almost meeting. On the
+ * way they go up over the knees and come down in front of them, never through them.
+ */
+function handsToFloor(k, s, from) {
+  const P = (n) => k.pivots[k.index.get(n)];
+  for (const [S, m] of [['L', 1], ['R', -1]]) {
+    k.compute();
+    const knee = k.point(`shin${S}`, P(`shin${S}`));
+    const [here, along0, across0, pole0] = from[S];
+    // Before the knee, a little in from it; the knuckles a palm's thickness off the floor.
+    const floor = [knee[0] - m * 0.045, 0.016, knee[2] + 0.24];
+    // On a curve that goes up and out over the front of the knee, then comes down onto the floor.
+    const over = [knee[0] + m * 0.1, 0.3, knee[2] + 0.3];
+    const to = [0, 1, 2].map((i) => (1 - s) ** 2 * here[i] + 2 * (1 - s) * s * over[i] + s * s * floor[i]);
+    const inward = 0.45;
+    const along1 = [-m * Math.sin(inward), 0, Math.cos(inward)], across1 = [-m * Math.cos(inward), 0, -Math.sin(inward)];
+    // The palm turned down as it goes; the elbows out past the thighs, not down through them.
+    const turn = Math.min(1, s * 1.6);
+    const along = unit3(mix3(along0, along1, turn)), across = unit3(mix3(across0, across1, turn));
+    const pole = mix3(pole0, [knee[0] + m * 0.35, 0.15, knee[2] + 0.05], s);
+    placeHand(k, S, to, along, across, pole);
+    // Then down (or up) till the lowest of the fingertips and the heel of the hand is on the floor, never under it.
+    for (let pass = 0; pass < 3; pass++) {
+      const low = handLow(k, S), by = low < 0 ? -low : -low * s ** 4;
+      if (Math.abs(by) < 0.0005) break;
+      to[1] += by;
+      placeHand(k, S, to, along, across, pole);
+    }
+  }
+  k.compute();
+}
+
+/**
+ * How high the lowest of side `S`'s fingertips, its thumb and the heel of its hand are over what it is laid on
+ * (`under(point)`: how high that is under a world point; the floor if not given), its matrices worked out first.
+ * From the joints alone: a fingertip is its last joint and as far again as the joint before it, less a pad a
+ * third of that; the thumb its joints and tip so; the heel is under the wrist by a sixth of the palm's length.
+ */
+function handLow(k, S, under = () => 0) {
+  k.compute();
+  const P = (n) => k.pivots[k.index.get(n)];
+  const wrist = P(`hand${S}`), knuckle = P(`middle1${S}`);
+  const heel = k.point(`hand${S}`, wrist), palm = Math.hypot(...sub3(knuckle, wrist)) / 6;
+  let low = heel[1] - palm - under(heel);
+  for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+    const a = P(`${f}2${S}`), b = P(`${f}3${S}`), seg = sub3(b, a), pad = Math.hypot(...seg) / 3;
+    // (The thumb's root, the ball of it, thicker than the heel.)
+    const points = [[`${f}3${S}`, [0, 1, 2].map((i) => b[i] + seg[i] * 0.85), pad], ...(f === 'thumb' ? [[`thumb1${S}`, P(`thumb1${S}`), palm * 1.4], [`thumb2${S}`, a, pad], [`thumb3${S}`, b, pad]] : [])];
+    for (const [bone, rest, r] of points) { const p = k.point(bone, rest); low = Math.min(low, p[1] - r - under(p)); }
+  }
+  return low;
 }
 
 /**
@@ -1011,7 +1198,7 @@ export function bow(k, t, style = {}) {
   const data = BOWS[style.bow] ?? BOWS.rei;
   const hold = data.hold ?? 0.3;
   const down = winOf(t, 0, 0.35) * (1 - winOf(t, 0.35 + hold, 1)), f = data.fold * down;
-  if (data.kneeling) return kneelingBow(k, t, data);
+  if (data.kneeling) return kneelingBow(k, t, data, style);
   // Heels together, toes a little out.
   for (const [S, m] of [['L', 1], ['R', -1]]) {
     k.bone(`thigh${S}`).rot[2] = -m * -0.03; k.bone(`thigh${S}`).rot[1] = m * 0.1;

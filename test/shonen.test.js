@@ -107,7 +107,7 @@ test('his hands close into fists to fight, and open or ease as asked', () => {
   hero.pose({ clip: 'idle', t: 0, time: 0 });
   const fist = tip();
   assert.ok(Math.abs(open[0] - fist[0]) + Math.abs(open[5] - fist[5]) + Math.abs(open[10] - fist[10]) > 0.5, 'the finger turns');
-  assert.deepEqual(Object.keys(SHONEN_HANDS), ['relaxed', 'fist', 'open']);
+  assert.deepEqual(Object.keys(SHONEN_HANDS), ['relaxed', 'fist', 'open', 'flat']);
 });
 
 test('he is cel-shaded and inked: two tones on every surface, an ink shell round all but his eyes and mouth', () => {
@@ -353,5 +353,107 @@ test('the heroine: his bones at her own joints, shorter and narrower, standing o
     her.pose({ clip, t: 0.4, time: 1 });
     const { lo, hi } = heightOf(her);
     assert.ok(Number.isFinite(lo) && lo > -0.05 && hi < 1.7, `${clip}: ${lo}..${hi}`);
+  }
+});
+
+/**
+ * How many of the forearms', hands' and fingers' vertices (those mostly on those bones) are inside the gi, the
+ * sash or the trousers of `hero` as posed: a ray from each toward +z crossing a part's surface an odd number of
+ * times (each part on its own, its triangles binned on a 1 cm grid).
+ */
+function armsInside(hero) {
+  const names = hero.skeleton.names, C = 0.01;
+  const limb = (b) => /^(fore|hand|thumb|index|middle|ring|pinky)[LR123]*$/.test(names[b]);
+  const grids = hero.parts.filter((p) => ['gi', 'belt', 'pants'].includes(p.name)).map((p) => {
+    const g = new Map(), P = p.position.array, I = p.data.index;
+    for (let i = 0; i < I.length; i += 3) {
+      const t = [I[i], I[i + 1], I[i + 2]].map((k) => [P[k * 3], P[k * 3 + 1], P[k * 3 + 2]]);
+      const [x0, x1] = [Math.min(...t.map((v) => v[0])), Math.max(...t.map((v) => v[0]))].map((v) => Math.floor(v / C));
+      const [y0, y1] = [Math.min(...t.map((v) => v[1])), Math.max(...t.map((v) => v[1]))].map((v) => Math.floor(v / C));
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x * 100000 + y; (g.get(k) ?? g.set(k, []).get(k)).push(t); }
+    }
+    return g;
+  });
+  const inside = (g, o) => {
+    let n = 0;
+    for (const [a, b, c] of g.get(Math.floor(o[0] / C) * 100000 + Math.floor(o[1] / C)) ?? []) {
+      const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+      if (Math.abs(d) < 1e-14) continue;
+      const u = ((b[1] - c[1]) * (o[0] - c[0]) + (c[0] - b[0]) * (o[1] - c[1])) / d, v = ((c[1] - a[1]) * (o[0] - c[0]) + (a[0] - c[0]) * (o[1] - c[1])) / d;
+      if (u >= 0 && v >= 0 && u + v <= 1 && u * a[2] + v * b[2] + (1 - u - v) * c[2] > o[2]) n++;
+    }
+    return n % 2 === 1;
+  };
+  let n = 0;
+  for (const p of hero.parts) {
+    if (!p.mesh.visible || !['hands', 'body', 'wrapL', 'wrapR'].includes(p.name)) continue;
+    const P = p.position.array, I = p.data.skinIndex, W = p.data.skinWeight;
+    for (let v = 0; v < p.data.count; v++) {
+      if (!limb(I[v * 4]) || W[v * 4] < 0.5) continue;
+      const o = [P[v * 3] + 1.3e-7, P[v * 3 + 1] + 0.7e-7, P[v * 3 + 2]];
+      if (grids.some((g) => inside(g, o))) n++;
+    }
+  }
+  return n;
+}
+
+test('his arms and hers stay out of their bodies: what put a hand into a hip, a forearm into the chest or fingers into the knees', () => {
+  // (Where each went in before the arms were kept out: hands at the hips, the guard across her chest, the bat's
+  // follow-through, the sword drawn and sheathed at the sash, seiza and the kneeling bow, the folded arms.)
+  const poses = [
+    ['idle', 0.5, 2, {}], ['run', 0.6, 2.5, {}], ['talk', 0.6, 2.5, {}], ['wave', 0, 0, {}],
+    ['attack', 0, 0, { attack: 'punch' }], ['attack', 0.4, 0, { attack: 'punch' }], ['attack', 0.9, 1.3, { attack: 'shove' }],
+    ['attack', 0.2, 1.3, { attack: 'swing' }], ['stance', 0.3, 2.1, { stance: 'batter' }], ['attack', 0, 1.3, { attack: 'bunt' }],
+    ['stance', 0.3, 2.1, { stance: 'iai' }], ['attack', 0.8, 1.3, { attack: 'nukitsuke' }], ['attack', 0, 1.3, { attack: 'noto' }],
+    ['dance', 0, 0.57, { dance: 'cossack' }], ['bow', 0.5, 1.3, { bow: 'deep' }],
+    ['stance', 0, 0, { stance: 'seiza' }], ['bow', 0.25, 1.3, { bow: 'zarei' }], ['bow', 0.5, 1.3, { bow: 'zarei' }], ['bow', 0.875, 1.3, { bow: 'zarei' }],
+  ];
+  for (const [who, hero] of [['he', createShonen(GFX)], ['she', createShonen(GFX, { figure: HEROINE })]]) {
+    for (const [clip, t, time, style] of poses) {
+      hero.setStyle({ stance: 'karate', ...style });
+      hero.pose({ clip, t, time });
+      const n = armsInside(hero);
+      assert.ok(n < 20, `${who}, ${clip} ${JSON.stringify(style)} at ${t}: ${n} arm vertices inside`);
+    }
+  }
+});
+
+test('kneeling, the hands are laid down: on the thighs in seiza, on the floor before the knees in the bow, smoothly between', () => {
+  for (const [who, hero] of [['he', createShonen(GFX)], ['she', createShonen(GFX, { figure: HEROINE })]]) {
+    const k = hero.skeleton, lowest = () => Math.min(...['L', 'R'].map((S) => {
+      let lo = Infinity;
+      const p = hero.parts.find((q) => q.name === 'hands'), A = p.position.array, I = p.data.skinIndex;
+      for (let v = 0; v < p.data.count; v++) if (k.names[I[v * 4]].endsWith(S)) lo = Math.min(lo, A[v * 3 + 1]);
+      return lo;
+    }));
+    hero.setStyle({ stance: 'seiza' });
+    hero.pose({ clip: 'stance', t: 0, time: 0 });
+    for (const S of ['L', 'R']) {
+      const knuckle = pointOf(k, `middle1${S}`), hip = pointOf(k, `thigh${S}`), knee = pointOf(k, `shin${S}`);
+      assert.ok(knuckle[2] > hip[2] + 0.15 && knuckle[2] < knee[2], `${who}, seiza: the ${S} hand is on the thigh, toward the knee`);
+      assert.ok(knuckle[1] > knee[1] + 0.1, `${who}, seiza: the ${S} hand is up on the thigh, not down by it`);
+    }
+    hero.setStyle({ stance: 'karate', bow: 'zarei' });
+    let last = null, step = 0, change = 0, prev = 0;
+    for (let i = 0; i <= 200; i++) {
+      hero.pose({ clip: 'bow', t: i / 200, time: 1.3 });
+      // (Never under the floor, and down on it as the bow is held.)
+      const lo = lowest();
+      assert.ok(lo > -0.002, `${who}, zarei at ${i / 200}: a hand ${(-lo * 1000).toFixed(1)} mm under the floor`);
+      if (i === 100) {
+        assert.ok(lo < 0.008, `${who}, zarei held: the hands are on the floor (${(lo * 1000).toFixed(1)} mm off it)`);
+        for (const S of ['L', 'R']) assert.ok(pointOf(k, `middle1${S}`)[2] > pointOf(k, `shin${S}`)[2] + 0.12, `${who}: the ${S} hand before the knee`);
+      }
+      const now = ['L', 'R'].flatMap((S) => [pointOf(k, `middle1${S}`), pointOf(k, `fore${S}`)]);
+      if (last) {
+        const d = Math.max(...now.map((p, j) => Math.hypot(p[0] - last[j][0], p[1] - last[j][1], p[2] - last[j][2])));
+        if (i > 1) change = Math.max(change, Math.abs(d - prev));
+        step = Math.max(step, d); prev = d;
+      }
+      last = now;
+    }
+    // A hand or an elbow never jumps: from one two-hundredth of the bow to the next it moves by much what it moved
+    // before (a jolt changes a step by as much as the step).
+    assert.ok(change < 0.3 * step, `${who}, zarei: a step changes by ${(change * 1000).toFixed(1)} mm (the largest step ${(step * 1000).toFixed(1)} mm)`);
   }
 });

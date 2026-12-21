@@ -2,9 +2,9 @@
 Puts the exported fighter (or the rigged sculpt before export) in a pose from the engine's own clips, saved as posed.blend for the
 beauty renders.
 
-    python pose.py <work dir> <clip> [t] [time] [--stance karate] [--attack jab] [--hands fist]
+    python pose.py <work dir> <clip> [t] [time] [--stance karate] [--attack jab] [--bow zarei] [--hands fist] [--figure heroine]
 
-The pose is worked out by the engine itself (pose.mjs runs its motion.js on his skeleton): what is rendered here is
+The pose is worked out by the engine itself (pose.mjs poses him with createShonen): what is rendered here is
 what the game will show. Each object is moved as the engine skins it (every vertex by its four bones' matrices).
 """
 

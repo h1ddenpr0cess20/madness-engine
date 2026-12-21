@@ -12,6 +12,7 @@ export const SHONEN_HANDS = Object.freeze({
   relaxed: { fingers: [0.04, 0.06, 0.04], thumb: [0.04, 0.05, 0.04] },
   fist: { fingers: [1.30, 1.40, 0.95], thumb: [0, 1.30, 0.99], thumbTurn: [-0.5687, -0.4562, 0.0932] },
   open: { fingers: [-0.22, -0.34, -0.20], thumb: [-0.05, -0.06, -0.04] },
+  flat: { fingers: [0, 0, 0], thumb: [0, 0, 0] },
 });
 
 /** How far the thumb curls round a weapon's grip, at most, about its own curl axis (people/shonen/grip.js). */

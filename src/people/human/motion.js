@@ -289,12 +289,12 @@ const SWINGS = {
   // A straight right, from a guard with the fists up by the chin and the elbows in: the hip and shoulder
   // turning through it, the fist turning over palm down as the arm straightens, the left drawn back to the cheek.
   punch: [
-    [0, { armR: [-0.61, 0.3, 0.18], foreR: [-2.03, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
-    [0.22, { chest: [0, -0.4, 0], armR: [-0.5, 0.3, 0.18], foreR: [-2.1, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
-    [0.34, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.56, -0.14, -0.49], foreR: [0.3, 1.42, 0], armL: [-0.57, -0.65, -0.18], foreL: [-2.22, -1.08, 0] }],
-    [0.48, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.56, -0.14, -0.49], foreR: [0.3, 1.42, 0], armL: [-0.57, -0.65, -0.18], foreL: [-2.22, -1.08, 0] }],
-    [0.9, { armR: [-0.61, 0.3, 0.18], foreR: [-2.03, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
-    [1, { armR: [-0.61, 0.3, 0.18], foreR: [-2.03, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
+    [0, { armR: [-0.82, 0.3, 0.42], foreR: [-2.12, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
+    [0.22, { chest: [0, -0.4, 0], armR: [-0.71, 0.3, 0.42], foreR: [-2.19, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
+    [0.34, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.56, -0.14, -0.49], foreR: [0.3, 1.42, 0], armL: [-1.16, -0.51, 0.15], foreL: [-1.75, -0.8, 0] }],
+    [0.48, { chest: [0.05, 0.55, 0], spine: [0, 0.15, 0], armR: [-1.56, -0.14, -0.49], foreR: [0.3, 1.42, 0], armL: [-1.16, -0.51, 0.15], foreL: [-1.75, -0.8, 0] }],
+    [0.9, { armR: [-0.82, 0.3, 0.42], foreR: [-2.12, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
+    [1, { armR: [-0.82, 0.3, 0.42], foreR: [-2.12, 0.91, 0], armL: [-0.76, -0.32, -0.06], foreL: [-1.8, -0.69, 0] }],
   ],
   // Both hands drawn in to the chest, then pushed out.
   shove: [
