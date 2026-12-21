@@ -27,19 +27,29 @@ import blend  # noqa: E402
 
 # His colors (linear): warm skin, black hair with a blue cast, amber eyes, a navy gi, a crimson belt.
 PALETTE = {
-    'skin': ((0.90, 0.62, 0.48), (0.62, 0.33, 0.27)),
-    'hair': ((0.070, 0.078, 0.140), (0.014, 0.015, 0.032)),
-    'ink': ((0.020, 0.012, 0.012), (0.020, 0.012, 0.012)),
-    'teeth': ((0.92, 0.90, 0.86), (0.60, 0.56, 0.58)),
-    'tongue': ((0.62, 0.22, 0.22), (0.35, 0.10, 0.12)),
-    'gi': ((0.080, 0.115, 0.32), (0.024, 0.033, 0.105)),
-    'pants': ((0.068, 0.098, 0.28), (0.020, 0.028, 0.092)),
-    'belt': ((0.50, 0.035, 0.030), (0.20, 0.010, 0.014)),
-    'wraps': ((0.80, 0.76, 0.66), (0.45, 0.40, 0.40)),
-    'sandals': ((0.20, 0.10, 0.05), (0.07, 0.035, 0.025)),
-    'cord': ((0.50, 0.40, 0.20), (0.22, 0.16, 0.08)),
+    'skin': ((1, 0.65, 0.43), (0.74, 0.312, 0.1978)),
+    'hair': ((0.026, 0.036, 0.089), (0.0052, 0.0068, 0.0205)),
+    'roots': ((0.014, 0.018, 0.046), (0.0046, 0.0054, 0.0189)),
+    'glint': ((0.1, 0.157, 0.308), (0.03, 0.0534, 0.1571)),
+    'gold': ((1, 0.55, 0.085), (0.58, 0.198, 0.0289)),
+    'light': ((1, 0.89, 0.68), (1, 0.89, 0.68)),
+    'umber': ((0.5, 0.193, 0.125), (0.305, 0.0772, 0.0612)),
+    'ink': ((0.008, 0.005, 0.014), (0.008, 0.005, 0.014)),
+    'teeth': ((0.92, 0.9, 0.86), (0.598, 0.558, 0.5762)),
+    'tongue': ((0.62, 0.22, 0.22), (0.3472, 0.099, 0.121)),
+    'gi': ((0.038, 0.113, 0.435), (0.0122, 0.0328, 0.1566)),
+    'pants': ((0.038, 0.056, 0.151), (0.011, 0.0162, 0.0498)),
+    'belt': ((0.84, 0.035, 0.031), (0.336, 0.0102, 0.0146)),
+    'midnight': ((0.016, 0.024, 0.059), (0.0035, 0.0062, 0.0195)),
+    'edge': ((0.072, 0.105, 0.224), (0.0216, 0.0325, 0.0851)),
+    'ivory': ((1, 0.911, 0.706), (0.59, 0.4737, 0.4165)),
+    'vermilion': ((1, 0.116, 0.045), (0.49, 0.0406, 0.0193)),
+    'rubber': ((0.074, 0.051, 0.076), (0.0229, 0.0153, 0.0319)),
+    'wraps': ((0.8, 0.76, 0.66), (0.448, 0.4028, 0.4026)),
+    'sandals': ((0.2, 0.1, 0.05), (0.07, 0.035, 0.025)),
+    'cord': ((0.5, 0.4, 0.2), (0.22, 0.16, 0.08)),
 }
-IRIS = ((0.90, 0.42, 0.06), (0.30, 0.07, 0.01))  # amber: bright low in the iris, dark under the lid
+IRIS = ((1.0, 0.58, 0.052), (0.14, 0.028, 0.008))
 
 
 def sock(sockets, name, kind='RGBA'):
@@ -144,7 +154,7 @@ def soft_material(name, lit, shade, rough=0.5, sss=0.0, sheen=0.0, color_node=No
     return mat
 
 
-def iris_nodes(nt):
+def iris_nodes(nt, flip=False):
     """The eye's colors by its UV (a disc seen from the front): sclera, a dark ring, the iris, the pupil, a highlight."""
     N, L = nt.nodes, nt.links
     tc = N.new('ShaderNodeTexCoord')
@@ -165,6 +175,8 @@ def iris_nodes(nt):
 
     du = math_node('SUBTRACT', sep.outputs['X'], 0.5)
     dv = math_node('SUBTRACT', sep.outputs['Y'], 0.5)
+    if flip:
+        dv = math_node('MULTIPLY', dv, -1)
     # (Measured a little short up and down, so the iris is an upright oval, as anime draws it.)
     dvs = math_node('MULTIPLY', dv, 0.86)
     r = math_node('SQRT', math_node('ADD', math_node('MULTIPLY', du, du), math_node('MULTIPLY', dvs, dvs)))
@@ -242,8 +254,11 @@ def dress(look):
                 mats[key] = soft_material(key, lit, shade, **{k: v for k, v in kw.items() if k in ('rough', 'sss', 'sheen')})
         return mats[key]
 
-    eye = (toon_material('eye', (1, 1, 1), (1, 1, 1), rim=0, threshold=0.2, color_node=iris_nodes) if look == 'toon'
-           else soft_material('eye', (1, 1, 1), (1, 1, 1), rough=0.08, color_node=iris_nodes))
+    def paint(nt):
+        return iris_nodes(nt, flip='hair glints' in bpy.data.objects)
+
+    eye = (toon_material('eye', (1, 1, 1), (1, 1, 1), rim=0, threshold=0.2, color_node=paint) if look == 'toon'
+           else soft_material('eye', (1, 1, 1), (1, 1, 1), rough=0.08, color_node=paint))
     out = {}
     for ob in bpy.data.objects:
         if ob.type != 'MESH' or ob.name == 'backdrop':
@@ -260,7 +275,7 @@ def dress(look):
             m = get('teeth', rim=0)
         elif n == 'tongue':
             m = get('tongue', rim=0)
-        elif n.startswith('hair'):
+        elif n.startswith('hair') and g not in ('glint', 'roots'):
             m = get('hair', rim=0.14, rough=0.35, sheen=0.3)
         elif g in PALETTE:
             # (Cloth takes no more than a faint rim: on a dark gi a bright one lights every fold's edge, as if it shone.)
@@ -269,7 +284,7 @@ def dress(look):
             continue
         ob.data.materials.clear()
         ob.data.materials.append(m)
-        if look == 'toon' and not n.startswith('hair') and g is None:
+        if look == 'toon' and not n.startswith('hair') and g in (None, 'skin', 'ink', 'umber', 'light', 'eye'):
             # Anime skin is not shadowed by its own features (no nose's shadow across the cheek, no speckle where
             # the skin shades itself): the cel ramp over its normals shades it. Hair and clothes still cast theirs.
             ob.visible_shadow = False
@@ -282,6 +297,8 @@ def ink(objects, width=0.0011):
     mat = outline_material()
     for name, ob in objects.items():
         if name.startswith(('eye', 'lash', 'brow', 'teeth', 'tongue')):
+            continue
+        if ob.get('garment') in ('ink', 'umber', 'light', 'glint', 'gold', 'edge', 'ivory', 'vermilion'):
             continue
         w = width * (0.8 if name == 'hair' else 1.0)
         ob.data.materials.append(mat)

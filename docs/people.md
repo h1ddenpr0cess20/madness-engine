@@ -171,46 +171,52 @@ const ref = createRobot(GFX, { gear: 'referee', color: '#ececee', trim: '#121215
 
 ## The shonen fighter
 
-`createShonen(GFX, options)` is a figure of his own: an anime hero (shonen, a teenager about 1.68 m tall and 6.7
-heads high) in a training gi, made from scratch in Blender by `scripts/shonen` and drawn as cel animation is drawn.
-None of the human's mesh, shapes or wardrobe is used. He has the human's skeleton (the same 66 bones, by name, at his
-own joints), so every clip the human plays poses him: walks and runs, stances, attacks, dances, bows.
+`createShonen(GFX, options)` creates a cel-shaded martial artist in a crossover gi. He stands about 1.78 m
+tall including his hair. His own 66-bone rig uses the human's bone names, so he can play all the human clips.
+The split coat, cuffs and shoes follow the body through kicks and other poses. The cloth uses skin weights at
+runtime. The engine does not simulate collisions between garments.
 
-He is made in stages, each a Blender script run on the last one's file (`python scripts/shonen/<stage>.py <work dir>`,
-with Blender as a Python module):
+### Editing the fighter in Blender
 
-1. `sculpt.py`: his skin, sculpted as a signed distance field (`figure.py`, on the primitives and smooth blends of
-   `sdf.py`): a large rounded cranium, a face narrowing to a pointed chin, a lean athletic build, anatomical hands
-   (palm, thenar, webbed fingers in three bones, the thumb from the wrist) and feet (heel, arch, ankle bones, five
-   toes). The field's surface is found by marching cubes and decimated, its normals smoothed as an anime figure's
-   are (the face's planes flattened to read in two tones).
-2. `features.py`: the eyes (an iris painted on their UVs, the eyeballs turned to look straight ahead whatever the
-   opening's tilt), lash lines and low, straight brows that rise outward (a hero's stern look), teeth and tongue (`face.py`), and
-   the hair (`hair.py`): 33 clumps, each traced over a shell above the skull from its root and then let go to its
-   point, swept in Blender's geometry nodes (Curve to Mesh, a lens as the profile, scaled and turned along the path),
-   over a cap inside the hairline.
-3. `sew.py`: the gi, cut from sewing patterns as a tailor cuts them (`garments.py`: the top's back and two fronts,
-   the left lapping over the right, sleeveless; the pants' four panels, front and back of each leg) laid round him,
-   joined by sewing springs and let fall in Blender's cloth simulator, on him as a collider.
-4. `trim.py`: the collar, the belt (its square knot, its tails cloth of their own), the wraps up his wrists and
-   forearms, and straw sandals, on the settled cloth.
-5. `rig.py`: the skeleton at his joints, and every part weighted to it by bone heat.
-6. `export.py`: each part cut to its budget for the game and written, quantized, as `people/shonen/data.js`.
+With Blender 4.3 installed as the Python module `bpy` and NumPy available, run the following from the root of the
+repository. Use an empty working directory for the intermediate files.
 
-`checks.py` (and each stage's own checks) works out from the numbers which way every part faces (palms, thumbs,
-toes, ears, every clump of hair) before it is made, and stops the stage if any is turned wrong. `pose.py` and
-`render.py` put him in a pose from the engine's own clips (`pose.mjs`) and render him in Blender to judge.
+```sh
+python scripts/shonen/export.py work/shonen --from-asset
+python scripts/shonen/pose.py work/shonen stance 0.35 0.6 --stance karate
+python scripts/shonen/render.py work/shonen --file posed.blend --view hero
+```
 
-He is drawn in two flat tones, light and shadow, split clean where each form turns from the light (the standard
-material's cel shading: see [graphics](reference/gfx.md#cel-shading)), and an ink line round every form, a shell of it
-pushed a little out along its normals with its inside showing. `SHONEN_PALETTE` holds his colors (linear, each
-surface's lit tone and its shadow's tint): warm skin, black hair with a blue cast, a navy gi, a crimson belt.
+The first command reuses the sculpted hands, finger axes and skeleton in the existing game asset. It builds
+`fighter.blend` with editable vertex groups, an armature modifier on each part, UVs, materials and facial shape
+keys. It writes `fighter.npz` and `bones.json` for the pose script and regenerates `src/people/shonen/data.js`.
+The pose script makes a static Blender study of the selected skeletal pose. The viewer also applies the animated
+face keys and weapon grip solver.
+
+Edit the Blender sources before regenerating. `model.py` builds the meshes and weights. `finish.py` fits the
+arms to the sculpted hands. `portrait.py` defines the face, eyelids, ears and mouth. `mane.py` builds the layered
+locks, cap and glints. `uniform.py` defines the jacket, sash, embroidery, trousers, wraps and footwear.
+`export.py` packs the positions and indices at 16 bits, normals and weights at 8 bits and the face keys as
+signed 16-bit displacements. Each key is stored only on the parts it changes.
+
+To redo the underlying sculpt and the hand rig, run the original high-resolution stages in order with the
+same working directory. `sculpt.py` creates the figure, `features.py` adds the initial face and hair, `sew.py`
+and `trim.py` fit the pattern study, and `rig.py` generates the skeleton and bone heat weights. Then run
+`export.py` without `--from-asset` to take the hands and skeleton from that new sculpt. The final game meshes
+for the face, hair and uniform are authored in the last stage.
+
+### Posing and appearance
+
+`SHONEN_PALETTE` defines the linear colors and shadow tints for the cel shader. Each fighter owns its materials.
+Use `setLook` to change individual colors in sRGB. The roots and highlights follow the hair color.
+The two eyes share an iris map, leaving the pupils and whites unchanged when the iris changes.
 
 ```js
 import { createShonen } from 'madness-engine/people';
 
 const hero = createShonen(GFX);
 scene.add(hero.group);
+hero.setLook({ hair: '#862733', iris: '#11cccc', gi: '#fbecc6', belt: '#196c81' });
 hero.setStyle({ stance: 'karate', attack: 'jab' });
 // every frame, the human's states:
 hero.pose({ clip: 'stance', t, time });
@@ -223,6 +229,10 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
   `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist` or `open`) to hold his hands so whatever the clip. By
   default they make fists in a stance or an attack and hang relaxed otherwise. Each finger curls about its own axis
   (`people/shonen/hands.js`).
+- `setLook(patch)` accepts `hair`, `iris`, `skin`, `gi`, `pants`, `belt`, `gold`, `wraps` and `midnight` (the base
+  layer). Read the current colors from `hero.look` or supply `{ look }` when creating the fighter.
+- `expression` in `setStyle` or a pose state accepts `auto`, `smirk`, `focused`, `shout` or `closed`. Automatic
+  expressions follow the clip. Speech uses a timed mouth cycle, and the face keys blend during crossfades.
 - `setInk(v)` scales his ink lines (0 hides them); `createShonen(GFX, { outline })` sets it at the start.
 - `hold(thing, { hand })` puts a weapon in his hand (`'R'`, the default, or `'L'`): anything `weapons/` builds (its
   `gripBounds` say where its grip is; anything without them throws). It is added to his `group`. His fist closes round the grip
@@ -246,7 +256,7 @@ hero.setStyle({ stance: 'kendo', attack: 'slash' });
 ```
 
 The asset viewer lists him under **People** as **Shonen fighter (anime, training gi)**, with the attack, stance,
-dance, bow, his hands, what he holds (**Holds**: every weapon, the specials and the staves) and the ink line to set.
+dance, bow, hand pose, weapon, expression, color and ink controls.
 A weapon for two hands puts him in `kendo` from his fists' stance, and its attacks in place of the unarmed ones.
 
 ## Use

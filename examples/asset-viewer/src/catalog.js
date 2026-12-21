@@ -1156,6 +1156,13 @@ function shonenItem() {
         { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
         { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
         { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
+        { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
+        ...Object.entries({
+          hair: 'Hair', iris: 'Eyes', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash',
+          gold: 'Crest and trim', wraps: 'Wraps', midnight: 'Base layer',
+        }).map(([key, label]) => ({
+          type: 'color', label, get: () => hero.look[key], set: (value) => hero.setLook({ [key]: value }),
+        })),
         { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
       ];
       return {

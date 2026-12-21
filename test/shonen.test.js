@@ -175,3 +175,63 @@ test('he holds a weapon in his fist, and one made for two hands in both in the g
   assert.ok(!hero.group.children.includes(sword.group));
   assert.throws(() => hero.hold(new GFX.Group()), /gripBounds/);
 });
+
+test('face keys close over the iris, blend across clips and return exactly to the rest pose', () => {
+  const hero = createShonen(GFX);
+  const part = (name) => hero.parts.find((p) => p.name === name);
+  const eye = part('eyeL'), mouth = part('mouth');
+  function height(p) {
+    let min = Infinity, max = -Infinity;
+    for (let i = 1; i < p.position.array.length; i += 3) {
+      min = Math.min(min, p.position.array[i]);
+      max = Math.max(max, p.position.array[i]);
+    }
+    return max - min;
+  }
+  const neutral = { clip: 'idle', t: 0, time: 0 };
+  const open = height(eye), smile = height(mouth), uv = eye.mesh.geometry.attributes.uv.array;
+  const original = eye.position.array.slice();
+  hero.pose({ ...neutral, expression: 'closed' });
+  assert.ok(height(eye) < open / 2);
+  assert.notDeepEqual(uv, eye.data.uv);
+  hero.pose({ ...neutral, expression: 'shout' });
+  const yell = height(mouth);
+  assert.ok(yell > smile + 0.01);
+  hero.pose({ ...neutral, expression: 'shout', from: neutral, mix: 0.5 });
+  assert.ok(height(mouth) > smile && height(mouth) < yell);
+  hero.pose(neutral);
+  assert.deepEqual(eye.position.array, original);
+  assert.deepEqual(uv, eye.data.uv);
+  assert.equal(height(mouth), smile);
+});
+
+test('the viewer can recolor one fighter, including hair roots, highlights, embroidery and both irises', () => {
+  const first = createShonen(GFX), second = createShonen(GFX);
+  const mat = (hero, name) => hero.parts.find((p) => p.name === name).mesh.material;
+  const previous = mat(first, 'eyeL').map.image.data.slice();
+  first.setLook({ iris: '#19bbc9', hair: '#821513', gold: '#eeeaca', gi: '#98a4c9', belt: '#244356' });
+  assert.equal(first.look.hair, '#821513');
+  assert.notEqual(first.look.hair, second.look.hair);
+  for (const n of ['hair', 'hair cap', 'hair glints', 'solar rays', 'lapel gold', 'gi skirt', 'knot', 'belt tails']) {
+    assert.notEqual(mat(first, n).color.getHex(), mat(second, n).color.getHex(), n);
+  }
+  assert.equal(mat(first, 'eyeL').map, mat(first, 'eyeR').map);
+  assert.notDeepEqual(mat(first, 'eyeR').map.image.data, previous);
+  assert.deepEqual(mat(second, 'eyeL').map.image.data, previous);
+  assert.equal(mat(first, 'body').color.getHex(), mat(second, 'body').color.getHex());
+});
+
+test('sleeves follow the arms and the two halves of the gi have independent thigh weights', () => {
+  const influences = (name) => {
+    const { skinWeight, skinIndex } = decodePart(PARTS.find((p) => p.name === name));
+    const names = new Set();
+    for (let i = 0; i < skinWeight.length; i++) if (skinWeight[i] > 0) names.add(BONES[skinIndex[i]][0]);
+    return [...names].sort();
+  };
+  assert.deepEqual(influences('base layer'), ['armL', 'armR']);
+  for (const part of ['gi skirt', 'skirt stripe', 'skirt border']) {
+    assert.deepEqual(influences(part), ['hips', 'thighL', 'thighR']);
+  }
+  assert.deepEqual(influences('belt tails'), ['hips', 'thighR']);
+  assert.deepEqual(influences('hair glints'), ['head']);
+});

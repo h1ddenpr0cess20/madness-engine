@@ -1,5 +1,5 @@
 """
-Puts the rigged figure (rigged.blend, weights.npz) in a pose from the engine's own clips, saved as posed.blend for the
+Puts the exported fighter (or the rigged sculpt before export) in a pose from the engine's own clips, saved as posed.blend for the
 beauty renders.
 
     python pose.py <work dir> <clip> [t] [time] [--stance karate] [--attack jab] [--hands fist]
@@ -59,9 +59,10 @@ def custom_normals(ob):
 def main():
     work = sys.argv[1]
     args = sys.argv[2:]
-    bpy.ops.wm.open_mainfile(filepath=os.path.join(work, 'rigged.blend'))
+    final = os.path.exists(os.path.join(work, 'fighter.blend'))
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(work, 'fighter.blend' if final else 'rigged.blend'))
     M = matrices(work, args)
-    data = np.load(os.path.join(work, 'weights.npz'))
+    data = np.load(os.path.join(work, 'fighter.npz' if final else 'weights.npz'))
     for ob in list(bpy.data.objects):
         if ob.type == 'ARMATURE':
             bpy.data.objects.remove(ob)
@@ -71,6 +72,8 @@ def main():
         for m in list(ob.modifiers):
             ob.modifiers.remove(m)
         ob.parent = None
+        if ob.data.shape_keys:
+            ob.shape_key_clear()
         I, W = data[f'{ob.name}.index'], data[f'{ob.name}.weight']
         P = blend.verts_of(ob)
         N = custom_normals(ob)

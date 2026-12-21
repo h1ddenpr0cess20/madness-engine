@@ -1,13 +1,11 @@
 """
-Stage 6: the rigged figure (rigged.blend, weights.npz, bones.json) as the engine's data, src/people/shonen/data.js.
+Stage 6: author the game-resolution fighter in Blender, save it and pack the engine asset.
 
-    python export.py <work dir> [--out src/people/shonen/data.js]
+    python export.py <work dir> [--out src/people/shonen/data.js] [--from-asset]
 
-Each part is cut to its budget of vertices for the game (Blender's collapse decimation, where it has more), and
-takes its normals and its weights from the part as it was made: from the nearest point on the full mesh, between
-its corners. So the face keeps its anime shading and nothing is re-weighted by guesswork. Positions are kept as
-16-bit steps over the figure's bounds, normals as 8-bit, the four bones and their weights as bytes, the triangles as
-16-bit indices, each base64.
+Start from the sculpt's rigged.blend, weights.npz and bones.json. With --from-asset,
+reuse the skeleton and heat-weighted hands in the existing export. This allows
+iterations on the rest of the character without repeating the high-poly sculpt.
 """
 
 import argparse
@@ -24,33 +22,11 @@ from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import blend  # noqa: E402
-from pose import custom_normals  # noqa: E402
+from finish import build  # noqa: E402
+from render import dress  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
-
-# The most vertices each part keeps in the game (more are cut down to this).
-BUDGET = {'body': 22000, 'hair': 12000, 'hair cap': 5000, 'pants': 9000, 'gi': 9000, 'sandalL': 1800, 'sandalR': 1800,
-          'tongue': 800}
-# (The swept bands, the collar, the wraps and the hems, are never cut down: decimation zigzags their clean edges. They
-# are swept with as few points round their sections as keep them round instead.)
-# Which of the engine's materials each part is drawn in (by name, or the garment it is).
-MATERIAL = {'body': 'skin', 'eyeL': 'eye', 'eyeR': 'eye', 'teethUp': 'teeth', 'teethLow': 'teeth', 'tongue': 'tongue'}
-# Drawn in the order given: the skin first, what is worn over it after.
-ORDER = ['body', 'eyeL', 'eyeR', 'lashUpL', 'lashUpR', 'lashLowL', 'lashLowR', 'browL', 'browR', 'teethUp', 'teethLow',
-         'tongue', 'hair cap', 'hair', 'pants', 'pants hem', 'gi', 'gi hem', 'collar', 'belt', 'knot', 'belt tails', 'wrapL', 'wrapR',
-         'sandalL', 'sandalR']
-
-
-def material_of(ob):
-    n = ob.name
-    if n in MATERIAL:
-        return MATERIAL[n]
-    if n.startswith(('lash', 'brow')):
-        return 'ink'
-    if n.startswith('hair'):
-        return 'hair'
-    return ob.get('garment') or 'cloth'
 
 
 def triangles(ob):
@@ -115,53 +91,76 @@ def b64(a):
     return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode('ascii')
 
 
+def foundation(work):
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(work, 'rigged.blend'))
+    with open(os.path.join(work, 'bones.json')) as f:
+        rig = json.load(f)
+    ob = bpy.data.objects['body']
+    for m in list(ob.modifiers):
+        ob.modifiers.remove(m)
+    p, t = blend.verts_of(ob), triangles(ob)
+    with np.load(os.path.join(work, 'weights.npz')) as data:
+        weights = dense(data['body.index'], data['body.weight'], len(rig['bones']))
+    if len(p) > 23100:
+        hi, faces = p, t
+        p, t = cut(ob, 22000)
+        weights, = transfer(hi, faces, [weights], p)
+    indices, w = top4(weights)
+    return rig, dict(P=p, T=t, I=indices, w=w)
+
+
+def read_asset(path):
+    # Only read JSON emitted by write(). Do not execute the JS module in Blender.
+    with open(path) as f:
+        records = {}
+        for line in f:
+            if line.startswith('export const PARTS'):
+                break
+            if line.startswith('export const '):
+                key, value = line.removeprefix('export const ').split(' = ', 1)
+                records[key] = json.loads(value.strip().removesuffix(';'))
+        hand = None
+        for line in f:
+            if not line.startswith('  {'):
+                continue
+            entry = json.loads(line.strip().removesuffix(','))
+            if entry['name'] in ('hands', 'body'):
+                hand = entry
+            if entry['name'] == 'hands':
+                break
+    if hand is None:
+        raise ValueError(f'No sculpted hands in {path}')
+
+    def array(key, dtype, columns):
+        return np.frombuffer(base64.b64decode(hand[key]), dtype).reshape(-1, columns)
+
+    low, high = np.array(records['BOUNDS'])
+    p = low + (array('position', '<i2', 3).astype(float)+32768)*(high-low)/65535
+    source = dict(P=p, T=array('index', '<u2', 3).astype(int),
+                  I=array('bone', 'u1', 4).astype(int), w=array('weight', 'u1', 4)/255.)
+    return dict(bones=records['BONES'], fingers=records['FINGERS']), source
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('work')
-    ap.add_argument('--out', default=os.path.join(ROOT, 'src', 'people', 'shonen', 'data.js'))
+    ap.add_argument('work', type=os.path.abspath)
+    ap.add_argument('--out', type=os.path.abspath, default=os.path.join(ROOT, 'src', 'people', 'shonen', 'data.js'))
+    ap.add_argument('--from-asset', action='store_true', help='reuse the rig and hands in --out')
     a = ap.parse_args(sys.argv[1:])
-    bpy.ops.wm.open_mainfile(filepath=os.path.join(a.work, 'rigged.blend'))
-    weights = np.load(os.path.join(a.work, 'weights.npz'))
-    rig = json.load(open(os.path.join(a.work, 'bones.json')))
+    os.makedirs(a.work, exist_ok=True)
+    rig, source = read_asset(a.out) if a.from_asset else foundation(a.work)
+    parts = build(rig, source)
+    dress('toon')
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.work, 'fighter.blend'))
+    weights = {p['name'] + suffix: p[key] for p in parts for suffix, key in [('.index', 'I'), ('.weight', 'w')]}
+    np.savez_compressed(os.path.join(a.work, 'fighter.npz'), **weights)
+    with open(os.path.join(a.work, 'bones.json'), 'w') as f:
+        json.dump(rig, f)
+    write(a.out, rig, parts)
+
+
+def write(path, rig, parts):
     bones = rig['bones']
-    parts = []
-    for name in ORDER:
-        ob = bpy.data.objects.get(name)
-        if ob is None or f'{name}.index' not in weights:
-            raise SystemExit(f'export: no {name} in rigged.blend, or no weights for it')
-        for m in list(ob.modifiers):
-            ob.modifiers.remove(m)
-        P0, T0 = blend.verts_of(ob), triangles(ob)
-        N0 = custom_normals(ob)
-        if N0 is None:
-            N0 = blend.from_blender(np.array([v.normal[:] for v in ob.data.vertices]))
-        D0 = dense(weights[f'{name}.index'], weights[f'{name}.weight'], len(bones))
-        uv0 = None
-        if material_of(ob) == 'eye' and ob.data.uv_layers:
-            loops = np.empty(len(ob.data.loops) * 2)
-            ob.data.uv_layers[0].data.foreach_get('uv', loops)
-            vi = np.empty(len(ob.data.loops), dtype=np.int64)
-            ob.data.loops.foreach_get('vertex_index', vi)
-            uv0 = np.zeros((len(P0), 2))
-            uv0[vi] = loops.reshape(-1, 2)
-        budget = BUDGET.get(name)
-        if budget and len(P0) > budget * 1.05:
-            P, T = cut(ob, budget)
-            vals = transfer(P0, T0, [N0, D0] + ([uv0] if uv0 is not None else []), P)
-            N, D = vals[0], vals[1]
-            uv = vals[2] if uv0 is not None else None
-        else:
-            P, T, N, D, uv = P0, T0, N0, D0, uv0
-        N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-        I, w = top4(D)
-        # Facing kept as made: every triangle wound as its normals face (checked, not assumed).
-        fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
-        against = np.einsum('ij,ij->i', fn, N[T].sum(1)) < 0
-        if against.mean() > 0.5:
-            T = T[:, [0, 2, 1]]
-            against = ~against
-        parts.append(dict(name=name, material=material_of(ob), P=P, N=N, T=T, I=I, w=w, uv=uv))
-        print(f'export: {name}: {len(P)} vertices, {len(T)} triangles ({against.sum()} wound against their normals)')
     lo = np.min([p['P'].min(0) for p in parts], axis=0) - 0.001
     hi = np.max([p['P'].max(0) for p in parts], axis=0) + 0.001
     out = []
@@ -179,10 +178,16 @@ def main():
         }
         if p['uv'] is not None:
             entry['uv'] = b64(np.round(np.clip(p['uv'], 0, 1) * 65535).astype(np.uint16))
+        if 'shape' in p:
+            key, delta = p['shape']
+            # Signed steps of two micrometres. No shape data on rigid parts.
+            q = np.round(delta * 500000)
+            assert np.max(np.abs(q)) <= 32767, p['name']
+            entry.update(shape=key, delta=b64(q.astype(np.int16)))
         out.append(entry)
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    with open(a.out, 'w') as f:
-        f.write('// Generated by scripts/shonen/export.py from the shonen fighter sculpted, sewn and rigged in Blender\n')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        f.write('// Generated by scripts/shonen/export.py from the shonen fighter modeled and rigged in Blender\n')
         f.write('// (scripts/shonen). Do not edit by hand.\n')
         f.write(f'export const BONES = {json.dumps(bones)};\n')
         f.write(f'export const FINGERS = {json.dumps(rig["fingers"])};\n')
@@ -192,7 +197,7 @@ def main():
             f.write('  ' + json.dumps(e) + ',\n')
         f.write('];\n')
     total = sum(p['count'] for p in out)
-    print(f'export: {len(out)} parts, {total} vertices, {os.path.getsize(a.out) / 1e6:.2f} MB to {a.out}')
+    print(f'export: {len(out)} parts, {total} vertices, {os.path.getsize(path) / 1e6:.2f} MB to {path}')
 
 
 if __name__ == '__main__':

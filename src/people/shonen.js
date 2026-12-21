@@ -26,15 +26,25 @@ export { CLIPS, SHONEN_HANDS };
  * round the edge where it has one. Warm skin, black hair with a blue cast, amber eyes, a navy gi, a crimson belt.
  */
 export const SHONEN_PALETTE = Object.freeze({
-  skin: { lit: [0.90, 0.62, 0.48], shade: [0.69, 0.53, 0.56] },
-  hair: { lit: [0.070, 0.078, 0.140], shade: [0.20, 0.19, 0.23], rim: [0.012, 0.016, 0.034] },
+  skin: { lit: [1.0, 0.65, 0.43], shade: [0.74, 0.48, 0.46] },
+  hair: { lit: [0.026, 0.036, 0.089], shade: [0.20, 0.19, 0.23], rim: [0.012, 0.016, 0.034] },
+  roots: { lit: [0.014, 0.018, 0.046], shade: [0.33, 0.30, 0.41] },
+  glint: { lit: [0.100, 0.157, 0.308], shade: [0.30, 0.34, 0.51] },
+  gold: { lit: [1, 0.55, 0.085], shade: [0.58, 0.36, 0.34] },
+  light: { lit: [1.0, 0.89, 0.68] },
+  umber: { lit: [0.50, 0.193, 0.125], shade: [0.61, 0.40, 0.49] },
   eye: { lit: [1, 1, 1], shade: [0.75, 0.75, 0.85] },
-  ink: { lit: [0.020, 0.012, 0.012] },
+  ink: { lit: [0.008, 0.005, 0.014] },
   teeth: { lit: [0.92, 0.90, 0.86], shade: [0.65, 0.62, 0.67] },
   tongue: { lit: [0.62, 0.22, 0.22], shade: [0.56, 0.45, 0.55] },
-  gi: { lit: [0.080, 0.115, 0.32], shade: [0.30, 0.29, 0.33] },
-  pants: { lit: [0.068, 0.098, 0.28], shade: [0.29, 0.29, 0.33] },
-  belt: { lit: [0.50, 0.035, 0.030], shade: [0.40, 0.29, 0.47] },
+  gi: { lit: [0.038, 0.113, 0.435], shade: [0.32, 0.29, 0.36] },
+  pants: { lit: [0.038, 0.056, 0.151], shade: [0.29, 0.29, 0.33] },
+  belt: { lit: [0.84, 0.035, 0.031], shade: [0.40, 0.29, 0.47] },
+  midnight: { lit: [0.016, 0.024, 0.059], shade: [0.22, 0.26, 0.33] },
+  edge: { lit: [0.072, 0.105, 0.224], shade: [0.30, 0.31, 0.38] },
+  ivory: { lit: [1, 0.911, 0.706], shade: [0.59, 0.52, 0.59] },
+  vermilion: { lit: [1, 0.116, 0.045], shade: [0.49, 0.35, 0.43] },
+  rubber: { lit: [0.074, 0.051, 0.076], shade: [0.31, 0.30, 0.42] },
   wraps: { lit: [0.80, 0.76, 0.66], shade: [0.56, 0.53, 0.61] },
   sandals: { lit: [0.20, 0.10, 0.05], shade: [0.35, 0.35, 0.50] },
   cord: { lit: [0.50, 0.40, 0.20], shade: [0.44, 0.40, 0.40] },
@@ -52,7 +62,7 @@ const unitOf = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0
 
 // How thick his ink line is round each part (meters); none round the eyes, lashes, brows and mouth's insides,
 // which are drawn in ink or lie inside him.
-const LINE = { skin: 0.0013, hair: 0.0012, gi: 0.0015, pants: 0.0015, belt: 0.0012, wraps: 0.0010, sandals: 0.0010, cord: 0.0008 };
+const LINE = { skin: 0.00135, hair: 0.0013, roots: 0.0012, gold: 0.00045, gi: 0.0015, midnight: 0.0012, rubber: 0.001, pants: 0.0015, belt: 0.0012, wraps: 0.0010, sandals: 0.0010, cord: 0.0008 };
 
 /** The bytes a base64 string holds, in a buffer of their own (so any typed array may view them). */
 function bytes(s) {
@@ -81,9 +91,44 @@ export function decodePart(part, bounds = BOUNDS) {
   const w8 = bytes(part.weight), skinWeight = new Float32Array(w8.length);
   for (let i = 0; i < w8.length; i++) skinWeight[i] = w8[i] / 255;
   const uv = part.uv ? Float32Array.from(new Uint16Array(bytes(part.uv).buffer), (u) => u / 65535) : null;
-  return { name: part.name, material: part.material, count: part.count, position, normal, index, skinIndex, skinWeight, uv };
+  const delta = part.delta ? Float32Array.from(new Int16Array(bytes(part.delta).buffer), (d) => d / 500000) : null;
+  return { name: part.name, material: part.material, count: part.count, position, normal, index, skinIndex, skinWeight, uv, shape: part.shape, delta };
 }
 
+// Weights for Blender's relative face keys. Sampling time directly keeps seeking and crossfades deterministic.
+function expression(state, style) {
+  const { clip, time = 0, t = 0 } = state;
+  const face = state.expression ?? style.expression ?? 'auto';
+  const automatic = face === 'auto';
+  const blinkPhase = Math.abs((time + 0.78) % 3.7 - 1.85);
+  const closing = Math.min(1, Math.max(0, 1 - blinkPhase / 0.095));
+  const attack = clip === 'attack' ? Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 4 : 0;
+  const focus = face === 'focused' || face === 'shout' || (automatic && ['stance', 'attack', 'yell', 'hit'].includes(clip));
+  let speak = face === 'shout' ? 1 : 0;
+  if (automatic) {
+    if (clip === 'yell') speak = 0.94 + Math.sin(time * 24) * 0.06;
+    else if (clip === 'talk') speak = 0.06 + 0.62 * Math.abs(Math.sin(time * 10) * Math.cos(time * 3.8));
+    else speak = 0.54 * attack;
+  }
+  const blink = face === 'closed' || (automatic && clip === 'ko') ? 1 : closing * closing * (3 - 2 * closing);
+  return { blink, speak, focus: Number(focus) };
+}
+
+function shapeFace(part, value) {
+  const { data, shaped } = part;
+  if (value === part.lastValue) return;
+  part.lastValue = value;
+  for (let i = 0; i < data.position.length; i++) shaped.position[i] = data.position[i] + value * data.delta[i];
+  // A closing lid covers a stationary iris. Slide its V coordinate by the lid's displacement.
+  if (data.material === 'eye') {
+    const uv = part.mesh.geometry.attributes.uv;
+    for (let i = 1, j = 1; i < uv.array.length; i += 2, j += 3) uv.array[i] = data.uv[i] - value * data.delta[j] / 0.042;
+    uv.needsUpdate = true;
+  }
+}
+
+const AMBER = [1, 0.58, 0.052];
+const TINTS = ['skin', 'hair', 'iris', 'gi', 'pants', 'belt', 'gold', 'wraps', 'midnight'];
 const toSRGB = (c) => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
 
 /**
@@ -91,22 +136,27 @@ const toSRGB = (c) => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c *
  * round the iris, the iris amber (bright low, dark under the lid's shadow above), the pupil, two highlights high
  * on the side the light comes from.
  */
-export function irisTexels(size = 256) {
+export function irisTexels(size = 512, bright = AMBER) {
   const data = new Uint8Array(size * size * 4);
-  const bright = [0.90, 0.42, 0.06], dark = [0.30, 0.07, 0.01];
+  const dark = bright.map((v) => 0.14 * v * v + 0.005);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = (x + 0.5) / size, v = 1 - (y + 0.5) / size;
       // (Measured a little short up and down: the iris an upright oval, as anime draws it, filling the eye's height.)
-      const du = u - 0.5, dv = v - 0.5, r = Math.hypot(du, dv * 0.86);
+      const du = u - 0.5, dv = 0.5 - v, r = Math.hypot(du, dv * 0.86);
       let c;
-      if (r < 0.125) c = [0.01, 0.005, 0.005];
-      else if (r < 0.285) {
-        const t = Math.min(1, Math.max(0, ((dv + 0.34) * 1.47 - 0.15) / 0.7));
-        c = bright.map((b, i) => b + (dark[i] - b) * t);
-      } else if (r < 0.325) c = [0.01, 0.005, 0.005];
-      else c = [0.92, 0.92, 0.95];
-      if (Math.hypot(u - 0.60, v - 0.63) < 0.06 || Math.hypot(u - 0.43, v - 0.42) < 0.026) c = [1, 1, 1];
+      if (r < 0.126) c = [0.006, 0.004, 0.012];
+      else if (r < 0.292) {
+        const angle = Math.atan2(dv, du);
+        const rays = Math.sin(35 * angle + r * 19) * Math.sin(57 * angle);
+        const t = Math.max(0, Math.min(1, 0.57 - dv * 2.85 - 0.08 * rays));
+        const shine = Math.max(0, dv * 4.5) * Math.exp(-(((r - 0.233) / 0.034) ** 2));
+        c = bright.map((b, i) => Math.min(1, b + (dark[i] - b) * t + shine * [0.22, 0.25, 0.10][i]));
+        if (r < 0.154) c = c.map((a) => a * 0.45);
+      } else if (r < 0.325) c = [0.01, 0.005, 0.012];
+      else c = dv < -0.14 ? [0.68, 0.64, 0.71] : [1, 0.98, 0.93];
+      if (Math.hypot(u - 0.355, v - 0.63) < 0.060 || Math.hypot(u - 0.68, v - 0.38) < 0.034
+          || Math.hypot(u - 0.433, v - 0.68) < 0.018) c = [1, 1, 1];
       const o = (y * size + x) * 4;
       data[o] = toSRGB(c[0]); data[o + 1] = toSRGB(c[1]); data[o + 2] = toSRGB(c[2]); data[o + 3] = 255;
     }
@@ -127,8 +177,7 @@ function materials(GFX) {
       out[key] = new GFX.MeshBasicMaterial({ color: new GFX.Color(...c.lit) });
       continue;
     }
-    // (The gi and the pants are single sheets of cloth, open at the neck, the armholes and the hems: their inside shows.)
-    const side = key === 'gi' || key === 'pants' ? GFX.DoubleSide : GFX.FrontSide;
+    const side = GFX.FrontSide;
     const m = new GFX.MeshStandardMaterial({ color: new GFX.Color(...c.lit), roughness: 1, metalness: 0, map: key === 'eye' ? map : null, side });
     Object.assign(m, { toon: true, toonThreshold: 0.08, toonSoft: 0.025 });
     m.toonShade.setRGB(...c.shade);
@@ -149,11 +198,38 @@ function materials(GFX) {
  * `gripBounds`, as weapons/ builds them) is held in his fist; one made for two hands takes both in the swings and
  * the two-handed stances (kendo, hasso, jodan), as the human wields it.
  */
-export function createShonen(GFX, { outline = 1 } = {}) {
+export function createShonen(GFX, { outline = 1, look = {} } = {}) {
   const skeleton = new Skeleton(BONES);
   const group = new GFX.Group();
   group.name = 'shonen';
   const mats = materials(GFX);
+  const colors = Object.fromEntries(TINTS.map((key) => [key, '#' + new GFX.Color(...(key === 'iris' ? AMBER : SHONEN_PALETTE[key].lit)).getHexString()]));
+  // Keep linked accents on the same hue, with a separate value for reads at a distance.
+  function tint(patch) {
+    for (const key of TINTS) {
+      if (patch[key] == null) continue;
+      const color = new GFX.Color(patch[key]);
+      colors[key] = '#' + color.getHexString();
+      if (key === 'iris') {
+        const map = mats.eye.map;
+        const { data } = irisTexels(map.image.width, [color.r, color.g, color.b]);
+        map.image.data.set(data);
+        map.needsUpdate = true;
+        continue;
+      }
+      mats[key].color.copy(color);
+      if (key === 'hair') {
+        mats.roots.color.copy(color).multiplyScalar(0.5);
+        mats.glint.color.copy(color).lerp(new GFX.Color(0.39, 0.6, 1), 0.21);
+      } else if (key === 'skin') {
+        mats.umber.color.copy(color).multiply(new GFX.Color(0.5, 0.3, 0.29));
+        mats.light.color.copy(color).lerp(new GFX.Color(1, 1, 0.92), 0.5);
+      } else if (key === 'belt') {
+        mats.vermilion.color.copy(color).lerp(new GFX.Color(1, 0.72, 0.5), 0.15);
+      }
+    }
+  }
+  tint(look);
   const parts = PARTS.map((p) => {
     const data = decodePart(p);
     const geometry = new GFX.BufferGeometry();
@@ -161,7 +237,7 @@ export function createShonen(GFX, { outline = 1 } = {}) {
     const normal = new GFX.BufferAttribute(data.normal.slice(), 3);
     geometry.setAttribute('position', position);
     geometry.setAttribute('normal', normal);
-    if (data.uv) geometry.setAttribute('uv', new GFX.BufferAttribute(data.uv, 2));
+    if (data.uv) geometry.setAttribute('uv', new GFX.BufferAttribute(data.uv.slice(), 2));
     geometry.setIndex(new GFX.BufferAttribute(data.index, 1));
     geometry.computeBoundingSphere();
     geometry.boundingSphere.radius *= 1.6;
@@ -171,6 +247,7 @@ export function createShonen(GFX, { outline = 1 } = {}) {
     mesh.receiveShadow = true;
     group.add(mesh);
     const part = { name: data.name, mesh, data, position, normal, line: null };
+    if (data.delta) part.shaped = { ...data, position: data.position.slice() };
     const width = (LINE[data.material] ?? 0) * outline;
     if (LINE[data.material]) {
       const lg = new GFX.BufferGeometry();
@@ -284,9 +361,15 @@ export function createShonen(GFX, { outline = 1 } = {}) {
       h.object.matrix.set(M[0], M[1], M[2], M[3], M[4], M[5], M[6], M[7], M[8], M[9], M[10], M[11], 0, 0, 0, 1);
       h.object.matrixWorldNeedsUpdate = true;
     }
+    const face = expression(state, style);
+    if (mix < 1 && typeof state.from === 'object') {
+      const previous = expression(state.from, style);
+      for (const key of Object.keys(face)) face[key] = previous[key] * (1 - mix) + face[key] * mix;
+    }
     for (const p of parts) {
       const P = p.position.array, N = p.normal.array;
-      skinDual(p.data, skeleton, P, N);
+      if (p.shaped) shapeFace(p, face[p.data.shape]);
+      skinDual(p.shaped ?? p.data, skeleton, P, N);
       p.position.needsUpdate = p.normal.needsUpdate = true;
       if (!p.line) continue;
       const L = p.line.position.array, w = p.line.width;
@@ -338,6 +421,8 @@ export function createShonen(GFX, { outline = 1 } = {}) {
     },
     /** What hand `hand` holds ('R' or 'L'), or null. */
     held(hand = 'R') { return held[hand === 'L' || hand === 'left' ? 'L' : 'R']?.thing ?? null; },
+    get look() { return { ...colors }; },
+    setLook(patch) { tint(patch); return api; },
     get style() { return style; },
     setStyle(next) { style = { stance: 'karate', ...next }; return api; },
     /** How thick his ink lines are, as a share of their own (0 hides them). */
