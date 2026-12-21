@@ -193,7 +193,7 @@ def lashes(shape=None):
         P = onto(shape, P, C)
     # Thickest over the outer two-thirds, fine at the inner corner, to a point at the flick.
     s = (a - a[0]) / (a[-1] - a[0])
-    width = 0.0007 + 0.0024 * np.clip(s / 0.35, 0, 1) - 0.0028 * np.clip((s - 0.86) / 0.14, 0, 1)
+    width = 0.0009 + 0.0033 * np.clip(s / 0.35, 0, 1) - 0.0039 * np.clip((s - 0.86) / 0.14, 0, 1)
     width = np.maximum(width, 0.0002)
     N = _unit(P - C)
     tangent = _unit(np.gradient(P, axis=0))
@@ -228,9 +228,10 @@ def brow(shape):
     C, f, ac, up = F.eye_frame()
     s = np.linspace(0, 1, 26)
     # Along the brow from its head (by the nose) to its tail.
-    x = 0.012 + 0.047 * s
-    y = 1.5640 + 0.0105 * np.sin(np.pi * np.clip(s * 0.85, 0, 1)) ** 0.8 + 0.004 * s
-    width = 0.0052 * (1 - s) ** 0.55 + 0.0010
+    # Nearly straight: low over the nose, rising out over the eye and leveling off at its tail.
+    x = 0.011 + 0.047 * s
+    y = 1.5628 + 0.0105 * s - 0.0040 * s ** 3
+    width = 0.0066 * (1 - s) ** 0.5 + 0.0012
     P = []
     for xi, yi in zip(x, y):
         hit = raycast(shape, (xi, yi, 0.2), (0, 0, -1), far=0.25)
@@ -252,7 +253,7 @@ def teeth(upper=True):
     angles = np.linspace(-0.95, 0.95, 31)
     h = 0.0042
     sgn = 1 if upper else -1
-    y0 = m[1] + sgn * 0.0006
+    y0 = m[1] + sgn * 0.0018  # (their edges back from the parting: shut, the mouth is a dark line; open, they show)
     V = []
     for th in angles:
         d = np.array([np.sin(th), 0, np.cos(th)])

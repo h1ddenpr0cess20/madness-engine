@@ -755,6 +755,8 @@ const HUMAN_CARRIES = [
 /** The weapons that have their own modules rather than a place in the variants: the katana and the bat. */
 const HUMAN_SPECIALS = [['special:katana', 'Katana'], ['special:bat', 'Baseball Bat']];
 const HUMAN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_CARRIES];
+/** What the shonen fighter can take in his fist: everything with a grip (no balls, coins or books). */
+const SHONEN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES];
 /** What the left hand can hold besides: a one-handed weapon (dual wielding), a hero or a coin. */
 const HUMAN_LEFT = [['none', 'Nothing'], ...WEAPON_ASSETS.filter((w) => w.hands !== 'two-handed').map((w) => [w.factory, w.name]), ...HUMAN_CARRIES.filter(([v]) => v !== 'book')];
 
@@ -1123,18 +1125,33 @@ function shonenItem() {
     source: 'people/shonen',
     kind: 'object',
     async build() {
-      const [{ createShonen, SHONEN_HANDS }, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }] = await Promise.all([
+      const [{ createShonen, SHONEN_HANDS }, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
         import('../../../src/people/shonen.js'),
         import('../../../src/people/human.js'),
         import('../../../src/people/human/martial.js'),
         import('../../../src/people/human/dance.js'),
+        import('../../../src/weapons/variants.js'),
       ]);
       const hero = createShonen(GFX);
       const style = { stance: 'karate', attack: 'punch' };
       hero.setStyle(style);
       const restyle = (k, v) => { style[k] = v; hero.setStyle(style); };
+      // (A weapon may load after a later choice: only the latest is put in his hand.)
+      let weapon = 'none', arming = 0;
+      const arm = async () => {
+        const mine = ++arming;
+        hero.release('R');
+        if (weapon === 'none') return;
+        const { thing } = await humanHeld(weapon, weapons);
+        if (mine !== arming) return;
+        hero.hold(thing);
+        // One made for two hands: from his empty-handed stance into kendo's guard, both hands on it, and a cut to swing.
+        if (thing.handling?.hands === 'two-handed' && style.stance === 'karate') restyle('stance', 'kendo');
+        if (style.attack === 'punch' || style.attack === 'shove') restyle('attack', 'slash');
+      };
       const ui = [
-        { type: 'select', label: 'Attack', options: ['punch', 'shove', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
+        { type: 'select', label: 'Holds', options: SHONEN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; arm(); } },
+        { type: 'select', label: 'Attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
         { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
         { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
         { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },

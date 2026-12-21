@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
 import { createShonen, decodePart, irisTexels, SHONEN_HANDS, SHONEN_PALETTE } from '../src/people/shonen.js';
-import { BONES, BOUNDS, PARTS } from '../src/people/shonen/data.js';
+import { BONES, BOUNDS, FINGERS, PARTS } from '../src/people/shonen/data.js';
+import { createMadnessGiantSword } from '../src/weapons/index.js';
 
 const heightOf = (hero) => {
   let lo = Infinity, hi = -Infinity;
@@ -133,8 +134,44 @@ test('he is cel-shaded and inked: two tones on every surface, an ink shell round
 test('his eyes are amber round a dark pupil, in the white', () => {
   const { data, width } = irisTexels(64);
   const at = (u, v) => { const x = Math.floor(u * width), y = Math.floor((1 - v) * width); return Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 3)); };
-  const [r, g, b] = at(0.5, 0.36);
+  const [r, g, b] = at(0.5, 0.30);
   assert.ok(r > g && g > b && r > 150, `amber iris: ${[r, g, b]}`);
   assert.ok(at(0.5, 0.5).every((c) => c < 40), 'a dark pupil');
   assert.ok(at(0.05, 0.5).every((c) => c > 200), 'white round it');
+});
+
+test('he holds a weapon in his fist, and one made for two hands in both in the guards made with both', () => {
+  const hero = createShonen(GFX);
+  const sword = createMadnessGiantSword(GFX);
+  hero.setStyle({ stance: 'kendo', attack: 'slash' });
+  hero.hold(sword);
+  assert.equal(hero.held('R'), sword);
+  assert.ok(hero.group.children.includes(sword.group));
+  const k = hero.skeleton, b = sword.gripBounds;
+  // How far hand S's middle finger is from the grip's axis, and where along it (in the sword's own frame).
+  const onGrip = (S) => {
+    const e = sword.group.matrix.elements, o = [e[12], e[13], e[14]], y = [e[4], e[5], e[6]];
+    const l = Math.hypot(...y), u = y.map((v) => v / l);
+    const j = FINGERS.middle.joints[1], p = k.point(`middle1${S}`, S === 'L' ? j : [-j[0], j[1], j[2]]);
+    const d = p.map((v, i) => v - o[i]), t = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+    return { off: Math.hypot(...d.map((v, i) => v - t * u[i])), at: t / l };
+  };
+  hero.pose({ clip: 'stance', t: 0.5, time: 1 });
+  for (const S of ['R', 'L']) {
+    const g = onGrip(S);
+    assert.ok(g.off < 0.045, `${S} fist ${g.off.toFixed(3)} m off the grip`);
+    assert.ok(g.at > b.bottom && g.at < b.top, `${S} fist at ${g.at.toFixed(3)}, the grip ${b.bottom.toFixed(3)}..${b.top.toFixed(3)}`);
+  }
+  assert.ok(onGrip('R').at > onGrip('L').at, 'the right hand over the left');
+  // Kendo's middle guard: the blade straight out ahead of him, its point up.
+  const e = sword.group.matrix.elements, l = Math.hypot(e[4], e[5], e[6]);
+  assert.ok(e[6] / l > 0.6 && Math.abs(e[4] / l) < 0.15 && e[5] > 0, `blade along ${[e[4], e[5], e[6]].map((v) => (v / l).toFixed(2))}`);
+  // In his empty-handed stance he holds it in the one hand.
+  hero.setStyle({ stance: 'karate', attack: 'slash' });
+  hero.pose({ clip: 'stance', t: 0.5, time: 1 });
+  assert.ok(onGrip('R').off < 0.045 && onGrip('L').off > 0.1);
+  hero.release();
+  assert.equal(hero.held('R'), null);
+  assert.ok(!hero.group.children.includes(sword.group));
+  assert.throws(() => hero.hold(new GFX.Group()), /gripBounds/);
 });

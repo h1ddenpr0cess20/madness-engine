@@ -20,7 +20,8 @@ function euler(axis, angle) {
 }
 
 /**
- * Curls the fingers of skeleton `k` into `shape` (a key of SHONEN_HANDS, or { fingers, thumb }), each about its
+ * Curls the fingers of skeleton `k` into `shape` (a key of SHONEN_HANDS, or { fingers, thumb }, and `each`, a
+ * finger's own curls by name, for any that curl other than the rest), each about its
  * own curl axis (`fingers`, the left hand's, as the rig records them; the right's mirrored). `hand` 'L', 'R' or
  * both (null).
  */
@@ -31,7 +32,7 @@ export function curlFingers(k, fingers, shape = 'relaxed', hand = null) {
       const curl = fingers[name].curl;
       // The right hand's axis mirrored (a turn's axis is a pseudo-vector: mirrored in x, its y and z turn about).
       const axis = S === 'L' ? curl : [curl[0], -curl[1], -curl[2]];
-      const amounts = name === 'thumb' ? h.thumb : h.fingers;
+      const amounts = name === 'thumb' ? h.thumb : h.each?.[name] ?? h.fingers;
       for (let j = 0; j < 3; j++) {
         const e = euler(axis, amounts[j]);
         k.turn(`${name}${j + 1}${S}`, e[0], e[1], e[2]);

@@ -165,9 +165,11 @@ def iris_nodes(nt):
 
     du = math_node('SUBTRACT', sep.outputs['X'], 0.5)
     dv = math_node('SUBTRACT', sep.outputs['Y'], 0.5)
-    r = math_node('SQRT', math_node('ADD', math_node('MULTIPLY', du, du), math_node('MULTIPLY', dv, dv)))
+    # (Measured a little short up and down, so the iris is an upright oval, as anime draws it.)
+    dvs = math_node('MULTIPLY', dv, 0.86)
+    r = math_node('SQRT', math_node('ADD', math_node('MULTIPLY', du, du), math_node('MULTIPLY', dvs, dvs)))
     # Iris color: from dark at the top (the lid's shadow) to bright below, a darker ring at its edge.
-    up = math_node('MULTIPLY', math_node('ADD', dv, 0.27), 1.85)  # 0 at the iris's bottom .. 1 at its top
+    up = math_node('MULTIPLY', math_node('ADD', dv, 0.34), 1.47)  # 0 at the iris's bottom .. 1 at its top
     grad = N.new('ShaderNodeValToRGB')
     g = grad.color_ramp.elements
     g[0].position, g[0].color = 0.15, (*IRIS[0], 1)
@@ -177,9 +179,9 @@ def iris_nodes(nt):
     ring.color_ramp.interpolation = 'CONSTANT'
     rg = ring.color_ramp.elements
     rg[0].position, rg[0].color = 0.0, (0.0, 0.0, 0.0, 1)        # pupil
-    rg[1].position, rg[1].color = 0.105, (1.0, 1.0, 1.0, 1)      # iris
-    ring.color_ramp.elements.new(0.235).color = (0.25, 0.25, 0.25, 1)  # the iris's dark edge
-    ring.color_ramp.elements.new(0.27).color = (2.0, 2.0, 2.0, 1)  # sclera marker
+    rg[1].position, rg[1].color = 0.125, (1.0, 1.0, 1.0, 1)      # iris
+    ring.color_ramp.elements.new(0.285).color = (0.25, 0.25, 0.25, 1)  # the iris's dark edge
+    ring.color_ramp.elements.new(0.325).color = (2.0, 2.0, 2.0, 1)  # sclera marker
     L.new(r, ring.inputs['Fac'])
     sep_ring = N.new('ShaderNodeSeparateColor')
     L.new(ring.outputs['Color'], sep_ring.inputs[0])
@@ -201,7 +203,7 @@ def iris_nodes(nt):
         b = math_node('SUBTRACT', sep.outputs['Y'], cv)
         d = math_node('SQRT', math_node('ADD', math_node('MULTIPLY', a, a), math_node('MULTIPLY', b, b)))
         return math_node('LESS_THAN', d, size)
-    hl = math_node('MAXIMUM', spot(0.58, 0.60, 0.050), spot(0.44, 0.43, 0.022))
+    hl = math_node('MAXIMUM', spot(0.60, 0.63, 0.060), spot(0.43, 0.42, 0.026))
     out = N.new('ShaderNodeMix')
     out.data_type = 'RGBA'
     L.new(hl, sock(out.inputs, 'Factor', 'VALUE'))

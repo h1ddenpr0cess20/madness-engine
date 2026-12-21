@@ -128,15 +128,17 @@ FACE = {
     'lid': 0.0026,
     'mouth': _v(0.0, 1.468, 0.0),  # z found on the face (see `place_face`)
     'nose': _v(0.0, 1.503, 0.0),
-    'brow': _v(0.036, 1.574, 0.0),
+    'brow': _v(0.036, 1.567, 0.0),
     'lipCorner': _v(0.017, 1.468, 0.0),
     'jaw': _v(0.0, 1.512, -0.012),
     'tongue': _v(0.0, 1.462, 0.040),
 }
 # The eye's opening, on the face: half its width, the arcs its upper and lower lids make (radii), how high
 # the upper lid stands and how low the lower lies above and below the eye's middle, and its tilt (radians, the
-# outer corner up +).
-EYE_OPENING = dict(half=0.0176, upper=0.027, lower=0.020, top=0.0120, bottom=0.0092, tilt=0.06, look=_unit(_v(0.20, -0.02, 1.0)))
+# outer corner up +). A hero's eye: long and narrow, its lids nearly flat, the upper over the top of the iris.
+EYE_OPENING = dict(half=0.0172, upper=0.040, lower=0.030, top=0.0082, bottom=0.0080, tilt=0.11, look=_unit(_v(0.20, -0.02, 1.0)))
+# Where the eyes look: straight ahead, a touch down (the openings face out round the face; the irises do not).
+EYE_GAZE = _unit(_v(0.02, -0.03, 1.0))
 
 
 # ———————————————————————————————————————————————— the sculpt
@@ -215,6 +217,13 @@ def eye_frame():
     return e['center'], f, across, up
 
 
+def gaze_frame():
+    """The left eyeball's frame, as eye_frame, but along the gaze and upright (the iris is painted round it)."""
+    g = EYE_GAZE
+    a = _unit(np.cross(_v(0, 1, 0), g))
+    return FACE['eye']['center'], g, a, np.cross(g, a)
+
+
 def opening_2d(a, b):
     """The eye's opening (lens) as a 2D distance at (a across, b up) from the eye's middle: < 0 inside."""
     o = EYE_OPENING
@@ -222,8 +231,8 @@ def opening_2d(a, b):
     # The upper lid's arc (a circle centered below), the lower's (centered above), sharpest at the outer corner.
     c1 = top - R1
     c2 = -bottom + R2
-    # Shift the upper arc's peak a little toward the nose, as a shonen hero's sharp eye has it.
-    a1 = a + 0.0025
+    # The upper arc's peak a little toward the outer corner: the lid runs down to the nose, heavy over the iris.
+    a1 = a - 0.0030
     d1 = np.sqrt(a1 * a1 + (b - c1) ** 2) - R1
     d2 = np.sqrt(a * a + (b - c2) ** 2) - R2
     # And never past the corners.
@@ -267,10 +276,10 @@ class MouthSlit:
         q = P - self.m
         x, y, z = q[:, 0], q[:, 1], q[:, 2]
         half = 0.0160
-        # A lens: thickest at the middle (closed, a dark line), to nothing at the corners; the corners turn up a touch.
+        # A lens: thickest at the middle (closed, a dark line), to nothing at the corners; set firm, the corners level.
         t = np.clip(1 - (x / half) ** 2, 0, 1)
-        y0 = 0.0016 * (x / half) ** 2
-        open_ = 0.0011 + 0.0007 * t
+        y0 = -0.0004 * (x / half) ** 2
+        open_ = 0.0009 + 0.0005 * t
         d2 = np.maximum(np.abs(y - y0) - open_ * np.sqrt(t + 1e-6), np.abs(x) - half)
         # Back into the head no further than the cavity, out past the lips.
         depth = np.maximum(-0.016 - z, z - 0.02)

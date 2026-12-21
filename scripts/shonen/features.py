@@ -217,7 +217,7 @@ def main():
         'hair': blend.material('hair', (0.12, 0.10, 0.13), 0.4),
     }
     e = figure.FACE['eye']
-    frame = figure.eye_frame()
+    frame = figure.gaze_frame()
     V, T, UV = face.sphere(e['center'], e['radius'], frame=frame)
     add('eyeL', V, T, M['eye'], UV)
     Vm, Tm = mirrored(V, T)
