@@ -15,7 +15,7 @@
 import { Skeleton, skinDual } from '../models/rig.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { BLADE_MOVES, MOVES, stanceTakesBoth } from './human/martial.js';
-import { BONES, BOUNDS, FINGERS, IRIS_HEIGHT, PARTS } from './shonen/data.js';
+import * as HERO from './shonen/data.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 
@@ -27,7 +27,12 @@ export { CLIPS, SHONEN_HANDS };
  * drooping outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged) and
  * `bold` (a thick flat line, lashes standing off it).
  */
-export const SHONEN_EYES = Object.freeze([...new Set(PARTS.map((p) => p.eyes).filter(Boolean))]);
+export const SHONEN_EYES = eyesOf(HERO);
+
+/** The eye shapes a figure's data (`createShonen`'s `figure`) is drawn with, its default first. */
+export function eyesOf(figure) {
+  return Object.freeze([...new Set(figure.PARTS.map((p) => p.eyes).filter(Boolean))]);
+}
 
 /**
  * His colors, linear: each surface's lit tone and its shadow's (the lit tone times `shade`), and a rim of light
@@ -79,7 +84,7 @@ function bytes(s) {
 }
 
 /** A part's rest data, decoded: positions, normals, the triangles, its bones and their weights, its UVs. */
-export function decodePart(part, bounds = BOUNDS) {
+export function decodePart(part, bounds = HERO.BOUNDS) {
   const [lo, hi] = bounds;
   const q = new Int16Array(bytes(part.position).buffer);
   const position = new Float32Array(q.length);
@@ -121,7 +126,7 @@ function expression(state, style) {
   return { blink, speak, focus: Number(focus) };
 }
 
-function shapeFace(part, value) {
+function shapeFace(part, value, irisHeight) {
   const { data, shaped } = part;
   if (value === part.lastValue) return;
   part.lastValue = value;
@@ -129,7 +134,7 @@ function shapeFace(part, value) {
   // A closing lid covers a stationary iris. Slide its V coordinate by the lid's displacement.
   if (data.material === 'eye') {
     const uv = part.mesh.geometry.attributes.uv;
-    for (let i = 1, j = 1; i < uv.array.length; i += 2, j += 3) uv.array[i] = data.uv[i] - value * data.delta[j] / IRIS_HEIGHT;
+    for (let i = 1, j = 1; i < uv.array.length; i += 2, j += 3) uv.array[i] = data.uv[i] - value * data.delta[j] / irisHeight;
     uv.needsUpdate = true;
   }
 }
@@ -203,19 +208,25 @@ function materials(GFX) {
  * t, time, from/mix to crossfade; stance, attack), and `style` his fighting style for them (stance, attack, dance,
  * bow) and `hands` (a SHONEN_HANDS key) to hold his hands so whatever the clip. A weapon (anything with a
  * `gripBounds`, as weapons/ builds them) is held in his fist; one made for two hands takes both in the swings and
- * the two-handed stances (kendo, hasso, jodan), as the human wields it.
+ * the two-handed stances (kendo, hasso, jodan), as the human wields it. `figure` is who is drawn: his data
+ * (shonen/data.js, the default) or another figure's built by the same pipeline, as his female counterpart's
+ * (shonen/heroine.js, made by scripts/shonen/export.py --figure heroine), with his bone names at her own joints:
+ *
+ *     const heroine = createShonen(GFX, { figure: await import('./people/shonen/heroine.js') });
  */
-export function createShonen(GFX, { outline = 1, look = {} } = {}) {
-  let eyes = SHONEN_EYES[0];
+export function createShonen(GFX, { outline = 1, look = {}, figure = HERO } = {}) {
+  const { BONES, BOUNDS, FINGERS, IRIS_HEIGHT, PARTS } = figure;
+  const EYES = figure === HERO ? SHONEN_EYES : eyesOf(figure);
+  let eyes = EYES[0];
   const skeleton = new Skeleton(BONES);
   const group = new GFX.Group();
-  group.name = 'shonen';
+  group.name = figure === HERO ? 'shonen' : 'shonen heroine';
   const mats = materials(GFX);
   const colors = Object.fromEntries(TINTS.map((key) => [key, '#' + new GFX.Color(...(key === 'iris' ? AMBER : SHONEN_PALETTE[key].lit)).getHexString()]));
   // Keep linked accents on the same hue, with a separate value for reads at a distance.
   function tint(patch) {
     if (patch.eyes != null) {
-      if (!SHONEN_EYES.includes(patch.eyes)) throw new Error(`shonen: no eye shape '${patch.eyes}' (${SHONEN_EYES.join(', ')})`);
+      if (!EYES.includes(patch.eyes)) throw new Error(`shonen: no eye shape '${patch.eyes}' (${EYES.join(', ')})`);
       eyes = patch.eyes;
       // (Only the chosen shape's eyes, lashes and creases are drawn, and posed.)
       for (const p of parts ?? []) if (p.data.eyes) p.mesh.visible = p.data.eyes === eyes;
@@ -248,7 +259,7 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
   let parts = null;
   tint(look);
   parts = PARTS.map((p) => {
-    const data = decodePart(p);
+    const data = decodePart(p, BOUNDS);
     const geometry = new GFX.BufferGeometry();
     const position = new GFX.BufferAttribute(data.position.slice(), 3);
     const normal = new GFX.BufferAttribute(data.normal.slice(), 3);
@@ -387,7 +398,7 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
     for (const p of parts) {
       if (!p.mesh.visible) continue;
       const P = p.position.array, N = p.normal.array;
-      if (p.shaped) shapeFace(p, face[p.data.shape]);
+      if (p.shaped) shapeFace(p, face[p.data.shape], IRIS_HEIGHT);
       skinDual(p.shaped ?? p.data, skeleton, P, N);
       p.position.needsUpdate = p.normal.needsUpdate = true;
       if (!p.line) continue;
@@ -432,6 +443,8 @@ export function createShonen(GFX, { outline = 1, look = {} } = {}) {
   pose({ clip: 'idle', t: 0, time: 0 });
   const api = {
     group, skeleton, parts, pose, hold,
+    /** The shapes the figure's eyes can take (as SHONEN_EYES, for his), its default first. */
+    eyes: EYES,
     /** Puts down what hand `hand` holds ('R' or 'L'; both, if none is named). */
     release(hand = null) {
       for (const S of hand ? [hand === 'L' || hand === 'left' ? 'L' : 'R'] : ['L', 'R']) letGo(S);

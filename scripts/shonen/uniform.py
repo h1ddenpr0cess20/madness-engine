@@ -35,6 +35,10 @@ CHEST = curve([
 ], 4).T
 
 
+# The figure the gi is cut for: heroine.py gives her a bust, a function of (x, y) adding depth to the front.
+FIT = dict(bust=None)
+
+
 def chest_shape(y):
     return [np.interp(y, CHEST[0], v) for v in CHEST[1:]]
 
@@ -53,6 +57,8 @@ def fabric(x, y, back=False):
         v = (y-h-slope*(x-center))/r
         fold += amplitude*exp(-((x-center)/spread)**2)*(exp(-v*v) - .48*exp(-(v-1.36)**2))
     depth += fold * (.36 if back else 1) * (1-u*u) * (.33 + .67*smooth(abs(x+55), 15, 104))
+    if FIT['bust'] is not None and not back:
+        depth = depth + FIT['bust'](x, y)
     return (front+rear)/2 + (-depth if back else depth)
 
 

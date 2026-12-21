@@ -1122,24 +1122,28 @@ function robotItem() {
   };
 }
 
-/** The shonen fighter (people/shonen): his own figure, cel-shaded and inked, on the human's clips. */
-function shonenItem() {
+/**
+ * The shonen fighter (people/shonen): his own figure, cel-shaded and inked, on the human's clips; or, `heroine`, his
+ * female counterpart (people/shonen/heroine.js) on the same.
+ */
+function shonenItem({ heroine = false } = {}) {
   return {
-    id: 'people/shonen',
+    id: heroine ? 'people/shonen-heroine' : 'people/shonen',
     category: 'People',
     group: 'people',
-    name: 'Shonen fighter (anime, training gi)',
+    name: heroine ? 'Shonen heroine (anime, training gi)' : 'Shonen fighter (anime, training gi)',
     source: 'people/shonen',
     kind: 'object',
     async build() {
-      const [{ createShonen, SHONEN_HANDS, SHONEN_EYES }, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
+      const [{ createShonen, SHONEN_HANDS }, figure, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
         import('../../../src/people/shonen.js'),
+        heroine ? import('../../../src/people/shonen/heroine.js') : null,
         import('../../../src/people/human.js'),
         import('../../../src/people/human/martial.js'),
         import('../../../src/people/human/dance.js'),
         import('../../../src/weapons/variants.js'),
       ]);
-      const hero = createShonen(GFX);
+      const hero = createShonen(GFX, figure ? { figure } : {});
       const style = { stance: 'karate', attack: 'punch' };
       hero.setStyle(style);
       const restyle = (k, v) => { style[k] = v; hero.setStyle(style); };
@@ -1164,7 +1168,7 @@ function shonenItem() {
         { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
         { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
         { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
-        { type: 'select', label: 'Eye shape', options: SHONEN_EYES, get: () => hero.look.eyes, set: (v) => hero.setLook({ eyes: v }) },
+        { type: 'select', label: 'Eye shape', options: hero.eyes, get: () => hero.look.eyes, set: (v) => hero.setLook({ eyes: v }) },
         ...Object.entries({
           hair: 'Hair', iris: 'Eyes', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash',
           emblem: 'Crest', gold: 'Trim', wraps: 'Wristbands', midnight: 'Base layer',
@@ -1178,7 +1182,7 @@ function shonenItem() {
         pose: (s) => hero.pose(s),
         clips,
         ui,
-        info: { Source: 'people/shonen', Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+        info: { Source: heroine ? 'people/shonen/heroine' : 'people/shonen', Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
     },
   };
@@ -1430,7 +1434,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
-  items.push(...humanItems(), robotItem(), shonenItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem({ heroine: true }));
   items.push(...vehicleItems());
   items.push(...buildingItems());
 

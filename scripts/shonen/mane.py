@@ -6,8 +6,8 @@ from numpy import cos, pi, sin
 from model import circle, curve, stroke, unit, xyz
 
 
-def lock(model, points, outward=(0, 0, 1), *, shine=0, mat='hair', lean=.13):
-    """A blade with a broken ridge. Place a pair of tapered glints on the lit half."""
+def lock(model, points, outward=(0, 0, 1), *, shine=0, mat='hair', lean=.13, binding='head'):
+    """A blade with a broken ridge. Place a pair of tapered glints on the lit half. `binding` as Model.add's."""
     data = curve(points, 5)
     path = data[:, :3]
     tangent = unit(np.gradient(path, axis=0))
@@ -19,7 +19,7 @@ def lock(model, points, outward=(0, 0, 1), *, shine=0, mat='hair', lean=.13):
                         (1, 0), (.66, -.65), (0, -1), (-.66, -.65)])
     v = (path[:, None] + (w[:, None]*section[:, 0])[..., None]*across[:, None]
          + (d[:, None]*section[:, 1])[..., None]*normal[:, None])
-    model.loft(mat, mat, v)
+    model.loft(mat, mat, v, binding)
     if not shine:
         return
     for offset, amplitude, first, last in [(-.33, .132, .20, .67), (-.62, .055, .31, .53)]:
@@ -32,17 +32,21 @@ def lock(model, points, outward=(0, 0, 1), *, shine=0, mat='hair', lean=.13):
             r = amplitude*w[i]*(sin(pi*a)**.8)*shine
             p = path[i] + across[i]*(u*w[i]) + normal[i]*(h*d[i]+.55)
             along.append((*p, max(.08, r), .55 + .25*r))
-        model.loft('hair glints', 'glint', stroke(along, outward, steps=1, count=6))
+        model.loft('hair glints', 'glint', stroke(along, outward, steps=1, count=6), binding)
 
 
-def mane(model):
-    # The hairline climbs in front of the ear, covering the nape at the back.
+def cap(model):
+    """The dark cap the locks grow from. The hairline climbs in front of the ear, covering the nape at the back."""
     a = circle(48)
     q = np.linspace(0, 1, 15)[:, None]
     bottom = -.88 + 1.26*np.maximum(cos(a), 0)**.7 + .60*sin(a)**10
     angle = bottom + q*(1.55-bottom)
     model.loft('hair cap', 'roots', xyz(103*sin(a)*cos(angle), 1571 + 133*sin(angle),
                                         -18 + 116*cos(a)*cos(angle)))
+
+
+def mane(model):
+    cap(model)
     # Crown spiralling toward the right, with successive tufts breaking away.
     for i in range(11):
         yaw = (i-5)*.425

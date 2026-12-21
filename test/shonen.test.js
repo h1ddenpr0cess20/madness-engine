@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import * as GFX from '../src/gfx/index.js';
 import { createShonen, decodePart, irisTexels, SHONEN_HANDS, SHONEN_PALETTE } from '../src/people/shonen.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from '../src/people/shonen/data.js';
+import * as HEROINE from '../src/people/shonen/heroine.js';
 import { createMadnessGiantSword } from '../src/weapons/index.js';
 
 const heightOf = (hero) => {
@@ -140,8 +141,12 @@ test('his eyes are amber round a dark pupil, in the white', () => {
   assert.ok(at(0.05, 0.5).every((c) => c > 200), 'white round it');
 });
 
-test('he holds a weapon in his fist, and one made for two hands in both in the guards made with both', () => {
-  const hero = createShonen(GFX);
+test('he (and she) holds a weapon in the fist, and one made for two hands in both in the guards made with both', () => {
+  for (const figure of [undefined, HEROINE]) holds(figure, figure?.FINGERS ?? FINGERS);
+});
+
+function holds(figure, FINGERS) {
+  const hero = createShonen(GFX, { figure });
   const sword = createMadnessGiantSword(GFX);
   hero.setStyle({ stance: 'kendo', attack: 'slash' });
   hero.hold(sword);
@@ -174,7 +179,7 @@ test('he holds a weapon in his fist, and one made for two hands in both in the g
   assert.equal(hero.held('R'), null);
   assert.ok(!hero.group.children.includes(sword.group));
   assert.throws(() => hero.hold(new GFX.Group()), /gripBounds/);
-});
+}
 
 test('both arched eyelids close over a stationary iris', () => {
   const hero = createShonen(GFX);
@@ -263,7 +268,7 @@ test('sleeves follow each arm and the gathered trouser legs move independently',
 
 test('every eye shape has both eyes, both upper and lower lash lines and a crease, and only the chosen one is drawn', async () => {
   const { SHONEN_EYES } = await import('../src/people/shonen.js');
-  assert.deepEqual([...SHONEN_EYES], ['bright', 'sharp', 'calm', 'round', 'fierce', 'bold']);
+  assert.deepEqual([...SHONEN_EYES], ['bright', 'sharp', 'calm', 'round', 'fierce', 'bold', 'doe']);
   for (const shape of SHONEN_EYES) {
     const names = PARTS.filter((p) => p.eyes === shape).map((p) => p.name.split(' ')[0]);
     for (const want of ['eyeL', 'eyeR', 'lashUpL', 'lashUpR', 'lashLowL', 'lashLowR']) assert.ok(names.includes(want), `${shape}: ${want}`);
@@ -324,4 +329,29 @@ test('the punch is thrown from a guard with the fists up by the chin, and goes s
   assert.ok(bend < 0.45, `the arm straightens (bent ${(bend * 180 / Math.PI).toFixed(0)}°)`);
   assert.ok(fist[2] - shoulder[2] > 0.4 && Math.abs(fist[1] - shoulder[1]) < 0.1, 'the fist goes out level with the shoulder');
   assert.ok(pointOf(k, 'handL')[1] > pointOf(k, 'armL')[1], 'the other fist stays up');
+});
+
+test('the heroine: his bones at her own joints, shorter and narrower, standing on the ground, her own eyes and hair', () => {
+  const him = createShonen(GFX), her = createShonen(GFX, { figure: HEROINE });
+  assert.deepEqual(HEROINE.BONES.map((b) => b[0]), BONES.map((b) => b[0]), 'the same bones, by name, in order');
+  assert.deepEqual(Object.keys(HEROINE.FINGERS), Object.keys(FINGERS));
+  const tall = heightOf(him), small = heightOf(her);
+  assert.ok(Math.abs(small.lo) < 0.01, `she stands on the ground (${small.lo})`);
+  assert.ok(small.hi > 1.55 && small.hi < tall.hi - 0.1, `she is ${small.hi.toFixed(2)} m to his ${tall.hi.toFixed(2)}`);
+  const shoulders = (h) => pointOf(h.skeleton, 'armL')[0] - pointOf(h.skeleton, 'armR')[0];
+  const hips = (h) => pointOf(h.skeleton, 'thighL')[0] - pointOf(h.skeleton, 'thighR')[0];
+  assert.ok(shoulders(her) < shoulders(him) * 0.85, 'narrower shoulders');
+  assert.ok(hips(her) / shoulders(her) > hips(him) / shoulders(him) * 1.15, 'wider hips for her shoulders');
+  assert.equal(her.look.eyes, 'doe');
+  assert.deepEqual([...her.eyes].sort(), [...him.eyes].sort(), 'the same eye shapes to choose from');
+  her.setLook({ eyes: 'calm' });
+  assert.ok(her.parts.filter((p) => p.data.eyes && p.mesh.visible).every((p) => p.data.eyes === 'calm'));
+  assert.ok(her.parts.some((p) => p.name === 'hair tie'), 'her ponytail is tied');
+  // Every clip poses her (finite, on the ground).
+  for (const [clip, style] of [['walk', {}], ['stance', { stance: 'boxing' }], ['attack', { attack: 'roundhouse' }], ['attack', { attack: 'punch' }]]) {
+    her.setStyle(style);
+    her.pose({ clip, t: 0.4, time: 1 });
+    const { lo, hi } = heightOf(her);
+    assert.ok(Number.isFinite(lo) && lo > -0.05 && hi < 1.7, `${clip}: ${lo}..${hi}`);
+  }
 });

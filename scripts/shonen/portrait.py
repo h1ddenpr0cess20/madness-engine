@@ -18,6 +18,12 @@ PROFILE = curve([
 ], 4).T
 
 
+def set_profile(rows):
+    """Draw the head to another profile (rows as PROFILE's): heroine.py's softer jaw and smaller chin."""
+    global PROFILE
+    PROFILE = curve(rows, 4).T
+
+
 def profile(y):
     return [np.interp(y, PROFILE[0], q) for q in PROFILE[1:]]
 
@@ -121,8 +127,29 @@ EYE_STYLES = {
         ticks=[[(42, 1529.8, .55), (41.6, 1528, .3), (41.2, 1526.4, .05)],
                [(51, 1531.6, .55), (51.6, 1530, .3), (52.2, 1528.4, .05)]],
     ),
+    # Big and soft, the top of the opening arched high, the upper line thickening out to a lifted wing with three
+    # long lashes swept off the outer corner and two short ones under the eye.
+    'doe': dict(
+        lids=[(13, 1541, 1542), (16, 1536, 1550), (21, 1531.5, 1557), (28, 1528.6, 1562), (37, 1527.6, 1564.6),
+              (46, 1528.2, 1565), (53, 1530.8, 1563.4), (58, 1535, 1560), (62, 1542.5, 1554), (64, 1547, 1549)],
+        iris=(37.5, 1546.5),
+        upper=[(12.5, 1541.5, .09), (16, 1551, 1.0), (21, 1558.4, 1.8), (28, 1563.3, 2.3), (37, 1565.9, 2.6),
+               (46, 1566.3, 2.9), (53, 1564.7, 3.2), (58, 1561.4, 3.4), (62, 1555.6, 3.0), (65.5, 1553.5, 2.0),
+               (69.5, 1556, .08)],
+        corner=[(61, 1557, .3), (64, 1549.5, 1.6), (62.5, 1543.5, .9), (58.5, 1536.5, .06)],
+        lower=[(24, 1530, .05), (34, 1527.4, .4), (45, 1527.8, .55), (53, 1530.5, .6), (58.5, 1535, .07)],
+        crease=[(19, 1558, .06), (30, 1568, .4), (44, 1570.5, .45), (56, 1568.5, .05)],
+        lashes=[[(51, 1566.2, 1.3), (54, 1571.5, .8), (57.5, 1576, .06)],
+                [(57, 1563.4, 1.4), (61.5, 1568.4, .85), (66.5, 1571.4, .06)],
+                [(61.5, 1558, 1.3), (67, 1561.4, .8), (72.5, 1562.6, .06)]],
+        ticks=[[(46, 1527.5, .5), (46.4, 1525.6, .28), (46.8, 1524.2, .05)],
+               [(53, 1530.2, .5), (54, 1528.4, .28), (55, 1527.2, .05)]],
+    ),
 }
 EYES = ('bright', *EYE_STYLES)
+# Who the face is drawn for (heroine.py sets hers): the brows ('hero' or 'heroine'), and the eye shapes in order,
+# the first his default. The brows and the cheek lines are drawn with the bright eye.
+FACE = dict(brows='hero', eyes=EYES)
 
 
 def eye_style(name):
@@ -173,13 +200,18 @@ def eye(model, s, side, style=None):
           (55, 1568.2, .06)], 'umber', 'lid crease')
     line([(33, 1526.8, .07), (45, 1526, .48), (53, 1528, .07)], 'umber', 'lid crease')
     b = 'brow'+side
-    rise = 1.5 if s == 1 else 0
-    brow = [(10, 1564+rise, .18), (19, 1568+rise, 3.15), (38, 1575.4, 3.6)]
-    if s == 1:
-        line(brow + [(47, 1577.5, 2.7)], group=b)
-        line([(51, 1578.2, 2.35), (59, 1579, 1.72), (70, 1575, .08)], group=b)
+    if FACE['brows'] == 'heroine':
+        # Hers: fine, long and arched high over the eye.
+        line([(12, 1571, .12), (20, 1575.5, 1.35), (33, 1581, 1.65), (46, 1583, 1.4), (58, 1580.5, .95),
+              (67, 1575.5, .06)], group=b)
     else:
-        line(brow + [(54, 1578.7, 2.15), (68, 1576, .08)], group=b)
+        rise = 1.5 if s == 1 else 0
+        brow = [(10, 1564+rise, .18), (19, 1568+rise, 3.15), (38, 1575.4, 3.6)]
+        if s == 1:
+            line(brow + [(47, 1577.5, 2.7)], group=b)
+            line([(51, 1578.2, 2.35), (59, 1579, 1.72), (70, 1575, .08)], group=b)
+        else:
+            line(brow + [(54, 1578.7, 2.15), (68, 1576, .08)], group=b)
     for i in range(3):
         x = 44 + i*5
         line([(x+5, 1522-i, .06), (x, 1516+i*.32, .58), (x-1, 1515+i*.32, .05)],
@@ -239,9 +271,8 @@ def portrait(model):
     model.loft('body', 'skin', xyz(x, y, z))
     for s, side in [(1, 'L'), (-1, 'R')]:
         ear(model, s)
-        eye(model, s, side)
-        for style in EYE_STYLES:
-            eye(model, s, side, style)
+        for style in FACE['eyes']:
+            eye(model, s, side, None if style == 'bright' else style)
     mark(model, 'nose plane', 'umber', [(-5, 1506, .08), (-2, 1502, .62),
                                           (2, 1502, 1.05), (6, 1506, .11)])
     mark(model, 'nose glint', 'light', [(-1, 1517, .08), (-1.8, 1510, 1.25), (-1, 1507, .08)])

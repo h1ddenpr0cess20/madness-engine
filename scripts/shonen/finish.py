@@ -38,13 +38,21 @@ def anatomy(model, p):
     model.add('hands', 'skin', v[keep], idx.reshape(-1, 3), (p['I'][keep], p['w'][keep]))
 
 
-def build(skeleton, source):
+def build(skeleton, source, who='hero'):
+    """Build `who` ('hero', or 'heroine' to his design with her face, hair and figure: heroine.py)."""
+    heroine = who == 'heroine'
+    if heroine:
+        import heroine as her
+        her.configure()
     model = Model(skeleton)
     anatomy(model, source)
     portrait(model)
-    mane(model)
+    (her.tresses if heroine else mane)(model)
     jacket(model)
     sleeves(model)
     trousers(model)
     sash(model)
-    return model.finish(expression)
+    parts = model.finish(expression)
+    if heroine:
+        her.retarget(model, parts, skeleton)
+    return parts

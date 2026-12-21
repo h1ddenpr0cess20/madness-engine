@@ -1,11 +1,13 @@
 """
 Stage 6: author the game-resolution fighter in Blender, save it and pack the engine asset.
 
-    python export.py <work dir> [--out src/people/shonen/data.js] [--from-asset]
+    python export.py <work dir> [--out src/people/shonen/data.js] [--from-asset] [--figure heroine]
 
 Start from the sculpt's rigged.blend, weights.npz and bones.json. With --from-asset,
 reuse the skeleton and heat-weighted hands in the existing export. This allows
 iterations on the rest of the character without repeating the high-poly sculpt.
+With --figure heroine, build his female counterpart (heroine.py) from his asset, to
+src/people/shonen/heroine.js unless --out says otherwise.
 """
 
 import argparse
@@ -145,12 +147,17 @@ def read_asset(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('work', type=os.path.abspath)
-    ap.add_argument('--out', type=os.path.abspath, default=os.path.join(ROOT, 'src', 'people', 'shonen', 'data.js'))
-    ap.add_argument('--from-asset', action='store_true', help='reuse the rig and hands in --out')
+    ap.add_argument('--out', type=os.path.abspath)
+    ap.add_argument('--from-asset', action='store_true', help="reuse the rig and hands in his asset (data.js)")
+    ap.add_argument('--figure', choices=['hero', 'heroine'], default='hero')
     a = ap.parse_args(sys.argv[1:])
+    his = os.path.join(ROOT, 'src', 'people', 'shonen', 'data.js')
+    a.out = a.out or (his if a.figure == 'hero' else os.path.join(ROOT, 'src', 'people', 'shonen', 'heroine.js'))
     os.makedirs(a.work, exist_ok=True)
-    rig, source = read_asset(a.out) if a.from_asset else foundation(a.work)
-    parts = build(rig, source)
+    if a.figure == 'heroine' and not a.from_asset:
+        raise SystemExit('export: the heroine is built from his asset (--from-asset)')
+    rig, source = read_asset(his) if a.from_asset else foundation(a.work)
+    parts = build(rig, source, a.figure)
     dress('toon')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.work, 'fighter.blend'))
     weights = {p['name'] + suffix: p[key] for p in parts for suffix, key in [('.index', 'I'), ('.weight', 'w')]}
@@ -196,7 +203,8 @@ def write(path, rig, parts):
         f.write(f'export const BONES = {json.dumps(bones)};\n')
         f.write(f'export const FINGERS = {json.dumps(rig["fingers"])};\n')
         f.write(f'export const BOUNDS = {json.dumps([[round(float(v), 6) for v in lo], [round(float(v), 6) for v in hi]])};\n')
-        f.write(f'export const IRIS_HEIGHT = {IRIS_HEIGHT/1000};\n')
+        # (In metres, as the face keys move the lids: scaled with a retargeted head.)
+        f.write(f'export const IRIS_HEIGHT = {round(IRIS_HEIGHT/1000*rig.get("iris_scale", 1), 6)};\n')
         f.write('export const PARTS = [\n')
         for e in out:
             f.write('  ' + json.dumps(e) + ',\n')
