@@ -4,7 +4,7 @@
  *
  * Matrices here are 3×4, row-major, as the rig's (see models/rig.js): a bone's takes rest-pose points to posed ones.
  */
-import { SHONEN_HANDS } from './hands.js';
+import { GRIP_THUMB, SHONEN_HANDS } from './hands.js';
 
 // ———————————————————————————————————————————————— small vector and matrix sums
 
@@ -168,7 +168,7 @@ export function fistRound(fingers, wrist, radius) {
   const knuckles = mul(FINGER_ROW.reduce((a, n) => add(a, fingers[n].joints[0]), [0, 0, 0]), 1 / 4);
   let down = sub(knuckles, wrist);
   down = unit(sub(down, mul(along, dot(down, along))));
-  const shape = { fingers: fist.fingers.map((a) => a * s), thumb: fist.thumb.map((a) => a * Math.min(1, 0.4 + 0.6 * s)) };
+  const shape = { fingers: fist.fingers.map((a) => a * s), thumb: GRIP_THUMB.map((a) => a * Math.min(1, 0.4 + 0.6 * s)) };
   return { shape, middle, along, down, curl: s, radius };
 }
 
@@ -196,10 +196,10 @@ export function wrapShape(fingers, f, slant = 0) {
   // takes its pad clear round it.
   let thumb = 1;
   for (let s = 0; s <= 1.6001; s += 0.02) {
-    const J = curled(fingers, 'thumb', fist.thumb.map((a) => a * s));
+    const J = curled(fingers, 'thumb', GRIP_THUMB.map((a) => a * s));
     if (Math.min(off(J[2]), off(J[3])) >= clear - 0.0005) { thumb = s; break; }
   }
-  return { ...f.shape, thumb: fist.thumb.map((a) => a * thumb), each };
+  return { ...f.shape, thumb: GRIP_THUMB.map((a) => a * thumb), each };
 }
 
 /**

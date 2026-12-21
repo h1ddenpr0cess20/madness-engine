@@ -281,3 +281,47 @@ test('every eye shape has both eyes, both upper and lower lash lines and a creas
   assert.throws(() => hero.setLook({ eyes: 'googly' }), /no eye shape/);
   assert.equal(createShonen(GFX).look.eyes, 'bright');
 });
+
+const pointOf = (k, name) => {
+  const b = k.index.get(name), m = k.matrices.subarray(b * 12, b * 12 + 12), p = k.pivots[b];
+  return [0, 1, 2].map((r) => m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3]);
+};
+
+test('the fist folds the thumb down across the front of the fingers, not up out of the fist', () => {
+  const hero = createShonen(GFX), k = hero.skeleton;
+  hero.setStyle({ hands: 'fist' });
+  hero.pose({ clip: 'idle', t: 0, time: 0 });
+  // A point of the rest hand as its bone carries it.
+  const at = (bone, p) => {
+    const b = k.index.get(bone), m = k.matrices.subarray(b * 12, b * 12 + 12);
+    return [0, 1, 2].map((r) => m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3]);
+  };
+  const avg = (a, b) => a.map((v, i) => (v + b[i]) / 2);
+  const distal = (n) => avg(at(`${n}3L`, FINGERS[n].joints[2]), at(`${n}3L`, FINGERS[n].joints[3]));
+  // Out from the palm through the curled fingers' last joints: the thumb's tip lies on the front of the middle finger's.
+  const palm = at('handL', avg(FINGERS.index.joints[0], FINGERS.pinky.joints[0]));
+  const front = avg(distal('index'), distal('middle')).map((v, i) => v - palm[i]), n = Math.hypot(...front);
+  const want = distal('middle').map((v, i) => v + (front[i] / n) * 0.016);
+  const tip = at('thumb3L', FINGERS.thumb.joints[3]);
+  const off = Math.hypot(tip[0] - want[0], tip[1] - want[1], tip[2] - want[2]);
+  assert.ok(off < 0.012, `the thumb's tip is ${(off * 1000).toFixed(0)} mm off the front of the fingers`);
+});
+
+test('the punch is thrown from a guard with the fists up by the chin, and goes straight out', () => {
+  const hero = createShonen(GFX), k = hero.skeleton;
+  hero.setStyle({ attack: 'punch' });
+  hero.pose({ clip: 'attack', t: 0, time: 0 });
+  for (const S of ['L', 'R']) {
+    const fist = pointOf(k, `hand${S}`), shoulder = pointOf(k, `arm${S}`);
+    assert.ok(fist[1] > shoulder[1], `${S}: the guard is above the shoulder`);
+    assert.ok(Math.abs(fist[0]) < Math.abs(shoulder[0]) - 0.03, `${S}: the guard is inside the shoulder`);
+    assert.ok(fist[2] > shoulder[2] + 0.12, `${S}: the guard is in front of him`);
+  }
+  hero.pose({ clip: 'attack', t: 0.4, time: 0 });
+  const shoulder = pointOf(k, 'armR'), elbow = pointOf(k, 'foreR'), fist = pointOf(k, 'handR');
+  const u = elbow.map((v, i) => v - shoulder[i]), f = fist.map((v, i) => v - elbow[i]);
+  const bend = Math.acos((u[0] * f[0] + u[1] * f[1] + u[2] * f[2]) / Math.hypot(...u) / Math.hypot(...f));
+  assert.ok(bend < 0.45, `the arm straightens (bent ${(bend * 180 / Math.PI).toFixed(0)}°)`);
+  assert.ok(fist[2] - shoulder[2] > 0.4 && Math.abs(fist[1] - shoulder[1]) < 0.1, 'the fist goes out level with the shoulder');
+  assert.ok(pointOf(k, 'handL')[1] > pointOf(k, 'armL')[1], 'the other fist stays up');
+});
