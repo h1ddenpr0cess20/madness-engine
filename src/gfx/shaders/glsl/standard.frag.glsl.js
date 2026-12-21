@@ -201,6 +201,34 @@ uniform float fogDensity;
   }
 #endif
 
+  // What a shiny surface reflects of the light all round as the lights have it (over any environment map's): the
+  // ambient everywhere, and each hemisphere light's sky above its horizon and its ground below (the step whose
+  // irradiance falls off as the hemisphere light's does), the horizon sharp in a mirror and softer as the surface
+  // roughens; and the ground below the horizon lit by the lights from above as well (the hemisphere's ground is only
+  // what the ground throws back of the sky), as much of each as falls on level ground, given back as a common ground
+  // gives it (a fifth). As radiance: the irradiance a whole sky of it would give, over pi. (The diffuse has always
+  // taken the light all round; without it in the reflections too a metal, which has no diffuse color, was black but
+  // for its highlights and whatever bright the map had.)
+  vec3 getLightsRadiance( const in vec3 viewDir, const in vec3 normal, const in float roughness ) {
+    vec3 reflectVec = reflect( - viewDir, normal );
+    reflectVec = normalize( mix( reflectVec, normal, pow4( roughness ) ) );
+    vec3 radiance = ambientLightColor;
+    float edge = mix( 0.04, 1.0, roughness );
+    #if NUM_HEMI_LIGHTS > 0
+      for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
+        float above = smoothstep( - edge, edge, dot( reflectVec, hemisphereLightDirection[ i ] ) );
+        radiance += mix( hemisphereLightGroundColor[ i ], hemisphereLightSkyColor[ i ], above );
+      }
+    #endif
+    #if NUM_DIR_LIGHTS > 0
+      vec3 up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+      vec3 sunlit = vec3( 0.0 );
+      for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) sunlit += directionalLightColor[ i ] * saturate( dot( directionalLightDirection[ i ], up ) );
+      radiance += 0.2 * sunlit * ( 1.0 - smoothstep( - edge, edge, dot( reflectVec, up ) ) );
+    #endif
+    return radiance * RECIPROCAL_PI;
+  }
+
 #include <iridescence>
 #include <physical_lighting>
 #include <transmission>
@@ -448,6 +476,16 @@ void main() {
     #ifdef USE_CLEARCOAT
       clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );
     #endif
+  #endif
+  #ifndef USE_TOON
+    // The lights all round reflected too, and the light taken from them (diffuse, and reflected more than once)
+    // reckoned with an environment's, below.
+    radiance += getLightsRadiance( geometryViewDir, geometryNormal, material.roughness );
+    #ifdef USE_CLEARCOAT
+      clearcoatRadiance += getLightsRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );
+    #endif
+    iblIrradiance += irradiance;
+    irradiance = vec3( 0.0 );
   #endif
 
   RE_IndirectDiffuse_Physical( irradiance, geometryPosition, indirectNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );

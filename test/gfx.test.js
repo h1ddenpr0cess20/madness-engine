@@ -134,6 +134,23 @@ test('emissive scatter lights each repeat of the map by its own chance: a share 
   assert.equal(new gfx.MeshStandardMaterial().emissiveScatter, 0);
 });
 
+test('shiny surfaces reflect the light all round as the lights have it, with or without an environment map, in both languages', async () => {
+  // (A metal has no diffuse color to take the sky's and the ground's light: before, with no map, it was black.)
+  const { programSources } = await import('../src/gfx/shaders/glsl.js');
+  const { moduleSource } = await import('../src/gfx/shaders/wgsl.js');
+  const key = { kind: 'standard', output: 'srgb', opaque: true, hasNormal: true, vertexColors: true, numDir: 1, numPoint: 0, numHemi: 1, numDirShadows: 0 };
+  const env = { texelWidth: 1 / 768, texelHeight: 1 / 1024, maxMip: 8 };
+  for (const k of [key, { ...key, envMap: true, env }]) {
+    assert.match(programSources(k)[1], /radiance \+= getLightsRadiance\( geometryViewDir, geometryNormal, material\.roughness \);/);
+    const wgsl = moduleSource(k);
+    assert.match(wgsl, /radiance \+= getLightsRadiance\(geometryViewDir, geometryNormal, material\.roughness\);/);
+    // The light all round taken once, with an environment's: none of it twice in the diffuse.
+    assert.match(wgsl, /iblIrradiance \+= irradiance;\s+irradiance = vec3f\(0\.0\);/);
+  }
+  // (Cel shading takes no reflections: its tones are flat.)
+  assert.doesNotMatch(moduleSource({ ...key, toon: true }), /radiance \+= getLightsRadiance/);
+});
+
 test('emissive cells split each repeat of the map for the scatter: a pane at a time, in both languages', async () => {
   const { programSources } = await import('../src/gfx/shaders/glsl.js');
   const { moduleSource } = await import('../src/gfx/shaders/wgsl.js');

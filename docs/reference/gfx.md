@@ -54,6 +54,16 @@ const stop = stage.run((dt) => {
 
 For custom geometry and asset construction, use the engine's geometry and modeling helpers rather than relying on unexported implementation details.
 
+## Reflections of the light all round
+
+A shiny surface reflects the light all round it and not only what lights it straight on: without that a metal (which
+has no diffuse color to take the light) would go black wherever no light glints on it. `MeshStandardMaterial` and
+`MeshPhysicalMaterial` reflect the ambient light, a hemisphere light's sky above the horizon and its ground below,
+the step between them as sharp as the surface is smooth, and below the horizon a floor lit by the directional lights
+(the more so the higher they stand). It is added to what the environment map reflects, so chrome reads as polished
+silver with or without one, in a dark room as in the open. The clearcoat reflects it too; `toon` materials take
+none. It works the same in both backends.
+
 ## Cel shading
 
 `MeshStandardMaterial` (and so `MeshPhysicalMaterial`) can be drawn as anime is: `toon: true` puts the light in two
