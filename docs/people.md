@@ -297,9 +297,10 @@ separate SCENES folder.
 2. Build the other HAIR settings on each figure. Name the scenes
    `maleshort04.blend`, `malebob01.blend`, `maleponytail01.blend`,
    `femaleshort01.blend`, `femaleshort04.blend` and `femaleponytail01.blend`.
-3. Run `blender -b --factory-startup -P scripts/zenith-morphs.py -- KIT SCENES`
-   using those two directory paths. This writes the expanded .zen files
-   into SCENES, preserving the original exports in KIT.
+3. Run `blender -b --factory-startup --python-exit-code 1 -P scripts/zenith-morphs.py -- KIT SCENES`
+   using those two directory paths. This sculpts the face, samples the shape
+   keys and bakes the portrait materials in Cycles. It writes expanded .zen
+   files into SCENES, preserving the original exports in KIT.
 4. Run `node scripts/zenith/sample-actions.mjs SCENES` to refresh the 32
    standard takes and the wardrobe actions with the current motion solver.
 5. With NumPy and Pillow installed, run `python3 scripts/bake-zenith.py SCENES`.

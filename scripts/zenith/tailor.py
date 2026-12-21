@@ -207,7 +207,9 @@ def module(file):
     return namespace
 paint_waist=module('waist.py')['paint_waist']
 for ob in origin:paint_waist(ob,U)
-module('portrait.py')['portrait'](rig,anatomy,F,U,drive,swatch)
+face=module('portrait.py')
+face['refine'](anatomy,F,U)
+face['portrait'](rig,anatomy,F,U,drive,swatch)
 module('groom.py')['build_hair'](rig,anatomy,F,U,drive)
 rig['Haircut']=7 if F else 4
 rig.update_tag()
@@ -375,18 +377,22 @@ class Piece:
 # depths leave room for the chest without inflating the small of the back.
 profiles=[
  (70,24,-9,17),(89,21.1,-8,15),(99,20.4,-10.4,14.5),(108,18.5,-9.8,15.5),
- (119,17,-7.4,15.8),(128,17.6,-8.9,16),(136,21.2,-9.9,17.2),(144,23.3,-10.7,18.1),
+ (119,16.36,-6.48,15.48),(123,16.08,-7.27,15.37),(128,16.98,-8.46,15.84),
+ (136,20.46,-9.9,17.2),(144,23.3,-10.7,18.1),
  (151,25,-10.7,16),(155,25.4,-9.2,13.6),(158,24,-7.8,11.5),(160,21,-6.6,10.5),
  (163,12,-4.5,10.5),(165,7.6,-4.4,10.7)] if not F else [
  (70,25,-7,18),(88,22.6,-7.4,16),(99,21.7,-11.4,14.4),(107,19,-10,15),
- (119,14.9,-4.3,16.4),(126,14.8,-4.6,17.3),(133,17,-5.9,19.2),(139,19.5,-7.9,20.6),
+ (119,14.42,-3.88,15.63),(123,14.07,-3.95,16.28),(126,14.45,-4.34,17.12),
+ (133,16.67,-5.9,19.2),(139,19.5,-7.9,20.6),
  (145,20.4,-8.6,18),(151,21.8,-8.1,14.6),(155,20.6,-7.8,11.3),
  (158,18.5,-6.5,9.7),(161,10.3,-4,9.2),(163,6.4,-3.5,9.2)]
 def torso(h,a,ease=0,loose=0,cloth=1):
     r,b,f=interp(profiles,h);x=sin(a);z=cos(a)
-    l=loose*sm(151,124,h)
-    r+=max(0,(19.2 if F else 20.35)-r)*l
-    b-=max(0,b+8.3)*l;f+=max(0,f*-1+(17.1 if F else 15.75))*l
+    # Add wearing ease to the block instead of straightening the side seam
+    # to the width of the chest. Keep more fullness in the relaxed cuts.
+    l=loose*sm(150,124,h)
+    r+=1.94*l
+    b-=1.45*l;f+=.69*l
     outer=ease>1.95
     amplitude=(.43 if loose<.56 else .8) if outer else (.98 if loose>.13 else .63)
     # Tuned radial profiles for the front drape and side seams.
@@ -406,32 +412,35 @@ def torso(h,a,ease=0,loose=0,cloth=1):
         fold+=.18*cos(8*a+.06*h)*sm(159,121,h)
     # Front tailoring darts release at the chest, suppressing excess at the waist.
     dart=abs(x)-(.555+.025*sin(.12*h))
-    fold-=.205*gauss(dart,0,.026)*gauss(h,126,15)
+    fold-=.28*gauss(dart,0,.046)*gauss(h,126,15)
     # Use concentric patterns at the belt line. Tucked shirts terminate
     # inside the waistband. Knits clear the buckle, coats clear the knits.
     width=r+ease+fold
     center=(b+f)*.5
     depth=(f-b)*.5+ease+fold
     if ease<.46:
-        fit=sm(118,112,h)
+        fit=sm(120,112,h)
         waist=(18.05,2.19,11.42)
     else:
-        fit=sm(128 if outer else 124,112,h)
+        # Curve the side seams above the waistband. Release the hem over
+        # belt loops and the seat without carrying their width up the ribs.
+        fit=sm(124 if outer else 123,110.5,h)
         hem=sm(107,97,h)
         drape=.28*fold+.42*max(0,ease-(2 if outer else .54))
         allowance=drape+hem*(1.57 if outer else 1.04)
-        waist=((22.92 if outer else 21.34)+allowance,2.55,
-               (16.7 if outer else 14.54)+allowance)
+        waist=((22.43 if outer else 21.15)+allowance,2.55,
+               (16.42 if outer else 14.5)+allowance)
         if outer:
             # Extra depth at the back for the shoulder blades, less width
             # beside the forearm. Both are independent of the front opening.
-            width-=.75*gauss(h,124,12)*side**4
             skirt=max(0,97-h)
             # Leave space for the fingers at the sides of the trench.
             waist=(waist[0]+.103*skirt,waist[1],waist[2]+.146*skirt)
             # Keep the back dart and side seams clear of relaxed base layers.
-            room=(1.18 if F else .65)*sm(158,134,h)
-            width+=room;depth+=room
+            room=.48*sm(158,134,h)
+            depth+=room
+            # The back needs less ease than lapels or a shirt placket.
+            center+=.36*sm(153,129,h)
     width,center,depth=mix((width,center,depth),waist,fit)
     height=center+depth*sp(z,.96 if F else .91)
     if F:
@@ -457,6 +466,11 @@ def sleeve(piece,mat,dy,full,style,widen,band,ease,loose):
             radius=interp([(94,3.46),(101,3.93),(114,5.38),(124,5.88),(135,5.95),(147,6.7)],h)[0]
             if F:radius*=.823
             radius+=room+widen*.34
+            # Shape the sleeve from upper arm to cuff. Leave the wrist
+            # opening and short-sleeve turnback wide enough for exposed skin.
+            if full and not gi:
+                taper=.71 if tailored or style=='moto' else .49 if sporty else .58
+                radius-=taper*sm(99,111,h)
             if gi:
                 radius+=.5+1.55*sm(140,109,h)
                 x+=1.36*sm(136,110,h)
@@ -474,10 +488,10 @@ def sleeve(piece,mat,dy,full,style,widen,band,ease,loose):
                 waves+=(.99*gauss(d,-2.9,1.83)-.72*gauss(d,.0,1.04)+.68*gauss(d,1.97,1.37))*(.74-.26*sin(a+s))
                 waves-=.64*gauss(d+4*sin(a),4.46,.94)
                 waves+=.31*sin(4*a+.12*h)*gauss(h,115,11)
-                radius+=waves*(.52 if tailored else .74 if style=='simple' else .85 if style=='moto' else 1)*w
+                radius+=waves*(.43 if tailored else .6 if style=='simple' else .74 if style=='moto' else .88)*w
             else:
                 radius+=.33+.3*sin(6*a+.2*h)*sm(mid+4,end,h)
-                if widen>1:radius+=1.1
+                if widen>1:radius+=.59
             # A rolled wrist needs room for the heel of the hand.
             if full:radius+=.49*sm(107,97,h)
             else:radius+=.32
@@ -494,7 +508,7 @@ def sleeve(piece,mat,dy,full,style,widen,band,ease,loose):
             up=max(1.8,q[1]-mid)
             outer=max(0,sin(a))
             L=shaft(mid+up*.52,a,extra)
-            R=(q[0]+s*(2.45+outer*(6.85 if F else 8.36)+extra),q[1]-1.4+outer*.79,q[2]+cos(a)*(1.7+extra))
+            R=(q[0]+s*(1.96+outer*(6.63 if F else 8.07)+extra),q[1]-1.4+outer*.79,q[2]+cos(a)*(1.41+extra))
             if sin(a)<0:
                 R=mix(R,mix(p,q,.78),-sin(a))
             x,h,z=mix(mix(mix(p,L,t),mix(L,R,t),t),mix(mix(L,R,t),mix(R,q,t),t),t)
@@ -570,7 +584,7 @@ def lapel(obj,mat,s,outline,ease,loose,depth):
     obj.cord(mat,lambda t:pt(t,1),.16,26)
 def top(i):
     style=slots['Top'][i];ob=Piece('Top',i)
-    loose=[0,.21,.06,.01,.64,.07,.17,.135,.51,.38][i]
+    loose=[0,.17,.06,.01,.48,.07,.14,.11,.32,.23][i]
     hem=[0,105,109,109,100 if not F else 106,109,109,108,104,104][i]
     ease=1.15 if i in (4,8,9) else .54 if i==1 else 0
     def cut(a,t):return -(2.8 if i!=3 else 1.8)*max(0,cos(a))**6*t**10+.7*cos(3*a)*(1-t)**6
@@ -621,7 +635,7 @@ def cover(i):
     ob=Piece('Outer',i)
     long=i==4;crop=i==5;tail=i in (3,4,5)
     low=[0,105,109,90.5,70,114,106,100,91,96][i]
-    loose=.73 if i in [1,4,6,7,8,9] else .22 if i==2 else .12
+    loose=[0,.56,.16,.07,.39,.06,.68,.59,.42,.29][i]
     ease=3.25 if i in [1,4,6,7,8,9] else 2.86 if i==2 else 2.78
     mat='hide' if i==2 else 'wool'
     def gap(y):
@@ -679,16 +693,17 @@ def cover(i):
                 for p in (roll(.86,.83),collarleaf(.24,.83)):
                     ob.stud('zip',(p[0],p[1],p[2]+.25),.54)
             if i in [3,5] and s==1:
-                # Chest welt with a two-point linen square.
+                # Keep the welt inside the armhole on the narrower chest.
+                span=6.35 if F else 8.35
                 def welt(t,u):
-                    x=10.4+8.9*u
+                    x=10.4+span*u
                     h=139.7+u*1.4+t*1.52
                     return x,h,front(x,h,ease,loose)+.76+.17*sin(t*pi)
                 ob.grid('wool',4,16,welt)
                 ob.cord('lapel',lambda t:welt(1,t),.114,16)
                 if not crop:
                     def linen(t,u):
-                        x=10.9+7.75*u
+                        x=10.9+(span-1.1)*u
                         y=140.6+u*1.2+t*(1.62+1.54*(1-abs((u*2)%1-.5)*2))
                         return x,y,front(x,y,ease,loose)+.56
                     ob.grid('cream',6,18,linen)
@@ -835,6 +850,13 @@ def pants(i):
             if i==8:wide+=.81*sm(92,70,h)
             if i==9:wide+=4.84*sm(54,7,h)
             if i==7:wide+=1.82*sm(84,8,h)
+            # Reduce the bag at the knee on straight cuts. A flare still
+            # opens below the knee and the wide-leg and gi keep their sweep.
+            if i not in (5,6,7,10):
+                trim=1.13 if i in (1,2,8,9) else .9
+                wide-=trim*sm(18,39,h)*sm(91,73,h)*(.7+.3*gauss(h,55,16))
+            elif i==5:
+                wide-=.78*sm(89,70,h)
             # Bias folds follow the outside seam and the crease down the shin.
             cloth=.4 if i in (2,7) else .93
             ripple=(.19*sin(a*7+h*.073)+.14*cos(4*a-.085*h))
@@ -1045,7 +1067,9 @@ def gi():
     # Two passes of the belt, a wrapped square knot and flexible hanging ends.
     def band(t,a):
         h=109.4+5.12*t+1.22*(1-cos(a))+.39*sin(a)
-        return 22.87*sin(a),h,2.56+(16.48+.23*sin(pi*t))*cos(a)
+        # Cinch the upper edge along the same taper as the jacket beneath.
+        x,_,z=torso(h,a,1.21,.52)
+        return x+1.03*sin(a),h,z+(1.22+.23*sin(pi*t))*cos(a)
     jacket.ring('obi',9,band,96)
     for t in (.03,.13,.49,.84,.97):
         jacket.cord('obi edge',lambda u:band(t,2*pi*u),.19 if t==.49 else .11,96)
@@ -1117,6 +1141,10 @@ def bag(number,layer,rule,ease,loose):
     radius=3.84 if satchel else 4.24
     length=10 if satchel else 12.26
     cx=11 if satchel else 9
+    # The stiff crossbody webbing sits on the first quilted channel,
+    # below the inward curve at the ribs. Match the vest's side seam.
+    quilted=layer=='Quilted' and not satchel
+    anchor=5.15 if quilted else 7
     def pouch(t,a):
         u=sp(sin(a),.34)
         return direction*(cx+length*u),height+13*t+1.66*u,depth+radius*sp(cos(a),.36)-3.24*u
@@ -1124,7 +1152,7 @@ def bag(number,layer,rule,ease,loose):
         # Round the strap over the shoulder, then follow the front and
         # back panels. The front ends directly on the top seam of the bag.
         along=t*(2-t) if t<.05 else .0975+(t-.05)*.95
-        h=neck-1.34+(height+(7 if back else 12)-neck+1.34)*along
+        h=neck-1.34+(height+(anchor if back else 12)-neck+1.34)*along
         x=direction*(-12.61+((26.7 if back else 12.61+cx)*along)+width*(u-.5))
         r=torso(h,pi*.5,ease,loose)[0]
         a=math.asin(sp(max(-.985,min(.985,x/r)),1/.946))
@@ -1147,6 +1175,10 @@ def bag(number,layer,rule,ease,loose):
         a=start+(.72-start)*t
         y=p[1]+(u-.5)*width*sm(0,.18,t)
         x,_,z=torso(y,a,ease,loose)
+        if quilted:
+            # Keep the top edge on the same radius as the centre line
+            # where the webbing bridges the curved side of the baffle.
+            x=max(x,torso(p[1],a,ease,loose)[0])
         arc=direction*(x+padding*sin(a)),y,z+padding*cos(a)
         return mix(mix(p,arc,sm(0,.09,t)),q,sm(.72,1,t))
     ob.grid('bag',33,6,sling)
@@ -1207,7 +1239,7 @@ def accessories():
         ob.finish()
     for number in (1,2):
         bag(number,'Shirt','Outer == 0',.65,.19)
-        bag(number,'Quilted','Outer == 6',3.25,.73)
+        bag(number,'Quilted','Outer == 6',3.25,.68)
         bag(number,'Coat','Outer != 0 and Outer != 6',3.25,.73)
 
     ob=Piece('Neck',4)

@@ -118,6 +118,26 @@ for (const name of ZENITH_HEROES) {
     const positions = (m) => m.geometry.attributes.position.array;
     const changed = (m, before) => positions(m).some((x, i) => Math.abs(x - before[i]) > 0.0001);
     const skin = positions(face).slice(), fabric = positions(suit).slice(), waist = positions(belt).slice();
+    // The old packing grid collapsed roughly one in four brow/lash triangles.
+    // Count coincident corners on the displayed surface, including the fine tips.
+    const strands = mesh('Brows');
+    const xyz = positions(strands), idx = strands.geometry.index.array;
+    function coincident(a, b) {
+      return xyz[3 * a] === xyz[3 * b] && xyz[3 * a + 1] === xyz[3 * b + 1] && xyz[3 * a + 2] === xyz[3 * b + 2];
+    }
+    let collapsed = 0;
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+      if (coincident(a, b) || coincident(b, c) || coincident(c, a)) collapsed++;
+    }
+    assert.ok(collapsed < idx.length / 3 * 0.01, name + ' strand precision');
+    // The catchlight and iris maps share a projection centred on each eye.
+    const eyes = mesh('Iris'), uv = eyes.geometry.attributes.uv.array;
+    const pupils = new Set();
+    for (let i = 0; i < uv.length; i += 2) {
+      if (Math.hypot(uv[i] - 0.5, uv[i + 1] - 0.5) < 0.035) pupils.add(Math.sign(positions(eyes)[i / 2 * 3]));
+    }
+    assert.deepEqual(pupils, new Set([-1, 1]));
     const map = suit.material.map;
     const oldPaint = map.image.data.slice();
     assert.equal(Object.keys(hero.features).length, 21);

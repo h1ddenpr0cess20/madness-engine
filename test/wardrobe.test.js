@@ -31,6 +31,26 @@ for (const name of ZENITH_HEROES) {
     // Check the back of the waistband in pattern coordinates. More negative
     // Z is closer to the viewer from behind.
     const unit = hero.defaults.features.Height / 190;
+    // Shoot from inside the torso so an outer sleeve cannot enlarge the
+    // measured chest. The narrowest band sits above the trouser waistband.
+    const ray = new GFX.Raycaster();
+    hero.group.updateMatrixWorld(true);
+    function radius(slot, y) {
+      const origin = hero.group.children[0].localToWorld(new GFX.Vector3(0, y * unit, 3.4 * unit));
+      ray.set(origin, new GFX.Vector3(1, 0, 0));
+      const [hit] = ray.intersectObjects(active(slot + ' '), false);
+      assert.ok(hit, slot + ' panel at ' + y);
+      return hit.distance / unit;
+    }
+    for (const title of ['Boardwalk', 'Office', 'Evening suit', 'Moto', 'Transit', 'Gi']) {
+      hero.customize(hero.looks[title]);
+      const top = radius('Top', 122);
+      assert.ok(top < 0.84 * radius('Top', 143), title + ' shirt taper');
+      if (hero.design.Outer !== 'None') {
+        const coat = radius('Outer', 122);
+        assert.ok(coat > top && coat < 0.86 * radius('Outer', 143), title + ' layered waist');
+      }
+    }
     function waist(prefix) {
       let rear = Infinity;
       for (const m of active(prefix)) {

@@ -16,6 +16,7 @@ import numpy as np
 from runpy import run_path
 
 paint_waist = run_path(str(Path(__file__).with_name("zenith") / "waist.py"))["paint_waist"]
+portrait = run_path(str(Path(__file__).with_name("zenith") / "portrait.py"))
 
 kit, scenes = map(lambda s: Path(s).resolve(), sys.argv[sys.argv.index("--") + 1:])
 cuts = {"short01": "quiff", "short04": "crop", "bob01": "bob", "ponytail01": "ponytail"}
@@ -82,6 +83,9 @@ def capture(hero, path, style=None):
     objects = [o for o in scene.objects if o.parent == rig and o.type == "MESH"
                and o.data.shape_keys and (not style or o.name.startswith("Hair"))]
     unit = hero["height"] / 190
+    if not style:
+        body = next(o for o in objects if o.name.startswith("Anatomy"))
+        portrait["refine"](body, hero["sex"] == "female", unit)
     for obj in objects:
         paint_waist(obj, unit)
         for md in obj.modifiers:
@@ -119,7 +123,26 @@ def capture(hero, path, style=None):
                     group["cut"] = cuts[obj.name.split()[-1]]
                     hero["cut"] = group["cut"]
                 original = np.frombuffer(base64.b64decode(group["p"]), "<i2").reshape(-1, 3)
-                assert np.max(abs(original - positions[ids] * 10000)) < 1.2, (obj.name, material.name, abs(original - positions[ids] * 10000).max(), abs(original - positions[ids] * 10000).mean())
+                if group["swatch"] == "Skin":
+                    assert np.array_equal(uv, np.frombuffer(base64.b64decode(group["uv"]), "<u2").reshape(-1, 2))
+                    group.update(p=encode(np.rint(positions[ids] * 10000), "<i2"),
+                                 n=encode(np.rint(normals[ids] * 127), "i1"))
+                else:
+                    assert np.max(abs(original - positions[ids] * 10000)) < 1.2, obj.name
+                if obj.name.startswith(("Brows", "Lashes")):
+                    # A lash can be thinner than the body export's 0.1 mm grid.
+                    # Pack the strands about a common head origin at 0.01 mm.
+                    origin = [0, 1.78 * unit * 100, .15]
+                    local = np.rint((positions[ids] - origin) * 100000)
+                    assert np.max(abs(local)) < 32768
+                    group.update(origin=origin, p=encode(local, "<i2"))
+                if obj.name.startswith("Eyes"):
+                    center, height = portrait["eye_center"](hero["sex"] == "female")
+                    plane = positions[ids, :2] / unit
+                    plane[:, 0] -= np.sign(plane[:, 0]) * center
+                    plane[:, 1] -= height
+                    uv = np.clip(.5 + plane / 4, 0, 1)
+                    group.update(uv=encode(np.rint(uv * 65535), "<u2"), color="ffffff")
             group["shapes"] = {}
             records.append((obj, group, ids, positions[ids], normals[ids]))
 
@@ -146,6 +169,9 @@ def capture(hero, path, style=None):
                 group["shapes"][key] = [encode(hit, "<u2"), encode(delta[hit], "<i2"), encode(tilt[hit], "i1")]
         rig[key] = default
         rig.update_tag()
+    if not style:
+        bpy.context.view_layer.update()
+        portrait["bake_portrait"](hero, rig, body, unit)
 
 
 for sex in ("male", "female"):
@@ -157,9 +183,5 @@ for sex in ("male", "female"):
         if cut != actor["cut"]:
             capture(actor, scenes / (sex + code + ".blend"), code)
     actor["eyes"] = "bluegreen" if sex == "female" else "lightblue"
-    for iris in ("bluegreen", "brown", "lightblue"):
-        key = iris + "_eye.png"
-        if key not in actor["textures"]:
-            actor["textures"][key] = base64.b64encode((kit / "data" / key).read_bytes()).decode()
     with gzip.open(scenes / (sex + ".zen"), "wt", compresslevel=2) as stream:
         json.dump(actor, stream, separators=(",", ":"))

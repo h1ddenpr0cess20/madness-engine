@@ -30,7 +30,7 @@ async function load(name, source = loaders) {
   return new Response(stream).json();
 }
 
-async function imageMap(GFX, encoded, hair) {
+async function imageMap(GFX, encoded, hair, linear) {
   // The pose and geometry also work in a headless simulation without DOM images.
   if (typeof Image === 'undefined') return null;
   const image = new Image();
@@ -48,7 +48,7 @@ async function imageMap(GFX, encoded, hair) {
     ctx.putImageData(pixels, 0, 0);
   }
   const map = new GFX.Texture(source);
-  map.colorSpace = GFX.SRGBColorSpace;
+  if (!linear) map.colorSpace = GFX.SRGBColorSpace;
   map.needsUpdate = true;
   return map;
 }
@@ -84,11 +84,15 @@ const unpack = (data, Type, scale) => Float32Array.from(new Type(bytes(data).buf
 function part(GFX, data, suit, textures) {
   const geometry = new GFX.BufferGeometry();
   const rest = {
-    position: unpack(data.p, Int16Array, 10000),
+    position: unpack(data.p, Int16Array, data.origin ? 100000 : 10000),
     normal: unpack(data.n, Int8Array, 127),
     skinIndex: bytes(data.bones),
     skinWeight: unpack(data.weights, Uint8Array, 255),
   };
+  // Brow and lash strands are stored relative to the head at finer precision.
+  if (data.origin) {
+    for (let i = 0; i < rest.position.length; i++) rest.position[i] += data.origin[i % 3];
+  }
   const position = new GFX.BufferAttribute(rest.position.slice(), 3);
   const normal = new GFX.BufferAttribute(rest.normal.slice(), 3);
   geometry.setAttribute('position', position);
@@ -102,9 +106,18 @@ function part(GFX, data, suit, textures) {
   const material = new GFX.MeshStandardMaterial({
     name: data.material, color: pattern ? 0xffffff : parseInt(data.color, 16),
     metalness: Math.min(data.metalness, 0.57), roughness: data.roughness,
-    side: GFX.DoubleSide, alphaTest: /^(Iris|Groom)/.test(data.material) ? 0.38 : 0,
+    side: GFX.DoubleSide, alphaTest: data.material.startsWith('Groom') ? 0.38 : 0,
     map: pattern ? suit.map : textures[data.map] ?? null,
   });
+  if (data.swatch === 'Skin' && data.map) {
+    material.bumpMap = textures['pores.png'];
+    material.bumpScale = 0.0001;
+  }
+  if (data.material.startsWith('Iris') && textures['gleam.png']) {
+    material.emissiveMap = textures['gleam.png'];
+    material.emissive.set(0xf4f8ff);
+    material.emissiveIntensity = 1.4;
+  }
   const mesh = new GFX.Mesh(geometry, material);
   mesh.name = data.name;
   mesh.castShadow = mesh.receiveShadow = true;
@@ -222,7 +235,7 @@ export async function createZenithHero(GFX, options = {}) {
   const textures = {};
   const hairMaps = prepareHair(data.groups);
   await Promise.all(Object.entries(data.textures).map(async ([key, encoded]) => {
-    textures[key] = await imageMap(GFX, encoded, hairMaps.has(key));
+    textures[key] = await imageMap(GFX, encoded, hairMaps.has(key), key === 'pores.png' || key === 'gleam.png');
   }));
   const suit = knit(GFX, data.suit);
   const parts = data.groups.map((p) => part(GFX, p, suit, textures));

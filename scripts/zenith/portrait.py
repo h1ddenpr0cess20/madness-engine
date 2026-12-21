@@ -3,15 +3,57 @@ All masks are in rest space and follow the animated surface.
 """
 import bpy
 import numpy as np
-from math import pi
+
+
+def eye_center(female):
+    """Centre of the left iris in the 190 cm pattern space."""
+    return (3.295, 177.63) if female else (3.093, 178.94)
+
+
+def refine(body, female, unit):
+    """Sculpt the neutral face, keeping the artist's expression deltas intact."""
+    xyz = np.array([v.co[:] for v in body.data.vertices]) / unit
+    x, depth, y = xyz.T
+    a = abs(x)
+    lip = y - (170.92 if female else 171.75)
+    eye = y - eye_center(female)[1]
+
+    def ridge(v, center, width):
+        return np.exp(-((v - center) / width) ** 2)
+
+    # Paired philtrum columns taper into the peaks of the upper lip.
+    bow = ridge(a, .56 + .095 * lip, .26)
+    pad = ridge(a, 1.03, .6) * ridge(lip, -.94, .38)
+    smile = ridge(a, 2.48, .41) * ridge(lip, -.31, .43)
+    forward = (.099 * bow - .067 * ridge(a, 0, .26)) * ridge(lip, 1.05, .76)
+    forward += .066 * pad - .117 * smile
+    # Define the plane change at the nostril wing and the lower orbital rim.
+    forward -= .108 * ridge(a, 1.62, .29) * ridge(lip, 2.73, .64)
+    forward += .063 * ridge(a, 1.15, .39) * ridge(lip, 2.58, .44)
+    forward += (.105 * ridge(eye, -1.12, .38) - .068 * ridge(eye, -1.61, .28)) * ridge(a, 3.32, 1.25)
+    forward += .13 * ridge(a, 4.42, 1.46) * ridge(eye, -2.27, 1.12)
+    up = .087 * bow * ridge(lip, .62, .45) + .063 * smile
+    # Exclude the mouth lining and the rear of the skull.
+    mask = np.clip((-depth - 11.4) / 2.85, 0, 1)
+    delta = np.column_stack((np.zeros_like(up), -forward, up)) * (mask * unit)[:, None]
+    for key in body.data.shape_keys.key_blocks:
+        points = np.empty(xyz.size, 'f')
+        key.data.foreach_get('co', points)
+        points.reshape(-1, 3)[:] += delta
+        key.data.foreach_set('co', points)
+    basis = body.data.shape_keys.key_blocks[0]
+    basis.data.foreach_get('co', points)
+    body.data.vertices.foreach_set('co', points)
+    body.data.update()
+
+
 def portrait(rig,body,F,U,drive,swatch):
     def position(o):
         return np.array([[v.co.x,v.co.z,-v.co.y] for v in o.data.vertices])/U
     p=position(body)
     x,y,z=p.T;ax=abs(x)
-    h=177.63 if F else 178.94
+    eyeX,h=eye_center(F)
     lip=170.92 if F else 171.75
-    eyeX=3.295 if F else 3.093
     G=lambda v,w:np.exp(-(v/w)**2)
     def gate(a,b,v):
         t=np.clip((v-a)/(b-a),0,1)
@@ -56,7 +98,8 @@ def portrait(rig,body,F,U,drive,swatch):
     attribute(body,'Dermis',p)
     lx=(ax-2.68)
     curve=lip-.085*(ax/2.4)**2
-    lipshape=G(x,2.45)**.5*gate(3.03,2.2,ax)*G((y-curve),(.97 if F else .84)*np.maximum(.34,1.-.051*x*x))
+    upper=curve+.12*G(ax-.62,.34)-.1*G(ax,.3)
+    lipshape=G(x,2.45)**.5*gate(2.89,2.27,ax)*G(y-upper+.31,(1.02 if F else .96)*np.maximum(.31,1.-.07*x*x))
     attribute(body,'Vermilion',face*np.clip(lipshape*1.66,0,1))
     eye=G(ax-eyeX,1.77)*face
     socket=eye*(G(y-h-.64,.54)*.94+.64*G(y-h+.76,.39))
@@ -67,6 +110,7 @@ def portrait(rig,body,F,U,drive,swatch):
     jaw=gate(lip+1.86+.46*ax,lip-.46+.18*ax,y)*gate(166.,167.7,y)
     side=gate(3.7,6.,ax)*gate(h-1.,h-4.,y)*gate(5,8.6,z)*gate(165.1,168.8,y)
     attribute(body,'Follicles',np.clip(np.maximum(face*np.maximum(jaw,moustache),side)*(1-np.clip(lipshape*3,0,1)),0,1))
+    attribute(body,'Lip folds',np.column_stack((x*1.8,y*.38,z*.45)))
     # Group small shader operations into named rows in their respective materials.
     def begin(m):
         nonlocal tree,pbr
@@ -111,14 +155,14 @@ def portrait(rig,body,F,U,drive,swatch):
     begin(skin)
     base=pbr.inputs['Base Color'].links[0].from_socket
     coords=attr('Dermis',-1400,-750,True)
-    spot=scatter(coords,2.7,.022,.147,-1090,-925)
+    spot=scatter(coords,2.9,.045,.205,-1090,-925)
     noise=node('TexNoise','Pigment clusters',-1020,-550)
     plug(coords,noise.inputs['Vector']);noise.inputs['Scale'].default_value=1.17;noise.inputs['Detail'].default_value=3.8
     freckles=product(spot,ramp(noise.outputs[0],.418,.613,-715,-500),-403,-510)
     freckles=product(freckles,attr('Freckle zone',-527,-813),-201,-515)
     freckles=product(freckles,value('Freckles',-150,-770),42,-518)
-    stubble=scatter(coords,10.25,.036,.227,-1040,-1412)
-    shadow=op('ADD',.33,product(stubble,.94,-550,-1442),-325,-1442)
+    stubble=scatter(coords,8.45,.059,.299,-1040,-1412)
+    shadow=op('ADD',.39,product(stubble,1.02,-550,-1442),-325,-1442)
     shadow=product(shadow,attr('Follicles',-297,-1660),-113,-1442)
     shadow=product(shadow,value('Stubble',-65,-1660),125,-1452)
     c=tint(base,(1.,.53,.42,1),product(.38,attr('Malar',-132,1030),65,1030),275,600,'MULTIPLY')
@@ -128,13 +172,20 @@ def portrait(rig,body,F,U,drive,swatch):
     lipmask=attr('Vermilion',935,1215)
     intensity=product(value('Lip stain',969,996),lipmask,1223,1111)
     c=tint(c,pigment('Lip pigment',1328,1589),intensity,1586,585)
-    plug(c,pbr.inputs['Base Color'])
     micro=node('TexNoise','Pore scale',971,-163)
-    plug(coords,micro.inputs['Vector']);micro.inputs['Scale'].default_value=18;micro.inputs['Detail'].default_value=3.4
+    plug(coords,micro.inputs['Vector']);micro.inputs['Scale'].default_value=12;micro.inputs['Detail'].default_value=3.4
+    folds=node('TexNoise','Vertical lip creases',675,-1896)
+    plug(attr('Lip folds',411,-1896,True),folds.inputs['Vector'])
+    folds.inputs['Scale'].default_value=5.3
+    relief=tint(micro.outputs[0],folds.outputs[0],lipmask,1262,-504)
+    relief=tint(relief,(.92,.92,.92,1),product(stubble,shadow,1169,-1248),1502,-650)
+    grainTint=ramp(relief,.25,.75,1675,-250,.82,1.09)
+    c=tint(c,grainTint,.68,1935,583,'MULTIPLY')
+    plug(c,pbr.inputs['Base Color'])
     grain=node('Bump','Skin pores',2038,-525)
     grain.inputs['Distance'].default_value=.000086
     plug(value('Skin grain',1669,-589),grain.inputs['Strength'])
-    plug(micro.outputs[0],grain.inputs['Height']);plug(grain.outputs[0],pbr.inputs['Normal'])
+    plug(relief,grain.inputs['Height']);plug(grain.outputs[0],pbr.inputs['Normal'])
     rough=op('SUBTRACT',ramp(noise.outputs[0],.28,.72,1300,-30,.385,.554),product(.13,lipmask,1297,199),1748,165)
     plug(rough,pbr.inputs['Roughness'])
     pbr.inputs['Subsurface Weight'].default_value=.118;pbr.inputs['Subsurface Scale'].default_value=.00138
@@ -152,22 +203,106 @@ def portrait(rig,body,F,U,drive,swatch):
         q=node('VectorMath','Radial falloff',x,y);q.operation='DISTANCE'
         plug(uv,q.inputs[0]);plug(point,q.inputs[1]);return q.outputs['Value']
     radius=distance((0,0,0),-862,-200)
-    rim=ramp(radius,.582,.665,-554,-182,1.,0.)
-    dark=ramp(radius,.42,.61,-535,-486,.03,.84)
-    pupil=ramp(radius,.206,.239,-497,-819,1.,0.)
+    rim=ramp(radius,.603,.643,-554,-182,1.,0.)
+    dark=ramp(radius,.493,.595,-535,-486,.01,.94)
+    pupil=ramp(radius,.239,.264,-497,-819,1.,0.)
     fibers=node('TexNoise','Iris filaments',-112,-450)
     norm=node('VectorMath','Ray direction',-437,-1090);norm.operation='NORMALIZE';plug(uv,norm.inputs[0])
     plug(norm.outputs[0],fibers.inputs['Vector']);fibers.inputs['Scale'].default_value=20
     fibers.inputs['Detail'].default_value=3
-    iris=tint(pigment('Iris pigment',177,715),(.29,.31,.34,1),ramp(fibers.outputs[0],.26,.73,148,-280),441,521,'MULTIPLY')
+    iris=tint(pigment('Iris pigment',177,715),(.105,.135,.16,1),ramp(fibers.outputs[0],.34,.67,148,-280),441,521,'MULTIPLY')
+    amber=ramp(radius,.263,.42,-118,306,.56,0.)
+    iris=tint(iris,(.37,.19,.055,1),product(amber,fibers.outputs[0],263,269),507,865)
     iris=tint(iris,(.007,.009,.014,1),dark,720,500)
     iris=tint(iris,(.002,.002,.004,1),pupil,978,515)
-    c=tint(pbr.inputs['Base Color'].links[0].from_socket,iris,rim,1248,544)
+    # Control the sclera falloff separately from the iris. The upper lid
+    # casts a narrow shadow across the top of the visible eye.
+    axis=node('SeparateXYZ','Lid height',-523,969);plug(uv,axis.inputs[0])
+    white=tint((.79,.76,.7,1),(.41,.27,.24,1),ramp(radius,.71,1.46,-87,1134),599,1295)
+    c=tint(white,iris,rim,1248,544)
+    c=tint(c,(.39,.32,.37,1),ramp(axis.outputs[1],.08,.55,885,1133),1477,504,'MULTIPLY')
     plug(c,pbr.inputs['Base Color'])
-    main=ramp(distance((-.19,.145,0),180,-901),.053,.091,541,-930,1,0)
+    main=ramp(distance((-.194,.145,0),180,-901),.061,.108,541,-930,1,0)
     second=ramp(distance((.26,-.111,0),175,-1321),.026,.059,545,-1356,.55,0)
     glints=product(op('ADD',main,second,921,-885),value('Eye gleam',1094,-1140),1435,-970)
     pbr.inputs['Emission Color'].default_value=(.95,.96,1,1)
     plug(product(glints,2.25,1682,-884),pbr.inputs['Emission Strength'])
     pbr.inputs['Coat Weight'].default_value=.62;pbr.inputs['Coat Roughness'].default_value=.093
     pbr.inputs['Specular IOR Level'].default_value=.25
+    return c,glints,relief
+
+
+def bake_portrait(actor, rig, body, unit):
+    """Use Cycles to bake the Blender portrait on its own rest UVs."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    import base64
+
+    def linear(hex_color):
+        return [((int(hex_color[i:i+2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (0, 2, 4)]
+
+    female = actor["sex"] == "female"
+    skin = next(m for m in body.data.materials if m.name.startswith("Skin"))
+    # Leave the player's skin dye out of the bake. It is applied once at draw time.
+    tree = skin.node_tree
+    shader = tree.nodes['Principled BSDF']
+    tree.links.new(tree.nodes['Image Texture'].outputs[0], shader.inputs['Base Color'])
+    # Material inputs already hold the portrait defaults. No live drivers in a still bake.
+    color, gleam, relief = portrait(rig, body, female, unit, lambda *args, **kw: None, linear)
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 1
+    scene.cycles.bake_type = 'EMIT'
+    scene.render.bake.use_selected_to_active = False
+    scene.render.bake.margin = 12
+    scene.render.bake.margin_type = 'EXTEND'
+
+    def bake(obj, mat, source, key, size, data=False):
+        bpy.ops.object.select_all(action='DESELECT')
+        obj.hide_render = False
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        tree = mat.node_tree
+        emission = tree.nodes.new('ShaderNodeEmission')
+        tree.links.new(source, emission.inputs['Color'])
+        tree.links.new(emission.outputs[0], tree.nodes['Material Output'].inputs['Surface'])
+        target = tree.nodes.new('ShaderNodeTexImage')
+        image = bpy.data.images.new(key, size, size, alpha=False, is_data=data)
+        target.image = image
+        tree.nodes.active = target
+        bpy.context.view_layer.update()
+        print('Cycles', key, size, flush=True)
+        if 'FINISHED' not in bpy.ops.object.bake(type='EMIT'):
+            raise RuntimeError(key)
+        with TemporaryDirectory() as temp:
+            image.filepath_raw = str(Path(temp) / key)
+            image.file_format = 'PNG'
+            image.save()
+            actor['textures'][key] = base64.b64encode(Path(image.filepath_raw).read_bytes()).decode()
+        tree.nodes.remove(target)
+        tree.nodes.remove(emission)
+        bpy.data.images.remove(image)
+
+    # Include the skin under sleeves and the civilian neckline in the same atlas.
+    body.data.materials.clear()
+    body.data.materials.append(skin)
+    body.data.polygons.foreach_set('material_index', np.zeros(len(body.data.polygons), 'i'))
+    skin_map = next(g['map'] for g in actor['groups'] if g['swatch'] == 'Skin')
+    bake(body, skin, shader.inputs['Base Color'].links[0].from_socket, skin_map, 3072)
+    bake(body, skin, relief, 'pores.png', 2048, data=True)
+
+    # Both corneas share the same planar projection in their own eye space.
+    # Bake a flat swatch so overlapping eye shells cannot overwrite one another.
+    bpy.ops.mesh.primitive_plane_add(size=2, calc_uvs=True)
+    card = bpy.context.object
+    plane = card.data.attributes.new('Iris plane', 'FLOAT_VECTOR', 'POINT')
+    for item, vertex in zip(plane.data, card.data.vertices):
+        item.vector = vertex.co * 2
+    eye = next(o for o in rig.children if o.name.startswith('Eyes '))
+    iris = eye.data.materials[0]
+    card.data.materials.append(iris)
+    pigment = next(n for n in iris.node_tree.nodes if n.label == 'Iris pigment')
+    for key, rgb in [('lightblue', '6098BD'), ('bluegreen', '50A694'), ('brown', '985A34')]:
+        pigment.outputs[0].default_value = (*linear(rgb), 1.)
+        bake(card, iris, color, key + '_eye.png', 512)
+    bake(card, iris, gleam, 'gleam.png', 512, data=True)

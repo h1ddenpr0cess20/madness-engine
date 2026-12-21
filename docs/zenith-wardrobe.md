@@ -37,7 +37,15 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/export_wardrobe.py 
 node --test test/zenith.test.js test/wardrobe.test.js test/zenith-live.test.js
 ```
 
-The engine uses its standard material shader with the exported colors, roughness, texture references and metalness. Blender's procedural fabric grain, pinstripes, portrait shaders and studio lighting remain in the authoring scenes. The two optional modules are about 36 MB each before HTTP compression. Games using the original default configuration load just the base hero. The viewer loads both the chosen character and that character's clothing pack.
+Both the suit and civilian faces use the same Cycles portrait bake. The 3072 px
+skin atlas includes the default complexion, lip tint, freckles and beard shadow.
+A 2048 px linear height map adds skin grain and lip creases. The three iris
+maps and a separate catchlight mask use the same coordinates on each eye.
+Skin dye, eye color, expressions and face shape remain adjustable in the engine.
+To change the baked complexion, edit the defaults in `scripts/zenith/portrait.py`
+and rebuild the base modules before exporting the wardrobe.
+
+The engine uses its standard material shader with the exported colors, roughness, texture references and metalness. Blender's procedural fabric grain, pinstripes and studio lighting remain in the authoring scenes. The two optional modules are about 36 MB each before HTTP compression. Games using the original default configuration load just the base hero. The viewer loads both the chosen character and that character's clothing pack.
 
 ## Build editable Blender scenes
 

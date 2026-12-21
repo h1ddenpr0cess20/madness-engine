@@ -6,7 +6,7 @@
     python3 scripts/bake-zenith.py SCENES
 
 Run zenith-morphs.py first to fit hair and capture shape keys. Each .zen contains
-the rest mesh, rig, skin weights, material swatches, four PNG textures and
+the rest mesh, rig, skin weights, material swatches, baked textures and
 32 clips sampled at 30 fps. See docs/people.md for the source credits.
 """
 import base64
@@ -26,11 +26,12 @@ def encode(data):
     return base64.b64encode(data).decode("ascii")
 
 
-def webp(png):
+def webp(png, portrait):
     with Image.open(io.BytesIO(base64.b64decode(png))) as image:
-        image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+        if not portrait:
+            image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
         stream = io.BytesIO()
-        image.save(stream, "WEBP", quality=91, method=6)
+        image.save(stream, "WEBP", quality=95 if portrait else 91, method=5 if portrait else 6)
         return encode(stream.getvalue())
 
 
@@ -137,7 +138,9 @@ def bake(path):
     if hero["sex"] == "male":
         fit_mantle(hero["groups"])
     hero["groups"] = list(batches(hero["groups"]))
-    hero["textures"] = {key: webp(data) for key, data in hero["textures"].items()}
+    skin = next(p["map"] for p in hero["groups"] if p["swatch"] == "Skin")
+    hero["textures"] = {key: webp(data, key in (skin, "pores.png", "gleam.png") or key.endswith("_eye.png"))
+                        for key, data in hero["textures"].items()}
     hero["suit"] = suit(hero["sex"] == "female")
     raw = json.dumps(hero, separators=(",", ":")).encode()
     data = encode(gzip.compress(raw, compresslevel=6, mtime=0))
