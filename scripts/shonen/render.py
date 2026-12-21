@@ -2,12 +2,16 @@
 Beauty renders of the shonen figure, as he would be shown off: lit in a studio against a dark backdrop, in one of
 two looks.
 
-    python render.py <work dir> [--file head.blend] [--look toon|soft] [--view hero|front|side|back|face] [--size 1080]
-                                [--samples 48] [--out name.png]
+    python render.py <work dir> [--file head.blend] [--look toon|soft|pencil] [--view hero|front|side|back|face]
+                                [--size 1080] [--samples 48] [--seed 7] [--mono] [--save name.blend]
+                                [--out name.png]
 
 `toon` is the anime look he is made for: flat light and shadow in two tones with a soft edge, a rim of light, dark
 ink lines round him (an inverted hull: a shell of him pushed out a little, its insides showing). `soft` is a gentle
-studio look in Eevee's full shading, for judging the form.
+studio look in Eevee's full shading, for judging the form. `pencil` is a sketch of him in Grease Pencil on paper:
+loose graphite lines gone over more than once, a wash of color, the shadows hatched (pencil.py); `--seed` draws it
+differently, `--mono` draws it in black and white, and `--save` keeps the scene with the drawing in it, its strokes
+there to redraw by hand.
 
 The objects are dressed by name: body (skin), eyeL/eyeR (a painted iris), lash*/brow* (ink), teeth, tongue, hair, and
 garments by their 'garment' property (gi, pants, belt, wraps and boot materials).
@@ -239,15 +243,19 @@ def outline_material():
     return mat
 
 
-def dress(look):
+def dress(look, aspect=0.8, mono=False):
     """Each object its material, by its name or its 'garment' property."""
-    make = toon_material if look == 'toon' else soft_material
     mats = {}
 
     def get(key, **kw):
         if key not in mats:
             lit, shade = PALETTE[key]
-            if look == 'toon':
+            if look == 'pencil':
+                import pencil
+                th = 0.36 if key in ('gi', 'pants') else 0.30
+                mats[key] = pencil.wash_material(key, lit, shade, threshold=th, aspect=aspect, mono=mono,
+                                                 skin=key == 'skin')
+            elif look == 'toon':
                 mats[key] = toon_material(key, lit, shade, **{k: v for k, v in kw.items() if k in ('rim', 'gloss', 'threshold')})
             else:
                 mats[key] = soft_material(key, lit, shade, **{k: v for k, v in kw.items() if k in ('rough', 'sss', 'sheen')})
@@ -256,8 +264,14 @@ def dress(look):
     def paint(nt):
         return iris_nodes(nt, flip='hair glints' in bpy.data.objects)
 
-    eye = (toon_material('eye', (1, 1, 1), (1, 1, 1), rim=0, threshold=0.2, color_node=paint) if look == 'toon'
-           else soft_material('eye', (1, 1, 1), (1, 1, 1), rough=0.08, color_node=paint))
+    if look == 'pencil':
+        import pencil
+        eye = pencil.wash_material('eye', (1, 1, 1), (1, 1, 1), threshold=0.2, aspect=aspect, color_node=paint,
+                                   mono=mono)
+    elif look == 'toon':
+        eye = toon_material('eye', (1, 1, 1), (1, 1, 1), rim=0, threshold=0.2, color_node=paint)
+    else:
+        eye = soft_material('eye', (1, 1, 1), (1, 1, 1), rough=0.08, color_node=paint)
     out = {}
     for ob in bpy.data.objects:
         if ob.type != 'MESH' or ob.name == 'backdrop':
@@ -283,7 +297,8 @@ def dress(look):
             continue
         ob.data.materials.clear()
         ob.data.materials.append(m)
-        if look == 'toon' and not n.startswith('hair') and g in (None, 'skin', 'ink', 'umber', 'light', 'eye'):
+        flat = look in ('toon', 'pencil')
+        if flat and not n.startswith('hair') and g in (None, 'skin', 'ink', 'umber', 'light', 'eye'):
             # Anime skin is not shadowed by its own features (no nose's shadow across the cheek, no speckle where
             # the skin shades itself): the cel ramp over its normals shades it. Hair and clothes still cast theirs.
             ob.visible_shadow = False
@@ -310,8 +325,9 @@ def ink(objects, width=0.0011):
         sol.use_quality_normals = True
 
 
-def studio(look):
-    """A curved backdrop, dark navy fading lighter to the floor, a key, a fill and two rims."""
+def studio(look, aspect=0.8):
+    """A curved backdrop, dark navy fading lighter to the floor, a key, a fill and two rims (for the pencil, a sheet
+    of paper, and the key alone)."""
     scene = bpy.context.scene
     # The backdrop: a floor that sweeps up behind him.
     import bmesh
@@ -338,7 +354,10 @@ def studio(look):
     mat = bpy.data.materials.new('backdrop')
     nt, out = node_tree(mat)
     N, L = nt.nodes, nt.links
-    if look == 'toon':
+    if look == 'pencil':
+        import pencil
+        mat = pencil.paper_material(aspect)
+    elif look == 'toon':
         diff = N.new('ShaderNodeBsdfDiffuse')
         to_rgb = N.new('ShaderNodeShaderToRGB')
         L.new(diff.outputs[0], to_rgb.inputs[0])
@@ -411,9 +430,12 @@ def studio(look):
         ob.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
 
     # (Blender's frame: x his left, -y in front of him, z up.)
-    key = light('key', 'SUN', 4.2 if look == 'toon' else 3.4, (1.0, 0.95, 0.88), size=math.radians(1 if look == 'toon' else 8))
+    flat = look in ('toon', 'pencil')
+    key = light('key', 'SUN', 4.2 if flat else 3.4, (1.0, 0.95, 0.88), size=math.radians(1 if flat else 8))
     key.rotation_euler = (math.radians(50), 0, math.radians(-35))
-    if look == 'toon':
+    if look == 'pencil':
+        pass
+    elif look == 'toon':
         # Under a sun the cel ramp alone shades him; the world only lifts the shadows a touch.
         rim1 = light('rim', 'SPOT', 900, (0.55, 0.70, 1.0), loc=(1.6, 2.2, 2.4), size=0.3, spot=math.radians(40))
         aim(rim1, (0, 0, 1.0))
@@ -490,33 +512,53 @@ def turn_studio(azimuth):
     (a view from behind shows his back against the backdrop, the key over the camera's shoulder)."""
     from mathutils import Matrix
     turn = Matrix.Rotation(math.radians(azimuth), 4, 'Z')
+    # (Their matrices brought up to date first: a light just placed still has the one it was made with, and turning
+    # that would undo its aim.)
+    bpy.context.view_layer.update()
     for ob in bpy.data.objects:
         if ob.type == 'LIGHT' or ob.name == 'backdrop':
             ob.matrix_world = turn @ ob.matrix_world
+
+
+def stage(look, view, size, seed=7, mono=False):
+    """The open scene set for a beauty render: dressed, lit, framed (and, for the pencil, drawn: in black and white
+    if `mono`)."""
+    for ob in list(bpy.data.objects):
+        if ob.type in ('CAMERA', 'LIGHT'):
+            bpy.data.objects.remove(ob)
+    camera(view, size)
+    scene = bpy.context.scene
+    aspect = scene.render.resolution_x / scene.render.resolution_y
+    objects = dress(look, aspect, mono)
+    if look == 'toon':
+        ink(objects, width=0.0011 if view == 'face' or view.startswith('head') else 0.0016)
+    studio(look, aspect)
+    turn_studio(VIEWS[view][0])
+    if look == 'pencil':
+        import pencil
+        bpy.context.view_layer.update()
+        pencil.draw(scene, list(objects.values()) + [bpy.data.objects['backdrop']], scene.camera,
+                    bpy.data.objects['key'], scene.render.resolution_x, scene.render.resolution_y, seed=seed, mono=mono)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('work')
     ap.add_argument('--file', default='head.blend')
-    ap.add_argument('--look', default='toon', choices=['toon', 'soft'])
+    ap.add_argument('--look', default='toon', choices=['toon', 'soft', 'pencil'])
     ap.add_argument('--view', default='hero', choices=list(VIEWS))
     ap.add_argument('--size', type=int, default=1080)
     ap.add_argument('--samples', type=int, default=48)
+    ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--mono', action='store_true')
+    ap.add_argument('--save')
     ap.add_argument('--out')
     a = ap.parse_args(sys.argv[1:])
     bpy.ops.wm.open_mainfile(filepath=os.path.join(a.work, a.file))
-    for ob in list(bpy.data.objects):
-        if ob.type in ('CAMERA', 'LIGHT'):
-            bpy.data.objects.remove(ob)
-    objects = dress(a.look)
-    if a.look == 'toon':
-        ink(objects, width=0.0011 if a.view == 'face' or a.view.startswith('head') else 0.0016)
-    studio(a.look)
-    camera(a.view, a.size)
-    turn_studio(VIEWS[a.view][0])
+    stage(a.look, a.view, a.size, a.seed, a.mono)
     scene = bpy.context.scene
-    scene.render.engine = 'BLENDER_EEVEE'
+    engines = scene.render.bl_rna.properties['engine'].enum_items.keys()
+    scene.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in engines else 'BLENDER_EEVEE_NEXT'  # (4.2 and 4.3)
     ee = scene.eevee
     ee.taa_render_samples = a.samples
     if hasattr(ee, 'use_shadows'):
@@ -524,9 +566,12 @@ def main():
     if hasattr(ee, 'shadow_resolution_scale'):
         ee.shadow_resolution_scale = 1.0
     scene.render.film_transparent = False
-    scene.view_settings.view_transform = 'Standard' if a.look == 'toon' else 'AgX'
-    scene.view_settings.look = 'None' if a.look == 'toon' else 'AgX - Medium High Contrast'
-    scene.render.filepath = os.path.join(a.work, a.out or f'beauty-{a.look}-{a.view}.png')
+    flat = a.look in ('toon', 'pencil')
+    scene.view_settings.view_transform = 'Standard' if flat else 'AgX'
+    scene.view_settings.look = 'None' if flat else 'AgX - Medium High Contrast'
+    if a.save:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.work, a.save))
+    scene.render.filepath = os.path.join(a.work, a.out or f'beauty-{a.look}{"-mono" if a.mono else ""}-{a.view}.png')
     bpy.ops.render.render(write_still=True)
     print('render:', scene.render.filepath)
 

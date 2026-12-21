@@ -199,6 +199,30 @@ locks, cap and glints. `uniform.py` defines the jacket, sash, embroidery, trouse
 `export.py` packs the positions and indices at 16 bits, normals and weights at 8 bits and the face keys as
 signed 16-bit displacements. Each key is stored only on the parts it changes.
 
+#### The Grease Pencil sketch
+
+`render.py --look pencil` draws him as a loose pencil sketch in Grease Pencil, on paper:
+
+```sh
+python scripts/shonen/render.py work/shonen --file posed.blend --look pencil
+python scripts/shonen/render.py work/shonen --file posed.blend --look pencil --mono --save sketch.blend
+```
+
+Line Art finds his lines: the outer silhouette, and each form's contour, creases, material borders and
+intersections. `pencil.py` then redraws every line by hand. It breaks lines at their corners and into short
+strokes, draws each one in two to four offset, wavering passes that overshoot their ends, and gives each stroke
+pressure that tapers off at the end. The shadows the key light casts, and the forms turned away from it, get short
+parallel hatching strokes, found by casting rays from the camera. The deepest shadows are cross-hatched. His skin
+is hatched lightly and in one direction only. The strokes carry a graphite grain, and the color is a wash with the
+paper's grain showing through. `--mono` draws him in black and white: graphite lines and a gray wash set by each
+color's lightness. `--seed` draws him differently.
+
+The strokes are real Grease Pencil strokes, baked, on the layers `silhouette`, `hair`, `skin`, `cloth` and
+`hatching` (which multiplies). `--save` writes the scene with the drawing in it, ready to redraw by hand.
+`python scripts/shonen/pencil.py work/shonen [--mono]` only builds the drawing and saves `pencil.blend`.
+Blender 4.2 and 4.3 name Eevee `BLENDER_EEVEE_NEXT`, and the script picks whichever name is present. Rendering
+without a display needs an EGL library (Mesa's, with `EGL_PLATFORM=surfaceless`).
+
 To redo the underlying sculpt and the hand rig, run the original high-resolution stages in order with the
 same working directory. `sculpt.py` creates the figure, `features.py` adds the initial face and hair, `sew.py`
 and `trim.py` fit the pattern study, and `rig.py` generates the skeleton and bone heat weights. Then run
