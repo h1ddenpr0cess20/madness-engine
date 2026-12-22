@@ -87,7 +87,7 @@ The README describes the project and its main parts. Practical guides, API refer
 - **[Adding an existing game to the engine](docs/dropping-in.md)** — Integration and migration process.
 - **[People and characters](docs/people.md)** — Human models, clothing, animation and the [Solan and Vesper action heroes](docs/people.md#zenith-heroes).
 - **[Weapons](docs/weapons.md)** — Weapon assets and their construction.
-- **[Instruments](docs/instruments.md)** — The Claudecaster guitar, which people can wear and play.
+- **[Instruments](docs/instruments.md)** — A guitar, a bass, a drum kit and a microphone, which people can wear, sit at, play and sing into.
 - **[Venue systems](docs/venue.md)** — Venue components and setup.
 
 See the **[docs directory](docs/)** for the other subject-specific notes.

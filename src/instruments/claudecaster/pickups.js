@@ -1,6 +1,6 @@
 import { BRIDGE_SLANT, GUARD_TOP, PICKUP_AT, stringX, stringZ } from './layout.js';
-import { screw } from './hardware.js';
-import { placed, roundedRect, Solid, steps } from './shape.js';
+import { screw } from '../fittings.js';
+import { placed, roundedRect, Solid, steps } from '../shape.js';
 
 /**
  * The pickups that fit the Claudecaster's scratchplate, by kind, each at its real size (`length` across the strings, `width`

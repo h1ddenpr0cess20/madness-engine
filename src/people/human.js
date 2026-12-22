@@ -10,7 +10,7 @@ import { zoneOf } from './human/body.js';
 import { BONES as BAKED_BONES } from './human/data/base.js';
 import { DEFAULT_OUTFIT, GARMENTS, GARMENTS_FEMALE, garmentsFor, OUTFIT_HANGS, TAIL_GARMENTS } from './human/outfits.js';
 import { humanTextures } from './human/textures.js';
-import { CLIPS, moveHuman } from './human/motion.js';
+import { CLIPS, moveHuman, TEMPO } from './human/motion.js';
 import { BLADE_MOVES, fightHands, MOVES, stanceTakesBoth } from './human/martial.js';
 import { BUILDS, checkFeatures, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES } from './human/features.js';
 import { BEARDS, BROWS, buildBeard, buildBrows, buildHair, hairTexture, HAIRSTYLES } from './human/hair.js';
@@ -18,7 +18,7 @@ import { armDepth, bladeDepth, clearArms, measure } from './human/clearance.js';
 import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, handFrame, norm as normV, reach, sub as subV, turn as turnBy } from './human/carry.js';
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
-import { createSling, isInstrument } from './sling.js';
+import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 
 /**
  * A human, at real size (1.76 m, one world unit a meter, as the weapons
@@ -730,6 +730,21 @@ export function speech(time, { amount = 1, loud = 0 } = {}) {
   return out;
 }
 
+/** What is sung in a line of four bars: each note's beat, how long it is held, and its sound (one of SOUNDS). */
+const SUNG = [[0, 1, 0], [1, 0.5, 3], [1.5, 0.5, 1], [2, 1.6, 2], [4, 0.5, 3], [4.5, 1, 0], [5.5, 0.5, 1], [6, 1.7, 0], [8, 1, 1], [9, 0.5, 0], [9.5, 0.5, 3], [10, 1.5, 2], [12, 3.2, 0]];
+/** Singing at `time`, on the beat that `play` keeps: vowels held as long as their notes, a breath between phrases, wide open on the long ones. */
+export function singing(time) {
+  const beat = (((time * TEMPO) % 16) + 16) % 16, out = { jaw: 0, wide: 0, pucker: 0, lipUp: 0, lipDown: 0, brows: 0 };
+  for (const [at, long, sound] of SUNG) {
+    const into = beat - at, on = ease01(into / 0.14) * ease01((long - into) / 0.16);
+    if (into <= 0 || on <= 0) continue;
+    const held = ease01((long - 0.9) / 0.8), shake = held * ease01((into - 0.6) / 0.6) * Math.sin(time * 36) * 0.03;
+    for (const [key, v] of Object.entries(SOUNDS[sound])) out[key] += v * on * (key === 'jaw' ? 1.25 + 0.55 * held : 0.9);
+    out.jaw += shake * on; out.lipUp += 0.18 * held * on; out.brows += 0.55 * held * on;
+  }
+  return out;
+}
+
 /** A sustained shout at `time`: the mouth wide and squared, shaking with it, in breaths. */
 export function yelling(time) {
   const cycle = 2.2, into = ((time % cycle) + cycle) % cycle;
@@ -1030,7 +1045,7 @@ export function createHuman(GFX, options = {}) {
 
   function wear(nameOrGarment, garment = null) {
     if (isInstrument(nameOrGarment)) {
-      sling.put(nameOrGarment);
+      music.put(nameOrGarment);
       if (last) pose(last);
       return api;
     }
@@ -1071,8 +1086,8 @@ export function createHuman(GFX, options = {}) {
   }
 
   function remove(name) {
-    if (sling.is(name)) {
-      sling.take();
+    if (music.is(name)) {
+      music.take();
       if (last) pose(last);
       return api;
     }
@@ -1424,8 +1439,8 @@ export function createHuman(GFX, options = {}) {
 
   /** The pose a crossfade starts from: every bone's turn, move and scale. */
   const fromPose = new Float64Array(skeleton.pose.length * 9);
-  const sling = createSling(GFX, {
-    skeleton, parent: group,
+  const music = createMusic(GFX, {
+    skeleton, root: group, parent: group,
     surfaces: () => [body, ...[...worn.values()].map((w) => w.mesh)].filter((m) => m.mesh.visible).map((m) => ({ ...m.data, index: m.geometry.index.array, posed: m.position.array })),
   });
 
@@ -1440,7 +1455,7 @@ export function createHuman(GFX, options = {}) {
   function freeze() {
     skeleton.pose.forEach((p, b) => { frozen.pose.set(p.rot, b * 9); frozen.pose.set(p.move, b * 9 + 3); frozen.pose.set(p.scale, b * 9 + 6); });
     frozen.grip = lastGrip;
-    sling.freeze();
+    music.freeze();
   }
 
   /**
@@ -1838,12 +1853,13 @@ export function createHuman(GFX, options = {}) {
         // Waving, the waving hand is open, its fingers a little apart.
         : state.clip === 'wave' && S === (state.hand ?? (held.R ? 'L' : 'R')) && want === 'relaxed' ? HAND_POSES.open
         // Running, a hand that was left easy closes loosely.
-        : (state.clip === 'run' || state.clip === 'play') && want === 'relaxed' ? HAND_POSES.loose
+        : ['run', 'play', 'sing'].includes(state.clip) && want === 'relaxed' ? HAND_POSES.loose
         : typeof want === 'object' ? want : HAND_POSES[want] ?? HAND_POSES.relaxed;
       poseHand(skeleton, S, shape, held[S] || how ? 1 : hands[S].amount, HAND_AXES[sex]);
     }
     // Speech, when he is talking (or shouting) and his face has not been told otherwise.
     const said = state.clip === 'yell' ? yelling(state.time ?? 0)
+      : state.clip === 'sing' ? singing(state.time ?? 0)
       : state.clip === 'talk' || state.speaking ? speech(state.time ?? 0, { amount: state.talk ?? 1, loud: state.yell ? 1 : state.loud ?? 0 })
       : null;
     // Reading, the eyes are down on the page.
@@ -1876,7 +1892,7 @@ export function createHuman(GFX, options = {}) {
     // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
     for (const S of ['L', 'R']) if (held[S]?.how === 'grip' && !(grip && S === holder)) clearBlade(S);
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
-    if (!options.motionOnly) sling.pose({ ...state, dance: state.dance ?? style.dance }, held);
+    if (!options.motionOnly) music.pose({ ...state, dance: state.dance ?? style.dance }, held);
     // Retargeting clients need the solved skeleton and held transforms only.
     if (options.motionOnly) {
       placeHeld();
@@ -1900,7 +1916,7 @@ export function createHuman(GFX, options = {}) {
     relaxStretch(body);
     for (const { mesh } of worn.values()) relaxStretch(mesh);
     wrapBelt(worn, skeleton, shape?.scale ?? 1);
-    sling.lay();
+    music.lay();
     for (const kind of ['hair', 'beard', 'brows']) {
       if (!groomed[kind] || groomed[kind].rigid) continue;
       const m = groomed[kind].mesh;
@@ -2285,13 +2301,41 @@ export function createHuman(GFX, options = {}) {
     get outfit() { return [...worn.keys()]; },
     garment: (name) => worn.get(name)?.mesh.mesh ?? null,
     /** The instrument worn on a strap, or null. */
-    get instrument() { return sling.thing; },
+    get instrument() { return music.thing; },
     wear,
     remove,
     /** Puts on an instrument (from instruments/), on its strap, his hands on it: as `wear` does, by the name every figure has it. */
     putOn(thing) {
       if (!isInstrument(thing)) throw new Error('human: putOn takes an instrument (from madness-engine/instruments)');
       return wear(thing);
+    },
+    /** The drum kit he is sitting at, or null. */
+    get kit() { return music.kit; },
+    /** Sits him down at a drum kit (from instruments/): on its throne, a stick in each hand. He stays on it, wherever it is moved, until he gets up. */
+    sitAt(kit) {
+      if (!isDrumKit(kit)) throw new Error('human: sitAt takes a drum kit (from madness-engine/instruments)');
+      music.sit(kit, () => { if (last) pose(last); });
+      if (last) pose(last);
+      return api;
+    },
+    /** Gets him up from it, back to where he was. */
+    getUp() {
+      if (music.up() && last) pose(last);
+      return api;
+    },
+    /** The microphone he sings into, or null. */
+    get microphone() { return music.microphone; },
+    /** Takes a loose microphone (from instruments/) in his `hand`, or steps up to one on a stand, which is set to his mouth. `sing` sings into it. */
+    singAt(mic, { hand } = {}) {
+      if (!isMicrophone(mic)) throw new Error('human: singAt takes a microphone (from madness-engine/instruments)');
+      music.sing(mic, { hand, left: () => { if (last) pose(last); } });
+      if (last) pose(last);
+      return api;
+    },
+    /** Puts it down, or steps away from it, back to where he was. */
+    leaveMic() {
+      if (music.hush() && last) pose(last);
+      return api;
     },
     /** Puts on exactly these (by name), taking off the rest. */
     dress(names) {

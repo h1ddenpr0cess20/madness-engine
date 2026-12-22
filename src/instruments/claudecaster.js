@@ -1,14 +1,16 @@
 import { METALS } from '../props/metalglobe.js';
-import { tonewood } from './claudecaster/tonewood.js';
+import { tonewood } from './tonewood.js';
 import { backAt, buildBody } from './claudecaster/body.js';
-import { BURSTS, burstColors, celluloid, COLORS, DECAL, FINISHES, flake, headDecal, knobLabel, knobNumbers, PICKGUARDS } from './claudecaster/finish.js';
+import { BURSTS, burstColors, celluloid, COLORS, FINISHES, flake } from './finish.js';
+import { DECAL, headDecal, knobLabel, knobNumbers, PICKGUARDS } from './claudecaster/finish.js';
 import { ARM_AT, buildArm, buildGuard, buildHardware, buildKnob, buildPick, buildStrings, buildSwitch, BUTTONS } from './claudecaster/hardware.js';
 import {
   BODY_BOTTOM, BODY_OUTLINE, BODY_THICKNESS, fretAt, FRETS, GUARD_TOP, HEADSTOCK_LENGTH, INCH, KNOBS, NUT_WIDTH, SCALE, STRINGS, stringX, stringZ, SWITCH, TOP,
 } from './claudecaster/layout.js';
 import { buildNeck, neckBack } from './claudecaster/neck.js';
 import { buildPickup, PICKUP_SLOTS, PICKUPS } from './claudecaster/pickups.js';
-import { Solid } from './claudecaster/shape.js';
+import { hex, HEX, known } from './checks.js';
+import { Solid, volume } from './shape.js';
 
 /**
  * The Claudecaster: an electric guitar with a synchronized tremolo, made to the measurements of an early sixties
@@ -50,14 +52,6 @@ export const PICKUP_LAYOUTS = Object.freeze({
 export const SELECTOR = Object.freeze([['bridge'], ['bridge', 'middle'], ['middle'], ['middle', 'neck'], ['neck']]);
 export { BURSTS, COLORS, FINISHES, PICKGUARDS, PICKUP_SLOTS, PICKUPS };
 
-const HEX = /^#[0-9a-f]{6}$/i;
-const hex = (value, label) => { if (!HEX.test(value)) throw new TypeError(`${label} must be a six-digit hex color`); return value; };
-const known = (table, name, label) => {
-  const names = Array.isArray(table) ? table : Object.keys(table);
-  if (!names.includes(name)) throw new Error(`no ${label} called ${name}; choose ${names.join(', ')}`);
-  return name;
-};
-
 /** The guitar's origin: the tip of the button it stands on. */
 const ORIGIN = [0, BODY_BOTTOM - 12.9, 0];
 /** Millimeters of the layout to meters in the guitar's own frame. */
@@ -66,15 +60,6 @@ const local = (p) => p.map((v, i) => (v - ORIGIN[i]) / 1000);
 // The parts are cut once, and each guitar made from them.
 const cut = {};
 const once = (key, make) => (cut[key] ??= make());
-/** A closed solid's volume, mm³. */
-const volume = ({ pos, idx }) => {
-  let v = 0;
-  for (let i = 0; i < idx.length; i += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => pos.slice(idx[i + k] * 3, idx[i + k] * 3 + 3));
-    v += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-  }
-  return Math.abs(v) / 6;
-};
 /** What is routed out of the body: the neck's pocket, the pickups and controls, the tremolo's block and its springs. */
 const ROUTED = 0.62e6;
 
@@ -244,6 +229,7 @@ export function createClaudecaster(GFX, options = {}) {
   /** Points on it, in its own frame, that whoever plays it needs. */
   const string = (i, y) => local([stringX(i, y), y, stringZ(i, y)]);
   const sling = Object.freeze({
+    strings: STRINGS.length, played: 'strummed',
     horn: Object.freeze({ at: Object.freeze(local(BUTTONS.horn.at.map((v, i) => v + BUTTONS.horn.dir[i] * 5))), dir: BUTTONS.horn.dir }),
     end: Object.freeze({ at: Object.freeze(local(BUTTONS.end.at.map((v, i) => v + BUTTONS.end.dir[i] * 5))), dir: BUTTONS.end.dir }),
     /** The middle of the body, where it hangs from. */

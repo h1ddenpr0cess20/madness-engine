@@ -6,7 +6,7 @@ import { boneAt } from '../human/carry.js';
 const attacks = [...new Set(['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES])];
 const alias = { guard: 'stance', knockdown: 'ko', kick: 'front-kick', block: 'high-block', dodge: 'slip' };
 const slug = (s) => s.toLowerCase().replaceAll(' ', '-');
-const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yell: 2.2, flip: 1.6, bow: 1.6, play: 8 };
+const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yell: 2.2, flip: 1.6, bow: 1.6, play: 8, sing: 8 };
 
 // One-shot actions finish in a different pose. Only automatic replays
 // include a recovery. Explicit t still reaches and holds the authored end.

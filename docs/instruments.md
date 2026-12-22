@@ -67,9 +67,121 @@ The body's wood shows under a transparent, natural or burst finish. `guitar.info
 worked out from the volume of each wooden part and the density of its wood (3.07 kg in alder), the pickups the selector
 has on, and each string's note, frequency and diameter.
 
-### Worn and played
+## Claudegear
 
-Every person in `madness-engine/people` wears it the same way: `createHuman` (either figure), `createRobot`,
+A four-string electric bass after the Ibanez SR: a slim five-ply neck, two octaves of frets, and a small, deeply cut away body
+carved thin toward its edges.
+
+```js
+import { createClaudegear } from 'madness-engine/instruments';
+
+const bass = createClaudegear(GFX, { color: 'transparent teal', bodyWood: 'swamp ash', pickups: 'soapbars' });
+woman.putOn(bass);
+woman.pose({ clip: 'play', time });      // the line under the Claudecaster's chords
+bass.setNeckWood('maple and walnut').setPickups({ bridge: 'music humbucker' });
+```
+
+| | |
+|---|---:|
+| Scale | 864 mm (34″), 24 frets |
+| Nut | 38 mm |
+| Neck, with its fingerboard | 19.5 mm deep at the 1st fret, 21.5 mm at the 12th |
+| Fingerboard | 62 mm wide at its end, 305 mm radius |
+| Strings | .045, .065, .085, .105; 19 mm apart at the bridge |
+| Body | 328 × 468 × 38 mm |
+
+The sizes are those published for the SR; the outlines of the body and headstock, and where the pickups and bridge sit, are traced
+from one photograph scaled by its frets. All of it is in `src/instruments/claudegear/layout.js`, in millimeters.
+
+| Option | Setter | Choices |
+|---|---|---|
+| `color`, `finish`, `burst` | `setColor`, `setFinish(name, colors)` | `BASS_COLORS`: brown mahogany (the default), transparent teal and others, and all of `COLORS`; or any hex color. The same `FINISHES` as the Claudecaster |
+| `bodyWood` | `setBodyWood` | `BASS_BODY_WOODS`: okoume, mahogany, swamp ash, walnut, flame maple, bubinga, wenge |
+| `neckWood` | `setNeckWood` | `BASS_NECK_WOODS`, the wide plies and the stripes: jatoba and walnut, maple and walnut, roasted maple and bubinga, wenge and maple, maple |
+| `fretboard` | `setFretboard` | `BASS_FRETBOARDS`: rosewood, jatoba, wenge, ebony, maple, roasted maple, pau ferro |
+| `pickups` | `setPickups(layout or { neck, bridge })` | `BASS_PICKUP_LAYOUTS`: soapbars, PJ, JJ, P, music, JM; or any of `BASS_PICKUPS` (soapbar, music humbucker, jazz single, split coil, none) in either slot |
+| `pickupColor`, `knobColor` | `setPickupColor`, `setKnobColor` | hex colors; `knobColor` null for the hardware's metal |
+| `hardware` | `setHardware` | black, or any of `METALS` |
+| `strap` | `setStrap` | a hex color |
+| | `setControls({ volume, balance, bass, mid, treble, eq, frequency })` | the knobs from 0 to 10; the preamp on or off; which mid it works on, 1 to 3 |
+
+## Claudewig
+
+A five-piece drum kit (kick, snare, two toms on the kick, a floor tom) with hi-hats, a crash and a ride, two pedals, stands, a
+throne and a pair of sticks.
+
+```js
+import { createDrumKit } from 'madness-engine/instruments';
+
+const kit = createDrumKit(GFX, { color: 'champagne sparkle', size: 'fusion' });
+scene.add(kit.group, man.group);
+man.sitAt(kit);                          // moved to its throne, a stick in each hand
+man.pose({ clip: 'play', time });        // every frame
+man.getUp();                             // back where he was
+```
+
+It stands on y = 0, its front to +z. `kit.pose({ clip: 'play', time })` works its pedals, cymbals and hi-hats with nobody at it.
+
+| Option | Setter | Choices |
+|---|---|---|
+| `size` | `setSize` | `KIT_SIZES`, in inches: rock (22, 14, 12, 13, 16), fusion (20, 14, 10, 12, 14), power (24, 14, 13, 14, 18) |
+| `color`, `finish` | `setColor`, `setFinish` | `DRUM_COLORS`, or any hex color; `DRUM_FINISHES`: lacquer, sparkle, pearl, stain, natural, burst |
+| `shellWood` | `setShellWood` | `SHELL_WOODS`: maple, birch, mahogany, walnut, bubinga, flame maple |
+| `snare` | `setSnare` | `matching` the rest, or one of `SNARE_METALS`: steel, brass, copper, black nickel |
+| `heads`, `frontHead` | `setHeads`, `setFrontHead` | `HEADS`: coated, clear, ebony; `FRONT_HEADS` |
+| `cymbals`, `sticks` | `setCymbals`, `setSticks` | `CYMBAL_FINISHES`, `STICKS` |
+| `hardware` | `setHardware` | any of `METALS` |
+| `seat` | `setSeat` | the throne's height in meters (set for whoever sits down) |
+
+**Sitting at it.** Every person has `sitAt(kit)`, `getUp()` and `kit` (what is sat at, or null). The throne is set to the length of
+their legs, their feet go on the pedals and their fingers round the sticks. `play` plays four bars: eighths on the hi-hat, a bar on
+the ride, and a fill round the drums into the crash, each stick on its drum when the note falls. One person has the seat at a time,
+and plays one instrument at a time. The kit and the person need a common parent, such as the scene.
+
+## Claudiophone
+
+A stage vocal microphone after the Shure SM58, in the hand or on a stand.
+
+```js
+import { createMicrophone } from 'madness-engine/instruments';
+
+const mic = createMicrophone(GFX);                          // loose, and wireless
+woman.singAt(mic);                                          // in her hand
+woman.pose({ clip: 'sing', time });                         // brought to her mouth
+
+const stood = createMicrophone(GFX, { stand: 'boom' });     // on a stand, its cable down to the floor
+scene.add(stood.group, man.group);
+man.putOn(guitar).singAt(stood);                            // steps up to it, and it is set to his mouth
+man.pose({ clip: 'sing', time });                           // sings, and plays the guitar
+man.leaveMic();                                             // back where he was
+```
+
+It is 162 mm long and 51 mm across its ball; the wireless handle is 91 mm longer. On a stand it stands on y = 0, the middle of the ball
+over the origin, for somebody behind it (at −z) who faces +z.
+
+| Option | Setter | Choices |
+|---|---|---|
+| `stand` | `setStand` | `MICROPHONE_STANDS`: none, straight (a round cast base), boom (a tripod) |
+| `height` | `setHeight` | the ball's, in meters (set for whoever steps up) |
+| `color` | `setColor` | `MICROPHONE_COLORS`, or any hex color |
+| `metal`, `standMetal` | `setMetal`, `setStandMetal` | black, or any of `METALS`: the grille and collar, the stand's tubes |
+| `windscreen` | `setWindscreen` | a foam ball's color, or null |
+| `wireless` | `setWireless` | true, false, or null: wireless loose, wired on a stand |
+
+**Singing into it.** Every person has `singAt(mic, { hand })`, `leaveMic()` and `microphone` (what is sung into, or null). A loose one
+is carried in the right hand (or `hand: 'L'`) and comes up to the mouth in `sing`, `talk` and `yell`. On a stand, the mouth is kept
+to it however the body moves, and a free hand goes round the straight stand (a boom leaves both hands free); with a guitar or bass
+on, both hands play. `sing` moves as `play` does
+and plays what is worn, the mouth on the same beat. The kit's player has no microphone.
+
+## The band together
+
+A guitar, a bass, a drum kit and a singer posed with the same `time` keep together: `play` and `sing` are eight seconds long, sixteen
+beats, on the same four chords.
+
+## Worn and played
+
+Every person in `madness-engine/people` wears a Claudecaster or a Claudegear the same way: `createHuman` (either figure), `createRobot`,
 `createShonen` (any figure) and `createZenithHero`, with `putOn(guitar)`, `remove(guitar)` and `instrument` (what is worn,
 or null). (The human's `wear` takes one too; a shonen figure's `wear` is what clothes are on.)
 
@@ -79,29 +191,34 @@ or null). (The human's `wear` takes one too; a shonen figure's `wear` is what cl
 - **The strap is pulled taut** over the left shoulder and round the back, between the two buttons, over whatever is worn.
 - **The left hand frets chords.** The hand, wrist and fingers are solved so that each fingertip comes down on its string
   behind its fret, with the thumb on the back of the neck. The `play` clip goes round A minor, C, G and D.
-- **The right hand strums** with a pick, across all six strings, down on the beats and up between them.
+- **The right hand strums** with a pick, across all six strings, down on the beats and up between them. On the bass it plucks instead: the thumb
+  set down beside the low string, the first two fingers taking turns, while the left hand holds the root, its fifth and its octave.
 - **The hands leave it when a move needs them.** In `idle`, `walk`, `run`, `jump`, `leap`, `talk`, `yell` and `sit` they rest on
-  the strings; in `play`, and the `headbang` dance, they play; in `wave` one hand stays; in the rest (attacks, stances, casting,
+  the strings; in `play`, `sing`, and the `headbang` dance, they play; in `wave` one hand stays; in the rest (attacks, stances, casting,
   other dances) the clip has both. A hand that holds something does not play. Crossfades ease the hands on and off.
 
 `play` with no guitar worn is air guitar.
 
-### Making another instrument
+## Making another instrument
 
 `putOn` takes anything with `kind: 'instrument'`, a `name`, a `group`, `info.strap`, and `sling`: what the player needs to know
 about it, in its own frame (neck to +y, front to +z). `sling` has the strap buttons (`horn` and `end`, each `{ at, dir }`), the
 `middle` of the body, its `outline` and `backAt(x, y)`, and `string(i, y)`, `fretted(i, fret)`, `neckBack(fret)` and `top` for
-the hands. A `pick` (a mesh) is optional.
+the hands; `strings`, how many it has, and `played`, `'strummed'` or `'fingers'`. A `pick` (a mesh) is optional.
 
-### Files
+## Files
 
 | File | What it is |
 |---|---|
-| `instruments/claudecaster.js` | `createClaudecaster`: the parts, materials, setters and `sling`. |
-| `instruments/claudecaster/layout.js` | Every measurement. |
-| `instruments/claudecaster/shape.js` | The modeling kit: outlines, beveled plates, lathes, swept grids. |
-| `instruments/claudecaster/body.js`, `neck.js`, `hardware.js`, `pickups.js` | The parts. |
-| `instruments/claudecaster/finish.js`, `tonewood.js` | Colors, bursts, celluloid, lettering; the woods' grain. |
+| `instruments/claudecaster.js`, `claudegear.js`, `drumkit.js` | `createClaudecaster`, `createClaudegear`, `createDrumKit`: the parts, materials, setters, and what a player needs to know. |
+| `instruments/<name>/layout.js` | Every measurement. |
+| `instruments/claudecaster/`, `claudegear/` | `body.js`, `neck.js`, `hardware.js`, `pickups.js`: the parts; `finish.js`: colors and lettering. |
+| `instruments/microphone.js`, `instruments/microphone/` | `createMicrophone`: `layout.js`, `parts.js` (it, its clip, stands and cable), `finish.js` (the weave, the name). |
+| `instruments/drumkit/` | `shells.js`, `stands.js`: the parts; `finish.js`: wraps, heads, bronze; `groove.js`: what is played. |
+| `instruments/shape.js` | The modeling kit: outlines, beveled plates, lathes, swept grids. |
+| `instruments/slab.js`, `fittings.js` | A guitar's body from its outline; screws and strap buttons. |
+| `instruments/finish.js`, `tonewood.js` | Colors, bursts, celluloid; the woods' grain. |
+| `people/music.js`, `people/drummer.js`, `people/singer.js` | Which instrument somebody has; sitting at the drums; singing. |
 | `people/sling.js`, `people/sling/` | Wearing and playing: where it hangs, the hands, the strap. |
 
-The asset viewer lists it under **Instruments** with every choice, and each person there has it under **Guitar**.
+The asset viewer lists all of them under **Instruments** with every choice, and each person there has them under **Music**.

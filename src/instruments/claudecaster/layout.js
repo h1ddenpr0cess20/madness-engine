@@ -1,4 +1,4 @@
-import { clamp, counterclockwise, lerp, smooth, spline, steps } from './shape.js';
+import { clamp, counterclockwise, lerp, smooth, spline, steps } from '../shape.js';
 
 /**
  * Where everything on the Claudecaster is, in millimeters, after an early sixties Stratocaster (its published sizes,

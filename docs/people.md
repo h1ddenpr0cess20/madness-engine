@@ -33,7 +33,7 @@ by casting rays onto that body.
 - [Face](#face)
 - [Hands](#hands)
 - [Holding](#holding)
-- [Wearing a guitar](#wearing-a-guitar)
+- [Playing an instrument](#playing-an-instrument)
 - [Fighting](#fighting)
 - [Files](#files)
 
@@ -961,7 +961,7 @@ caught again and held up to look at, his head and eyes following it.
 `wave` is a hello: one arm lifted out, the elbow bent to put the open hand up by the shoulder, the forearm rocking
 side to side (the right unless it holds a weapon; `hand: 'L'` for the left). It goes on while you give no `t`; give one and the arm is raised and
 lowered over it. The robot, on the same rig, waves too.
-`play` is playing the guitar he wears ([Wearing a guitar](#wearing-a-guitar)): feet apart, his weight and his head going with the beat.
+`play` is playing the instrument he has ([Playing an instrument](#playing-an-instrument)): feet apart, his weight and his head going with the beat. `sing` is singing on the same beat, and plays it too.
 
 `man.setStyle({ attack, heavy })`: `attack` is `'slash'`, `'chop'`,
 `'thrust'`, `'smite'`, `'punch'` or `'shove'`. Each is a keyed swing from
@@ -1067,7 +1067,7 @@ arm, forearm and hand as little as gets them there, starting from where
 they were the frame before, so they move smoothly (`people/human/carry.js`).
 `man.release(hand)` gives it back; `man.held(hand)` says what is there.
 
-### Wearing a guitar
+### Playing an instrument
 
 ```js
 import { createClaudecaster } from 'madness-engine/instruments';
@@ -1079,7 +1079,7 @@ man.remove(guitar);
 ```
 
 The robot, the shonen figures and the Zenith heroes have the same `putOn`, `remove` and `instrument`. It hangs on its strap over whatever he has on, his left hand fretting chords and his
-right strumming with a pick. See [Instruments](instruments.md#worn-and-played).
+right strumming with a pick; a `createClaudegear` bass goes on the same way, and `man.sitAt(kit)` and `man.getUp()` are for a `createDrumKit` drum kit, `man.singAt(mic)` and `man.leaveMic()` for a `createMicrophone` microphone. See [Instruments](instruments.md#worn-and-played).
 
 ## Fighting
 
@@ -1232,6 +1232,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/textures.js` | Skin painted on the body's UVs, eyes, jersey, denim and sneakers. |
 | `people/human/motion.js` | The clips. |
 | `people/sling.js`, `people/sling/` | An instrument worn on a strap: where it hangs, the hands on it, the strap. |
+| `people/drummer.js`, `people/singer.js`, `people/music.js` | Sitting at a drum kit and playing it; singing into a microphone; whichever of these somebody has. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
