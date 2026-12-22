@@ -103,6 +103,20 @@ export function handOf(skeleton, S) {
   };
 }
 
+/** Both hands (`handOf`), read again whenever the figure has been given other proportions: () => { L, R }. */
+export function handsOf(skeleton) {
+  const mine = skeleton.names.map((n, i) => (/^(arm|fore|hand|index|middle|ring|pinky|thumb)[1-3]?[LR]$/.test(n) ? i : -1)).filter((i) => i >= 0);
+  let hands = null, was = null;
+  return () => {
+    const now = mine.map((i) => skeleton.pivots[i]);
+    if (!was || now.some((p, i) => p !== was[i] && p.some((v, a) => v !== was[i][a]))) {
+      hands = { L: handOf(skeleton, 'L'), R: handOf(skeleton, 'R') };
+      was = now;
+    }
+    return hands;
+  };
+}
+
 /** How far each joint may go: [spread, root, middle], least and most. */
 const LIMITS = { thumb: [[-0.9, 0.9], [-0.5, 0.9], [-0.25, 1.1]], pinky: [[-0.5, 0.5], [-0.35, 1.45], [0.05, 1.75]], other: [[-0.32, 0.32], [-0.35, 1.45], [0.05, 1.75]] };
 

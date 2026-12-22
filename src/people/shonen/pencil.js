@@ -17,6 +17,7 @@
  *     look.set({ mono: true, boil: Math.floor(time * 6), pixelRatio: 2 });
  */
 import { baseSurface } from './customize.js';
+import { HELD_GLSL, HELD_WGSL, flatColor, heldUniforms, kindOf, lay } from './held.js';
 
 // The paper (linear), and the graphite of the lines and the hatching: in color and in black and white (pencil.py's).
 export const PAPER = Object.freeze([0.80, 0.735, 0.615]);
@@ -51,8 +52,8 @@ float vnoise(vec2 p) {
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 `;
 
-const GLSL_SURFACE_VERTEX = `varying vec3 vN; varying vec2 vUv; varying vec3 vView;
-void main() {
+const glslSurfaceVertex = (held) => `varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
+void main() {${HELD_GLSL.vertex(held)}
   vN = normalize(normalMatrix * normal);
   vUv = uv;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -60,12 +61,12 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 
-function glslSurface(eye) {
+function glslSurface(eye, held = null) {
   return `uniform vec3 uColor; uniform vec3 uShade; uniform float uThreshold; uniform float uHatch; uniform float uCross;
 uniform float uLift; uniform float uFlat; uniform float uMono; uniform float uBoil; uniform float uPixel;
 uniform vec3 uHatchColor; uniform vec3 uContour;
-${eye ? 'uniform sampler2D uData;' : ''}
-varying vec3 vN; varying vec2 vUv; varying vec3 vView;
+${eye ? 'uniform sampler2D uData;' : ''}${HELD_GLSL.uniforms(held)}
+varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
 ${GLSL_COMMON}
 vec3 graphite(vec3 c) { float l = pow(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0), 1.0 / 2.2); return PAPER * (pow(l, 1.5) * 0.82 + 0.16); }
 float paperGrain(vec2 px) { return (vnoise(px * 0.75) * 0.22 + 0.85) * (vnoise(px / 110.0) * 0.14 + 0.93); }
@@ -88,9 +89,9 @@ float hatchSet(vec2 px, float angle, float spacing, float seed, float amount) {
   return ink * (0.55 + 0.45 * vnoise(vec2(t * 0.9, s * spacing * 2.0)));
 }
 void main() {
-  vec2 px = gl_FragCoord.xy / uPixel;
+${HELD_GLSL.surface(held)}  vec2 px = gl_FragCoord.xy / uPixel;
   vec2 drawn = px + vec2(hash12(vec2(uBoil, 1.7)), hash12(vec2(uBoil, 4.3))) * 64.0;
-  vec3 N = normalize(vN);
+  vec3 N = normalize(vN);${HELD_GLSL.facing(held)}
   // Where a form turns from the eye, inside the outline (an arm before the body, a fold): a line drawn along it,
   // a couple of pixels wide whatever the form's size (by how fast it turns, pixel to pixel), broken by the grain.
   float facing = dot(N, normalize(-vView));
@@ -99,7 +100,7 @@ void main() {
   float ndl = dot(N, normalize(vec3(-0.42, 0.62, 0.66)));
   float lit = uFlat > 0.5 ? 1.0 : smoothstep(uThreshold - 0.09, uThreshold + 0.09, ndl);
   float deep = 1.0 - smoothstep(-0.45, -0.05, ndl);
-  vec3 base = uColor${eye ? ' * texture(uData, vUv).rgb' : ''};
+  vec3 base = uColor${eye ? ' * texture(uData, vUv).rgb' : ''}${held ? ' * own.rgb' : ''};
   vec3 litC = base; vec3 shadeC = base * uShade;
   if (uMono > 0.5) { litC = graphite(litC); shadeC = graphite(shadeC); }
   vec3 light = mix(litC, PAPER, uLift);
@@ -109,7 +110,7 @@ void main() {
   ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * uCross));
   color *= mix(vec3(1.0), uHatchColor, ink * 0.85);
   color = mix(color, uContour, contour * 0.9);
-  gl_FragColor = vec4(OUTPUT_SRGB ? toSRGB(color) : color, 1.0);
+  gl_FragColor = vec4(OUTPUT_SRGB ? toSRGB(color) : color, ${held?.clear ? 'own.a' : '1.0'});
 }`;
 }
 
@@ -143,11 +144,11 @@ fn vnoise(p: vec2f) -> f32 {
 fn toSRGB(c: vec3f) -> vec3f { return select(1.055 * pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
 `;
 
-function wgslSurface(eye) {
+function wgslSurface(eye, held = null) {
   return `${WGSL_COMMON}
-struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @location(1) vUv: vec2f, @location(2) vView: vec3f };
-@vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Varyings {
-  var out: Varyings;
+struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @location(1) vUv: vec2f, @location(2) vView: vec3f${HELD_WGSL.varying(held)} };
+@vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f${HELD_WGSL.input(held)}) -> Varyings {
+  var out: Varyings;${HELD_WGSL.vertex(held)}
   out.vN = normalize(object.normalMatrix * normal);
   out.vUv = uv;
   let mv = object.modelViewMatrix * vec4f(position, 1.0);
@@ -175,16 +176,16 @@ fn hatchSet(px: vec2f, angle: f32, spacing: f32, seed: f32, amount: f32) -> f32 
 }
 @fragment fn fs(in: Varyings) -> @location(0) vec4f {
   let m = material;
-  let px = vec2f(in.position.x, -in.position.y) / m.uPixel;
+${HELD_WGSL.surface(held)}  let px = vec2f(in.position.x, -in.position.y) / m.uPixel;
   let drawn = px + vec2f(hash12(vec2f(m.uBoil, 1.7)), hash12(vec2f(m.uBoil, 4.3))) * 64.0;
-  let N = normalize(in.vN);
+  ${held ? 'var' : 'let'} N = normalize(in.vN);${HELD_WGSL.facing(held)}
   let facing = dot(N, normalize(-in.vView));
   var contour = (1.0 - smoothstep(1.2, 2.6 + 1.4 * vnoise(drawn * 0.05), facing / max(fwidth(facing), 1e-4) / m.uPixel)) * (1.0 - m.uFlat);
   contour *= 0.55 + 0.45 * smoothstep(0.2, 0.55, vnoise(drawn * 0.9));
   let ndl = dot(N, normalize(vec3f(-0.42, 0.62, 0.66)));
   let lit = select(smoothstep(m.uThreshold - 0.09, m.uThreshold + 0.09, ndl), 1.0, m.uFlat > 0.5);
   let deep = 1.0 - smoothstep(-0.45, -0.05, ndl);
-  let base = m.uColor${eye ? ' * textureSampleLevel(dataTex, dataSamp, in.vUv, 0.0).rgb' : ''};
+  let base = m.uColor${eye ? ' * textureSampleLevel(dataTex, dataSamp, in.vUv, 0.0).rgb' : ''}${held ? ' * own.rgb' : ''};
   var litC = base; var shadeC = base * m.uShade;
   if (m.uMono > 0.5) { litC = graphite(litC); shadeC = graphite(shadeC); }
   let light = mix(litC, PAPER, m.uLift);
@@ -194,7 +195,7 @@ fn hatchSet(px: vec2f, angle: f32, spacing: f32, seed: f32, amount: f32) -> f32 
   ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * m.uCross));
   color *= mix(vec3f(1.0), m.uHatchColor, ink * 0.85);
   color = mix(color, m.uContour, contour * 0.9);
-  return vec4f(select(color, toSRGB(color), OUTPUT_SRGB), 1.0);
+  return vec4f(select(color, toSRGB(color), OUTPUT_SRGB), ${held?.clear ? 'own.a' : '1.0'});
 }`;
 }
 
@@ -234,8 +235,18 @@ export function pencilMaterials(GFX, mats) {
   const state = { mono: false, boil: 0, pixelRatio: 1 };
   const hatch = new GFX.Color(...HATCH);
   const surfaces = {};
+  /** Sets `m` as they are all to be drawn now. */
+  const tune = (m) => {
+    const u = m.uniforms;
+    u.uPixel.value = state.pixelRatio;
+    // (An eye's map is another when the two are colored apart.)
+    if (u.uData && m.cel.map) u.uData.value = m.cel.map;
+    if (u.uMono) u.uMono.value = state.mono ? 1 : 0;
+    (u.uLine ?? u.uContour).value.setRGB(...(state.mono ? LINE_MONO : LINE)[m.kind]);
+    u.uBoil.value = state.boil + (m.pass ?? 0) * 5;
+  };
   const plainShade = new GFX.Color(0.55, 0.5, 0.62);
-  const make = (key, cel, shading) => {
+  const make = (key, cel, shading, held = null) => {
     const base = baseSurface(key), ink = base === 'ink';
     const eye = base === 'eye' && !!cel.map;
     const uniforms = {
@@ -253,10 +264,11 @@ export function pencilMaterials(GFX, mats) {
       uContour: { value: colorOf(GFX, LINE[lineKind(key)]) },
     };
     if (eye) uniforms.uData = { value: cel.map };
+    if (held) Object.assign(uniforms, heldUniforms(GFX, held));
     const m = new GFX.ShaderMaterial({
       name: `shonen pencil ${key}`, uniforms,
-      glsl: { vertex: GLSL_SURFACE_VERTEX, fragment: glslSurface(eye) },
-      wgsl: wgslSurface(eye),
+      glsl: { vertex: glslSurfaceVertex(held), fragment: glslSurface(eye, held) },
+      wgsl: wgslSurface(eye, held),
     });
     m.ink = ink;
     m.cel = cel;
@@ -265,14 +277,17 @@ export function pencilMaterials(GFX, mats) {
     return m;
   };
   for (const [key, cel] of Object.entries(mats)) if (key !== 'line') surfaces[key] = make(key, cel, SHADING[baseSurface(key)] ?? {});
-  // Anything else drawn with him (what he holds): its color washed and hatched as his cloth is, a shadow of its own.
+  // Anything else drawn with him (what he holds): its color and its map washed and hatched as his cloth is, a shadow of its own.
   const others = new WeakMap();
   const sketch = (material) => {
-    if (!others.has(material)) {
-      const cel = { color: material.color ?? new GFX.Color(1, 1, 1), toonShade: material.toonShade ?? plainShade };
-      others.set(material, make(`for ${material.name || material.type}`, cel, {}));
-    }
-    return others.get(material);
+    const kind = kindOf(material), was = others.get(material);
+    if (was?.kind === kind.name) { flatColor(was.m.cel.color, material); return lay(was.m, material); }
+    if (was) all.splice(all.indexOf(was.m), 1);
+    const cel = { color: flatColor(new GFX.Color(1, 1, 1), material), toonShade: material.toonShade ?? plainShade };
+    const m = make(`for ${material.name || material.type}`, cel, {}, kind);
+    others.set(material, { kind: kind.name, m });
+    tune(m);
+    return lay(m, material);
   };
   const lines = {};
   for (const kind of Object.keys(LINE)) {
@@ -299,19 +314,13 @@ export function pencilMaterials(GFX, mats) {
     /** The pencil's material for any other material (one of what he holds), its color shared. */
     sketch,
     lines: (key) => lines[lineKind(key)],
+    /** The line round something held. */
+    heldLine: () => lines.cloth[0],
     get mono() { return state.mono; },
     set({ mono = state.mono, boil = state.boil, pixelRatio = state.pixelRatio } = {}) {
       Object.assign(state, { mono, boil, pixelRatio });
       hatch.setRGB(...(mono ? HATCH_MONO : HATCH));
-      for (const m of all) {
-        const u = m.uniforms;
-        u.uPixel.value = pixelRatio;
-        // (An eye's map is another when the two are colored apart.)
-        if (u.uData) u.uData.value = m.cel.map;
-        if (u.uMono) u.uMono.value = mono ? 1 : 0;
-        (u.uLine ?? u.uContour).value.setRGB(...(mono ? LINE_MONO : LINE)[m.kind]);
-        u.uBoil.value = boil + (m.pass ?? 0) * 5;
-      }
+      for (const m of all) tune(m);
       return api;
     },
   };

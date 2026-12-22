@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
-import { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_UNIFORMS, createShonen } from '../src/people/shonen.js';
+import { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_UNIFORMS, SHONEN_HAIRSTYLES, createShonen } from '../src/people/shonen.js';
 import * as HERO from '../src/people/shonen/data.js';
 import * as HEROINE from '../src/people/shonen/heroine.js';
 import * as MODEL_XX from '../src/people/shonen/model_xx.js';
@@ -168,7 +168,7 @@ test('each figure can wear the others\' hair, on its own head, and only one head
       assert.ok(on.length >= 3 && on.every((p) => p.hair === name), `${who} in ${name}'s hair`);
       cap(on.find((p) => p.name === 'hair cap')).forEach((v, i) => assert.ok(Math.abs(v - own[i]) < 1e-4, 'fitted to the head'));
     }
-    assert.deepEqual(h.hairstyles, ['own', ...Object.keys(all).filter((n) => n !== who)]);
+    assert.deepEqual(h.hairstyles, ['own', ...SHONEN_HAIRSTYLES, ...Object.keys(all).filter((n) => n !== who)]);
     h.setLook({ hairstyle: null });
     assert.ok(h.parts.every((p) => !p.hair || p.mesh.visible === (p.hair === 'own')));
   }

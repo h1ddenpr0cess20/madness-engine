@@ -1266,6 +1266,8 @@ SpriteMaterial.prototype.isSpriteMaterial = true;
  *         `Object` in shaders/wgsl.js) and the entries of `uniforms`, in
  *         declaration order, as the fields of `material`.
  *
+ * With `vertexColors` on, the geometry's `color` is an input too: `color` in GLSL, `@location(3)` in WGSL.
+ *
  * One uniform may be a texture (`uniforms.uData = { value: texture }`): in
  * GLSL declare `uniform sampler2D uData;` and `texture(uData, uv)`; in WGSL it
  * is `dataTex` with its sampler `dataSamp`, read in the fragment stage with

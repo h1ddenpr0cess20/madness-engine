@@ -25,13 +25,15 @@ import { SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, bendBy, bendOf, e
 import * as HERO from './shonen/data.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
+import { HAIR_BOX, SHONEN_HAIRSTYLES, growCut } from './shonen/hairstyles.js';
+import { celMaterials, createDresser } from './shonen/held.js';
 import { mangaMaterials } from './shonen/manga.js';
 import { pencilMaterials } from './shonen/pencil.js';
 import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
 import { GI_PARTS, cutTracksuit } from './shonen/tracksuit.js';
 
-export { CLIPS, SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_HANDS, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES };
+export { CLIPS, SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_HAIRSTYLES, SHONEN_HANDS, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES };
 
 /**
  * How he can be drawn: `cel` (the default: flat light and shadow, inked), `pencil` (a sketch in graphite over a wash of
@@ -309,7 +311,7 @@ function materials(GFX, palette, bright) {
  *
  * `design` is what is changed of the figure (`customize`): its colors, proportions, pieces and tones (shonen/customize.js).
  * `hairstyles` are other figures' hair it can wear, by name (`{ heroine: HEROINE }`, the same modules `figure` takes):
- * `setLook({ hairstyle: 'heroine' })` grows it on this one's head.
+ * `setLook({ hairstyle: 'heroine' })` grows it on this one's head. The haircuts of SHONEN_HAIRSTYLES (shonen/hairstyles.js) it always has.
  *
  * `drawing` is how the figure is drawn (one of SHONEN_DRAWINGS; `setDrawing` changes it). A figure's data may name
  * itself (NAME), say how it is drawn unless asked (DRAWING: Model XX, shonen/model_xx.js, is drawn as manga) and give
@@ -378,8 +380,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   const shape = { ...OWN_SHAPE }, face = { ...OWN_FACE }, off = new Set(), tones = {};
   let uniform = SHONEN_UNIFORMS[0], hairstyle = OWN_HAIR, ink = outline, shaped = 0, clearance = null, laid = null, drawn = 'cel';
   let joints = FINGERS, irisHeight = IRIS_HEIGHT;
-  const hairs = { [OWN_HAIR]: figure, ...hairstyles };
-  const pieces = () => Object.keys(PIECES).filter((k) => PIECES[k].some((n) => n.startsWith('track ')) || Object.values(hairs).some((f) => f.PARTS.some((p) => PIECES[k].includes(p.name))));
+  // (The haircuts have no figure of their own: they are grown on this one's cap.)
+  const hairs = { [OWN_HAIR]: figure, ...Object.fromEntries(SHONEN_HAIRSTYLES.map((n) => [n, null])), ...hairstyles };
+  const pieces = () => Object.keys(PIECES).filter((k) => PIECES[k].some((n) => n.startsWith('track ')) || Object.values(hairs).some((f) => f?.PARTS.some((p) => PIECES[k].includes(p.name))));
 
   /** Makes the meshes of part `data`: the surface, and its ink line. `hair` is the hairstyle it is of, if it is hair. */
   function addPart(data, hair = null) {
@@ -463,8 +466,15 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   /** Another figure's hair, the first time it is put on: grown on this one's head. */
   function growHair(name) {
     if (name === OWN_HAIR || parts.some((p) => p.hair === name)) return;
-    const from = hairs[name], grown = from.PARTS.filter((p) => HAIR_PARTS.has(p.name)).map((p) => decodePart(p, from.BOUNDS));
-    const box = boxOf(grown.find((d) => d.name === 'hair cap')), warp = warpNow();
+    const from = hairs[name], warp = warpNow();
+    const grown = from ? from.PARTS.filter((p) => HAIR_PARTS.has(p.name)).map((p) => decodePart(p, from.BOUNDS)) : growCut(name, skeleton.index);
+    const box = from ? boxOf(grown.find((d) => d.name === 'hair cap')) : HAIR_BOX;
+    if (!from) {
+      const own = parts.find((p) => p.name === 'hair cap' && p.hair === OWN_HAIR);
+      // (Shaved, the cap is all the hair there is, so it is drawn as hair is, with its line.)
+      const material = grown.length ? own.data.material : 'hair';
+      reshapePart(addPart({ ...own.data, material, position: own.rest.position.slice(), normal: own.rest.normal.slice() }, name), warp);
+    }
     for (const d of grown) {
       fitTo(d, box, cap);
       reshapePart(addPart(d, name), warp);
@@ -607,20 +617,16 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       p.line.width = lineWidth(p);
     }
     show();
-    for (const h of Object.values(held)) if (h) sketchHeld(h.object, sketch);
-    for (const o of music.objects) sketchHeld(o, sketch);
     hand?.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
   }
-  /** What he holds drawn by the same hand as he is (`on`), or in its own materials again. */
-  function sketchHeld(object, on) {
-    object.traverse((o) => {
-      if (!o.isMesh) return;
-      o.userData.ownMaterial ??= o.material;
-      const own = o.userData.ownMaterial;
-      const sketched = (m) => (m.isShaderMaterial ? m : hand.sketch(m));
-      o.material = !on ? own : Array.isArray(own) ? own.map(sketched) : sketched(own);
-      if (!on) delete o.userData.ownMaterial;
-    });
+  const cel = celMaterials(GFX, mats.line), dresser = createDresser(GFX);
+  /**
+   * What he has with him drawn by the hand that draws him: what he plays in any drawing, with a line round it; a weapon
+   * (made to be seen in its own materials beside him) only when he is sketched.
+   */
+  function drawHeld() {
+    const weapons = drawn === 'cel' ? [] : Object.values(held).filter(Boolean).map((h) => ({ object: h.object, lines: false }));
+    dresser.draw([...weapons, ...music.objects.map((object) => ({ object, lines: true }))], hand ?? cel, ink * (drawn === 'cel' ? 1 : PENCIL_LINE));
   }
   const fromPose = new Float32Array(skeleton.names.length * 9);
   const music = createMusic(GFX, {
@@ -780,6 +786,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       p.line.position.needsUpdate = true;
     }
     music.lay();
+    drawHeld();
   }
 
   /** Puts on an instrument (from instruments/), on its strap, his hands on it. */
@@ -788,7 +795,6 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     remove(music.thing);
     getUp();
     music.put(thing);
-    if (drawn !== 'cel') for (const o of music.objects) sketchHeld(o, true);
     pose(last);
     return api;
   }
@@ -796,7 +802,6 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   /** Takes off the instrument he wears, by its name or itself. */
   function remove(what) {
     if (!music.is(what)) return api;
-    if (hand) for (const o of music.objects) sketchHeld(o, false);
     music.take();
     pose(last);
     return api;
@@ -808,17 +813,14 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     remove(music.thing);
     getUp();
     leaveMic();
-    music.sit(kit, (sticks) => { plain(sticks); pose(last); });
-    if (drawn !== 'cel') for (const o of music.objects) sketchHeld(o, true);
+    music.sit(kit, () => pose(last));
     pose(last);
     return api;
   }
-  const plain = (objects) => { if (hand) for (const o of objects) sketchHeld(o, false); };
 
   /** Gets him up from the kit, back to where he was. */
   function getUp() {
     if (!music.kit) return api;
-    plain(music.objects);
     music.up();
     pose(last);
     return api;
@@ -829,16 +831,13 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     if (!isMicrophone(mic)) throw new Error('shonen: singAt takes a microphone (from madness-engine/instruments)');
     getUp();
     leaveMic();
-    music.sing(mic, { hand: S, left: (objects) => { plain(objects); pose(last); } });
-    if (drawn !== 'cel') for (const o of music.objects) sketchHeld(o, true);
+    music.sing(mic, { hand: S, left: () => pose(last) });
     pose(last);
     return api;
   }
   /** Puts it down, or steps away from it. */
   function leaveMic() {
-    const mic = music.microphone;
-    if (!mic) return api;
-    plain([mic.group]);
+    if (!music.microphone) return api;
     music.hush();
     pose(last);
     return api;
@@ -849,7 +848,6 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const h = held[S];
     if (!h) return;
     group.remove(h.object);
-    if (hand) sketchHeld(h.object, false);
     h.object.matrixAutoUpdate = true;
     held[S] = null;
   }
@@ -872,7 +870,6 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const radius = gripRadius(GFX, object, bounds), fist = fistRound(joints, wrist(), radius);
     object.matrixAutoUpdate = false;
     group.add(object);
-    if (drawn !== 'cel') sketchHeld(object, true);
     held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, radius, scale: [object.scale.x, object.scale.y, object.scale.z], slant: 0 };
     pose(last);
     return api;
@@ -925,7 +922,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     },
     /** What hand `hand` holds ('R' or 'L'), or null. */
     held(hand = 'R') { return held[hand === 'L' || hand === 'left' ? 'L' : 'R']?.thing ?? null; },
-    /** The hairstyles he can wear: his `own`, and those he was given (`hairstyles`). */
+    /** The hairstyles he can wear: his `own`, the haircuts any of them can (SHONEN_HAIRSTYLES), and those he was given (`hairstyles`). */
     get hairstyles() { return Object.keys(hairs); },
     /** Gives him figure `from`'s hair (its data, as `hairstyles` takes it) to wear by `name`. */
     addHairstyle(name, from) {

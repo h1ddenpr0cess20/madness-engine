@@ -16,6 +16,7 @@
  *     look.set({ boil: Math.floor(time * 6), pixelRatio: 2 });
  */
 import { COLORS, baseSurface } from './customize.js';
+import { HELD_GLSL, HELD_WGSL, heldUniforms, kindOf, lay } from './held.js';
 
 // What each surface is filled with: 0 black, 1 a screen (the skin's), 2 paper white, 3 the eye. (Any other is black.)
 const BLACK = 0, TONE = 1, WHITE = 2, EYE = 3;
@@ -27,6 +28,10 @@ const FILL = Object.freeze({
 const SHADED = new Set(['skin', 'belt', 'wraps']);
 // The dark ones that take no white lines: the cap under the locks, and what is ink already.
 const PLAIN = new Set(['roots', 'glint', 'ink', 'umber']);
+// What is held is filled by its lightness, point by point: under the first of these black, under the second screened, and white over it.
+const DARK = 0.10, PALE = 0.35;
+const fillOf = (l) => (l < DARK ? BLACK : l < PALE ? TONE : WHITE);
+const LUMA_GLSL = 'vec3(0.2126, 0.7152, 0.0722)', LUMA_WGSL = 'vec3f(0.2126, 0.7152, 0.0722)';
 
 // How much of the page each screen covers, and the fills and screens a surface can be given (SHONEN_TONES).
 const SCREEN = 0.40, DARK_SCREEN = 0.68;
@@ -53,8 +58,8 @@ const GLSL_PAGE = `
 vec4 page(float v) { float c = v * ${MANGA_WHITE.toFixed(2)}; return vec4(vec3(OUTPUT_SRGB ? 1.055 * pow(c, 1.0 / 2.4) - 0.055 * step(0.0031308, c) : c), 1.0); }
 `;
 
-const GLSL_SURFACE_VERTEX = `varying vec3 vN; varying vec2 vUv; varying vec3 vView;
-void main() {
+const glslSurfaceVertex = (held) => `varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
+void main() {${HELD_GLSL.vertex(held)}
   vN = normalize(normalMatrix * normal);
   vUv = uv;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -62,11 +67,12 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 
-function glslSurface(eye) {
+function glslSurface(eye, held = null) {
   return `uniform float uFill; uniform float uGray; uniform float uShaded; uniform float uScratch; uniform float uBoil; uniform float uPixel;
-${eye ? 'uniform sampler2D uData;' : ''}
-varying vec3 vN; varying vec2 vUv; varying vec3 vView;
+${eye ? 'uniform sampler2D uData;' : ''}${held ? 'uniform vec3 uColor;' : ''}${HELD_GLSL.uniforms(held)}
+varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
 ${GLSL_COMMON}${GLSL_PAGE}
+float fillOf(float l) { return l < ${DARK.toFixed(2)} ? 0.0 : l < ${PALE.toFixed(2)} ? 1.0 : 2.0; }
 // The halftone: dots set at 45 degrees, covering \`gray\` of the page.
 float halftone(vec2 px, float gray) {
   vec2 q = vec2(px.x + px.y, px.x - px.y) * 0.7071 / 3.3;
@@ -82,19 +88,20 @@ float feather(vec2 px, float dark) {
   return 1.0 - smoothstep(w - 0.12, w + 0.12, abs(fract(s) - 0.5) + 0.12);
 }
 void main() {
+${HELD_GLSL.surface(held)}  float fill = ${held ? `fillOf(dot(uColor * own.rgb, ${LUMA_GLSL}))` : 'uFill'};
   vec2 px = gl_FragCoord.xy / uPixel;
-  vec3 N = normalize(vN);
+  vec3 N = normalize(vN);${HELD_GLSL.facing(held)}
   float facing = dot(N, normalize(-vView));
   float turn = facing / max(fwidth(facing), 1e-4) / uPixel;
   float ndl = dot(N, normalize(vec3(-0.55, 0.48, 0.62)));
   float broken = vnoise(px * 0.035 + uBoil * 3.7);
   float v = 0.0;
-  if (uFill < 0.5) {
+  if (fill < 0.5) {
     // Black: a white line where the form turns away toward the light behind.
     float rim = dot(N.xy, vec2(-0.88, 0.48));
     v = (1.0 - smoothstep(0.7, 1.7, turn)) * smoothstep(0.35, 0.6, rim) * smoothstep(0.42, 0.56, broken) * uScratch;
-  } else if (uFill < 2.5) {
-    v = uFill < 1.5 ? halftone(px, uGray) : 1.0;
+  } else if (fill < 2.5) {
+    v = fill < 1.5 ? halftone(px, uGray) : 1.0;
     float dark = 1.0 - smoothstep(-0.28, 0.30, ndl);
     v *= 1.0 - feather(px, dark) * uShaded;
     v *= mix(1.0, smoothstep(0.8, 1.9, turn), uShaded);
@@ -102,7 +109,7 @@ void main() {
     float k = ${eye ? 'texture(uData, vUv).r' : '0.5'};
     v = max(min(k * 2.0, 1.0) * halftone(px, 0.12), max(k * 2.0 - 1.0, 0.0));
   }
-  gl_FragColor = page(clamp(v, 0.0, 1.0));
+  gl_FragColor = page(clamp(v, 0.0, 1.0));${held?.clear ? '\n  gl_FragColor.a = own.a;' : ''}
 }`;
 }
 
@@ -146,11 +153,11 @@ fn page(v: f32) -> vec4f {
 }
 `;
 
-function wgslSurface(eye) {
+function wgslSurface(eye, held = null) {
   return `${WGSL_COMMON}
-struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @location(1) vUv: vec2f, @location(2) vView: vec3f };
-@vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Varyings {
-  var out: Varyings;
+struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @location(1) vUv: vec2f, @location(2) vView: vec3f${HELD_WGSL.varying(held)} };
+@vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f${HELD_WGSL.input(held)}) -> Varyings {
+  var out: Varyings;${HELD_WGSL.vertex(held)}
   out.vN = normalize(object.normalMatrix * normal);
   out.vUv = uv;
   let mv = object.modelViewMatrix * vec4f(position, 1.0);
@@ -158,6 +165,7 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @l
   out.position = object.projectionMatrix * mv;
   return out;
 }
+fn fillOf(l: f32) -> f32 { return select(select(2.0, 1.0, l < ${PALE.toFixed(2)}), 0.0, l < ${DARK.toFixed(2)}); }
 fn halftone(px: vec2f, gray: f32) -> f32 {
   let q = vec2f(px.x + px.y, px.x - px.y) * 0.7071 / 3.3;
   let d = length(fract(q) - 0.5); let r = sqrt(gray / 3.14159);
@@ -172,18 +180,19 @@ fn feather(px: vec2f, dark: f32) -> f32 {
 }
 @fragment fn fs(in: Varyings) -> @location(0) vec4f {
   let m = material;
+${HELD_WGSL.surface(held)}  let fill = ${held ? `fillOf(dot(m.uColor * own.rgb, ${LUMA_WGSL}))` : 'm.uFill'};
   let px = vec2f(in.position.x, -in.position.y) / m.uPixel;
-  let N = normalize(in.vN);
+  ${held ? 'var' : 'let'} N = normalize(in.vN);${HELD_WGSL.facing(held)}
   let facing = dot(N, normalize(-in.vView));
   let turn = facing / max(fwidth(facing), 1e-4) / m.uPixel;
   let ndl = dot(N, normalize(vec3f(-0.55, 0.48, 0.62)));
   let broken = vnoise(px * 0.035 + m.uBoil * 3.7);
   var v = 0.0;
-  if (m.uFill < 0.5) {
+  if (fill < 0.5) {
     let rim = dot(N.xy, vec2f(-0.88, 0.48));
     v = (1.0 - smoothstep(0.7, 1.7, turn)) * smoothstep(0.35, 0.6, rim) * smoothstep(0.42, 0.56, broken) * m.uScratch;
-  } else if (m.uFill < 2.5) {
-    v = select(1.0, halftone(px, m.uGray), m.uFill < 1.5);
+  } else if (fill < 2.5) {
+    v = select(1.0, halftone(px, m.uGray), fill < 1.5);
     let dark = 1.0 - smoothstep(-0.28, 0.30, ndl);
     v *= 1.0 - feather(px, dark) * m.uShaded;
     v *= mix(1.0, smoothstep(0.8, 1.9, turn), m.uShaded);
@@ -191,7 +200,7 @@ fn feather(px: vec2f, dark: f32) -> f32 {
     let k = ${eye ? 'textureSampleLevel(dataTex, dataSamp, in.vUv, 0.0).r' : '0.5'};
     v = max(min(k * 2.0, 1.0) * halftone(px, 0.12), max(k * 2.0 - 1.0, 0.0));
   }
-  return page(clamp(v, 0.0, 1.0));
+  return ${held?.clear ? 'vec4f(page(clamp(v, 0.0, 1.0)).rgb, own.a)' : 'page(clamp(v, 0.0, 1.0))'};
 }`;
 }
 
@@ -278,17 +287,19 @@ export function mangaMaterials(GFX, mats) {
   map.generateMipmaps = true;
   map.minFilter = GFX.LinearMipmapLinearFilter;
   map.needsUpdate = true;
-  const make = (name, fill, shaded, scratched) => {
+  const tune = (m) => { m.uniforms.uPixel.value = state.pixelRatio; m.uniforms.uBoil.value = state.boil + (m.pass ?? 0) * 5; };
+  const make = (name, fill, shaded, scratched, held = null, color = null) => {
     const eye = fill === EYE;
     const uniforms = {
       uFill: { value: fill }, uGray: { value: SCREEN }, uShaded: { value: shaded ? 1 : 0 }, uScratch: { value: scratched ? 1 : 0 },
       uBoil: { value: 0 }, uPixel: { value: 1 },
     };
     if (eye) uniforms.uData = { value: map };
+    if (held) Object.assign(uniforms, { uColor: { value: color } }, heldUniforms(GFX, held));
     const m = new GFX.ShaderMaterial({
       name: `shonen manga ${name}`, uniforms,
-      glsl: { vertex: GLSL_SURFACE_VERTEX, fragment: glslSurface(eye) },
-      wgsl: wgslSurface(eye),
+      glsl: { vertex: glslSurfaceVertex(held), fragment: glslSurface(eye, held) },
+      wgsl: wgslSurface(eye, held),
     });
     all.push(m);
     return m;
@@ -312,12 +323,18 @@ export function mangaMaterials(GFX, mats) {
     }
   }
   const others = new WeakMap();
+  const lightness = (c) => (c ? 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b : 1);
   const sketch = (material) => {
-    if (!others.has(material)) {
-      const c = material.color, l = c ? 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b : 1;
-      others.set(material, make(`for ${material.name || material.type}`, l < 0.10 ? BLACK : l < 0.35 ? TONE : WHITE, true, true));
+    const kind = kindOf(material), was = others.get(material);
+    if (was?.kind === kind.name) {
+      was.m.uniforms.uFill.value = fillOf(lightness(material.color));
+      return lay(was.m, material);
     }
-    return others.get(material);
+    if (was) all.splice(all.indexOf(was.m), 1);
+    const m = make(`for ${material.name || material.type}`, fillOf(lightness(material.color)), true, true, kind, material.color ?? new GFX.Color(1, 1, 1));
+    others.set(material, { kind: kind.name, m });
+    tune(m);
+    return lay(m, material);
   };
   const line = (name, white) => [0.0012, 0.0026].map((wobble, i) => {
     const m = new GFX.ShaderMaterial({
@@ -337,13 +354,12 @@ export function mangaMaterials(GFX, mats) {
     surface: (key) => surfaces[key] ?? surfaces.gi,
     sketch,
     setTones,
+    /** The line round something held, its material `material`: white round what is black, black round the rest. */
+    heldLine: (material) => (fillOf(lightness(material.color)) === BLACK ? lines.white : lines.black)[0],
     lines: (key) => (surfaces[key]?.uniforms.uFill.value === BLACK && !PLAIN.has(baseSurface(key)) ? lines.white : lines.black),
     set({ boil = state.boil, pixelRatio = state.pixelRatio } = {}) {
       Object.assign(state, { boil, pixelRatio });
-      for (const m of all) {
-        m.uniforms.uPixel.value = pixelRatio;
-        m.uniforms.uBoil.value = boil + (m.pass ?? 0) * 5;
-      }
+      for (const m of all) tune(m);
       return api;
     },
   };
