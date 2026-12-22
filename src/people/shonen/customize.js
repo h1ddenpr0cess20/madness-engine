@@ -51,11 +51,11 @@ export function shadeFor(color, shade) {
 
 /**
  * The proportions (`setShape`), each a share of the figure's own: [least, most]. `height` is all of the figure;
- * `shoulders` how far apart the arms are set; `chest`, `waist`, `hips`, `arms` and `legs` how thick each is (what is
+ * `neck` how long the neck is; `shoulders` how far apart the arms are set; `chest`, `waist`, `hips`, `arms` and `legs` how thick each is (what is
  * worn on it too); `legLength` how long the legs are; `head`, `hands` and `hair` how big.
  */
 export const SHONEN_SHAPE = Object.freeze(Object.fromEntries(Object.entries({
-  height: [0.8, 1.2], head: [0.85, 1.3], shoulders: [0.85, 1.2], chest: [0.88, 1.2], waist: [0.85, 1.2], hips: [0.88, 1.18],
+  height: [0.8, 1.2], head: [0.85, 1.3], neck: [0.8, 1.25], shoulders: [0.85, 1.2], chest: [0.88, 1.2], waist: [0.85, 1.2], hips: [0.88, 1.18],
   arms: [0.8, 1.35], legs: [0.85, 1.25], legLength: [0.88, 1.12], hands: [0.85, 1.25], hair: [0.85, 1.35],
 }).map(([k, v]) => [k, Object.freeze(v)])));
 
@@ -74,9 +74,10 @@ export const SHONEN_BUILDS = Object.freeze({
 export const PIECES = Object.freeze({
   crest: ['solar ring emblem', 'solar ring ivory', 'solar rays'],
   shoulders: ['shoulder rolls', 'arm welts'],
-  seams: ['lapel seam', 'waist folds', 'arm welts'],
+  seams: ['lapel seam', 'collar seam', 'collar edge seam', 'waist folds', 'arm welts'],
   wristbands: ['wrapL', 'wrapR', 'wrist binding'],
   tails: ['belt tails', 'tails gold', 'tails edge'],
+  stripes: ['track stripes'],
   bootTrim: ['boot cuff gold', 'boot cuff edge', 'boot braid', 'heel stripe'],
   highlights: ['hair glints'],
   hairTie: ['hair tie'],
@@ -103,16 +104,19 @@ export const SHONEN_OUTFITS = Object.freeze({
 /** How a surface can be filled in manga (`setTones`): solid black, a dark or a light screen, or paper white. */
 export const SHONEN_TONES = Object.freeze(['black', 'dark', 'tone', 'white']);
 
+// The necks were modeled too short, the chin at the collar, and as thick as a post: how much longer and slimmer each is
+// worn, and how far it leans forward up its length, as a neck does. (Put on with the proportions, so every figure's skin, hair and joints go with it.)
+const NECK = Object.freeze({ long: 1.36, thick: 0.9, lean: 0.15 });
 const HEAD = 'head', HAND = /^hand([LR])$/;
 
 /**
  * Where `shape` puts each bone and the skin on it: `bones` ([name, parent, pivot], parents first) to an affine for each,
- * { at, to, S } taking p to to + S·(p − at), S symmetric. A bone is made thicker square to its length, or longer along
+ * { at, to, S } taking p to to + S·(p − at). A bone is made thicker square to its length, or longer along
  * it, about its joint, wherever its parent has carried that; the head and the hands grow whole, with all that is on them.
  * The feet stay on the ground.
  */
 export function warpOf(bones, shape) {
-  const { height: h, head, shoulders, chest, waist, hips, arms, legs, legLength, hands } = shape;
+  const { height: h, head, neck, shoulders, chest, waist, hips, arms, legs, legLength, hands } = shape;
   const index = new Map(bones.map(([n], i) => [n, i])), out = [];
   const at = (n) => bones[index.get(n)][2];
   const round = (x, y = 1, z = x) => [x, 0, 0, 0, y, 0, 0, 0, z];
@@ -131,7 +135,7 @@ export function warpOf(bones, shape) {
       continue;
     }
     const M = name === 'hips' ? round(hips) : name === 'spine' ? round(waist) : name === 'chest' ? round(chest)
-      : /^clavicle/.test(name) ? round(shoulders, 1, 1)
+      : name === 'neck' ? along('neck', HEAD, NECK.long * neck, NECK.thick).map((v, i) => (i === 7 ? v + NECK.lean : v)) : /^clavicle/.test(name) ? round(shoulders, 1, 1)
         : /^arm/.test(name) ? along(name, `fore${S}`, 1, arms) : /^fore/.test(name) ? along(name, `hand${S}`, 1, less(arms))
           : /^thigh/.test(name) ? along(name, `shin${S}`, legLength, legs) : /^shin/.test(name) ? along(name, `foot${S}`, legLength, less(legs))
             : round(1);
@@ -159,7 +163,8 @@ function inverse(m) {
  */
 export function warpPart(rest, data, warp, first = null, share = null) {
   const { position: P, normal: N } = rest, { skinIndex: I, skinWeight: W, position: Q, normal: O } = data;
-  const inv = warp.map((w) => inverse(w.S));
+  // (A normal goes by the inverse, transposed.)
+  const inv = warp.map((w) => { const T = inverse(w.S); return [T[0], T[3], T[6], T[1], T[4], T[7], T[2], T[5], T[8]]; });
   for (let v = 0; v < data.count; v++) {
     let p = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
     let nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];

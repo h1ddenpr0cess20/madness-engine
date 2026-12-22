@@ -330,6 +330,12 @@ got (an eye shape, a hairstyle, a piece) throws, and nothing of that design is p
 - A pale dye softens the shadow of a surface made black, so blond hair does not have black shadows.
 - `SHONEN_OUTFITS` has whole sets for the clothes: `crimson`, `frost`, `jade`, `violet`, `shadow`, `ivory`, and `own`.
 
+**Uniform** (`setLook({ uniform })`, `SHONEN_UNIFORMS`): `gi`, the training gi, or `tracksuit`, a zipped jacket with a
+standing collar and the crest, and straight trousers over the shoes. The track suit is cut to the figure the first time
+it is put on, from its own measurements (`people/shonen/tracksuit.js`), so it needs no model of its own; it moves, takes
+a build and is drawn in every style as the gi is. It wears the same colors: `gi` is the jacket, `pants` the trousers,
+`belt` the collar, hem and cuffs, `ring` the stripes, `gold` the zip and `boots` the shoes.
+
 **Hair** (`setLook({ hairstyle })`): `own`, or another figure's, given by name in `createShonen`'s `hairstyles` or later
 with `addHairstyle(name, figure)`. It is grown on this figure's head, fitted by the cap under it, in this figure's hair
 color. `hero.hairstyles` lists them. `setShape({ hair })` makes any of them fuller or closer.
@@ -349,12 +355,15 @@ whole head is bent as one (`people/shonen/face.js`), so the eyes, lashes, mouth 
 still blinks and speaks. The eyes' own shape is `setLook({ eyes })`.
 
 **Proportions** (`setShape`), each a share of the figure's own, in the ranges of `SHONEN_SHAPE`: `height`, `head`,
-`shoulders`, `chest`, `waist`, `hips`, `arms`, `legs`, `legLength`, `hands` and `hair`. `SHONEN_BUILDS` has whole
+`neck` (its length), `shoulders`, `chest`, `waist`, `hips`, `arms`, `legs`, `legLength`, `hands` and `hair`. `SHONEN_BUILDS` has whole
 builds: `lean`, `athletic`, `powerhouse`, `tall`, `young`, and `own`. The clothes, joints, fingers and grip are refitted
 with the body, his feet stay on the ground, and his arms are kept clear of the body he then has. This costs around a
 tenth of a second, so set it when he is designed, not every frame.
 
-**Pieces** (`setWear({ piece: false })`): `crest`, `shoulders` (the gi's shoulder rolls), `seams`, `wristbands`, `tails`
+The necks in the baked data are short and upright, so every figure's is lengthened, slimmed and leaned a little forward
+when it is made (`NECK` in `people/shonen/customize.js`); `neck` is a share of that.
+
+**Pieces** (`setWear({ piece: false })`): `stripes` (the track suit's), `crest`, `shoulders` (the gi's shoulder rolls), `seams`, `wristbands`, `tails`
 (the sash's), `bootTrim`, `highlights`, `cheekLines`, and where the figure has them `hairTie`, `pins` and `stitches`.
 `hero.pieces` lists those he has.
 
@@ -1210,6 +1219,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |
 | `people/shonen/customize.js` | What can be changed of a figure: colors, proportions, builds, outfits, pieces, and refitting the mesh to them. |
 | `people/shonen/face.js` | The face shapes, noses, ears and face sliders, and the nose lines. |
+| `people/shonen/collar.js` | The gi's collar, laid round the back of the neck from lapel to lapel. |
+| `people/shonen/tracksuit.js` | The track suit, cut to a figure from its own parts. |
 | `people/shonen/pencil.js` | The pencil sketch's materials (`setDrawing`): wash, hatching, contours, lines. |
 | `people/shonen/manga.js` | The manga panel's materials (`setDrawing('manga')`): blacks, screentone, feathering, lines. |
 | `people/shonen/model_xx.js` | Model XX's data (generated). |

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
-import { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, createShonen } from '../src/people/shonen.js';
+import { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_UNIFORMS, createShonen } from '../src/people/shonen.js';
 import * as HERO from '../src/people/shonen/data.js';
 import * as HEROINE from '../src/people/shonen/heroine.js';
 import * as MODEL_XX from '../src/people/shonen/model_xx.js';
@@ -44,7 +44,7 @@ test('a design is plain data: put on another it makes the same figure, and taken
 
 test('what a figure has not got is refused, and none of the design it is in is put on', () => {
   const h = createShonen(GFX);
-  const bad = [{ look: { eyes: 'sunken' } }, { look: { hairstyle: 'heroine' } }, { shape: { tail: 2 } }, { shape: { arms: NaN } }, { face: { nose: 'none' } }, { face: { jaw: 'big' } }, { wear: { hat: true } }, { tones: { hair: 'gray' } }, { tones: { iris: 'white' } }];
+  const bad = [{ look: { eyes: 'sunken' } }, { look: { hairstyle: 'heroine' } }, { look: { uniform: 'suit' } }, { shape: { tail: 2 } }, { shape: { arms: NaN } }, { face: { nose: 'none' } }, { face: { jaw: 'big' } }, { wear: { hat: true } }, { tones: { hair: 'gray' } }, { tones: { iris: 'white' } }];
   for (const d of bad) assert.throws(() => h.customize({ ...d, look: { hair: '#ff0000', ...d.look }, ink: 0 }), /^Error: shonen: /, JSON.stringify(d));
   assert.deepEqual(h.design, createShonen(GFX).design);
   h.setShape({ arms: 99, legs: -1 }).setFace({ jaw: 5 });
@@ -194,4 +194,90 @@ test('manga tones: a surface filled as asked, what lies on it showing against it
   xx.setTones({ hair: null, gi: null });
   assert.deepEqual(['hair', 'pins', 'gi', 'solar rays'].map((n) => u(n).uFill.value), [0, 2, 0, 2]);
   assert.equal(white('hair'), 1);
+});
+
+test('the neck carries the head clear of the shoulders, and further when asked', () => {
+  for (const figure of [HERO, HEROINE, MODEL_XX]) {
+    const h = createShonen(GFX, { figure }), at = (n) => h.skeleton.pivots[h.skeleton.index.get(n)], raw = (n) => figure.BONES.find((b) => b[0] === n)[2];
+    const long = () => Math.hypot(...at('head').map((v, i) => v - at('neck')[i])), own = long();
+    assert.ok(own > 1.25 * Math.hypot(...raw('head').map((v, i) => v - raw('neck')[i])), 'longer than it was modeled');
+    assert.ok(at('head')[2] - at('neck')[2] > raw('head')[2] - raw('neck')[2] + 0.008, 'leaning forward');
+    assert.ok(long(h.setShape({ neck: 1.25 })) > own * 1.2);
+  }
+});
+
+test('the track suit: cut to each figure, worn instead of the gi, whole, and over the skin', () => {
+  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX })) {
+    const h = createShonen(GFX, { figure, drawing: 'cel' }), gi = shown(h), made = h.parts.length;
+    h.setLook({ uniform: 'tracksuit' });
+    const on = shown(h);
+    for (const n of ['track jacket', 'track sleeves', 'track pants', 'track bands', 'track stripes', 'track zip', 'solar rays', 'slippers', 'body']) assert.equal(on.filter((p) => p === n).length, 1, `${name}: ${n}`);
+    for (const n of ['gi', 'pants', 'belt', 'lapel', 'wrapL', 'boot shafts']) assert.ok(!on.includes(n), `${name}: no ${n}`);
+    for (const p of h.parts.slice(made)) {
+      const { count, index, position, normal, skinWeight } = p.data;
+      assert.ok(count < 65536 && index.every((i) => i < count) && position.every(Number.isFinite), `${name} ${p.name}: whole`);
+      for (let v = 0; v < count; v++) {
+        assert.ok(Math.abs(Math.hypot(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]) - 1) < 1e-3, `${name} ${p.name}: unit normals`);
+        assert.ok(Math.abs(skinWeight[v * 4] + skinWeight[v * 4 + 1] + skinWeight[v * 4 + 2] + skinWeight[v * 4 + 3] - 1) < 0.02, `${name} ${p.name}: weights sum to one`);
+      }
+    }
+    // The jacket is outside the chest it covers, and the trousers reach the shoes.
+    const wide = (n, lo, hi) => { const P = part(h, n).data.position; let w = 0; for (let i = 0; i < P.length; i += 3) if (P[i + 1] > lo && P[i + 1] < hi) w = Math.max(w, P[i + 2]); return w; };
+    const chest = h.skeleton.pivots[h.skeleton.index.get('chest')][1];
+    assert.ok(wide('track jacket', chest, chest + 0.1) > wide('undershirt', chest, chest + 0.1), `${name}: over what is under it`);
+    assert.ok(part(h, 'track pants').data.position.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), 9) < h.skeleton.pivots[h.skeleton.index.get('footL')][1]);
+    for (const state of [{ clip: 'stance', stance: 'seiza', t: 0, time: 0 }, { clip: 'run', t: 0.4, time: 1 }]) {
+      h.pose(state);
+      assert.ok(h.parts.every((p) => p.position.array.every(Number.isFinite)), `${name}: posed`);
+    }
+    h.setWear({ stripes: false });
+    assert.ok(!shown(h).includes('track stripes'));
+    // Back in the gi, and into the suit again without cutting another.
+    h.resetDesign();
+    assert.deepEqual(shown(h), gi);
+    const all = h.parts.length;
+    h.setLook({ uniform: 'tracksuit' });
+    assert.equal(h.parts.length, all);
+    assert.equal(h.design.look.uniform, SHONEN_UNIFORMS[1]);
+  }
+});
+
+test('the gi\'s collar runs round the back of the neck, outside it, and comes off with the gi', () => {
+  for (const figure of [HERO, HEROINE, MODEL_XX]) {
+    const h = createShonen(GFX, { figure }), { position: P } = part(h, 'collar').rest;
+    const joint = figure.BONES.findIndex(([n]) => n === 'neck'), neck = figure.BONES[joint][2];
+    const { position: B, skinIndex: I, skinWeight: W } = part(h, 'body').data, { position: R } = part(h, 'body').rest;
+    // The neck's own skin: how far out it is, by the height and the way round of it.
+    const skin = [];
+    for (let v = 0; v < B.length / 3; v++) if (I[v * 4] === joint && W[v * 4] > 0.5) skin.push([Math.atan2(R[v * 3], R[v * 3 + 2] - neck[2]), R[v * 3 + 1], Math.hypot(R[v * 3], R[v * 3 + 2] - neck[2])]);
+    let near = 0, behind = 0, left = 0, right = 0;
+    for (let i = 0; i < P.length; i += 3) {
+      assert.ok(Number.isFinite(P[i] + P[i + 1] + P[i + 2]));
+      const round = Math.atan2(P[i], P[i + 2] - neck[2]), out = Math.hypot(P[i], P[i + 2] - neck[2]);
+      if (P[i + 1] > neck[1] + 0.02) {
+        for (const [a, y, r] of skin) if (Math.abs(a - round) < 0.1 && Math.abs(y - P[i + 1]) < 0.006) { near++; assert.ok(out > r - 0.001, `${out} clear of the neck, ${r}`); }
+      }
+      behind = Math.min(behind, P[i + 2] - neck[2]); left = Math.max(left, P[i]); right = Math.min(right, P[i]);
+    }
+    assert.ok(near > 20, 'measured against it');
+    assert.ok(behind < -0.06 && left > 0.06 && right < -0.06, 'right round behind it');
+    h.setLook({ uniform: 'tracksuit' });
+    for (const name of ['collar', 'collar seam', 'collar edge seam']) assert.ok(!shown(h).includes(name), name);
+    h.setLook({ uniform: 'gi' });
+    assert.ok(shown(h).includes('collar'));
+  }
+});
+
+test('no part is culled while any of the figure is in view: each one\'s sphere holds it however he is posed', () => {
+  const h = createShonen(GFX, { design: { shape: { height: 1.2 } } });
+  const poses = [...['idle', 'walk', 'run', 'stance'].flatMap((clip) => [0, 0.4, 0.8].map((t) => ({ clip, t, time: t }))),
+    ...['cross', 'roundhouse'].flatMap((attack) => [0.3, 0.5, 0.7].map((t) => ({ clip: 'attack', attack, t, time: 1 })))];
+  const at = new GFX.Vector3();
+  for (const state of poses) {
+    h.pose(state);
+    for (const p of h.parts) {
+      const sphere = p.mesh.geometry.boundingSphere, { array } = p.position;
+      for (let i = 0; i < array.length; i += 30) assert.ok(at.fromArray(array, i).distanceTo(sphere.center) <= sphere.radius, `${p.name}, ${state.clip}`);
+    }
+  }
 });
