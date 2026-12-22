@@ -23,6 +23,8 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Marc's family default finishes](#marcs-family-default-finishes)
 - [Banana dagger](#banana-dagger)
 - [Banana broadsword](#banana-broadsword)
+- [Spear](#spear)
+- [Shield](#shield)
 
 ## Scale convention
 
@@ -79,6 +81,7 @@ range follows their own measured reach.
 | Wizard staff | two-handed | ranged | not banded |
 | Baseball bat | two-handed | medium | 0.61 m |
 | Katana | two-handed | medium | 0.75 m |
+| Spear | two-handed or one-handed | long | by its head |
 
 ```js
 import * as GFX from 'madness-engine/gfx';
@@ -617,3 +620,40 @@ import { createBananaBroadsword } from 'madness-engine/weapons';
 const bananaSword = createBananaBroadsword(GFX);
 scene.add(bananaSword.group);
 ```
+
+## Spear
+
+`createSpear(GFX, options)` builds a spear 1.78 meters to the end of its shaft, standing on its butt with the point up. Its heads run from the
+first one anybody makes to one a smith would sign:
+
+| `head` | What it is |
+|---|---|
+| `hardened` | No head: the shaft whittled to a point and charred till it is hard |
+| `scrap` | A shard of sheet steel in a split in the shaft, lashed with cord |
+| `leaf` | Forged, with a rib down it, on a socket pinned to the shaft (the default) |
+| `winged` | The same, longer, with two lugs under it |
+
+`metal` is any of `METALS`, `species` the wood of the shaft, `hands` is `two-handed` or, to go beside a shield,
+`one-handed`, and `seed` moves the knots of a rough one.
+
+```js
+import { createShield, createSpear } from 'madness-engine/weapons';
+
+player.hold(createSpear(GFX, { head: 'scrap' }));
+```
+
+## Shield
+
+`createShield(GFX, options)` builds a shield facing +z with its top toward +y. The forearm lies behind it, along x, at `strap`. It is not held as a
+weapon is: a game hangs its `group` on the forearm.
+
+| Option | Choices |
+|---|---|
+| `shape` | `round`, `heater`, `kite`, `tower` |
+| `material` | `wood`, or any of `METALS` |
+| `trim` | The metal of its edge, boss and rivets |
+| `emblem`, `number` | What is painted on it: a football team's emblem, a number, or neither |
+| `paint`, `accent` | The color of its face, and of what is painted on that |
+| `wear` | 0 to 1: how split, gouged and weathered it is |
+
+In wood it is boards on battens, nailed through; in metal, one dished sheet over a rolled edge.

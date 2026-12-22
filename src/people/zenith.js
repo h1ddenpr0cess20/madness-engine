@@ -139,6 +139,7 @@ function part(GFX, data, suit, textures) {
   const sculpt = sculptor(rest, data.shapes, bytes);
   // How it lies at rest, and how it is drawn now, for what is worn over it.
   const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
+  mesh.userData.surface = surface;
   return {
     surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: pattern ? null : data.swatch,
     cut: data.cut, iris: data.material.startsWith('Iris'),

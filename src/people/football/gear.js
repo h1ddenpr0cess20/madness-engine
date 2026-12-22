@@ -2,6 +2,7 @@ import { noise } from '../../models/sdf.js';
 import { emblem, EMBLEM_NAMES, lettering } from '../athlete/art.js';
 import { add, armAlong, barePads, block, capsule, cross, dot, legAt, lerp, mix, neckHole, padField, patch, range, rounded, shareOf, SIDES, sub, torsoField, undershirt, unit, within } from '../athlete/body.js';
 import { band, blown, both, clamp, cut, even, flip, grid, join, lining, melt, nets, shade, smooth, split, swell, tube } from '../athlete/cloth.js';
+import { ARMOR_GEAR, armorParts } from './armor.js';
 
 /**
  * An American football player's gear, piece by piece. Every builder takes the player's measured body (`body`, see
@@ -31,6 +32,7 @@ export const GEAR = Object.freeze({
   Socks: ['Striped', 'Plain', 'Two-tone'],
   Cleats: ['Mid', 'Low', 'High'],
   'Eye black': ['Strips', 'Smears', 'None'],
+  ...ARMOR_GEAR,
 });
 
 /** The colors of the gear, and what each is on. */
@@ -123,7 +125,7 @@ const MASKS = Object.freeze({
 });
 
 function helmet(body, { gear, number }) {
-  if (gear.Helmet === 'None') return [];
+  if (gear.Helmet === 'None' || gear.Helm !== 'None') return [];
   const { H, open, whole, faced, pads } = shellOf(body), { c, a, height, place, round, reach, normal } = H;
   // The holes through it: its vents, and one over each ear.
   const holes = cut(faced, (x, y, z) => {
@@ -210,7 +212,7 @@ function helmet(body, { gear, number }) {
 
 /** The chinstrap: a cup on the chin, and two straps either side up to the shell. */
 function chinstrap(body, { gear }) {
-  if (gear.Helmet === 'None' || gear.Chinstrap === 'None') return [];
+  if (gear.Helmet === 'None' || gear.Chinstrap === 'None' || !['None', 'Gridiron'].includes(gear.Helm)) return [];
   const { H } = shellOf(body), { side, clear, normal } = H, chin = body.head.chin, { skeleton, bones, onFace } = body;
   const o = [0, chin[1] + 0.008, chin[2] - 0.02];
   const cup = cut(blown(16, (d) => {
@@ -425,7 +427,7 @@ function arms(body, { gear }) {
       put(`${S} sleeve`, swell(body_, 0.0016), 'Sleeves', 'spandex');
       put(`${S} sleeve band`, swell(band, 0.0026), 'Trim', 'spandex');
     }
-    if (gear.Elbows !== 'None') {
+    if (gear.Elbows !== 'None' && gear['Arm plate'] !== 'Full') {
       const pad = gear.Elbows === 'Pads', half = (pad ? 0.062 : 0.02) * s, mid = pad ? upper + 0.008 : upper + 0.055 * s;
       const band = cut(skin, (x, y, z) => Math.min(x * m, half - Math.abs(far(x, y, z) - mid)));
       const puff = (x, y, z, i, p) => {
@@ -437,7 +439,7 @@ function arms(body, { gear }) {
       const made = shade(swell(band, puff)), { rim } = lining(made, 0.003);
       put(`${S} elbow`, join(made, rim), 'Gloves', 'knit');
     }
-    if (gear.Wrists !== 'None') {
+    if (gear.Wrists !== 'None' && gear['Arm plate'] === 'None') {
       const book = gear.Wrists === 'Playbook' && m > 0, half = (book ? 0.05 : 0.027) * s, mid = cuff + (gear.Gloves === 'None' ? -0.012 : 0.003) * s - half;
       const band = cut(skin, (x, y, z) => Math.min(x * m, half - Math.abs(far(x, y, z) - mid)));
       const made = swell(band, (x, y, z) => 0.0028 + 0.003 * smooth(0, 0.01 * s, half - Math.abs(far(x, y, z) - mid)));
@@ -531,7 +533,7 @@ function pants(body, { gear }) {
 
 /** The towel, tucked in the belt. */
 function towel(body, { gear }) {
-  if (gear.Towel === 'None') return [];
+  if (gear.Towel === 'None' || gear.Cuirass === 'Full') return [];
   const { joints: J, size: s, skeleton, bones } = body, back = gear.Towel === 'Back', m = back ? -1 : 1;
   const x0 = (back ? -0.075 : 0.062) * s, w = 0.05 * s, y0 = J.hips[1] + 0.05 * s, long = 0.27 * s;
   // Down over the front of the hip and the thigh, clear of both.
@@ -671,14 +673,15 @@ function eyeBlack(body, { gear }) {
 
 /** Each part of the gear: what builds it and which choices it is built from, so a change rebuilds only what it touches. */
 export const PARTS = Object.freeze({
-  helmet: { build: helmet, from: ['Helmet', 'Facemask', 'Visor', 'Helmet stripe', 'Decal', 'number'] },
-  chinstrap: { build: chinstrap, from: ['Helmet', 'Chinstrap'] },
+  helmet: { build: helmet, from: ['Helm', 'Helmet', 'Facemask', 'Visor', 'Helmet stripe', 'Decal', 'number'] },
+  chinstrap: { build: chinstrap, from: ['Helm', 'Helmet', 'Chinstrap'] },
   jersey: { build: jersey, from: ['Jersey', 'Pads', 'Jersey stripes', 'number', 'nameplate'] },
   undershirt: { build: shirt, from: ['Jersey'] },
-  arms: { build: arms, from: ['Sleeves', 'Elbows', 'Wrists', 'Gloves'] },
+  arms: { build: arms, from: ['Sleeves', 'Elbows', 'Wrists', 'Gloves', 'Arm plate'] },
   pants: { build: pants, from: ['Pants'] },
-  towel: { build: towel, from: ['Towel'] },
+  towel: { build: towel, from: ['Towel', 'Cuirass'] },
   socks: { build: socks, from: ['Socks'] },
   cleats: { build: cleats, from: ['Cleats'] },
   eyeBlack: { build: eyeBlack, from: ['Eye black'] },
+  ...armorParts({ shellOf, helmet, cleats, PADS }),
 });
