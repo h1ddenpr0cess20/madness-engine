@@ -28,6 +28,7 @@ import { STAFF_TOPPERS } from '../../../src/weapons/staff.js';
 import { GRANITE_CHOICES } from '../../../src/heroes/rock-granite.js';
 import { JEWEL_CHOICES } from '../../../src/heroes/rock-jewel.js';
 import { dress, extraItems } from './extras.js';
+import { claudecasterItem, guitarUi } from './instruments.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
 import { HANDS, RANGE } from '../../../src/weapons/categories.js';
 import { createFreighter, FREIGHTER, FREIGHTER_DRIVE } from '../../../src/vehicles/freighter.js';
@@ -991,6 +992,7 @@ function humanItem(sex) {
           })),
         ]),
         { type: 'range', label: 'Look', min: -0.6, max: 0.6, step: 0.01, get: () => man.faceState.look[0], set: (v) => man.face({ look: [v, man.faceState.look[1]] }) },
+        ...guitarUi(man),
       ];
       // The weapon's ready stance and swing come from the style the human is posed with.
       const pose = (s) => man.pose(s);
@@ -1104,6 +1106,7 @@ function zenithItem(name) {
         select('Attack', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
         select('Lead foot', 'lead', ['auto', 'L', 'R']), select('Dance', 'dance', dances),
         select('Bow', 'bow', bows), handPose('R'), handPose('L'),
+        ...guitarUi(hero),
         { type: 'editor', mount: (root, tools) => editHero(hero, root, tools) },
       ];
       let previous, changed = false, start = -Infinity;
@@ -1190,6 +1193,7 @@ function robotItem() {
         { type: 'select', label: 'Stance', options: ['(the move\'s own)', ...STANCES], get: () => style.stance ?? '(the move\'s own)', set: (v) => { style.stance = STANCES.includes(v) ? v : undefined; } },
         { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
         { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
+        ...guitarUi(bot),
       ];
       bot.setStyle(style);
       return {
@@ -1399,6 +1403,7 @@ function shonenItem(who = 'hero') {
         { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
         { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
         { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
+        ...guitarUi(hero),
         ...shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES, SHONEN_UNIFORMS }),
       ];
       ui.unshift({
@@ -1663,6 +1668,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
+  items.push(claudecasterItem());
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'));
   items.push(...vehicleItems());
   items.push(...buildingItems());
@@ -1688,7 +1694,7 @@ export async function loadCatalog(onProgress = () => {}) {
 
   items.push(...FIXTURES.map(fixtureItem), ...extraItems());
   items.push(...Object.entries(MOODS).map(moodItem));
-  const order = ['People', 'Characters', 'Props', 'Weapons', 'Animated props', 'Stage gear', 'Scenery & vehicles', 'Vehicles', 'Heroes', 'Lights', 'Flora', 'Water', 'Effects', 'Dungeon', 'Buildings', 'Textures', 'Skies', 'Rooms', 'Moods'];
+  const order = ['People', 'Characters', 'Props', 'Weapons', 'Instruments', 'Animated props', 'Stage gear', 'Scenery & vehicles', 'Vehicles', 'Heroes', 'Lights', 'Flora', 'Water', 'Effects', 'Dungeon', 'Buildings', 'Textures', 'Skies', 'Rooms', 'Moods'];
   // By category, and within one by shelf, so that each shelf's things are together under its heading.
   return items.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0));
 }

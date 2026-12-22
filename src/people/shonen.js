@@ -26,6 +26,7 @@ import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, held
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { mangaMaterials } from './shonen/manga.js';
 import { pencilMaterials } from './shonen/pencil.js';
+import { createSling, isInstrument } from './sling.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
 import { GI_PARTS, cutTracksuit } from './shonen/tracksuit.js';
 
@@ -373,7 +374,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
 
   const parts = [];
   const shape = { ...OWN_SHAPE }, face = { ...OWN_FACE }, off = new Set(), tones = {};
-  let uniform = SHONEN_UNIFORMS[0], hairstyle = OWN_HAIR, ink = outline, clearance = null, laid = null, drawn = 'cel';
+  let uniform = SHONEN_UNIFORMS[0], hairstyle = OWN_HAIR, ink = outline, shaped = 0, clearance = null, laid = null, drawn = 'cel';
   let joints = FINGERS, irisHeight = IRIS_HEIGHT;
   const hairs = { [OWN_HAIR]: figure, ...hairstyles };
   const pieces = () => Object.keys(PIECES).filter((k) => PIECES[k].some((n) => n.startsWith('track ')) || Object.values(hairs).some((f) => f.PARTS.some((p) => PIECES[k].includes(p.name))));
@@ -513,6 +514,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const warp = warpNow(), hand = warp[skeleton.index.get('handL')];
     BONES.forEach(([, , pivot], b) => { skeleton.pivots[b] = put(warp[b], pivot); });
     for (const p of parts) reshapePart(p, warp);
+    shaped++;
     joints = Object.fromEntries(Object.entries(FINGERS).map(([k, f]) => [k, { ...f, joints: f.joints.map((j) => put(hand, j)) }]));
     clearance = laid = null;
     for (const h of Object.values(held)) if (h) h.fist = fistRound(joints, wrist(), h.radius);
@@ -604,6 +606,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     }
     show();
     for (const h of Object.values(held)) if (h) sketchHeld(h.object, sketch);
+    for (const o of sling.objects) sketchHeld(o, sketch);
     hand?.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
   }
   /** What he holds drawn by the same hand as he is (`on`), or in its own materials again. */
@@ -618,10 +621,14 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     });
   }
   const fromPose = new Float32Array(skeleton.names.length * 9);
+  const sling = createSling(GFX, {
+    skeleton, parent: group,
+    surfaces: () => parts.filter((p) => p.mesh.visible).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.mesh.geometry.index.array, posed: p.position.array, version: shaped })),
+  });
   // The pose as it was shown when `freeze` was last called, to crossfade from ({ from: 'frozen' }), and the clip it was of.
   const frozen = { pose: new Float32Array(skeleton.names.length * 9), state: null };
   const keep = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
-  function freeze() { keep(frozen.pose); frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined }; }
+  function freeze() { sling.freeze(); keep(frozen.pose); frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined }; }
   // What each hand holds: { thing, object, y (where up its grip the fist is), second (where a second hand takes
   // it), hands, fist (fistRound's), scale, slant }.
   const held = { L: null, R: null };
@@ -745,6 +752,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       });
       if (back) skeleton.compute();
     }
+    // What he wears on a strap, laid against him as he stands now, and his hands on it.
+    sling.pose({ ...state, dance: state.dance ?? style.dance }, held);
     for (const S of ['L', 'R']) {
       const h = held[S];
       if (!h) continue;
@@ -768,6 +777,26 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       for (let i = 0; i < P.length; i++) L[i] = P[i] + N[i] * w;
       p.line.position.needsUpdate = true;
     }
+    sling.lay();
+  }
+
+  /** Puts on an instrument (from instruments/), on its strap, his hands on it. */
+  function putOn(thing) {
+    if (!isInstrument(thing)) throw new Error('shonen: putOn takes an instrument (from madness-engine/instruments)');
+    remove(sling.thing);
+    sling.put(thing);
+    if (drawn !== 'cel') for (const o of sling.objects) sketchHeld(o, true);
+    pose(last);
+    return api;
+  }
+
+  /** Takes off the instrument he wears, by its name or itself. */
+  function remove(what) {
+    if (!sling.is(what)) return api;
+    if (hand) for (const o of sling.objects) sketchHeld(o, false);
+    sling.take();
+    pose(last);
+    return api;
   }
 
   /** Puts down what hand `S` holds (nothing is posed again). */
@@ -823,6 +852,10 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   pose({ clip: 'idle', t: 0, time: 0 });
   const api = {
     group, skeleton, parts, pose, hold,
+    /** Puts on an instrument (from instruments/), on its strap, his hands on it; `remove` takes it off. (`wear` is his clothes.) */
+    putOn, remove,
+    /** The instrument he wears on a strap, or null. */
+    get instrument() { return sling.thing; },
     /**
      * Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`), as the human's
      * does: a move that cuts in on another, even half way through a crossfade, never snaps.
