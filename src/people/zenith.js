@@ -286,6 +286,8 @@ export async function createFigure(GFX, options = {}, dress = null) {
     mantle.rot[2] = -0.8 * angle(2);
     after?.(skeleton);
     skeleton.compute();
+    // The last word on where the bones are, whatever put them there: for a game to keep him out of what he stands against.
+    state.settle?.(skeleton);
     deform();
   }
 

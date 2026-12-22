@@ -48,6 +48,7 @@ export { DICE, DICE_TYPES, createDieProp, createD4, createD6, createD6Pips, crea
 export { BOWLING_BALL_DESIGNS, BOWLING_BALL_RADIUS, createBowlingBall } from './bowling-ball.js';
 export { BASEBALL_DIMENSIONS, BASEBALL_PALETTES, BASEBALL_SEAM_LENGTH, BASEBALL_SEAM_STYLES, BASEBALL_STITCH_PATTERNS, createBaseball } from './baseball.js';
 export { FOOTBALL_DIMENSIONS, FOOTBALL_PALETTES, FOOTBALL_PROFILE_LENGTH, FOOTBALL_STRIPES, createFootball } from './football.js';
+export { GOALIE_STICK_DIMENSIONS, HOCKEY_STICK_CURVES, HOCKEY_STICK_DIMENSIONS, HOCKEY_STICK_LENGTHS, HOCKEY_STICK_PALETTES, HOCKEY_STICK_SHOOTS, HOCKEY_STICK_TAPES, PUCK_DIMENSIONS, PUCK_PALETTES, createGoalieStick, createHockeyStick, createPuck } from './hockey.js';
 export { BOUNCY_BALL_DESIGNS, BOUNCY_BALL_RADIUS, createBouncyBall } from './bouncy-ball.js';
 export { PODIUM_ACCENT, PODIUM_SIZE, PODIUM_TILT, PODIUM_TOP, podiumOf } from './podium.js';
 export { BOWLING_PIN_DESIGNS, BOWLING_PIN_HEIGHT, BOWLING_PIN_RADIUS, createBowlingPin } from './bowling-pin.js';

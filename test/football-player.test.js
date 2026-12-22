@@ -215,3 +215,22 @@ test('he lets go of a football where he had it, and takes other things instead o
   assert.ok(!scene.children.includes(player.group) && !ball.group.parent);
   ball.dispose();
 });
+
+for (const figure of FOOTBALL_FIGURES) {
+  test(`${figure}: neither arm goes through what he wears, whatever the build and the clip`, async () => {
+    const player = await createFootballPlayer(GFX, { figure }), ball = createFootball(GFX);
+    for (const position of ['Receiver', 'Lineman']) {
+      player.setPosition(position);
+      for (const carried of [false, true]) {
+        if (carried) player.hold(ball); else player.release('R');
+        for (const clip of ['idle', 'walk', 'run', 'win']) for (let i = 0; i < 10; i++) {
+          player.pose({ clip, time: player.duration(clip) * i / 10 });
+          // (The arm the ball is tucked under is against his ribs.)
+          assert.ok(player.armsIn() < (carried ? 0.045 : 0.012), `${position} ${clip} ${i / 10}: an arm is ${(player.armsIn() * 1000).toFixed(0)} mm in`);
+        }
+      }
+    }
+    player.dispose();
+    ball.dispose();
+  });
+}

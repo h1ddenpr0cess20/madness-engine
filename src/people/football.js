@@ -1,7 +1,6 @@
 import { createBallHandling, FOOTBALL_HOLDS, FOOTBALL_PLAYS, isFootball } from './football/ball.js';
-import { createOutfit } from './football/outfit.js';
-import { GEAR, GEAR_COLORS } from './football/gear.js';
-import { createFigure, unzip } from './zenith.js';
+import { ATHLETE_FIGURES, createAthlete } from './athlete.js';
+import { GEAR, GEAR_COLORS, PARTS } from './football/gear.js';
 
 /**
  * An American football player: the Zenith heroes' body in a helmet and pads, every piece of which can be changed.
@@ -20,12 +19,7 @@ import { createFigure, unzip } from './zenith.js';
  * is cut from his own body (football/gear.js), so it bends with him and is refitted when his figure changes. See docs/people.md.
  */
 
-/** The two figures, and the hero each is made from. */
-const FIGURES = Object.freeze({
-  male: { hero: 'solan', skin: () => import('./football/solan.js') },
-  female: { hero: 'vesper', skin: () => import('./football/vesper.js') },
-});
-export const FOOTBALL_FIGURES = Object.freeze(Object.keys(FIGURES));
+export const FOOTBALL_FIGURES = ATHLETE_FIGURES;
 export const FOOTBALL_GEAR = GEAR;
 export { FOOTBALL_HOLDS, FOOTBALL_PLAYS, GEAR_COLORS as FOOTBALL_COLORS };
 
@@ -53,78 +47,11 @@ export const FOOTBALL_POSITIONS = Object.freeze({
   Kicker: { number: 3, features: { Muscle: -0.12, Mass: -0.05, 'V taper': 0, Waist: 0, Hips: 0 }, gear: { Facemask: 'Kicker', Visor: 'None', Pads: 'Skill', Gloves: 'None', Wrists: 'None', Towel: 'None', Sleeves: 'Bare', Elbows: 'None', Cleats: 'Low' } },
 });
 
-const HEX = /^#?[\da-f]{6}$/i;
-/** What the body takes, of a design: the hero under the gear is customized with these. */
-const BODY = ['callsign', 'features', 'hairStyle', 'eyes'];
-
-function merged(base, patch, what, valid) {
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new TypeError(`football player: ${what} must be an object`);
-  for (const [k, v] of Object.entries(patch)) if (!Object.hasOwn(base, k) || !valid(v, k)) throw new RangeError(`football player: no ${what} ${k}: ${v}`);
-  return { ...base, ...patch };
-}
-
 export async function createFootballPlayer(GFX, options = {}) {
-  const { figure = 'male', team = 'Comets', ...wanted } = options;
-  if (!Object.hasOwn(FIGURES, figure)) throw new RangeError(`football player: no figure ${figure}; choose ${FOOTBALL_FIGURES.join(' or ')}`);
-  if (!Object.hasOwn(FOOTBALL_TEAMS, team)) throw new RangeError(`football player: no team ${team}`);
-  const { hero: name, skin } = FIGURES[figure];
-  let outfit;
-  const player = await createFigure(GFX, { name }, async (data) => {
-    const { arms, extraLimits, portrait, suitShapes } = await unzip(await skin());
-    // The portrait's shapes, and the body's sliders less those of the cape he does not wear.
-    data.limits = { ...data.limits, ...extraLimits };
-    delete data.limits.Wind;
-    Object.assign(data.groups.find((g) => g.swatch === 'Skin').shapes, suitShapes);
-    data.wardrobe = { portrait, defaults: {}, choices: {} };
-    data.swatches = { Skin: data.swatches.Skin, Hair: data.swatches.Hair };
-    outfit = createOutfit(GFX, data, { arms });
-    return outfit;
-  });
-  const under = { customize: player.customize, choices: player.choices, limits: player.limits, defaults: player.defaults };
-
-  const initial = {
-    figure, callsign: 'Player', number: 12, nameplate: '',
-    // Built for the game: broader than the hero.
-    features: { ...under.defaults.features, Muscle: 0.12, Mass: 0.1 },
-    gear: Object.fromEntries(Object.entries(GEAR).map(([k, v]) => [k, v[0]])),
-    colors: { ...under.defaults.colors, ...FOOTBALL_TEAMS[team] },
-    hairStyle: figure === 'male' ? 'crop' : under.defaults.hairStyle, eyes: under.defaults.eyes,
-  };
-  const clone = (d) => ({ ...d, features: { ...d.features }, gear: { ...d.gear }, colors: { ...d.colors } });
-  let current = clone(initial);
-
-  /** Changes any part of the design, all of it checked first. */
-  function customize(patch) {
-    const next = merged(current, patch, 'setting', (v, k) => {
-      if (k === 'figure') return v === figure;
-      if (k === 'number') return Number.isInteger(v) && v >= 0 && v <= 99;
-      if (k === 'nameplate') return typeof v === 'string' && v.length <= 14;
-      if (k === 'callsign') return typeof v === 'string' && v.trim().length > 0 && v.length <= 48;
-      if (k === 'hairStyle' || k === 'eyes') return under.choices[k].includes(v);
-      return true;
-    });
-    next.nameplate = next.nameplate.toUpperCase();
-    if ('gear' in patch) next.gear = merged(current.gear, patch.gear, 'gear', (v, k) => GEAR[k].includes(v));
-    if ('features' in patch) next.features = merged(current.features, patch.features, 'feature', (v, k) => Number.isFinite(v) && v >= under.limits[k][0] && v <= under.limits[k][1]);
-    if ('colors' in patch) {
-      next.colors = merged(current.colors, patch.colors, 'color', (v) => typeof v === 'string' && HEX.test(v));
-      for (const [k, v] of Object.entries(next.colors)) next.colors[k] = `#${v.replace('#', '').toLowerCase()}`;
-    }
-    outfit.dress(next);
-    under.customize({
-      ...Object.fromEntries(BODY.map((k) => [k, next[k]])),
-      colors: { Skin: next.colors.Skin, Hair: next.colors.Hair },
-      // His hair is under the helmet.
-      parts: { hair: next.gear.Helmet === 'None' },
-    });
-    current = next;
-    handling.refit();
-    if (handling.ball) player.repose();
-    return player;
-  }
+  const { player, outfit, body, start } = await createAthlete(GFX, { name: 'football', gear: GEAR, parts: PARTS, teams: FOOTBALL_TEAMS, positions: FOOTBALL_POSITIONS }, options);
 
   // The ball goes in his hands over whatever he is doing; the two plays with it are clips of their own.
-  const handling = createBallHandling(GFX, { skeleton: player.skeleton, body: player.group.children[0], girth: outfit.girth });
+  const handling = createBallHandling(GFX, { skeleton: player.skeleton, body, girth: outfit.girth, worn: outfit.worn });
   const hero = { ...player }, playOf = (clip) => (typeof clip === 'string' && Object.hasOwn(FOOTBALL_PLAYS, clip.toLowerCase()) ? clip.toLowerCase() : null);
   function withBall(state = {}) {
     const play = playOf(state.clip), seconds = play && FOOTBALL_PLAYS[play].seconds;
@@ -160,6 +87,8 @@ export async function createFootballPlayer(GFX, options = {}) {
       hero.repose();
       return player;
     },
+    /** How far either arm is into what he wears as he stands now, in meters. */
+    armsIn: () => Math.max(handling.room.depth(1), handling.room.depth(-1)),
     held: (hand) => (handling.uses(side(hand)) ? handling.ball : hero.held(side(hand))),
     /** Lets go of what the hand has. A football is left where it was in the world, to add to a scene and throw. */
     release(hand = 'R') {
@@ -172,35 +101,9 @@ export async function createFootballPlayer(GFX, options = {}) {
   });
   for (const key of ['putOn', 'sitAt', 'singAt']) player[key] = (...args) => { clear(); hero[key](...args); return player; };
 
-  for (const key of ['setCape', 'setPart', 'parts', 'looks']) delete player[key];
-  Object.defineProperties(player, {
-    name: { value: 'Football player', enumerable: true },
-    figure: { value: figure, enumerable: true },
-    design: { get: () => clone(current), enumerable: true },
-    defaults: { get: () => clone(initial), enumerable: true },
-    colors: { get: () => ({ ...current.colors }), enumerable: true },
-    gear: { get: () => ({ ...current.gear }), enumerable: true },
-    number: { get: () => current.number, enumerable: true },
-    ball: { get: () => handling.ball, enumerable: true },
-    choices: { value: Object.freeze({ gear: GEAR, hairStyle: under.choices.hairStyle, eyes: under.choices.eyes }), enumerable: true },
+  Object.defineProperty(player, 'ball', { get: () => handling.ball, enumerable: true });
+  return start(() => {
+    handling.refit();
+    player.repose();
   });
-  Object.assign(player, {
-    customize,
-    setGear: (gear) => customize({ gear }),
-    setColors: (colors) => customize({ colors }),
-    setFeatures: (features) => customize({ features }),
-    setNumber: (number) => customize({ number }),
-    /** Puts him in a team's colors (FOOTBALL_TEAMS). */
-    setTeam(key) {
-      if (!Object.hasOwn(FOOTBALL_TEAMS, key)) throw new RangeError(`football player: no team ${key}`);
-      return customize({ colors: FOOTBALL_TEAMS[key] });
-    },
-    /** Gives him a position's build, number and gear (FOOTBALL_POSITIONS). */
-    setPosition(key) {
-      if (!Object.hasOwn(FOOTBALL_POSITIONS, key)) throw new RangeError(`football player: no position ${key}`);
-      return customize(FOOTBALL_POSITIONS[key]);
-    },
-    reset: () => customize(initial),
-  });
-  return customize(wanted);
 }
