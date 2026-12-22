@@ -571,3 +571,18 @@ test('drawn as manga: black, toned and white surfaces, white lines round the dar
   xx.setDrawing('cel');
   for (const [o, m] of own) assert.equal(o.material, m);
 });
+
+test('a crossfade from a frozen pose starts where the figure was, however he came to be there', () => {
+  const h = createShonen(GFX), hand = () => h.point('handR', h.skeleton.pivots[h.skeleton.index.get('handR')]);
+  const from = { clip: 'stance', stance: 'karate', time: 0 }, punch = { clip: 'attack', attack: 'cross', t: 0.4, time: 0.2 };
+  h.pose({ ...punch, from, mix: 0.5 });
+  const was = hand();
+  h.freeze();
+  h.pose({ clip: 'hit', t: 0, time: 0.2, from: 'frozen', mix: 0 });
+  // (The arms are cleared of the body again after it, so not quite to the last bit.)
+  hand().forEach((v, i) => assert.ok(Math.abs(v - was[i]) < 0.02, `${v} from ${was[i]}`));
+  h.pose({ clip: 'hit', t: 0.3, time: 0.4, from: 'frozen', mix: 1 });
+  const there = hand();
+  h.pose({ clip: 'hit', t: 0.3, time: 0.4 });
+  assert.deepEqual(there, hand(), 'all the way over, it is the clip');
+});

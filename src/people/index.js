@@ -7,5 +7,5 @@ export { createRobot, RESIN_COLORS, SHELLS, ROBOT_GEAR } from './robot.js';
 export { ROBOT_BUILDS } from './robot-build.js';
 export { STANCES, MOVES, BOWS, BLADE_MOVES } from './human/martial.js';
 export { DANCES } from './human/dance.js';
-export { createShonen, SHONEN_DRAWINGS, SHONEN_PALETTE, SHONEN_HANDS } from './shonen.js';
+export { createShonen, SHONEN_DRAWINGS, SHONEN_PALETTE, SHONEN_HANDS, SHONEN_SHAPE, SHONEN_BUILDS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_EARS, SHONEN_OUTFITS, SHONEN_UNIFORMS, SHONEN_TONES } from './shonen.js';
 export { createZenithHero, ZENITH_HEROES } from './zenith.js';
