@@ -33,6 +33,7 @@ by casting rays onto that body.
 - [Face](#face)
 - [Hands](#hands)
 - [Holding](#holding)
+- [Wearing a guitar](#wearing-a-guitar)
 - [Fighting](#fighting)
 - [Files](#files)
 
@@ -871,7 +872,7 @@ yourself in `style.after(skeleton, state)`, which runs after the clip.
 
 `man.pose({ clip, t, time, seed, speed })`, every frame. Clips (`CLIPS`):
 `idle`, `walk`, `run`, `jump`, `leap`, `attack`, `cast`, `hit`, `ko`,
-`win`, `sit`, `read`, `flip`, `talk`, `yell`, `stance`, `bow`, `dance`, `wave`. Their cadences match the cast's (a walk's stride at
+`win`, `sit`, `read`, `flip`, `talk`, `yell`, `stance`, `bow`, `dance`, `wave`, `play`. Their cadences match the cast's (a walk's stride at
 9 rad/s × speed, a run's at 15), worked out for his real size. With a
 weapon in his right hand the idle, walk, run and jump hold it ready; with
 one in each hand, both. `read` is `sit`, a little forward, the head bowed
@@ -881,6 +882,7 @@ caught again and held up to look at, his head and eyes following it.
 `wave` is a hello: one arm lifted out, the elbow bent to put the open hand up by the shoulder, the forearm rocking
 side to side (the right unless it holds a weapon; `hand: 'L'` for the left). It goes on while you give no `t`; give one and the arm is raised and
 lowered over it. The robot, on the same rig, waves too.
+`play` is playing the guitar he wears ([Wearing a guitar](#wearing-a-guitar)): feet apart, his weight and his head going with the beat.
 
 `man.setStyle({ attack, heavy })`: `attack` is `'slash'`, `'chop'`,
 `'thrust'`, `'smite'`, `'punch'` or `'shove'`. Each is a keyed swing from
@@ -985,6 +987,21 @@ first), and is held still: a globe or coin that turns on its own
 arm, forearm and hand as little as gets them there, starting from where
 they were the frame before, so they move smoothly (`people/human/carry.js`).
 `man.release(hand)` gives it back; `man.held(hand)` says what is there.
+
+### Wearing a guitar
+
+```js
+import { createClaudecaster } from 'madness-engine/instruments';
+
+const guitar = createClaudecaster(GFX, { color: 'fiesta red' });
+man.wear(guitar);
+man.pose({ clip: 'play', time });
+man.remove(guitar);
+```
+
+`wear` takes an instrument as well as a garment, and so do the robot, the shonen figures and the Zenith heroes
+(`wear`, `remove` and `instrument`). It hangs on its strap over whatever he has on, his left hand fretting chords and his
+right strumming with a pick. See [Instruments](instruments.md#worn-and-played).
 
 ## Fighting
 
@@ -1136,6 +1153,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/shell.js` | Garments cut from the skin: outline, ease, drape, turned edges. |
 | `people/human/textures.js` | Skin painted on the body's UVs, eyes, jersey, denim and sneakers. |
 | `people/human/motion.js` | The clips. |
+| `people/sling.js`, `people/sling/` | An instrument worn on a strap: where it hangs, the hands on it, the strap. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |

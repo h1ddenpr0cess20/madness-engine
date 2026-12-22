@@ -18,6 +18,7 @@ import { armDepth, bladeDepth, clearArms, measure } from './human/clearance.js';
 import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, handFrame, norm as normV, reach, sub as subV, turn as turnBy } from './human/carry.js';
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
+import { createSling, isInstrument } from './sling.js';
 
 /**
  * A human, at real size (1.76 m, one world unit a meter, as the weapons
@@ -1028,6 +1029,11 @@ export function createHuman(GFX, options = {}) {
   }
 
   function wear(nameOrGarment, garment = null) {
+    if (isInstrument(nameOrGarment)) {
+      sling.put(nameOrGarment);
+      if (last) pose(last);
+      return api;
+    }
     const name = typeof nameOrGarment === 'string' ? nameOrGarment : nameOrGarment.name;
     const g = garment ?? (typeof nameOrGarment === 'object' ? nameOrGarment : wardrobe[name] ?? custom.get(name));
     if (!g) throw new Error(`human: no garment called ${name}; choose ${Object.keys(wardrobe).join(', ')} or pass one of your own`);
@@ -1065,6 +1071,11 @@ export function createHuman(GFX, options = {}) {
   }
 
   function remove(name) {
+    if (sling.is(name)) {
+      sling.take();
+      if (last) pose(last);
+      return api;
+    }
     if (!unwear(name)) return api;
     refit();
     if (last) pose(last);
@@ -1413,6 +1424,11 @@ export function createHuman(GFX, options = {}) {
 
   /** The pose a crossfade starts from: every bone's turn, move and scale. */
   const fromPose = new Float64Array(skeleton.pose.length * 9);
+  const sling = createSling(GFX, {
+    skeleton, parent: group,
+    surfaces: () => [body, ...[...worn.values()].map((w) => w.mesh)].filter((m) => m.mesh.visible).map((m) => ({ ...m.data, index: m.geometry.index.array, posed: m.position.array })),
+  });
+
   /** The pose as it was shown when `freeze` was last called (and how far the second hand was on the grip then). */
   const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0 };
   let lastGrip = 0;
@@ -1424,6 +1440,7 @@ export function createHuman(GFX, options = {}) {
   function freeze() {
     skeleton.pose.forEach((p, b) => { frozen.pose.set(p.rot, b * 9); frozen.pose.set(p.move, b * 9 + 3); frozen.pose.set(p.scale, b * 9 + 6); });
     frozen.grip = lastGrip;
+    sling.freeze();
   }
 
   /**
@@ -1821,7 +1838,7 @@ export function createHuman(GFX, options = {}) {
         // Waving, the waving hand is open, its fingers a little apart.
         : state.clip === 'wave' && S === (state.hand ?? (held.R ? 'L' : 'R')) && want === 'relaxed' ? HAND_POSES.open
         // Running, a hand that was left easy closes loosely.
-        : state.clip === 'run' && want === 'relaxed' ? HAND_POSES.loose
+        : (state.clip === 'run' || state.clip === 'play') && want === 'relaxed' ? HAND_POSES.loose
         : typeof want === 'object' ? want : HAND_POSES[want] ?? HAND_POSES.relaxed;
       poseHand(skeleton, S, shape, held[S] || how ? 1 : hands[S].amount, HAND_AXES[sex]);
     }
@@ -1858,6 +1875,8 @@ export function createHuman(GFX, options = {}) {
     }
     // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
     for (const S of ['L', 'R']) if (held[S]?.how === 'grip' && !(grip && S === holder)) clearBlade(S);
+    // What he wears on a strap, laid against him as he stands now, and his hands on it.
+    if (!options.motionOnly) sling.pose({ ...state, dance: state.dance ?? style.dance }, held);
     // Retargeting clients need the solved skeleton and held transforms only.
     if (options.motionOnly) {
       placeHeld();
@@ -1881,6 +1900,7 @@ export function createHuman(GFX, options = {}) {
     relaxStretch(body);
     for (const { mesh } of worn.values()) relaxStretch(mesh);
     wrapBelt(worn, skeleton, shape?.scale ?? 1);
+    sling.lay();
     for (const kind of ['hair', 'beard', 'brows']) {
       if (!groomed[kind] || groomed[kind].rigid) continue;
       const m = groomed[kind].mesh;
@@ -2264,6 +2284,8 @@ export function createHuman(GFX, options = {}) {
     dimensions: DIMENSIONS[sex],
     get outfit() { return [...worn.keys()]; },
     garment: (name) => worn.get(name)?.mesh.mesh ?? null,
+    /** The instrument worn on a strap, or null. */
+    get instrument() { return sling.thing; },
     wear,
     remove,
     /** Puts on exactly these (by name), taking off the rest. */

@@ -17,7 +17,10 @@ import { smoothKeys } from './curve.js';
  * `heavy` (0..1, slower and deeper).
  */
 
-export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave']);
+export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave', 'play']);
+
+/** Beats a second of the music `play` moves to. */
+export const TEMPO = 2;
 
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const win = (t, a, b) => ease((t - a) / (b - a));
@@ -94,6 +97,32 @@ function idle(k, T, armed) {
   k.turn('neck', Math.sin(T * 0.5) * 0.03, Math.sin(T * 0.31) * 0.12, 0);
   k.turn('head', Math.sin(T * 0.43) * 0.04, Math.sin(T * 0.37) * 0.1, 0);
   for (const S of armedSides(armed)) ready(k, S);
+}
+
+/**
+ * Playing an instrument (see sling.js, which puts the hands on it; with none worn, the hands are held where one would be): the
+ * feet apart and the weight going over from one to the other every two beats, a knee giving on each beat, the heel of the
+ * other foot tapping, the head nodding to it.
+ */
+function play(k, T) {
+  const b = T * TEMPO * Math.PI, sway = Math.sin(b / 2), beat = 0.5 + 0.5 * Math.cos(b * 2), turn = Math.sin(b / 8);
+  const kneeL = 0.12 + 0.07 * beat + 0.09 * pos(-sway, 0.3), kneeR = 0.12 + 0.07 * beat + 0.09 * pos(sway, 0.3), tap = 0.16 * (1 - beat) * (0.5 + 0.5 * turn);
+  k.move('hips', 0.022 * sway, -Math.max(drop(kneeL * 0.5, kneeL), drop(kneeR * 0.5, kneeR)) - 0.004, 0);
+  k.turn('hips', 0.02, 0.05 * turn, -0.03 * sway);
+  k.turn('spine', 0.03 + 0.012 * beat, 0.03 * sway, 0.018 * sway);
+  k.turn('chest', 0.02 + 0.02 * beat, 0.04 * turn, 0.022 * sway);
+  for (const [S, m, knee] of [['L', 1, kneeL], ['R', -1, kneeR]]) {
+    k.turn(`thigh${S}`, -knee * 0.5, 0, 0.03 * sway + m * 0.085);
+    k.turn(`shin${S}`, knee, 0, 0);
+    k.turn(`foot${S}`, -knee * 0.5, 0, -m * 0.085);
+  }
+  k.turn('footR', tap, 0, 0);
+  k.turn('toesR', -tap, 0, 0);
+  // Looking down along the neck for a while, then up and out.
+  k.turn('neck', 0.06 + 0.05 * beat + 0.05 * turn, 0.1 + 0.12 * turn, 0);
+  k.turn('head', 0.05 + 0.08 * beat + 0.06 * turn, 0.08 + 0.12 * turn, -0.04 * sway);
+  k.turn('armL', -0.45, 0, 0.3); k.turn('foreL', -1.45, 0.25, 0);
+  k.turn('armR', -0.05 - 0.08 * Math.cos(b * 2), 0, -0.2); k.turn('foreR', -1.25, 0.75, 0);
 }
 
 function walk(k, T, speed, heavy, armed) {
@@ -446,6 +475,7 @@ export function moveHuman(k, state = {}, style = {}) {
       }
       break;
     }
+    case 'play': play(k, T); break;
     case 'walk': walk(k, T, speed, heavy, armed); break;
     case 'run': run(k, T, speed, heavy, armed); break;
     case 'jump': case 'leap': jump(k, t, clip === 'leap', armed); break;

@@ -21,6 +21,7 @@ import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, held
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { mangaMaterials } from './shonen/manga.js';
 import { pencilMaterials } from './shonen/pencil.js';
+import { createSling, isInstrument } from './sling.js';
 
 export { CLIPS, SHONEN_HANDS };
 
@@ -400,6 +401,7 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
       p.line.width = lineWidth(p);
     }
     for (const h of Object.values(held)) if (h) sketchHeld(h.object, sketch);
+    for (const o of sling.objects) sketchHeld(o, sketch);
     hand?.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
   }
   /** What he holds drawn by the same hand as he is (`on`), or in its own materials again. */
@@ -414,6 +416,10 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
     });
   }
   const fromPose = new Float32Array(skeleton.names.length * 9);
+  const sling = createSling(GFX, {
+    skeleton, parent: group,
+    surfaces: () => parts.filter((p) => p.mesh.visible).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.mesh.geometry.index.array, posed: p.position.array })),
+  });
   // What each hand holds: { thing, object, y (where up its grip the fist is), second (where a second hand takes
   // it), hands, fist (fistRound's), scale, slant }.
   const held = { L: null, R: null };
@@ -532,6 +538,8 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
       });
       if (back) skeleton.compute();
     }
+    // What he wears on a strap, laid against him as he stands now, and his hands on it.
+    sling.pose({ ...state, dance: state.dance ?? style.dance }, held);
     for (const S of ['L', 'R']) {
       const h = held[S];
       if (!h) continue;
@@ -555,6 +563,26 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
       for (let i = 0; i < P.length; i++) L[i] = P[i] + N[i] * w;
       p.line.position.needsUpdate = true;
     }
+    sling.lay();
+  }
+
+  /** Puts on an instrument (from instruments/), on its strap, his hands on it. */
+  function wear(thing) {
+    if (!isInstrument(thing)) throw new Error('shonen: wear takes an instrument (from madness-engine/instruments)');
+    remove(sling.thing);
+    sling.put(thing);
+    if (drawn !== 'cel') for (const o of sling.objects) sketchHeld(o, true);
+    pose(last);
+    return api;
+  }
+
+  /** Takes off the instrument he wears, by its name or itself. */
+  function remove(what) {
+    if (!sling.is(what)) return api;
+    if (hand) for (const o of sling.objects) sketchHeld(o, false);
+    sling.take();
+    pose(last);
+    return api;
   }
 
   /** Puts down what hand `S` holds (nothing is posed again). */
@@ -594,7 +622,9 @@ export function createShonen(GFX, { outline = 1, look = {}, figure = HERO, drawi
   if (drawing !== 'cel') draw(drawing);
   pose({ clip: 'idle', t: 0, time: 0 });
   const api = {
-    group, skeleton, parts, pose, hold,
+    group, skeleton, parts, pose, hold, wear, remove,
+    /** The instrument he wears on a strap, or null. */
+    get instrument() { return sling.thing; },
     /** The shapes the figure's eyes can take (as SHONEN_EYES, for his), its default first. */
     eyes: EYES,
     /** Puts down what hand `hand` holds ('R' or 'L'; both, if none is named). */

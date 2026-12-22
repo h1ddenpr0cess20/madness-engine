@@ -33,7 +33,7 @@ function checked(base, updates, valid) {
 }
 
 /** A design is plain data. Validate a whole preset before changing anything on screen. */
-export function creator(data, parts, group, body, skeleton, textures, suit) {
+export function creator(data, parts, group, body, skeleton, textures, suit, changed = () => {}) {
   const { height, offset } = data;
   const limits = { Height: [1.55, 2.15, height], ...data.limits };
   const choices = {
@@ -107,11 +107,12 @@ export function creator(data, parts, group, body, skeleton, textures, suit) {
         if (swatch === 'Core') mesh.material.emissive.copy(mesh.material.color);
       }
       // Recompute only affected pieces, and always from the original shape.
-      const changed = p.keys.some((k) => next.features[k] !== current.features[k]);
-      if (changed) p.sculpt(next.features, neutral);
-      if (shown && (changed || reveal)) p.deform(skeleton);
+      const reshaped = p.keys.some((k) => next.features[k] !== current.features[k]);
+      if (reshaped) p.sculpt(next.features, neutral);
+      if (shown && (reshaped || reveal)) p.deform(skeleton);
     }
     current = next;
+    changed();
   }
 
   suit.paint(initial.colors, initial.pattern);

@@ -1,0 +1,414 @@
+import { clamp, eulerOf, handOf, mat, mul, slerped, solveFingers, turn, unit, cross, dot, sub, add, scaled, applied, transpose, basis } from './sling/hand.js';
+import { createStrap } from './sling/strap.js';
+import { TEMPO } from './human/motion.js';
+
+/**
+ * An instrument worn on a strap, and the hands on it: what `man.wear(guitar)` puts on. It works from a figure's skeleton and
+ * the surfaces of its skin and clothes alone, so every one of the library's people wears one the same way.
+ *
+ * The instrument (`thing.sling`, see instruments/claudecaster) hangs in front of the waist from the left shoulder, the neck to
+ * the player's left, and is pushed out until its back lies on whatever is worn there. The arms are then worked out from the
+ * hands: the left fretting a chord, the right with a pick over the strings. `play` moves both; in the clips that need the
+ * hands for something else they leave it, by as much as the clip is blended in.
+ */
+const TORSO = new Set(['hips', 'spine', 'chest', 'clavicleL', 'clavicleR']);
+const LEGS = new Set(['thighL', 'thighR']), ARMS = new Set(['armL', 'armR']);
+/** The clips that leave the hands on the instrument. In any other they do what the clip has them do. */
+const PLAYED = new Set(['idle', 'walk', 'run', 'jump', 'leap', 'talk', 'yell', 'sit', 'play']);
+
+/** How it hangs, in shares of the height of the wearer's trunk (hips to neck) and radians. */
+const HANG = Object.freeze({ x: -0.1, y: 0.17, rise: 0.36, forward: 0.13, back: 0.1, clear: 0.004, legs: 0.03, lift: 0.2 });
+
+/** The chords of its riff, four beats to each: the fret of the first finger, and where each finger comes down, [string, frets past it]. */
+const MAJOR = { index: [0, 0], middle: [3, 1], ring: [1, 2], pinky: [2, 2] }, MINOR = { index: [0, 0], middle: null, ring: [1, 2], pinky: [2, 2] }, MAJOR_A = { index: [1, 0], middle: null, ring: [2, 2], pinky: null };
+// A minor, C, G and D: barre chords, all within reach of the fifth fret.
+const RIFF = Object.freeze([[5, MINOR], [8, MAJOR], [3, MAJOR], [5, MAJOR_A]].map(([fret, shape]) => Object.freeze({ fret, shape })));
+/** The strum, eighth by eighth: how hard each is played (down on the beats, up between them). */
+const STRUM = [1, 0.45, 0.8, 0.7, 0.35, 0.75, 0.9, 0.6];
+
+/** Whether `s` moves the hands over the strings: `play`, and the dance that was air guitar until there was one to play. */
+const playing = (s) => s?.clip === 'play' || (s?.clip === 'dance' && s.dance === 'headbang');
+
+const round = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
+
+/** Which way each elbow points. */
+const poleOf = {
+  L: (up, left, front) => add(add(scaled(up, -1), scaled(left, 0.45)), scaled(front, 0.1)),
+  R: (up, left, front) => add(add(scaled(left, -1), scaled(up, -0.12)), scaled(front, -0.5)),
+};
+
+/** Where the elbow is with the arm from `start` to `wrist`, bent toward `pole`, and how near to the wrist it gets. */
+function elbowOf({ upper, lower }, start, wrist, pole) {
+  const span = sub(wrist, start), way = unit(span), d = clamp(Math.hypot(...span), Math.abs(upper - lower) + 0.02, (upper + lower) * 0.998);
+  const inward = (upper * upper + d * d - lower * lower) / (2 * d), off = Math.sqrt(Math.max(0, upper * upper - inward * inward));
+  return { elbow: add(start, add(scaled(way, inward), scaled(unit(sub(pole, scaled(way, dot(pole, way)))), off))), hit: add(start, scaled(way, d)) };
+}
+
+/** How much each hand is on the instrument in `state`: { L, R }, 0 to 1. */
+function handsOn(state, held, frozen) {
+  const on = (s) => {
+    const clip = s?.clip ?? 'idle';
+    if (clip === 'wave') { const waving = s.hand ?? (held.R ? 'L' : 'R'); return { L: waving === 'L' ? 0 : 1, R: waving === 'L' ? 1 : 0 }; }
+    const v = PLAYED.has(clip) || playing(s) ? 1 : 0;
+    return { L: v, R: v };
+  };
+  const now = on(state), mix = state.from ? clamp(state.mix ?? 1) : 1;
+  const was = mix >= 1 ? null : state.from === 'frozen' ? frozen : on(state.from);
+  if (was) for (const S of ['L', 'R']) now[S] = was[S] + (now[S] - was[S]) * mix;
+  for (const S of ['L', 'R']) if (held[S]) now[S] = 0;
+  return now;
+}
+
+/** The instrument's back as a table of heights over its body, so that a few thousand points can be tried against it every frame. */
+const backs = new WeakMap();
+function backOf(sling) {
+  if (backs.has(sling)) return backs.get(sling);
+  const { outline, backAt } = sling;
+  const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]), step = 0.004;
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.ceil((Math.max(...xs) - x0) / step) + 1, h = Math.ceil((Math.max(...ys) - y0) / step) + 1;
+  const z = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) z[j * w + i] = backAt(x0 + i * step, y0 + j * step) ?? Infinity;
+  const look = (x, y) => {
+    const i = Math.round((x - x0) / step), j = Math.round((y - y0) / step);
+    return i < 0 || j < 0 || i >= w || j >= h ? Infinity : z[j * w + i];
+  };
+  backs.set(sling, look);
+  return look;
+}
+
+/** The instrument's own measurements, `k` times the size. */
+function sized(s, k) {
+  const by = (p) => p.map((v) => v * k), at = (o) => ({ at: by(o.at), dir: o.dir });
+  if (k === 1) return s;
+  return {
+    horn: at(s.horn), end: at(s.end), middle: by(s.middle), outline: s.outline.map(by), backAt: (x, y) => { const z = s.backAt(x / k, y / k); return z === null || z === undefined ? z : z * k; },
+    string: (i, y) => by(s.string(i, y / k)), fretted: (i, n) => by(s.fretted(i, n)), neckBack: (n) => by(s.neckBack(n)), top: s.top * k,
+  };
+}
+
+/**
+ * `skeleton` the wearer's, `parent` the group his own meshes are in, `surfaces()` the meshes he shows, each
+ * { position, skinIndex, skinWeight } at rest, the `index` of the triangles drawn and `posed`, the positions they are drawn at
+ * (and, if a shape can change in place, a `version` that counts the changes). `scale()` is how much `parent` is scaled by.
+ * Every pose, `pose` is called once the skeleton is worked out and `lay` once those surfaces are.
+ */
+export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }) {
+  let worn = null, seen = [], cloth = null, hands = null, chords = null, back = null, stand = null;
+  const strap = createStrap(GFX);
+
+  /** The skin and cloth the instrument and its strap can touch: the trunk's points and edges, and the thighs' points. */
+  function measure() {
+    // It is the size it is, on someone tall or short.
+    const k = 1 / scale();
+    if (worn.size !== k) {
+      Object.assign(worn, { size: k, sling: sized(worn.thing.sling, k) });
+      const look = backOf(worn.thing.sling);
+      back = (x, y) => look(x / k, y / k) * k;
+      cloth = null;
+    }
+    const now = surfaces().filter((s) => s?.position);
+    if (cloth && now.length === seen.length && now.every((s, i) => s.version === seen[i].version && s.position === seen[i].position && s.index === seen[i].index)) return;
+    seen = now;
+    const names = skeleton.names, neck = skeleton.pivots[skeleton.index.get('neck')][1], joint = skeleton.pivots[skeleton.index.get('armL')][0], knee = skeleton.pivots[skeleton.index.get('shinL')][1];
+    const points = [], legs = [], edges = [], weights = [], bones = [], from = [];
+    for (const [m, { position: P, skinIndex: I, skinWeight: W, index }] of now.entries()) {
+      const at = new Map(), pick = (v) => {
+        if (at.has(v)) return at.get(v);
+        let torso = 0, leg = 0;
+        for (let k = 0; k < 4; k++) {
+          const n = names[I[v * 4 + k]], w = W[v * 4 + k];
+          if (TORSO.has(n) || (n === 'neck' && P[v * 3 + 1] < neck)) torso += w; else if (ARMS.has(n) && Math.abs(P[v * 3]) < joint * 1.12) torso += w; else if (LEGS.has(n)) leg += w;
+        }
+        let id = -1;
+        if (torso > 0.5 || (leg > 0.5 && P[v * 3 + 1] > knee + 0.06)) {
+          id = weights.length / 4;
+          points.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+          for (let k = 0; k < 4; k++) { bones.push(I[v * 4 + k]); weights.push(W[v * 4 + k]); }
+          legs.push(torso > 0.5 ? 0 : 1);
+          from.push(m, v);
+        }
+        at.set(v, id);
+        return id;
+      };
+      for (let t = 0; t < index.length; t += 3) {
+        const [a, b, c] = [pick(index[t]), pick(index[t + 1]), pick(index[t + 2])];
+        for (const [p, q] of [[a, b], [b, c], [c, a]]) if (p >= 0 && q >= 0 && p < q && !legs[p] && !legs[q]) edges.push(p, q);
+      }
+    }
+    cloth = { rest: Float32Array.from(points), bones: Uint16Array.from(bones), weights: Float32Array.from(weights), legs, from, edges: Uint32Array.from(edges), at: new Float32Array(points.length) };
+    hands = { L: handOf(skeleton, 'L'), R: handOf(skeleton, 'R') };
+    chords = new Map();
+    // Where his shoulder and elbow are from the instrument as he stands at rest, for the reach of his hand.
+    const pose = skeleton.pose.map((q) => [q.rot.slice(), q.move.slice(), q.scale.slice()]);
+    skeleton.reset().compute();
+    follow();
+    const { R, p, up, left, front } = hang(), local = (v) => applied(transpose(R), v);
+    stand = { shoulder: local(sub(hands.L.shoulder, p)), pole: local(poleOf.L(up, left, front)) };
+    skeleton.pose.forEach((q, i) => ['rot', 'move', 'scale'].forEach((k, j) => { for (let a = 0; a < 3; a++) q[k][a] = pose[i][j][a]; }));
+    skeleton.compute();
+    for (const c of RIFF) fretting(c);
+  }
+
+  /** Those points where the skeleton has them now. */
+  function follow() {
+    const { rest: P, bones, weights, at } = cloth, M = skeleton.matrices;
+    for (let v = 0, n = P.length / 3; v < n; v++) {
+      const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+      let a = 0, b = 0, c = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = weights[v * 4 + k], o = bones[v * 4 + k] * 12;
+        if (w <= 0) continue;
+        a += w * (M[o] * x + M[o + 1] * y + M[o + 2] * z + M[o + 3]);
+        b += w * (M[o + 4] * x + M[o + 5] * y + M[o + 6] * z + M[o + 7]);
+        c += w * (M[o + 8] * x + M[o + 9] * y + M[o + 10] * z + M[o + 11]);
+      }
+      at[v * 3] = a; at[v * 3 + 1] = b; at[v * 3 + 2] = c;
+    }
+  }
+
+  /** Where it hangs, as { R (its axes, in columns), p }, the thighs lifting it when they come up under it. */
+  function hang() {
+    const spine = mat(skeleton, 'spine'), chest = mat(skeleton, 'chest'), pivot = (n) => skeleton.pivots[skeleton.index.get(n)];
+    const trunk = pivot('neck')[1] - pivot('hips')[1];
+    const both = (d) => unit(add(applied(spine.R, d), applied(chest.R, d)));
+    // It hangs from the shoulder, so it leans less than the trunk does.
+    let up = both([0, 1, 0]);
+    up = unit(add(up, [0, 0.7 * Math.max(0, up[1]), 0]));
+    const ahead = both([0, 0, 1]), front = unit(sub(ahead, scaled(up, dot(ahead, up)))), left = cross(up, front);
+    const neck = unit(add(add(scaled(left, Math.cos(HANG.rise)), scaled(up, Math.sin(HANG.rise))), scaled(front, HANG.forward)));
+    // Its face a little up, as it lies on the belly.
+    const face = add(front, scaled(up, HANG.back)), z = unit(sub(face, scaled(neck, dot(face, neck)))), x = cross(neck, z);
+    const R = [0, 1, 2].map((r) => [x[r], neck[r], z[r]]);
+    const middle = worn.sling.middle, hips = pivot('hips');
+    const anchor = applied(spine.R, [HANG.x * trunk, hips[1] + HANG.y * trunk, 0], spine.p);
+    let p = sub(anchor, applied(R, middle));
+
+    /** How far out along its own z it has to go to clear him, raised by `rise`: [for the trunk, for the thighs]. */
+    const push = (rise, only) => {
+      const at = cloth.at, legs = cloth.legs, o = add(p, scaled(up, rise)), far = [-Infinity, -Infinity];
+      for (let v = 0; v < legs.length; v++) {
+        if (only !== undefined && legs[v] !== only) continue;
+        const a = at[v * 3] - o[0], b = at[v * 3 + 1] - o[1], c = at[v * 3 + 2] - o[2];
+        const h = back(a * x[0] + b * x[1] + c * x[2], a * neck[0] + b * neck[1] + c * neck[2]);
+        if (h === Infinity) continue;
+        const d = a * z[0] + b * z[1] + c * z[2] - h;
+        if (d > far[legs[v]]) far[legs[v]] = d;
+      }
+      return far;
+    };
+    let rise = 0, [trunkOut, legsOut] = push(0);
+    if (legsOut > trunkOut + HANG.legs) {
+      // Sitting, or a knee brought up: it rides up on the thighs instead of being shoved out by them.
+      let lo = 0, hi = HANG.lift * trunk * 2;
+      for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (push(m, 1)[1] > trunkOut + HANG.legs) lo = m; else hi = m; }
+      rise = hi;
+      [trunkOut, legsOut] = push(rise);
+    }
+    const out = Math.max(trunkOut, Math.min(legsOut, trunkOut + 0.12));
+    p = add(add(p, scaled(up, rise)), scaled(z, (Number.isFinite(out) ? out : 0) + HANG.clear));
+    return { R, p, up, front, left };
+  }
+
+  /** The left hand on chord `c` in the instrument's frame, its fingers bent to their strings: worked out once a chord. */
+  function fretting(chord) {
+    if (chords.has(chord)) return chords.get(chord);
+    const { fret, shape } = chord;
+    const s = worn.sling, hand = hands.L, at = s.fretted(5, fret), thumbAt = s.neckBack(fret + 1);
+    const top = at[2], edge = Math.abs(at[0]) + 0.004;
+    const along = unit([-0.66, -0.08, 0.75]), palm = unit(sub([-0.75, 0, -0.66], scaled(along, dot([-0.75, 0, -0.66], along))));
+    const targets = Object.fromEntries(Object.entries(shape).map(([f, to]) => {
+      const p = s.fretted(to ? to[0] : 3, fret + (to ? to[1] : 1));
+      // (A finger with nothing to do waits a little over the strings.)
+      return [f, [p[0], p[1], p[2] + (to ? 0.0055 : 0.018)]];
+    }));
+    targets.thumb = [thumbAt[0] - 0.004, thumbAt[1] - 0.006, thumbAt[2] - 0.0075];
+    // Kept out of the neck: a knuckle's thickness round its section.
+    const inside = (p) => {
+      const across = edge + 0.007 - Math.abs(p[0]), under = top + 0.004 - p[2], over = p[2] - (thumbAt[2] - 0.0065);
+      return across > 0 && under > 0 && over > 0 ? Math.min(across, under, over) : 0;
+    };
+    // The hand is moved and turned about a first guess until all five come to their places at once.
+    const held = ([x, y, z, pitch, roll, tilt], start, fine) => {
+      const tilted = mul(mul(turn(palm, pitch), turn(along, roll)), turn(cross(palm, along), tilt)), a = applied(tilted, along), b = applied(tilted, palm);
+      const R = mul(basis(a, cross(b, a), b), transpose(hand.axes)), p = sub([edge + x, at[1] + y, top + z], applied(R, hand.root.index));
+      // A knuckle or the palm in the neck counts too, and a hand turned far from the way hands are.
+      const knuckles = ['index', 'middle', 'ring', 'pinky'].reduce((n, f) => n + inside(applied(R, hand.root[f], p)) ** 2, 0);
+      const found = solveFingers(hand, { R, p }, targets, inside, start, fine);
+      // The wrist bent no more than it has to be, from where the elbow hangs.
+      const wrist = applied(R, hand.wrist, p), { elbow } = elbowOf(hand, stand.shoulder, wrist, stand.pole);
+      const bent = Math.max(0, Math.acos(clamp(dot(a, unit(sub(wrist, elbow))), -1, 1)) - 0.6);
+      return { R, p, ...found, cost: found.cost + 6 * knuckles + 6e-5 * bent * bent };
+    };
+    let v = [0.014, 0.006, -0.012, 0, 0, 0], best = held(v);
+    for (let step = 1; step > 0.2;) {
+      let moved = false;
+      for (let i = 0; i < 6; i++) for (const d of [step, -step]) {
+        const next = v.slice();
+        next[i] += d * (i < 3 ? 0.008 : 0.16);
+        const tried = held(next, best.angles);
+        if (tried.cost < best.cost) { best = tried; v = next; moved = true; break; }
+      }
+      if (!moved) step /= 2;
+    }
+    best = held(v, best.angles, true);
+    chords.set(chord, best);
+    return best;
+  }
+
+  /** The right hand with its pick at `across` the strings (meters, down toward the high one), the hand `lift` over them (its point is 20.5 mm lower), as { R, p, bends }. */
+  function picking(across, tilt, lift) {
+    const hand = hands.R, s = worn.sling;
+    hand.pick ??= (() => {
+      const R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], p = [0, 0, 0];
+      const bends = hand.curled({ index: [0.62, 0.95, 0.5], middle: [0.8, 0.95, 0.5], ring: [0.86, 1, 0.5], pinky: [0.86, 1, 0.5] });
+      const tip = hand.tip('index', bends), beside = hand.point('index', bends, 0.35);
+      // The thumb's pad laid against the side of the first finger, the pick between them.
+      const to = add(beside, add(scaled(hand.axis.index, 0.013), scaled(hand.axis.palm, 0.003)));
+      const thumb = solveFingers(hand, { R, p }, { thumb: to }, () => 0);
+      return { bends: { ...bends, thumb: thumb.bends.thumb }, at: add(scaled(tip, 0.55), scaled(to, 0.45)) };
+    })();
+    const c = Math.cos(tilt), t = Math.sin(tilt), a = [0.76, 0.6, -0.26];
+    const along = unit([a[0] * c - a[1] * t, a[0] * t + a[1] * c, a[2]]), facing = [0.1, 0, -1], palm = unit(sub(facing, scaled(along, dot(facing, along))));
+    const R = mul(basis(along, cross(along, palm), palm), transpose(hand.axes));
+    const [low, high] = [s.string(0, 0.118), s.string(5, 0.118)], over = [(low[0] + high[0]) / 2 + across, low[1], (low[2] + high[2]) / 2 + lift];
+    return { R, p: sub(over, applied(R, hand.pick.at)), bends: hand.pick.bends, pick: over };
+  }
+
+  /** Brings side `S`'s hand to `to` ({ R, p }: its rest frame to the world's) by the shoulder, elbow and wrist, `amount` of the way. */
+  function reach(S, to, bends, pole, amount, miss = [0, 0, 0], pass = 0) {
+    const hand = hands[S], bone = (n) => skeleton.index.get(n + S);
+    const shoulder = mat(skeleton, `clavicle${S}`), start = applied(shoulder.R, hand.shoulder, shoulder.p);
+    const wanted = applied(to.R, hand.wrist, to.p), { elbow, hit } = elbowOf(hand, start, add(wanted, miss), pole), u = unit(sub(elbow, start)), f = unit(sub(hit, elbow)), hinge = unit(cross(u, f));
+    // Each bone turned from the way it lies at rest, about the elbow's own hinge.
+    const from = (dir) => { const h = unit(sub([-1, 0, 0], scaled(dir, dot([-1, 0, 0], dir)))); return basis(dir, h, cross(dir, h)); };
+    const on = (dir) => basis(dir, hinge, cross(dir, hinge));
+    const armR = mul(on(u), transpose(from(hand.upperDir)));
+    let foreR = mul(on(f), transpose(from(hand.lowerDir)));
+    // The forearm rolls with the hand, as far as the two bones in it let it: most of the wrist's turn is there.
+    const relative = mul(transpose(foreR), to.R), axis = hand.lowerDir;
+    const roll = Math.atan2(dot(axis, [relative[2][1] - relative[1][2], relative[0][2] - relative[2][0], relative[1][0] - relative[0][1]]), relative[0][0] + relative[1][1] + relative[2][2] - dot(axis, applied(relative, axis)));
+    foreR = mul(foreR, turn(axis, clamp(roll, -1.5, 1.5) * 0.75));
+    const set = (n, parentR, worldR) => {
+      const r = skeleton.pose[bone(n)].rot, next = slerped(r, mul(transpose(parentR), worldR), amount);
+      r[0] = next[0]; r[1] = next[1]; r[2] = next[2];
+    };
+    set('arm', shoulder.R, armR);
+    set('fore', armR, foreR);
+    set('hand', foreR, to.R);
+    if (amount >= 1 && pass < 3) {
+      // The chest swells as he breathes, and carries the arm with it: so where the wrist has come to is looked at, and put right.
+      for (const n of ['arm', 'fore', 'hand']) skeleton.computeBone(bone(n));
+      reach(S, to, bends, pole, amount, add(miss, sub(wanted, skeleton.point(`hand${S}`, hand.wrist))), pass + 1);
+      return;
+    }
+    for (const [name, joints] of Object.entries(bends)) joints.forEach((R, i) => {
+      const r = skeleton.pose[bone(`${name}${i + 1}`)].rot, next = slerped(r, R, amount);
+      r[0] = next[0]; r[1] = next[1]; r[2] = next[2];
+    });
+  }
+
+  function place(object, R, p) {
+    const k = worn.size;
+    object.matrix.set(R[0][0] * k, R[0][1] * k, R[0][2] * k, p[0], R[1][0] * k, R[1][1] * k, R[1][2] * k, p[1], R[2][0] * k, R[2][1] * k, R[2][2] * k, p[2], 0, 0, 0, 1);
+    object.matrixWorldNeedsUpdate = true;
+  }
+
+  /** Lays the instrument against him as he is posed (his matrices worked out), and his hands on it; `held` which hands have something else in them. */
+  function pose(state = {}, held = {}) {
+    if (!worn) return;
+    measure();
+    follow();
+    const G = hang(), { R, p } = G, still = !playing(state);
+    place(worn.object, R, p);
+    const inWorld = (h) => ({ R: mul(R, h.R), p: applied(R, h.p, p) }), on = handsOn(state, held, frozenOn);
+    lastOn = on;
+    const beat = still ? 0 : ((state.time ?? 0) + (state.seed ?? 0)) * TEMPO, moving = !still && state.from && !playing(state.from) ? clamp(state.mix ?? 1) : 1;
+    if (on.L > 0) {
+      const bar = Math.floor(beat / 4), at = ((bar % RIFF.length) + RIFF.length) % RIFF.length, slide = round((beat / 4 - bar - 0.9) / 0.1);
+      const a = fretting(RIFF[at]), b = slide > 0 ? fretting(RIFF[(at + 1) % RIFF.length]) : a;
+      const lift = 0.006 * Math.sin(Math.PI * slide);
+      const h = { R: a.R, p: a.p.map((v, i) => v + (b.p[i] - v) * slide + (i === 2 ? lift : 0)) };
+      const bends = slide > 0 ? Object.fromEntries(Object.entries(a.bends).map(([n, js]) => [n, js.map((J, i) => turnOf(slerped(eulerOf(J), b.bends[n][i], slide)))])) : a.bends;
+      reach('L', inWorld(h), bends, poleOf.L(G.up, G.left, G.front), on.L);
+    }
+    let pick = null;
+    if (on.R > 0) {
+      const eighth = beat * 2, n = Math.floor(eighth), hard = (i) => STRUM[((i % 8) + 8) % 8], part = eighth - n;
+      const force = hard(n) + (hard(n + 1) - hard(n)) * round(part), swing = still ? 0 : -Math.cos(eighth * Math.PI) * moving;
+      const h = picking(still ? -0.034 : swing * (0.022 + 0.014 * force), swing * 0.16, still ? 0.024 : 0.0175);
+      reach('R', inWorld(h), h.bends, poleOf.R(G.up, G.left, G.front), on.R);
+      pick = h;
+    }
+    skeleton.compute();
+    if (worn.pick) {
+      worn.pick.visible = on.R > 0.5;
+      if (pick) {
+        // In the fingers, wherever the arm has left them.
+        const H = mat(skeleton, 'handR'), local = hands.R.pick.at, a = applied(H.R, hands.R.axis.index), q = applied(H.R, local, H.p);
+        const down = applied(H.R, hands.R.axis.palm), y = scaled(down, -1), z0 = unit(sub(a, scaled(y, dot(a, y)))), x0 = cross(y, z0);
+        place(worn.pick, basis(x0, y, z0), add(q, scaled(down, 0.004)));
+      }
+    }
+    laid = { R, p };
+  }
+  let laid = null, lastOn = null, frozenOn = null;
+
+  /** Pulls the strap taut over him, once his skin and clothes have been moved to the pose. */
+  function lay() {
+    if (!worn || !laid) return;
+    const { R, p } = laid, { at, from } = cloth;
+    for (let i = 0, k = 0; i < from.length; i += 2) {
+      const P = seen[from[i]].posed, v = from[i + 1] * 3;
+      at[k++] = P[v]; at[k++] = P[v + 1]; at[k++] = P[v + 2];
+    }
+    const { horn, end } = worn.sling, pivot = (n) => skeleton.pivots[skeleton.index.get(n)], neck = pivot('neck'), joint = pivot('armL'), collar = mat(skeleton, 'clavicleL');
+    // Over the shoulder where it is flattest, between the neck and the joint.
+    const over = applied(collar.R, [neck[0] + (joint[0] - neck[0]) * 0.56, neck[1], joint[2]], collar.p);
+    strap.lay({
+      points: cloth.at, edges: cloth.edges, over,
+      from: { at: applied(R, horn.at, p), dir: applied(R, horn.dir) }, to: { at: applied(R, end.at, p), dir: applied(R, end.dir) },
+      color: worn.thing.info.strap,
+    });
+  }
+  const turnOf = (e) => {
+    const [x, y, z] = e;
+    return mul(mul(turn([0, 0, 1], z), turn([0, 1, 0], y)), turn([1, 0, 0], x));
+  };
+
+  /** Takes off what is worn, and gives it back as it was. */
+  function take() {
+    if (!worn) return null;
+    const { thing, object, pick } = worn;
+    parent.remove(object, strap.mesh);
+    if (pick) parent.remove(pick);
+    object.matrixAutoUpdate = true;
+    worn = null;
+    return thing;
+  }
+
+  return {
+    get thing() { return worn?.thing ?? null; },
+    /** What it has put in the scene (the instrument, its strap and the pick), for a figure drawn in a style of its own. */
+    get objects() { return worn ? [worn.object, strap.mesh, worn.pick].filter(Boolean) : []; },
+    put(thing) {
+      take();
+      const object = thing.group;
+      object.matrixAutoUpdate = false;
+      parent.add(object, strap.mesh);
+      const pick = thing.pick ?? null;
+      if (pick) { pick.matrixAutoUpdate = false; parent.add(pick); }
+      worn = { thing, object, pick, sling: null, size: 0 };
+    },
+    take,
+    /** Whether `what` (a name, or the thing itself) is what is worn. */
+    is: (what) => Boolean(worn) && (what === worn.thing || what === worn.thing.name),
+    pose,
+    lay,
+    /** Keeps how far the hands are on it now, to crossfade from (`from: 'frozen'`). */
+    freeze() { frozenOn = lastOn; },
+    dispose() { take(); strap.dispose(); },
+  };
+}
+
+/** Whether `thing` is an instrument to be worn on a strap. */
+export const isInstrument = (thing) => Boolean(thing && typeof thing === 'object' && thing.kind === 'instrument' && thing.sling);

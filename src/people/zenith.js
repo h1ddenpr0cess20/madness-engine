@@ -3,6 +3,7 @@ import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './zenith/creator.js';
 import { hairDetail, prepareHair } from './zenith/hair.js';
 import { FIGURES } from './human/skeleton.js';
+import { createSling, isInstrument } from './sling.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
 const loaders = {
@@ -125,10 +126,13 @@ function part(GFX, data, suit, textures) {
     skinDual(rest, skeleton, position.array, normal.array);
     position.needsUpdate = normal.needsUpdate = true;
   }
+  const sculpt = sculptor(rest, data.shapes, bytes);
+  // How it lies at rest, and how it is drawn now, for what is worn over it.
+  const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
   return {
-    mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: pattern ? null : data.swatch,
+    surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: pattern ? null : data.swatch,
     cut: data.cut, iris: data.material.startsWith('Iris'),
-    keys: Object.keys(data.shapes), sculpt: sculptor(rest, data.shapes, bytes),
+    keys: Object.keys(data.shapes), sculpt(...shape) { sculpt(...shape); surface.version++; },
   };
 }
 
@@ -186,11 +190,11 @@ function motion(skeleton, clips, ratio, skin) {
     skeleton.reset();
     if (state.from && mix < 1) sample(state.from, 1);
     sample(state, state.from ? mix : 1);
-    skin(state.after);
+    skin(state.after, state);
   }
 
   // A live human can drive any clip, facial pose and finger articulation.
-  function follow(source, scale = ratio, after) {
+  function follow(source, scale = ratio, after, state) {
     skeleton.reset();
     for (const name of names) {
       const from = source.bone(name), to = skeleton.bone(name);
@@ -200,7 +204,7 @@ function motion(skeleton, clips, ratio, skin) {
         to.scale[i] = from.scale[i];
       }
     }
-    skin(after);
+    skin(after, state);
   }
 
   return { clips: [...actions.keys()], pose, follow, duration };
@@ -241,7 +245,19 @@ export async function createZenithHero(GFX, options = {}) {
   const parts = data.groups.map((p) => part(GFX, p, suit, textures));
   for (const p of parts) body.add(p.mesh);
 
-  function skin(after) {
+  const sling = createSling(GFX, {
+    skeleton, parent: body, scale: () => body.scale.x,
+    surfaces: () => parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })),
+  });
+  let posed = {};
+  function deform() {
+    if (sling.thing) sling.pose(posed, { L: hero.held('L'), R: hero.held('R') });
+    for (const part of parts) if (part.mesh.visible) part.deform(skeleton);
+    sling.lay();
+  }
+
+  function skin(after, state = posed) {
+    posed = state;
     // Counter the trunk's pitch and roll so the cape still hangs down.
     const angle = (axis) => skeleton.bone('spine').rot[axis] + skeleton.bone('chest').rot[axis] + skeleton.bone('hips').rot[axis];
     const mantle = skeleton.bone('Mantle');
@@ -249,11 +265,12 @@ export async function createZenithHero(GFX, options = {}) {
     mantle.rot[2] = -0.8 * angle(2);
     after?.(skeleton);
     skeleton.compute();
-    for (const part of parts) if (part.mesh.visible) part.deform(skeleton);
+    deform();
   }
 
   function dispose() {
     live.disposeDriver();
+    sling.dispose();
     group.parent?.remove(group);
     for (const { mesh } of parts) {
       mesh.geometry.dispose();
@@ -264,10 +281,24 @@ export async function createZenithHero(GFX, options = {}) {
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  const hero = creator(data, parts, group, body, skeleton, textures, suit);
+  const hero = creator(data, parts, group, body, skeleton, textures, suit, () => { if (sling.thing) deform(); });
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   animation.pose();
-  Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, dispose });
+  Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, dispose, steady: () => sling.freeze() });
   const live = liveMotion(GFX, hero, body, animation, data.height / FIGURES[data.sex].height);
-  return Object.assign(hero, live.api);
+  Object.defineProperty(hero, 'instrument', { get: () => sling.thing, enumerable: true });
+  return Object.assign(hero, live.api, {
+    /** Puts on an instrument (from instruments/), on its strap, the hands on it. */
+    wear(thing) {
+      if (!isInstrument(thing)) throw new TypeError('Zenith: wear takes an instrument (from madness-engine/instruments)');
+      sling.put(thing);
+      return hero.repose();
+    },
+    /** Takes off the instrument worn, by its name or itself. */
+    remove(what) {
+      if (!sling.is(what)) return hero;
+      sling.take();
+      return hero.repose();
+    },
+  });
 }

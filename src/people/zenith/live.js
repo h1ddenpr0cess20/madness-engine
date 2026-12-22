@@ -6,7 +6,7 @@ import { boneAt } from '../human/carry.js';
 const attacks = [...new Set(['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES])];
 const alias = { guard: 'stance', knockdown: 'ko', kick: 'front-kick', block: 'high-block', dodge: 'slip' };
 const slug = (s) => s.toLowerCase().replaceAll(' ', '-');
-const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yell: 2.2, flip: 1.6, bow: 1.6 };
+const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yell: 2.2, flip: 1.6, bow: 1.6, play: 8 };
 
 // One-shot actions finish in a different pose. Only automatic replays
 // include a recovery. Explicit t still reaches and holds the authored end.
@@ -93,6 +93,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
       frozen[i].set(p.scale, 6);
     });
     guide?.freeze();
+    hero.steady?.();
     return hero;
   }
   const rotation = new GFX.Euler(), source = new GFX.Quaternion(), target = new GFX.Quaternion();
@@ -144,7 +145,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
         blendSnapshot(dst, mix);
       }
       state.after?.(dst);
-    });
+    }, { ...resolved, dance: state.dance ?? style.dance, from: snapshot ? 'frozen' : resolved.from });
     place(true);
     return hero;
   }
@@ -181,6 +182,8 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
   const api = {
     clips, actions, duration, bakedClips: sampled.clips, pose, livePose, hold, held, release,
     follow(skeleton, scale) { sampled.follow(skeleton, scale); place(false); return hero; },
+    /** Poses again as last posed, after a change to what is worn. */
+    repose() { return pose(current); },
     setStyle(next) { style = next; custom = true; driver().setStyle(style); return livePose(current); },
     hands(shape, options) { custom = true; driver().hands(shape, options); return livePose(current); },
     face(change) { custom = true; driver().face(change); return livePose(current); },
