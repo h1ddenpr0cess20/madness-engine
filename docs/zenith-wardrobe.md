@@ -37,6 +37,8 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/export_wardrobe.py 
 node --test test/zenith.test.js test/wardrobe.test.js test/zenith-live.test.js
 ```
 
+The [football player](people.md#football-player) borrows the bare arms and the portrait. Run `node scripts/zenith/football-skin.mjs` after exporting to refresh them.
+
 Both the suit and civilian faces use the same Cycles portrait bake. The 3072 px
 skin atlas includes the default complexion, lip tint, freckles and beard shadow.
 A 2048 px linear height map adds skin grain and lip creases. The three iris
