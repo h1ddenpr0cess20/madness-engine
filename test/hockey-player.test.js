@@ -208,3 +208,17 @@ test('his arms move without a jump and stay out of him, in every play', async ()
   }
   player.dispose();
 });
+
+test('a game has the last word on where his bones are', async () => {
+  const player = await createHockeyPlayer(GFX), jersey = meshesOf(player).find((m) => m.name === 'jersey'), P = () => jersey.geometry.attributes.position.array.slice();
+  for (const state of [{ clip: 'squareoff', time: 0.4 }, { clip: 'jab', t: 0.4 }]) {
+    player.pose(state);
+    const was = P();
+    player.pose({ ...state, settle(k) { for (let i = 11; i < k.matrices.length; i += 12) k.matrices[i] += 0.25; } });
+    const now = P();
+    for (let i = 2; i < was.length; i += 3) assert.ok(Math.abs(now[i] - was[i] - 0.25) < 1e-4, `${state.clip}: not where he was put`);
+    player.pose(state);
+    assert.deepEqual(P(), was, `${state.clip}: and not for good`);
+  }
+  player.dispose();
+});

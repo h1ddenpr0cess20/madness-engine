@@ -527,6 +527,9 @@ The actor faces +z. Move its group to travel through the world.
   `hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 })` samples a kick.
   To blend into the next clip, pass the outgoing pose as `from` and raise
   `mix` from 0 to 1. An optional `after(skeleton)` callback can adjust bones before skinning.
+  An optional `settle(skeleton)` runs once their matrices are final, live clips
+  included: change `skeleton.matrices` there to keep a pose clear of a wall or of
+  another person.
   Automatic repeats include a recovery for actions such as sitting, winning
   and falling. To hold a final pose, use an explicit fraction, for example
   `hero.pose({ clip: 'knockdown', t: 1 })`.
