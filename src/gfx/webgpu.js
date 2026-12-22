@@ -1005,7 +1005,7 @@ function attributesFor(key) {
     case 'basic': return ['position', ...(key.map ? ['uv'] : []), ...(key.vertexColors ? ['color'] : [])];
     case 'sprite': return ['position', ...(key.map ? ['uv'] : [])];
     case 'shadow': return ['position', 'normal'];
-    case 'custom': return ['position', 'normal', 'uv'];
+    case 'custom': return ['position', 'normal', 'uv', ...(key.vertexColors ? ['color'] : [])];
     default: return ['position'];
   }
 }

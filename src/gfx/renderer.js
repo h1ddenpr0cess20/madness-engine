@@ -718,7 +718,7 @@ function describe(object, geometry, material, side, context, frame) {
   }
 
   if (material.isShaderMaterial) {
-    return { key: { kind: 'custom', output, material: material.id }, params: {}, textures: {} };
+    return { key: { kind: 'custom', output, material: material.id, ...(material.vertexColors === true ? { vertexColors: true } : {}) }, params: {}, textures: {} };
   }
 
   throw new Error(`gfx: cannot draw ${material.type}`);

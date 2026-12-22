@@ -14,7 +14,7 @@ export function createMusic(GFX, options) {
     get kit() { return drummer.kit; },
     get microphone() { return singer.microphone; },
     get active() { return Boolean(sling.thing || drummer.kit || singer.microphone); },
-    /** What it has put in the scene with the figure, for one drawn in a style of its own. */
+    /** All that is played, sat at or sung into, and what it is played with, for a figure drawn in a style of its own. */
     get objects() { return [...sling.objects, ...drummer.objects, ...singer.objects]; },
     put(thing) { drummer.up(); sling.put(thing); },
     take: () => sling.take(),

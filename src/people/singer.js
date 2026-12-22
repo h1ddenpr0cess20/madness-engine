@@ -1,5 +1,5 @@
 import { TEMPO } from './human/motion.js';
-import { add, applied, basis, clamp, clasp, cross, dot, handOf, mat, mul, scaled, sub, transpose, unit } from './sling/hand.js';
+import { add, applied, basis, clamp, clasp, cross, dot, handsOf, mat, mul, scaled, sub, transpose, unit } from './sling/hand.js';
 import { bendFingers, reachLimb } from './sling/reach.js';
 
 /**
@@ -13,7 +13,8 @@ const SUNG = new Set(['sing', 'talk', 'yell']);
 const HELD = { up: 0.62, back: 0.74, in: 0.3 };
 
 export function createSinger(GFX, { skeleton, root, parent }) {
-  let at = null, hands = null, lastOn = 0, frozenOn = 0;
+  const hands = handsOf(skeleton);
+  let at = null, lastOn = 0, frozenOn = 0;
   const pivot = (n) => skeleton.pivots[skeleton.index.get(n)], sideways = { L: 1, R: -1 };
   const M = new GFX.Matrix4(), N = new GFX.Matrix4(), one = new GFX.Vector3(1, 1, 1);
   /** Between his lips, as he is now: { p, R (the head's turn) }. */
@@ -29,7 +30,7 @@ export function createSinger(GFX, { skeleton, root, parent }) {
     const { mic } = at, { clear, range } = mic.station, lips = scaled(add(pivot('lipUpper'), pivot('lipLower')), 0.5 / k);
     mic.group.updateWorldMatrix(true, false);
     // (A little lower than his lips when he stands up straight: his knees give as he sings.)
-    if (!at.set) { at.set = true; mic.setHeight(clamp(lips[1] * (root.scale.y || 1) - 0.012, ...range)); }
+    if (at.set !== lips[1]) { at.set = lips[1]; mic.setHeight(clamp(lips[1] * (root.scale.y || 1) - 0.012, ...range)); }
     N.makeTranslation(-lips[0], 0, -clear - lips[2] - 0.02);
     M.multiplyMatrices(mic.group.matrixWorld, N);
     if (root.parent) { root.parent.updateWorldMatrix(true, false); M.premultiply(N.copy(root.parent.matrixWorld).invert()); }
@@ -92,13 +93,12 @@ export function createSinger(GFX, { skeleton, root, parent }) {
   /** The microphone in hand `S`, and his arm where it is to be. (After whatever he plays.) */
   function pose(state, held, busy) {
     if (!at) return;
-    hands ??= { L: handOf(skeleton, 'L'), R: handOf(skeleton, 'R') };
     const { mic } = at, { station } = mic, k = unitsPerMeter(), on = singing(state), S = handFor(held, busy), { hold } = station;
     lastOn = on;
     if (S && station.stands && !hold) loosen(S, on);
     skeleton.compute();
     if (!S || (station.stands && !hold)) return;
-    const hand = hands[S], m = sideways[S], r = (hold ? hold.radius : station.radius) * k;
+    const hand = hands()[S], m = sideways[S], r = (hold ? hold.radius : station.radius) * k;
     if (hand.size !== r) { hand.size = r; hand.grip = clasp(hand, r); }
     const g = hand.grip, face = mouth(), b = state.clip === 'sing' || state.clip === 'play' ? Math.cos((state.time ?? 0) * TEMPO * 2 * Math.PI) : 0;
     let dir, spot;
@@ -143,7 +143,7 @@ export function createSinger(GFX, { skeleton, root, parent }) {
   }
   return {
     get microphone() { return at?.mic ?? null; },
-    get objects() { return at && !at.mic.station.stands ? [at.mic.group] : []; },
+    get objects() { return at ? [at.mic.group] : []; },
     /** Whether hand `S` has a microphone in it, and so nothing else. */
     has: (S, held, busy) => Boolean(at) && !at.mic.station.stands && handFor(held, busy) === S,
     take(mic, { hand, left = () => {} } = {}) {
@@ -151,8 +151,8 @@ export function createSinger(GFX, { skeleton, root, parent }) {
       if (at?.mic === mic && at.hand === hand) return;
       leave();
       const { station } = mic;
-      station.take(() => { const objects = station.stands ? [] : [mic.group]; leave(); left(objects); });
-      at = { mic, hand, set: false, home: mic.group.parent, was: { position: root.position.clone(), quaternion: root.quaternion.clone() } };
+      station.take(() => { leave(); left(); });
+      at = { mic, hand, set: null, home: mic.group.parent, was: { position: root.position.clone(), quaternion: root.quaternion.clone() } };
       if (!station.stands) { mic.group.matrixAutoUpdate = false; parent.add(mic.group); }
     },
     leave, lean, pose,

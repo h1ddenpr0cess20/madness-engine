@@ -231,11 +231,11 @@ export function createDrummer(GFX, { skeleton, root, parent, surfaces }) {
   }
   return {
     get kit() { return at?.kit ?? null; },
-    get objects() { return at ? Object.values(at.kit.station.sticks) : []; },
+    get objects() { return at ? [at.kit.group, ...Object.values(at.kit.station.sticks)] : []; },
     sit(kit, left = () => {}) {
       if (at?.kit === kit) return;
       up();
-      kit.station.take(() => { const sticks = Object.values(kit.station.sticks); up(); left(sticks); });
+      kit.station.take(() => { up(); left(); });
       at = { kit, was: { position: root.position.clone(), quaternion: root.quaternion.clone() } };
       for (const stick of Object.values(kit.station.sticks)) { stick.matrixAutoUpdate = false; parent.add(stick); }
       if (limbs) for (const hand of Object.values(limbs.hands)) hand.stick = null;

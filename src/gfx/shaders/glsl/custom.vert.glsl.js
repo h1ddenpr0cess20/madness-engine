@@ -10,5 +10,8 @@ uniform vec3 cameraPosition;
 in vec3 position;
 in vec3 normal;
 in vec2 uv;
+#ifdef USE_COLOR
+  in vec3 color;
+#endif
 #define varying out
 `;

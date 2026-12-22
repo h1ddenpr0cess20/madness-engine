@@ -339,9 +339,13 @@ it is put on, from its own measurements (`people/shonen/tracksuit.js`), so it ne
 a build and is drawn in every style as the gi is. It wears the same colors: `gi` is the jacket, `pants` the trousers,
 `belt` the collar, hem and cuffs, `ring` the stripes, `gold` the zip and `boots` the shoes.
 
-**Hair** (`setLook({ hairstyle })`): `own`, or another figure's, given by name in `createShonen`'s `hairstyles` or later
-with `addHairstyle(name, figure)`. It is grown on this figure's head, fitted by the cap under it, in this figure's hair
-color. `hero.hairstyles` lists them. `setShape({ hair })` makes any of them fuller or closer.
+**Hair** (`setLook({ hairstyle })`): `own`; one of the haircuts every figure has (`SHONEN_HAIRSTYLES`): `buzz`,
+`undercut`, `mohawk`, `windswept`, `bob`, `long`, `twintails`, `braid`, `topknot`, `afro`, `curly`, `spiky`, `flattop`,
+`pompadour`, `slickback`, `curtains`, `sidepart`, `mullet`, `ponytail`, `cornrows` and `dreads`; or another figure's,
+given by name in `createShonen`'s `hairstyles` or later with `addHairstyle(name, figure)`. It is grown on this figure's
+head, fitted by the cap under it, in this figure's hair color. The haircuts are laid out lock by lock in
+`people/shonen/hairstyles.js`, with no model to load. `hero.hairstyles` lists them all. `setShape({ hair })` makes any
+of them fuller or closer.
 
 **Face** (`setFace`):
 
