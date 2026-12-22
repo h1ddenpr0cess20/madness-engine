@@ -458,6 +458,9 @@ function patch(piece, at, out, w, h, lift = 0.0015) {
   return { piece: swell(cutOut, lift), uv: (x, y, z) => { const [u, v] = flat(x, y, z); return [0.5 + u / w, 0.5 + v / h]; } };
 }
 
+/** How far down the arm the sleeves come. */
+const HEMS = Object.freeze({ Game: 0.15, Practice: 0.115 });
+
 function jersey(body, { gear, number, nameplate }) {
   const { joints: J, size: s, hang, bones, skeleton } = body, P = PADS[gear.Pads], A = J.arm;
   if (gear.Jersey === 'None') return P ? barePads(body, P) : [];
@@ -470,41 +473,49 @@ function jersey(body, { gear, number, nameplate }) {
   const slope = (x, y, z) => melt(capsule(Math.abs(x), y, z, from, to, ...r, 1.2), capsule(Math.abs(x), y, z, nape, [inner, nape[1], nape[2]], 0.05 * s, 0.05 * s), 0.03 * s);
   const arch = P && padField(body, P), pads = P ? (x, y, z) => melt(arch(x, y, z), slope(x, y, z), 0.03 * s) : slope;
   // The sleeve: off the cap of the pad, down round the upper arm.
-  const down = unit(sub(J.fore, A)), hem = (gear.Jersey === 'Practice' ? 0.115 : 0.15) * s;
+  const down = unit(sub(J.fore, A)), hem = HEMS[gear.Jersey] * s;
   const root = [A[0] + (P?.out ?? 0) * 0.55, A[1] + (P?.up ?? 0) * 0.3, A[2]], tip = add(root, down, hem + 0.06 * s);
   const wide = 0.082 * s;
   const along = (x, y, z) => dot(sub([Math.abs(x), y, z], A), down);
-  /** How far from the middle of the sleeve. */
-  const across = (x, y, z) => { const p = sub([Math.abs(x), y, z], root); return Math.hypot(...add(p, down, -dot(p, down))); };
+  const wrinkled = (x, y, z) => 0.0045 * noise(x * 15, y * 24, z * 15 + 9) * smooth(A[1] + 0.01 * s, A[1] - 0.06 * s, y);
+  /** The trunk, over the shoulders to where the arms go in. */
   const field = (x, y, z) => {
-    // The sleeve stops at its hem, and is melted into the side less and less on the way down to it.
-    const a = along(x, y, z), sleeve = both(capsule(Math.abs(x), y, z, root, tip, wide, 0.074 * s, 1.08), a - hem - 0.014 * s, 0.004 * s);
-    let f = melt(melt(torso(x, y, z), pads(x, y, z), 0.07 * s), sleeve, mix(0.05, 0.012, smooth(0, 0.09 * s, a)) * s);
     // Folds: down from the pads to the belt, and round the sleeves.
     const low = smooth(A[1] - 0.1 * s, A[1] - 0.24 * s, y) * smooth(J.hips[1] + 0.05 * s, J.hips[1] + 0.12 * s, y);
     const pull = Math.max(0, 1 - Math.abs(Math.abs(noise(x * 13 + y * 5, y * 4 + 3, z * 11) - 0.05)) * 5);
-    f -= low * (0.008 * noise(x * 22 + y * 8, y * 9 + 3, z * 20) + 0.006 * pull) + 0.0045 * noise(x * 15, y * 24, z * 15 + 9) * smooth(A[1] + 0.01 * s, A[1] - 0.06 * s, y);
-    return f;
+    return melt(torso(x, y, z), pads(x, y, z), 0.07 * s) - low * (0.008 * noise(x * 22 + y * 8, y * 9 + 3, z * 20) + 0.006 * pull) - wrinkled(x, y, z);
+  };
+  /** The sleeves, each a tube of its own out from under the shoulder: nothing joins it to the side below the armpit, so the arm can go up. */
+  // (Inside the trunk it goes on up, to close the armpit when the arm is raised.)
+  const cap = (x, y, z) => pads(x, y, z) + 0.08 * s * smooth(0, -0.03 * s, torso(x, y, z));
+  const tubes = (x, y, z) => {
+    const a = along(x, y, z), sleeve = both(capsule(Math.abs(x), y, z, root, tip, wide, 0.074 * s, 1.08), a - hem - 0.014 * s, 0.004 * s);
+    return melt(sleeve, cap(x, y, z), 0.05 * s) - wrinkled(x, y, z);
   };
   const belt = J.hips[1] + 0.0655 * s, span = A[0] + (P?.out ?? 0) + 0.13 * s;
   const lo = [-span, belt - 0.035, -0.27 * s], hi = [span, A[1] + 0.2 * s, 0.27 * s];
   let whole = nets(field, lo, hi, 0.0115);
   whole = cut(whole, (x, y) => y - belt);
-  const bound = wide + 0.008 * s;
-  whole = cut(whole, (x, y, z) => Math.max(across(x, y, z) - bound, hem - along(x, y, z)));
+  let sleeves = nets(tubes, [-span, A[1] - 0.24 * s, -0.16 * s], [span, A[1] + 0.2 * s, 0.2 * s], 0.0115);
+  // (Up to where it is no more than the shoulder's own cloth.)
+  sleeves = cut(sleeves, (x, y, z) => Math.min(hem - along(x, y, z), cap(x, y, z) - wrinkled(x, y, z) - 0.0009, Math.abs(x) - A[0] * 0.5));
   const hole = neckHole(body, P ? 0.069 : 0.066, 0.008);
   whole = cut(whole, hole);
   // Stiff over the pads: they ride on the chest and the collarbones, and follow the arm only part of the way.
   const id = (n) => skeleton.index.get(n);
   const armBones = SIDES.map((m) => ['arm', 'fore'].map((n) => id(`${n}${m > 0 ? 'L' : 'R'}`)));
-  whole = even(hang(whole, 0.03), body, bones, 4, (w, x, y, z) => {
-    // Below the armpit what is of the sleeve goes with the arm, and what is of the side stays with the chest.
-    const [arm, fore] = armBones[x > 0 ? 0 : 1], a = along(x, y, z), d = across(x, y, z), lower = smooth(0.03 * s, 0.09 * s, a);
-    const want = w[arm] + w[fore], share = mix(want, smooth(wide + 0.026 * s, wide + 0.006 * s, d), lower), k = want < 1 ? (1 - share) / (1 - want) : 0;
+  const follow = (own) => (w, x, y, z) => {
+    // The shoulder's cloth goes with the arm, that of the side below it stays with the chest, and the sleeve is all the arm's.
+    const [arm, fore] = armBones[x > 0 ? 0 : 1], want = w[arm] + w[fore];
+    let share = want * smooth(0.075 * s, 0.01 * s, along(x, y, z));
+    if (own) share = mix(share, 1, smooth(0.002 * s, 0.022 * s, cap(x, y, z)));
+    const k = want < 1 ? (1 - share) / (1 - want) : 0;
     for (let b = 0; b < bones; b++) w[b] *= k;
     w[fore] = 0;
     w[arm] = share;
-  });
+  };
+  whole = even(hang(whole, 0.03), body, bones, 4, follow(false));
+  sleeves = even(hang(sleeves, 0.03), body, bones, 2, follow(true));
   whole = even(whole, body, bones, 4, P && ((w, x, y, z) => {
     const S = x > 0 ? 'L' : 'R', k = 0.5 * smooth(0.06 * s, -0.03 * s, along(x, y, z)) * smooth(A[1] - 0.09 * s, A[1], y);
     const give = w[id(`arm${S}`)] * k;
@@ -523,7 +534,7 @@ function jersey(body, { gear, number, nameplate }) {
   zone('collar', 'Trim', (x, y, z) => 0.017 * s - hole(x, y, z), 0.0012);
   // The stripes on the sleeves are cut from the sleeves alone, those over the shoulders from all of it.
   const style = gear['Jersey stripes'];
-  const [sleeves, trunk] = split(rest, (x, y, z) => Math.min(bound - across(x, y, z), along(x, y, z) - 0.045 * s));
+  const trunk = rest;
   rest = sleeves;
   const ring = (name, color, from, to) => {
     const [a, b] = band(rest, along, hem - to * s, hem - from * s);
@@ -558,7 +569,7 @@ function jersey(body, { gear, number, nameplate }) {
   const text = String(number), two = text.length > 1;
   const letters = (w, h, what, weight, edge = true) => (colors) => lettering(w, h, what, { fill: colors.Numbers, edge: edge ? colors.Trim : null, weight });
   const print = (name, at, out, w, h, art) => {
-    const { piece, uv } = patch(whole, at, out, w, h);
+    const { piece, uv } = patch(name.startsWith('shoulder') ? join(whole, sleeves) : whole, at, out, w, h);
     put(name, piece, null, 'print', { uv, art });
   };
   const chest = A[1] - 0.165 * s;
@@ -609,7 +620,10 @@ function undershirt(body, { gear }) {
   const { joints: J, size: s, suit } = body, bare = gear.Jersey === 'None';
   const shirt = cut(suit, (x, y, z, i, p) => {
     const arm = shareOf(body, p, i, body.sets.arm);
-    return arm > 0.5 ? body.bare + 0.032 * s - armAlong(body, x, y, z) : y - (bare ? J.hips[1] + 0.02 : J.arm[1] - 0.075 * s);
+    // (Under a jersey, only what shows of it: at the neck, and down from inside the sleeves.)
+    const down = armAlong(body, x, y, z), end = body.bare + 0.032 * s - down;
+    if (arm > 0.5) return bare ? end : Math.min(end, down - HEMS[gear.Jersey] * s + 0.035 * s);
+    return bare ? y - J.hips[1] - 0.02 : Math.min(y - J.arm[1] + 0.075 * s, 0.14 * s - Math.abs(x));
   });
   // Its collar covers where the neck's skin starts.
   const collar = cut(body.neck, (x, y, z) => { const up = neckUp(body, y, z); return Math.min(up - body.seam[0] + 0.03 * s, body.seam[1] + 0.006 * s - up); });
@@ -664,7 +678,7 @@ function arms(body, { gear }) {
       put(`${S} elbow`, join(made, rim), 'Gloves', 'knit');
     }
     if (gear.Wrists !== 'None') {
-      const book = gear.Wrists === 'Playbook' && m > 0, half = (book ? 0.05 : 0.027) * s, mid = cuff - 0.012 * s - half;
+      const book = gear.Wrists === 'Playbook' && m > 0, half = (book ? 0.05 : 0.027) * s, mid = cuff + (gear.Gloves === 'None' ? -0.012 : 0.003) * s - half;
       const band = cut(skin, (x, y, z) => Math.min(x * m, half - Math.abs(far(x, y, z) - mid)));
       const made = swell(band, (x, y, z) => 0.0028 + 0.003 * smooth(0, 0.01 * s, half - Math.abs(far(x, y, z) - mid)));
       const { rim } = lining(made, 0.004);

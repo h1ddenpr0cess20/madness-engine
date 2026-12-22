@@ -1,3 +1,4 @@
+import { createBallHandling, FOOTBALL_HOLDS, FOOTBALL_PLAYS, isFootball } from './football/ball.js';
 import { createOutfit } from './football/outfit.js';
 import { GEAR, GEAR_COLORS } from './football/gear.js';
 import { createFigure, unzip } from './zenith.js';
@@ -12,6 +13,9 @@ import { createFigure, unzip } from './zenith.js';
  *     player.setColors({ Jersey: '#0c4a3e' });
  *     localStorage.player = JSON.stringify(player.design);   // and createFootballPlayer(GFX, JSON.parse(...)) puts him back
  *
+ *     player.hold(createFootball(GFX));                     // tucked under his arm, whatever he does
+ *     player.pose({ clip: 'throw', t });                    // and 'catch' (see FOOTBALL_PLAYS)
+ *
  * He moves as the heroes do (zenith.js): `pose`, `livePose`, `freeze`, `hold`, `follow` and the rest are theirs. The gear
  * is cut from his own body (football/gear.js), so it bends with him and is refitted when his figure changes. See docs/people.md.
  */
@@ -23,7 +27,7 @@ const FIGURES = Object.freeze({
 });
 export const FOOTBALL_FIGURES = Object.freeze(Object.keys(FIGURES));
 export const FOOTBALL_GEAR = GEAR;
-export { GEAR_COLORS as FOOTBALL_COLORS };
+export { FOOTBALL_HOLDS, FOOTBALL_PLAYS, GEAR_COLORS as FOOTBALL_COLORS };
 
 const kit = (Jersey, Numbers, Trim, Pants, Stripe, Helmet, Facemask, Decal, Socks, extra = {}) => Object.freeze({
   Jersey, Numbers, Trim, Pants, Stripe, Helmet, Facemask, Decal, Socks,
@@ -114,8 +118,59 @@ export async function createFootballPlayer(GFX, options = {}) {
       parts: { hair: next.gear.Helmet === 'None' },
     });
     current = next;
+    handling.refit();
+    if (handling.ball) player.repose();
     return player;
   }
+
+  // The ball goes in his hands over whatever he is doing; the two plays with it are clips of their own.
+  const handling = createBallHandling(GFX, { skeleton: player.skeleton, body: player.group.children[0], girth: outfit.girth });
+  const hero = { ...player }, playOf = (clip) => (typeof clip === 'string' && Object.hasOwn(FOOTBALL_PLAYS, clip.toLowerCase()) ? clip.toLowerCase() : null);
+  function withBall(state = {}) {
+    const play = playOf(state.clip), seconds = play && FOOTBALL_PLAYS[play].seconds;
+    const standing = (s) => (playOf(s?.clip) ? { ...s, clip: 'idle', t: undefined, time: s.time ?? 0 } : s);
+    const turns = play ? (state.time ?? 0) * (state.speed ?? 1) / seconds : 0, t = Math.min(1, Math.max(0, state.t ?? turns - Math.floor(turns)));
+    const blend = state.from === 'frozen' ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
+    return { ...standing(state), from: standing(state.from), after(skeleton) { state.after?.(skeleton); handling.pose(play, t, blend); } };
+  }
+  /** Puts the ball away, if `needed` (or always) of the hand it is in. */
+  const clear = (needed = true) => { if (handling.ball && needed) handling.drop(); };
+  const side = (hand) => (hand === 'L' || hand === 'left' ? 'L' : 'R');
+  Object.assign(player, {
+    clips: [...player.clips, ...Object.keys(FOOTBALL_PLAYS)],
+    duration: (clip) => (playOf(clip) ? FOOTBALL_PLAYS[playOf(clip)].seconds : hero.duration(clip)),
+    pose(state) { hero.pose(withBall(state)); return player; },
+    livePose(state) { hero.livePose(withBall(state)); return player; },
+    freeze() { handling.freeze(); hero.freeze(); return player; },
+    /** Takes a football (`how`: one of FOOTBALL_HOLDS, tucked if not said), or anything else as a hero does. */
+    hold(thing, options = {}) {
+      const hand = side(options.hand);
+      if (!isFootball(thing)) {
+        clear(handling.uses(hand) || thing?.handling?.hands === 'two-handed' || options.how === 'book');
+        hero.hold(thing, options);
+        return player;
+      }
+      const { how = 'tuck' } = options;
+      if (!FOOTBALL_HOLDS.includes(how)) throw new RangeError(`football player: no way to hold a ball called ${how}; choose ${FOOTBALL_HOLDS.join(', ')}`);
+      if (handling.ball !== thing) clear();
+      player.leaveMic(); player.getUp();
+      if (player.instrument) hero.remove(player.instrument);
+      for (const S of how === 'ready' ? ['L', 'R'] : [hand]) hero.release(S);
+      handling.take(thing, hand, how);
+      hero.repose();
+      return player;
+    },
+    held: (hand) => (handling.uses(side(hand)) ? handling.ball : hero.held(side(hand))),
+    /** Lets go of what the hand has. A football is left where it was in the world, to add to a scene and throw. */
+    release(hand = 'R') {
+      if (!handling.uses(side(hand))) return hero.release(side(hand));
+      const thing = handling.drop();
+      hero.repose();
+      return thing;
+    },
+    dispose() { clear(); hero.dispose(); },
+  });
+  for (const key of ['putOn', 'sitAt', 'singAt']) player[key] = (...args) => { clear(); hero[key](...args); return player; };
 
   for (const key of ['setCape', 'setPart', 'parts', 'looks']) delete player[key];
   Object.defineProperties(player, {
@@ -126,6 +181,7 @@ export async function createFootballPlayer(GFX, options = {}) {
     colors: { get: () => ({ ...current.colors }), enumerable: true },
     gear: { get: () => ({ ...current.gear }), enumerable: true },
     number: { get: () => current.number, enumerable: true },
+    ball: { get: () => handling.ball, enumerable: true },
     choices: { value: Object.freeze({ gear: GEAR, hairStyle: under.choices.hairStyle, eyes: under.choices.eyes }), enumerable: true },
   });
   Object.assign(player, {

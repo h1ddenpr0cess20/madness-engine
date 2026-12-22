@@ -243,6 +243,23 @@ export function createOutfit(GFX, data, { arms }) {
     },
     deform() { for (const piece of pieces()) piece.deform(); },
     surfaces: () => pieces().filter((p) => p.worn).map((p) => ({ ...p.surface })),
+    /** How far out and how far ahead what he wears comes at `y`, at rest, his arms left out. */
+    girth(y) {
+      const out = { side: 0, front: 0 }, { sets } = body;
+      for (const { surface, worn } of pieces()) {
+        if (!worn) continue;
+        const { position: P, skinIndex: I, skinWeight: W } = surface;
+        for (let i = 0; i < P.length / 3; i++) {
+          if (Math.abs(P[3 * i + 1] - y) > 0.03) continue;
+          let arm = 0;
+          for (let b = 0; b < 4; b++) if (sets.arm.has(I[4 * i + b])) arm += W[4 * i + b];
+          if (arm > 0.25) continue;
+          out.side = Math.max(out.side, Math.abs(P[3 * i]));
+          if (Math.abs(P[3 * i]) < 0.06) out.front = Math.max(out.front, P[3 * i + 2]);
+        }
+      }
+      return out;
+    },
     meshes: () => pieces().map((p) => p.mesh),
     dispose() {
       for (const piece of pieces()) piece.drop();
