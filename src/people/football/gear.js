@@ -113,6 +113,20 @@ export function measure(body) {
     return out;
   };
 
+  /** How high the shoulder's slope is, `x` out from the middle. */
+  body.traps = (x) => {
+    let top = 0;
+    for (let i = 0; i < suit.pos.length; i += 3) if (Math.abs(suit.pos[i] - x) < 0.01) top = Math.max(top, suit.pos[i + 1]);
+    return top;
+  };
+
+  /** How far back the spine is at `y`. */
+  body.spine = (y) => {
+    let back = 0;
+    for (let i = 0; i < suit.pos.length; i += 3) if (Math.abs(suit.pos[i]) < 0.02 && Math.abs(suit.pos[i + 1] - y) < 0.015) back = Math.min(back, suit.pos[i + 2]);
+    return back;
+  };
+
   // The ankle, where the suit stops and a shoe takes over.
   let foot = Infinity;
   for (let i = 1; i < suit.pos.length; i += 3) foot = Math.min(foot, suit.pos[i]);
@@ -172,123 +186,171 @@ function rounded(points, times = 3) {
   return points;
 }
 
-/** The shell's frame: where its middle is, its half-sizes, and the bars' curve round the face. */
+/**
+ * The helmet's frame, fitted to the head: `hull` is the shell before it is cut open. Places on it are given as a real
+ * helmet's would be, from the side: `u` ahead of its middle, `v` up from the eyes, in meters on a head of average size.
+ */
 function helmetOf(body) {
-  const { head, joints: J, size: s } = body;
-  const eye = J.eye[1], c = [0, eye + 0.012 * s, (head.front + head.back) / 2 - 0.002];
-  const a = head.wide + 0.036 * s, b = (head.front - head.back) / 2 + 0.034 * s, top = head.top - c[1] + 0.036 * s, low = 0.19 * s;
-  const front = head.nose + 0.05 * s, z0 = c[2] + 0.36 * b;
-  return {
-    s, eye, c, a, b, top, low,
-    /** A point of the bars' curve: `th` round from straight ahead toward the left, `v` up from the eyes, `k` out. */
-    round(th, v, k = 1) {
-      const q = 2 / 2.35, sn = Math.sin(th), cs = Math.cos(th);
-      // The bars lean in toward the chin.
-      const lean = 1 - 0.1 * smooth(-0.05 * s, -0.13 * s, v);
-      return [(a + 0.004) * k * Math.sign(sn) * Math.abs(sn) ** q, eye + v, z0 + (front - z0) * lean * k * Math.max(0, cs) ** q];
-    },
+  const { head, joints: J } = body, eye = J.eye[1];
+  // The head's size over an average one: front to back, above the eyes and below them.
+  const k = (head.front - head.back) / 0.218, up = (head.top - eye) / 0.11, low = (eye - head.chin[1]) / 0.122;
+  const c = [0, eye + 0.008, (head.front + head.back) / 2 - 0.004], a = head.wide + 0.041, b = (head.front - head.back) / 2 + 0.031, top = head.top + 0.027 - c[1];
+  const height = (v) => eye + v * (v > 0 ? up : low);
+  const place = (x, y, z) => [(z - c[2]) / k, (y - eye) / (y > eye ? up : low)];
+  /** Below nothing inside the hull: a full dome, widest behind the ears, its sides drawn in toward the jaw and its back under the skull. */
+  const field = (x, y, z) => {
+    const dy = y - c[1], dz = z - c[2], under = smooth(0, -0.11, dy);
+    const w = a * (1 - 0.09 * under) * (1 - 0.05 * smooth(0, b, dz)), d = dz > 0 ? b : b * (1 - 0.13 * smooth(0.02, -0.09, dy));
+    const flat = (Math.abs(x / w) ** 2.25 + Math.abs(dz / d) ** 2.25) ** (2.3 / 2.25);
+    return flat + (dy > 0 ? (dy / top) ** 2.3 : (-dy / 0.27) ** 2.3) - 1;
   };
+  /** How far out along the direction `d` from `o` the hull is. */
+  const reach = (o, d) => {
+    let lo = 0, hi = 0.4;
+    for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (field(o[0] + d[0] * m, o[1] + d[1] * m, o[2] + d[2] * m) < 0) lo = m; else hi = m; }
+    return lo;
+  };
+  const normal = (p) => unit([0, 1, 2].map((i) => { const q = p.slice(), r = p.slice(); q[i] += 1e-4; r[i] -= 1e-4; return field(...q) - field(...r); }));
+  /** (x, y, z) moved out, level, until it clears the hull by `gap`. */
+  const clear = (p, gap) => {
+    const o = [0, p[1], c[2]], d = sub(p, o), l = Math.hypot(...d), way = unit(d), r = reach(o, way) + gap;
+    return l < r ? add(o, way, r) : p;
+  };
+  /** The point of the hull's left side at (u, v). */
+  const side = (u, v) => { const o = [0, height(v), c[2] + u * k]; return add(o, [1, 0, 0], reach(o, [1, 0, 0])); };
+  /** The bars' curve: `th` round from straight ahead toward the left at `v`, `out` of it. It stands off the mouth, and comes in to the brow and the chin. */
+  const nose = head.nose - c[2];
+  const round = (th, v, out = 0) => {
+    const y = height(v), q = 0.88, sn = Math.sin(th), cs = Math.max(0, Math.cos(th)), z0 = 0.02 * k;
+    const front = v > -0.05 ? mix(nose + 0.036, nose + 0.012, smooth(-0.05, 0.06, v)) : mix(nose + 0.036, nose + 0.022, smooth(-0.07, -0.125, v));
+    return clear([(a + 0.004 + out) * Math.sign(sn) * Math.abs(sn) ** q, y, c[2] + z0 + (front + out - z0) * cs ** q], 0.008 + out);
+  };
+  return { c, a, b, k, eye, height, place, field, reach, normal, clear, side, round };
 }
 
-/** The whole shell before it is cut open: an egg, full at the sides, ridged over the crown. */
+/** Half as wide as the raised panel down the middle of the crown is at `u`. */
+const panel = (u) => mix(0.035, 0.044, smooth(-0.09, 0.08, u));
+/** How far from the nearest vent, either side of that panel. */
+const vent = (x, u) => Math.min(...[[0.016, 0.06], [-0.058, -0.014]].map(([from, to]) => { const n = clamp(u, from, to); return Math.hypot((Math.abs(x) - panel(n) - 0.013) * 1.25, u - n); }));
+
+/** From the side: the brow, back to the temple, down in front of the ear, out along the jaw, back under it to the nape. */
+const FACE_OPENING = rounded([
+  [0.4, 0.044], [0.1, 0.043], [0.07, 0.038], [0.045, 0.022], [0.034, -0.006], [0.037, -0.034], [0.052, -0.05], [0.08, -0.058], [0.102, -0.07],
+  [0.104, -0.096], [0.08, -0.115], [0.036, -0.117], [-0.012, -0.104], [-0.05, -0.084], [-0.09, -0.076], [-0.4, -0.076], [-0.4, 0.5], [0.4, 0.5],
+], 2);
+
+/** The shell, before what is chosen of it. */
 function shellOf(body) {
   if (body.shell) return body.shell;
-  const H = helmetOf(body), { a, b, c, top, low, s } = H;
-  const p = blown(44, (d) => {
-    const e = d[1] > 0 ? 2.25 : 2.9, h = Math.hypot(d[0], d[2]) || 1e-9, v = Math.abs(d[1]);
-    // The point of the superellipse (height against breadth) in this direction.
-    const t = Math.atan2(v, h), cs = Math.cos(t) ** (2 / e), sn = Math.sin(t) ** (2 / e);
-    const x = a * cs * d[0] / h, z = b * cs * d[2] / h, y = (d[1] > 0 ? top : -low) * sn;
-    // Raised panels: one down the middle of the crown, and the bumper across the brow.
-    const crown = smooth(0.052 * s, 0.044 * s, Math.abs(x)) * smooth(0.03 * s, 0.05 * s, y);
-    const ear = smooth(0.05 * s, 0.04 * s, Math.hypot((z + 0.012) * 0.9, y + 0.03 * s)) * smooth(0.6 * a, 0.8 * a, Math.abs(x));
-    const k = 1 + (0.0035 * crown + 0.003 * ear) / Math.hypot(x, y, z);
-    return [c[0] + x * k, c[1] + y * k, c[2] + z * k];
-  });
-  return (body.shell = { H, whole: p });
+  const H = helmetOf(body), { c, a, place } = H;
+  const hull = (n) => blown(n, (d) => add(c, d, H.reach(c, d)));
+  // What is raised of it and sunk: the panel over the crown, the hollows its vents are in, a fold that sweeps back over the ear.
+  const whole = shade(swell(hull(60), (x, y, z) => {
+    const [u, v] = place(x, y, z), w = panel(u), above = smooth(0.082, 0.1, v), over = u > 0 ? above : smooth(-0.01, 0.03, v);
+    const crown = smooth(w + 0.005, w - 0.003, Math.abs(x)) * over, hollow = smooth(0.016, 0.006, vent(x, u)) * above;
+    const fold = smooth(0.005, -0.004, v - 0.02 + 7 * (u + 0.004) ** 2) * smooth(0.45 * a, 0.62 * a, Math.abs(x));
+    return 0.0048 * crown - 0.0028 * hollow + 0.0038 * fold;
+  }));
+  const open = (x, y, z) => within(FACE_OPENING, ...place(x, y, z));
+  return (body.shell = { H, open, whole, faced: cut(whole, open), pads: cut(hull(26), open) });
 }
+
+/** A small block, its corners rounded: about `at`, its half-sizes along `axes`. */
+const block = (at, axes, size) => blown(6, (d) => {
+  const r = (d.reduce((t, v) => t + Math.abs(v) ** 5, 0)) ** (-1 / 5);
+  return axes.reduce((p, axis, i) => add(p, axis, d[i] * r * size[i]), at);
+});
 
 /** Bars of the facemask, up from the eyes: across ([height in the middle, height at the ends, how far round]) and upright ([how far round, from, to]). */
 const MASKS = Object.freeze({
-  Skill: { across: [[0.056, 0.052, 1.5], [-0.05, -0.03, 1.42], [-0.086, -0.066, 1.42], [-0.12, -0.098, 1.25]], up: [[0, -0.12, -0.05], [0.46, -0.115, -0.045], [1.02, -0.1, 0.05]] },
-  Lineman: { across: [[0.056, 0.052, 1.5], [-0.034, -0.02, 1.42], [-0.066, -0.05, 1.42], [-0.098, -0.08, 1.42], [-0.13, -0.108, 1.25]], up: [[0, -0.13, 0.056], [0.4, -0.125, -0.03], [0.98, -0.11, 0.05]] },
-  Classic: { across: [[-0.052, -0.035, 1.42], [-0.092, -0.075, 1.42]], up: [[0, -0.092, -0.052]] },
-  Kicker: { across: [[-0.078, -0.055, 1.42]], up: [] },
+  Skill: { across: [[0.05, 0.018, 1.36], [-0.05, -0.03, 1.36], [-0.076, -0.062, 1.32], [-0.112, -0.094, 1.24]], up: [[0, -0.112, -0.05], [0.42, -0.112, -0.05], [1.02, -0.1, 0.035]] },
+  Lineman: { across: [[0.05, 0.018, 1.36], [-0.034, -0.02, 1.38], [-0.06, -0.046, 1.34], [-0.088, -0.074, 1.3], [-0.118, -0.1, 1.22]], up: [[0, -0.118, 0.05], [0.4, -0.118, -0.034], [1.0, -0.106, 0.035]] },
+  Classic: { across: [[-0.056, -0.036, 1.36], [-0.096, -0.082, 1.28]], up: [[0, -0.096, -0.056], [0.62, -0.092, -0.05]] },
+  Kicker: { across: [[-0.074, -0.052, 1.34]], up: [] },
   None: { across: [], up: [] },
 });
 
 function helmet(body, { gear, number }) {
   if (gear.Helmet === 'None') return [];
-  const { H, whole } = shellOf(body), { s, c, a, b, eye, round } = H;
-  const at = (z, y) => [(z - c[2]) / b, (y - eye) / s];
-  // From the side: the brow, back to the temple, down in front of the ear, out along the jaw, back under it to the nape.
-  const outline = rounded([
-    [2, 0.07], [0.9, 0.066], [0.5, 0.052], [0.34, 0.012], [0.32, -0.03], [0.48, -0.052], [0.76, -0.068], [0.84, -0.1], [0.7, -0.128],
-    [0.3, -0.128], [-0.1, -0.108], [-0.5, -0.1], [-2, -0.1], [-2, 0.4], [2, 0.4],
-  ].map(([u, v]) => [u * 0.14, v]), 2);
-  const open = (x, y, z) => { const [u, v] = at(z, y); return within(outline, u * 0.14, v); };
-  let shell = cut(whole, open);
-  // Holes through it: over each ear, and slots along the crown.
-  const hole = (z, y, r) => (x, py, pz) => (Math.abs(x) < 0.5 * a ? 1 : Math.hypot(pz - z, py - y) - r);
-  shell = cut(shell, hole(c[2] - 0.012, eye - 0.018 * s, 0.0125 * s));
-  const slot = (x0, z0, z1, r) => (x, y, z) => (y < c[1] ? 1 : Math.hypot(Math.abs(x) - x0, z - clamp(z, z0, z1)) - r);
-  shell = cut(shell, slot(0.066 * s, c[2] + 0.02, c[2] + 0.055, 0.0055 * s));
-  shell = cut(shell, slot(0.066 * s, c[2] - 0.065, c[2] - 0.03, 0.0055 * s));
-  const { back, rim } = lining(shell, 0.005);
-  const finish = `shell ${gear.Helmet}`;
-  const items = [];
+  const { H, open, whole, faced, pads } = shellOf(body), { c, a, height, place, round, reach, normal } = H;
+  // The holes through it: its vents, and one over each ear.
+  const holes = cut(faced, (x, y, z) => {
+    const [u, v] = place(x, y, z);
+    return Math.min(v > 0.08 ? vent(x, u) - 0.0052 : 1, Math.abs(x) > 0.5 * a ? Math.hypot(u + 0.014, v + 0.018) - 0.0115 : 1);
+  });
+  const { rim } = lining(holes, 0.0045), finish = `shell ${gear.Helmet}`, items = [];
   const put = (name, piece, color, how, more = {}) => items.push({ name, piece, color, finish: how, bone: 'head', ...more });
 
-  const stripes = { Single: [[0, 0.017]], Wide: [[0, 0.04]], Triple: [[0, 0.011], [0.0255, 0.0055], [-0.0255, 0.0055]], None: [] }[gear['Helmet stripe']];
-  let plain = shell;
+  const stripes = { Single: [[0, 0.016]], Wide: [[0, 0.03]], Triple: [[0, 0.01], [0.0205, 0.0045], [-0.0205, 0.0045]], None: [] }[gear['Helmet stripe']];
+  let plain = holes;
   for (const [x0, r] of stripes) {
-    const [stripe, others] = band(plain, (x) => x, (x0 - r) * s, (x0 + r) * s);
+    const [stripe, others] = band(plain, (x) => x, x0 - r, x0 + r);
     plain = others;
     put('stripe', stripe, 'Decal', finish);
   }
   put('shell', plain, 'Helmet', finish);
   put('edge', rim, '#17181b', 'rubber');
-  // Padded inside: the lining, puffed into cushions.
-  put('padding', swell(back, (x, y, z) => 0.002 + 0.006 * Math.abs(Math.sin(x * 42) * Math.sin(y * 42 + 1) * Math.sin(z * 42))), '#22252b', 'foam');
-  // The bumpers: a strip across the brow and one round the nape.
-  const inner = (z, y) => open(0, y, z);
-  const brow = cut(cut(whole, (x, y, z) => inner(z, y) + 0.0005), (x, y, z) => Math.min(0.016 * s - inner(z, y), (z - c[2]) - 0.62 * b, y - eye - 0.03 * s));
-  put('brow bumper', swell(brow, 0.0022), 'Facemask', 'rubber');
-  const nape = cut(whole, (x, y, z) => Math.min(inner(z, y) + 0.0005, 0.018 * s - inner(z, y), c[2] - 0.45 * b - z));
-  put('nape bumper', swell(nape, 0.0022), 'Facemask', 'rubber');
+  // Padded inside, thickest at the brow and the jaw. (The holes are not through the pads.)
+  const cushions = swell(pads, (x, y, z) => {
+    const [u, v] = place(x, y, z), deep = smooth(0, 0.014, open(x, y, z)) * smooth(0.012, 0.03, Math.hypot(u + 0.014, v + 0.018)), jaw = smooth(-0.03, -0.055, v) * smooth(-0.01, 0.03, u), brow = smooth(0.02, 0.045, v) * smooth(0.02, 0.07, u) * smooth(0.11, 0.08, v);
+    return -0.0052 - deep * (0.006 + 0.015 * jaw + 0.013 * brow + 0.002 * Math.sin(u * 130) * Math.sin(v * 130));
+  });
+  put('padding', flip(shade(cushions)), '#1d2024', 'foam');
+
+  // The bumpers: a plate over the brow, and a strip along the nape.
+  const plate = (piece, name, color, lift) => { const out = swell(piece, lift); put(name, join(out, lining(out, lift).rim), color, 'rubber'); };
+  const box = (p, q, w, h, r) => r - Math.hypot(Math.max(0, Math.abs(p) - w + r), Math.max(0, Math.abs(q) - h + r));
+  plate(cut(whole, (x, y, z) => { const [u, v] = place(x, y, z); return u < 0.05 ? -1 : Math.min(open(x, y, z) - 0.001, box(x, v - 0.055, 0.034, 0.015, 0.006)); }), 'brow bumper', 'Facemask', 0.0028);
+  plate(cut(whole, (x, y, z) => { const [u, v] = place(x, y, z); return u > -0.05 ? -1 : box(x, v + 0.066, 0.05, 0.0065, 0.005); }), 'nape bumper', '#1b1c20', 0.0024);
 
   if (gear.Decal !== 'None') {
-    const mid = [c[2] - 0.022 * s, eye + 0.062 * s], r = 0.05 * s;
+    const mid = [c[2] - 0.026 * H.k, height(0.062)], r = 0.047;
     for (const m of SIDES) {
-      const box = cut(shell, (x, y, z) => (x * m < 0.35 * a ? -1 : r - Math.max(Math.abs(z - mid[0]), Math.abs(y - mid[1]))));
+      const patchOf = cut(faced, (x, y, z) => (x * m < 0.35 * a ? -1 : r - Math.max(Math.abs(z - mid[0]), Math.abs(y - mid[1]))));
       // Read from outside: his left side's right is toward his back.
       const uv = (x, y, z) => [0.5 - m * (z - mid[0]) / (2 * r), 0.5 + (y - mid[1]) / (2 * r)];
+      // Edged in whatever of the uniform stands out from it.
+      const edge = (colors) => (colors.Numbers === colors.Decal ? colors.Trim : colors.Numbers);
       const art = EMBLEM_NAMES.includes(gear.Decal)
-        ? (colors) => emblem(512, gear.Decal, { fill: colors.Decal, edge: colors.Facemask, back: m > 0 })
-        : (colors) => lettering(512, 512, String(number), { fill: colors.Decal, edge: colors.Facemask });
-      put(`decal ${m > 0 ? 'L' : 'R'}`, swell(box, 0.0006), null, 'decal', { uv, art });
+        ? (colors) => emblem(512, gear.Decal, { fill: colors.Decal, edge: edge(colors), back: m > 0 })
+        : (colors) => lettering(512, 512, String(number), { fill: colors.Decal, edge: edge(colors) });
+      put(`decal ${m > 0 ? 'L' : 'R'}`, swell(patchOf, 0.0006), null, 'decal', { uv, art });
     }
   }
 
-  // The bars, and the clips that hold them to the shell.
-  const { across, up } = MASKS[gear.Facemask], bars = [];
-  const height = ([mid, end, most], th) => s * mix(mid, end, Math.min(1, Math.abs(th) / most) ** 2);
-  for (const bar of across) bars.push(tube(range(30, -bar[2], bar[2]).map((th) => round(th, height(bar, th))), 0.0046 * s, 10));
+  // The bars, and the clips that hold them to the shell, a screw in each.
+  const { across, up } = MASKS[gear.Facemask], bars = [], clips = [], screws = [];
+  const level = ([mid, end, most], th) => mix(mid, end, smooth(0.25 * most, most, Math.abs(th)));
+  for (const bar of across) bars.push(tube(range(44, -bar[2], bar[2]).map((th) => round(th, level(bar, th))), 0.0036, 10));
   for (const [th, from, to] of up) {
     // (They run from bar to bar: each end set on the nearest, a little behind it.)
-    const set = (v) => s * across.map((bar) => height(bar, th) / s).reduce((p, q) => (Math.abs(q - v) < Math.abs(p - v) ? q : p));
-    for (const m of th ? SIDES : [1]) bars.push(tube(range(10, set(from), set(to)).map((v) => round(th * m, v, 0.985)), 0.0044 * s, 10));
+    const set = (v) => across.map((bar) => level(bar, th)).reduce((p, q) => (Math.abs(q - v) < Math.abs(p - v) ? q : p));
+    for (const m of th ? SIDES : [1]) bars.push(tube(range(14, set(from), set(to)).map((v) => round(th * m, v, -0.0026)), 0.0033, 10));
+  }
+  const clip = (p, along, size) => {
+    const o = [0, p[1], c[2]], way = unit(sub(p, o)), at = add(o, way, reach(o, way)), n = normal(at);
+    const t = unit(sub(along, n.map((v) => v * dot(along, n)))), w = cross(n, t);
+    clips.push(block(add(at, n, 0.006), [t, w, n], size));
+    screws.push(tube([add(add(at, n, 0.0104), t, 0.004), add(add(at, n, 0.0126), t, 0.004)], 0.0034, 10));
+  };
+  for (const bar of across) {
+    for (const m of SIDES) {
+      const p = round(m * bar[2], level(bar, bar[2])), q = round(m * (bar[2] - 0.1), level(bar, bar[2] - 0.1));
+      clip(add(p, unit(sub(p, q)), 0.004), sub(p, q), [0.0125, 0.0068, 0.0066]);
+      if (bar[0] > 0) clip(add(round(m * 0.4, bar[0]), [0, 0.006, 0]), [0, 1, 0], [0.0125, 0.0068, 0.0066]);
+    }
   }
   if (bars.length) {
     put('facemask', join(...bars), 'Facemask', 'coated');
-    const clips = across.flatMap((bar) => SIDES.map((m) => {
-      const p = round(m * (bar[2] - 0.05), height(bar, bar[2])), q = round(m * (bar[2] - 0.2), height(bar, bar[2]));
-      return tube([p, lerp(p, q, 0.5), q], 0.0078 * s, 8);
-    }));
-    put('clips', join(...clips), '#1c1d20', 'rubber');
+    put('clips', join(...clips), '#1c1d20', 'plastic');
+    put('screws', join(...screws), '#b9bcc2', 'metal');
   }
   if (gear.Visor !== 'None') {
-    const sheet = grid(12, 40, (u, v) => round(mix(-1.14, 1.14, v), s * mix(-0.028, 0.054, u) * (1 - 0.25 * (2 * v - 1) ** 4 * (u < 0.5 ? 1 : 0)), 0.965));
+    // Behind the bars, its lower corners cut away over the cheeks.
+    const most = 1.12, sheet = grid(14, 44, (p, q) => {
+      const th = mix(-most, most, q), e = Math.abs(2 * q - 1) ** 3;
+      return round(th, mix(mix(-0.046, -0.012, e), mix(0.047, 0.028, e), p), -0.006);
+    });
     put('visor', flip(sheet), '#ffffff', `visor ${gear.Visor}`);
   }
   return items;
@@ -297,24 +359,34 @@ function helmet(body, { gear, number }) {
 /** The chinstrap: a cup on the chin, and two straps either side up to the shell. */
 function chinstrap(body, { gear }) {
   if (gear.Helmet === 'None' || gear.Chinstrap === 'None') return [];
-  const { H } = shellOf(body), { s, eye, c, a, b } = H, chin = body.head.chin, { skeleton, bones, onFace } = body;
-  const o = [0, chin[1] + 0.012 * s, chin[2] - 0.018 * s];
-  const cup = cut(blown(14, (d) => [o[0] + d[0] * 0.036 * s, o[1] + d[1] * 0.03 * s, o[2] + d[2] * 0.034 * s]), (x, y, z) => (z - o[2]) * 0.8 - (y - o[1]) * 0.55 - 0.006 * s);
+  const { H } = shellOf(body), { side, clear, normal } = H, chin = body.head.chin, { skeleton, bones, onFace } = body;
+  const o = [0, chin[1] + 0.008, chin[2] - 0.02];
+  const cup = cut(blown(16, (d) => {
+    const r = (Math.abs(d[0]) ** 2.8 + Math.abs(d[1]) ** 2.8 + Math.abs(d[2]) ** 2.8) ** (-1 / 2.8);
+    return [o[0] + d[0] * r * 0.034, o[1] + d[1] * r * 0.0235, o[2] + d[2] * r * 0.0335];
+  }), (x, y, z) => Math.min(z - o[2] - 0.002, (z - o[2]) * 0.6 - (y - o[1]) * 0.8 + 0.002));
   const { back, rim } = lining(cup, 0.003);
   const straps = [], snaps = [];
   for (const m of SIDES) {
-    for (const [z, v, from] of [[c[2] + 0.52 * b, -0.098, -0.008], [c[2] + 0.2 * b, -0.058, 0.004]]) {
-      const x = a * 0.985, p = [m * 0.027 * s, o[1] + from * s, o[2] + 0.018 * s], q = [m * x, eye + v * s, z], half = 0.0075 * s;
-      const path = (t) => add(lerp(p, q, t), [m * 0.03 * s * Math.sin(t * Math.PI) ** 0.8, 0, 0.012 * s * Math.sin(t * Math.PI)]);
-      const strap = grid(12, 2, (t, w) => add(path(t), [0, (w - 0.5) * 2 * half, 0]));
+    for (const [u, v, from] of [[0.05, -0.1, -0.008], [0.02, -0.058, 0.004]]) {
+      const q = side(u, v), n = normal(q), p = [0.027, o[1] + from, o[2] + 0.016], half = 0.0068;
+      // Straight from the cup to the front of the shell's jaw, then over it.
+      const turn = add(side(0.106, mix(-0.108, v, 0.45)), [0.0062, 0, 0]);
+      const path = (t) => {
+        if (t < 0.4) return lerp(p, turn, t / 0.4);
+        const g = lerp(turn, q, (t - 0.4) / 0.6);
+        return clear(g, 0.0062);
+      };
+      const strap = grid(20, 2, (t, w) => { const g = add(path(Math.min(1, t)), [0, (w - 0.5) * 2 * half * (t > 0.96 ? 0.6 : 1), 0]); return [m * g[0], g[1], g[2]]; });
       straps.push(m > 0 ? strap : flip(strap));
-      snaps.push(tube([add(q, [-m * 0.002, 0, 0]), add(q, [m * 0.0015, 0, 0])], 0.006 * s, 12));
+      const out = [m * n[0], n[1], n[2]], at = [m * q[0], q[1], q[2]];
+      snaps.push(tube([add(at, out, 0.004), add(at, out, 0.0085)], 0.0055, 14));
     }
   }
   // The straps go with the jaw at the cup and the head at the shell.
   const strap = join(...straps), id = (n) => skeleton.index.get(n);
   strap.w = Array.from({ length: strap.pos.length / 3 }, (_, i) => {
-    const w = new Float32Array(bones), k = smooth(0.03 * s, 0.06 * s, Math.abs(strap.pos[3 * i]));
+    const w = new Float32Array(bones), k = smooth(0.03, 0.06, Math.abs(strap.pos[3 * i]));
     w[id('head')] = k;
     w[id('jaw')] = 1 - k;
     return w;
@@ -371,8 +443,8 @@ function neckHole(body, wide, deep) {
     if (y < J.arm[1] - 0.1 * s) return 1;
     // (No lower than the top of the back, behind.)
     const least = J.arm[1] + mix(-0.1, 0.062, smooth(N[2] + 0.02, N[2] - 0.04, z)) * s;
-    const ring = Math.max(Math.hypot(x, (z - N[2] + 0.012 * s) * 0.92) - wide * s, least - y);
-    const v = z > N[2] ? (Math.abs(x) - (y - (J.arm[1] + deep * s)) * 0.8) * 0.78 : 1;
+    const dz = z - N[2] + 0.012 * s, ring = Math.max(Math.hypot(x, dz * (dz < 0 ? 1.2 : 0.92)) - wide * s, least - y);
+    const v = (Math.abs(x) - (y - (J.arm[1] + deep * s)) * 0.8) * 0.78 + 0.12 * s * smooth(N[2] + 0.045 * s, N[2] - 0.02 * s, z);
     return melt(ring, v, 0.03 * s);
   };
 }
@@ -390,8 +462,12 @@ function jersey(body, { gear, number, nameplate }) {
   const { joints: J, size: s, hang, bones, skeleton } = body, P = PADS[gear.Pads], A = J.arm;
   if (gear.Jersey === 'None') return P ? barePads(body, P) : [];
   const torso = torsoField(body, { ease: 0.02 * s, chest: (P?.chest ?? 0) * s });
-  // Over the slope from the neck to the shoulder, padded or not.
-  const slope = (x, y, z) => capsule(Math.abs(x), y, z, [0.055 * s, A[1] + 0.05 * s, A[2] - 0.012], [A[0] + 0.004, A[1] + 0.008 * s, A[2]], 0.062 * s, 0.079 * s, 1.15);
+  // Over the slope from the neck to the shoulder, padded or not, clear of the muscle there.
+  const inner = 0.06 * s, outer = A[0] * 0.86, r = [0.062 * s, 0.076 * s];
+  const from = [inner, body.traps(inner) + 0.013 - r[0], A[2] - 0.008], to = [outer, body.traps(outer) + 0.013 - r[1], A[2]];
+  // (And across the hollow between the two, behind the neck.)
+  const nape = [0, A[1] + 0.035 * s, body.spine(A[1] + 0.05 * s) - 0.012 + 0.05 * s];
+  const slope = (x, y, z) => melt(capsule(Math.abs(x), y, z, from, to, ...r, 1.2), capsule(Math.abs(x), y, z, nape, [inner, nape[1], nape[2]], 0.05 * s, 0.05 * s), 0.03 * s);
   const arch = P && padField(body, P), pads = P ? (x, y, z) => melt(arch(x, y, z), slope(x, y, z), 0.03 * s) : slope;
   // The sleeve: off the cap of the pad, down round the upper arm.
   const down = unit(sub(J.fore, A)), hem = (gear.Jersey === 'Practice' ? 0.115 : 0.15) * s;
