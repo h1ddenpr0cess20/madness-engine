@@ -28,7 +28,7 @@ import { STAFF_TOPPERS } from '../../../src/weapons/staff.js';
 import { GRANITE_CHOICES } from '../../../src/heroes/rock-granite.js';
 import { JEWEL_CHOICES } from '../../../src/heroes/rock-jewel.js';
 import { dress, extraItems } from './extras.js';
-import { claudecasterItem, claudegearItem, drumKitItem, microphoneItem, musicUi, stageOf } from './instruments.js';
+import { claudecasterItem, claudegearItem, drumKitItem, fold, heading, microphoneItem, musicUi, stageOf } from './instruments.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
 import { HANDS, RANGE } from '../../../src/weapons/categories.js';
 import { createFreighter, FREIGHTER, FREIGHTER_DRIVE } from '../../../src/vehicles/freighter.js';
@@ -876,7 +876,6 @@ function humanItem(sex) {
       ]);
       const man = createHuman(GFX, female ? { sex } : { beard: 'full' });
       let weapon = 'none', weaponL = 'none', attack = 'slash', handL = 'relaxed';
-      let pair = man.glasses ?? 'aviator';
       const style = {};
       // (A staff, coin or hero may load first: only the latest choice for each hand is put in it.)
       const arming = { R: 0, L: 0 };
@@ -901,18 +900,16 @@ function humanItem(sex) {
         man.customize(Object.fromEntries(slots.filter(s => s.key !== 'sex').map(s => [s.key, s.default])));
       };
       const wardrobe = garmentsFor(sex);
-      const WARDROBE_GROUPS = [
-        ['Underneath', [['Briefs', ['briefs']], ['Sports bra', ['bra']], ['Socks', ['socks']]]],
-        ['Clothes', [
-          ['Top', ['tshirt', 'dressShirt', 'tank', 'giTop']],
-          ['Sweater', ['sweater', 'hoodie']],
-          ['Legs', ['jeans', 'trousers', 'shorts', 'giPants', 'skirt', 'miniSkirt']],
-          ['Dress', ['dress', 'miniDress']],
-          ['Jacket', ['jacket', 'jacketZipped', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']],
-        ]],
-        ['Shoes and hat', [['Shoes', ['sneakers', 'dressShoes', 'boots']], ['Hat', ['cap', 'beanie', 'fedora', 'cowboy', 'topHat']]]],
-        ['Extras', [['Tie', ['tie']], ['Belt', ['belt', 'dressBelt']]]],
+      const clothing = [
+        ['Top', ['tshirt', 'dressShirt', 'tank', 'giTop']],
+        ['Sweater or hoodie', ['sweater', 'hoodie']],
+        ['Bottoms', ['jeans', 'trousers', 'shorts', 'giPants', 'skirt', 'miniSkirt']],
+        ['Dress', ['dress', 'miniDress']],
+        ['Jacket', ['jacket', 'jacketZipped', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']],
+        ['Shoes', ['sneakers', 'dressShoes', 'boots']],
       ];
+      const accessory = [['Hat', ['cap', 'beanie', 'fedora', 'cowboy', 'topHat']], ['Belt', ['belt', 'dressBelt']], ['Tie', ['tie']]];
+      const baseLayers = [['Briefs', ['briefs']], ['Sports bra', ['bra']], ['Socks', ['socks']]];
       // (A dress takes a top and legs off itself: see slots.)
       const presets = {
         Default: sex === 'female' ? DEFAULT_OUTFIT_FEMALE : DEFAULT_OUTFIT,
@@ -924,36 +921,37 @@ function humanItem(sex) {
         Western: [...(sex === 'female' ? ['bra'] : []), 'briefs', 'socks', 'dressShirt', 'jeans', 'dressBelt', 'boots', 'cowboy'],
         'Bare': [],
       };
-      const ui = [
-        // The wardrobe by what it is worn as: a whole outfit at a click, then one choice for each place on the body
-        // (wearing one takes off what it replaces), then the small things that are worn or not.
-        { type: 'heading', label: 'Outfit' },
-        { type: 'select', label: 'Preset', options: ['(choose)', ...Object.keys(presets)], get: () => '(choose)', set: (v) => { if (presets[v]) man.dress(presets[v]); } },
-        ...WARDROBE_GROUPS.flatMap(([heading, rows]) => [
-          { type: 'heading', label: heading },
-          ...rows.flatMap(([label, names]) => {
-            const have = names.filter((n) => n in wardrobe);
-            if (!have.length) return [];
-            const own = () => have.find((n) => man.outfit.includes(n)) ?? 'none';
-            const nice = (n) => n.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
-            // One thing, on or off, as a checkbox; several, one at a time, as a menu.
-            if (have.length === 1) return [{ type: 'check', label: label, get: () => man.outfit.includes(have[0]), set: (on) => (on ? man.wear(have[0]) : man.remove(have[0])) }];
-            return [{ type: 'select', label, options: [['none', 'None'], ...have.map((n) => [n, nice(n)])], get: own, set: (v) => { const was = own(); if (was !== 'none') man.remove(was); if (v !== 'none') man.wear(v); } }];
-          }),
-        ]),
-        // The sunglasses on or off at a click (which pair is chosen under Accessories, below).
-        { type: 'check', label: 'Glasses', get: () => man.glasses !== null, set: (on) => { if (man.glasses) pair = man.glasses; man.customize({ glasses: on ? pair : 'none' }); } },
-        { type: 'select', label: 'Holds', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
-        // The left hand's own: a second weapon to wield both, a hero or a coin (not while reading a book).
-        { type: 'select', label: 'Left holds', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; man.release('R'); } rearm('L'); } },
-        { type: 'select', label: 'Attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
-        // The fighting clips: `stance` holds this form, `attack` makes the move from it, `bow` the bow.
-        { type: 'select', label: 'Stance', options: ['(the move\'s own)', ...STANCES], get: () => style.stance ?? '(the move\'s own)', set: (v) => { style.stance = STANCES.includes(v) ? v : undefined; } },
-        { type: 'select', label: 'Lead foot', options: ['as written', 'L', 'R'], get: () => style.lead ?? 'as written', set: (v) => { style.lead = v === 'as written' ? undefined : v; } },
-        { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
-        { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
-        { type: 'select', label: 'Left hand', options: Object.keys(HAND_POSES), get: () => handL, set: (v) => { handL = v; man.hands(v, { hand: 'L' }); } },
-        { type: 'heading', label: 'Colors' },
+      const nice = (name) => name === 'tshirt' ? 'T-shirt' : name === 'giTop' ? 'Gi top' : name === 'giPants' ? 'Gi pants'
+        : name.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+      const wardrobeFields = (fields) => fields.flatMap(([label, names]) => {
+        const have = names.filter((name) => name in wardrobe);
+        if (!have.length) return [];
+        const own = () => have.find((name) => man.outfit.includes(name)) ?? 'none';
+        if (have.length === 1) {
+          const [name] = have;
+          return [{ type: 'check', label, get: () => man.outfit.includes(name), set: (on) => (on ? man.wear(name) : man.remove(name)) }];
+        }
+        return [{
+          type: 'select', label, options: [['none', 'None'], ...have.map((name) => [name, nice(name)])], get: own,
+          set: (value) => {
+            if (value !== 'none') man.wear(value);
+            else if (own() !== 'none') man.remove(own());
+          },
+        }];
+      });
+      const field = (slot) => ({
+        type: slot.type === 'choice' ? 'select' : slot.type, label: slot.label,
+        options: slot.key === 'glasses' ? slot.options.map((value) => [value, nice(value)]) : slot.options,
+        min: slot.min, max: slot.max, step: 0.01, disabled: !slot.ready,
+        title: slot.ready ? '' : 'This control is not available yet',
+        get: () => man.features[slot.key], set: (value) => man.customize({ [slot.key]: value }),
+      });
+      const glasses = groups.find(({ group }) => group === 'Accessories')?.slots.find(({ key }) => key === 'glasses');
+      const currentPreset = () => Object.keys(presets).find((name) => {
+        const outfit = presets[name];
+        return outfit.length === man.outfit.length && outfit.every((garment) => man.outfit.includes(garment));
+      }) ?? 'custom';
+      const colors = [
         { type: 'color', label: 'T-shirt', get: () => man.look.shirt, set: (c) => man.setShirtColor(c) },
         { type: 'color', label: 'Jeans tint', get: () => man.look.denim, set: (c) => man.setJeansColor(c) },
         { type: 'color', label: 'Sneakers', get: () => man.look.shoe, set: (c) => man.setShoeColor(c) },
@@ -976,22 +974,39 @@ function humanItem(sex) {
         { type: 'color', label: 'Hat band', get: () => man.look.hatBand, set: (c) => man.setLook({ hatBand: c }) },
         { type: 'color', label: 'Beanie', get: () => man.look.beanie, set: (c) => man.setLook({ beanie: c }) },
         { type: 'color', label: 'Felt hats', get: () => man.look.felt, set: (c) => man.setLook({ felt: c }) },
-        face('jaw'), face('blink'), face('smile'), face('brows'),
-        // The character creator, slot by slot: those not built yet are shown, kept, and grayed out.
-        ...groups.flatMap(({ group, slots }) => [
-          { type: 'heading', label: group },
-          ...(group === 'Body' ? [
-            { type: 'buttons', items: [{ label: 'Reset proportions', onClick: resetBody }] },
-            { type: 'readout', label: 'Standing height', get: measurements },
-          ] : []),
-          ...slots.map((s) => ({
-            type: s.type === 'choice' ? 'select' : s.type, label: s.label, options: s.options, min: s.min, max: s.max, step: 0.01,
-            // (The figure is chosen when the human is made: each has an item of its own.)
-            disabled: !s.ready || s.key === 'sex', title: s.key === 'sex' ? 'Each figure is an item of its own' : s.ready ? '' : 'Not built yet: kept, and shown once it is',
-            get: () => man.features[s.key], set: (v) => man.customize({ [s.key]: v }),
-          })),
-        ]),
-        { type: 'range', label: 'Look', min: -0.6, max: 0.6, step: 0.01, get: () => man.faceState.look[0], set: (v) => man.face({ look: [v, man.faceState.look[1]] }) },
+      ];
+      const ui = [
+        { type: 'heading', label: 'Outfit' },
+        { type: 'select', label: 'Preset', options: [['custom', 'Custom'], ...Object.keys(presets)], get: currentPreset,
+          set: (name) => { if (presets[name]) man.dress(presets[name]); } },
+        ...wardrobeFields(clothing),
+        { type: 'section', label: 'Accessories', items: [...wardrobeFields(accessory), ...(glasses ? [field(glasses)] : [])] },
+        { type: 'section', label: 'Base layers', items: wardrobeFields(baseLayers) },
+        { type: 'section', label: 'Clothing colors', items: colors },
+        { type: 'section', label: 'Appearance', items: groups.filter(({ group }) => group !== 'Accessories').map(({ group, slots }) => ({
+          type: 'section', label: group, items: [
+            ...(group === 'Body' ? [{ type: 'buttons', items: [{ label: 'Reset proportions', onClick: resetBody }] }, { type: 'readout', label: 'Standing height', get: measurements }] : []),
+            ...slots.filter(({ key }) => key !== 'sex').map(field),
+          ],
+        })) },
+      ];
+      const motionUi = [
+        { type: 'heading', label: 'Held items' },
+        { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
+        // The left hand's own: a second weapon to wield both, a hero or a coin (not while reading a book).
+        { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; man.release('R'); } rearm('L'); } },
+        { type: 'heading', label: 'Moves and poses' },
+        { type: 'select', label: 'Attack move', clip: 'attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
+        // The fighting clips: `stance` holds this form, `attack` makes the move from it, `bow` the bow.
+        { type: 'select', label: 'Stance', options: ['(the move\'s own)', ...STANCES], get: () => style.stance ?? '(the move\'s own)', set: (v) => { style.stance = STANCES.includes(v) ? v : undefined; } },
+        { type: 'select', label: 'Lead foot', options: ['as written', 'L', 'R'], get: () => style.lead ?? 'as written', set: (v) => { style.lead = v === 'as written' ? undefined : v; } },
+        { type: 'select', label: 'Dance', clip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
+        { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
+        { type: 'select', label: 'Left hand pose', options: Object.keys(HAND_POSES), get: () => handL, set: (v) => { handL = v; man.hands(v, { hand: 'L' }); } },
+        { type: 'section', label: 'Face pose', items: [
+          face('jaw'), face('blink'), face('smile'), face('brows'),
+          { type: 'range', label: 'Look', min: -0.6, max: 0.6, step: 0.01, get: () => man.faceState.look[0], set: (v) => man.face({ look: [v, man.faceState.look[1]] }) },
+        ] },
         ...musicUi(man),
       ];
       // The weapon's ready stance and swing come from the style the human is posed with.
@@ -1002,6 +1017,7 @@ function humanItem(sex) {
         pose,
         clips,
         ui,
+        motionUi,
         environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         info: { Source: 'people/human', get Height() { return measurements(); }, get Outfit() { return man.outfit.join(', '); }, Bones: man.skeleton.names.length, ...countOf(man.group) },
       };
@@ -1098,17 +1114,17 @@ function zenithItem(name) {
       });
       function handPose(hand) {
         let shape = 'relaxed';
-        return { type: 'select', label: hand === 'L' ? 'Left hand' : 'Right hand', options: hands,
+        return { type: 'select', label: hand === 'L' ? 'Left hand pose' : 'Right hand pose', options: hands,
           get: () => shape, set(v) { shape = v; hero.hands(v, { hand }); } };
       }
-      const ui = [
-        equip('R', 'Holds', HUMAN_WEAPONS), equip('L', 'Left holds', HUMAN_LEFT),
-        select('Attack', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
+      const motionUi = [
+        heading('Held items'), equip('R', 'Right hand item', HUMAN_WEAPONS), equip('L', 'Left hand item', HUMAN_LEFT),
+        heading('Moves and poses'), select('Attack move', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
         select('Lead foot', 'lead', ['auto', 'L', 'R']), select('Dance', 'dance', dances),
         select('Bow', 'bow', bows), handPose('R'), handPose('L'),
         ...musicUi(hero),
-        { type: 'editor', mount: (root, tools) => editHero(hero, root, tools) },
       ];
+      const ui = [{ type: 'editor', mount: (root, tools) => editHero(hero, root, tools) }];
       let previous, changed = false, start = -Infinity;
       hero.setStyle({ ...style });
       function pose({ clip, t, time, speed, paused }) {
@@ -1131,7 +1147,7 @@ function zenithItem(name) {
         return hero.livePose(state);
       }
       return {
-        object: stageOf(hero), clips, loops, ui, dispose() { disposed = true; hero.dispose(); },
+        object: stageOf(hero), clips, loops, ui, motionUi, dispose() { disposed = true; hero.dispose(); },
         pose,
         info: { Source: 'people/zenith', get Height() { return `${hero.height} m`; }, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
@@ -1186,13 +1202,17 @@ function robotItem() {
         { type: 'select', label: 'Trim (resin)', options: Object.keys(RESIN_COLORS), get: () => (RESIN_COLORS[bot.finish.trim] ? bot.finish.trim : 'black'), set: (v) => bot.setTrim(v) },
         { type: 'select', label: 'Frame metal', options: Object.keys(metals.METALS), get: () => bot.finish.frame, set: (v) => bot.setFrame(v) },
         { type: 'color', label: 'Light', get: () => bot.finish.accent, set: (c) => bot.setAccent(c) },
-        { type: 'select', label: 'Holds', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
+      ];
+      const motionUi = [
+        heading('Held items'),
+        { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
         // The left hand's own: a second weapon to wield both.
-        { type: 'select', label: 'Left holds', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; bot.release('R'); } rearm('L'); } },
-        { type: 'select', label: 'Attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
+        { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; bot.release('R'); } rearm('L'); } },
+        heading('Moves and poses'),
+        { type: 'select', label: 'Attack move', clip: 'attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
         { type: 'select', label: 'Stance', options: ['(the move\'s own)', ...STANCES], get: () => style.stance ?? '(the move\'s own)', set: (v) => { style.stance = STANCES.includes(v) ? v : undefined; } },
-        { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
-        { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
+        { type: 'select', label: 'Dance', clip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
+        { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
         ...musicUi(bot),
       ];
       bot.setStyle(style);
@@ -1201,6 +1221,7 @@ function robotItem() {
         pose: (s) => bot.pose(s),
         clips,
         ui,
+        motionUi,
         environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         info: { Source: 'people/robot', Height: `${bot.dimensions.height} m`, Bones: bot.skeleton.names.length, ...countOf(bot.group) },
       };
@@ -1288,7 +1309,6 @@ function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, S
   const slide = (key, label = words(key)) => ({ type: 'range', label, min: -1, max: 1, step: 0.05, get: () => hero.face[key], set: (v) => hero.setFace({ [key]: v }) });
   const size = (key) => ({ type: 'range', label: words(key), min: SHONEN_SHAPE[key][0], max: SHONEN_SHAPE[key][1], step: 0.01, get: () => hero.shape[key], set: (v) => hero.setShape({ [key]: v }) });
   const color = (key, label) => ({ type: 'color', label, get: () => hero.look[key], set: (v) => hero.setLook({ [key]: v }) });
-  const heading = (label) => ({ type: 'heading', label });
   const surprise = () => {
     const some = (keys, most) => Object.fromEntries(keys.map((k) => [k, Math.round((Math.random() * 2 - 1) * most * 20) / 20]));
     const hue = () => `#${new GFX.Color().setHSL(Math.random(), 0.25 + Math.random() * 0.6, 0.15 + Math.random() * 0.55).getHexString()}`;
@@ -1315,32 +1335,34 @@ function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, S
         return '';
       } catch (e) { return e.message; }
     } },
-    heading('Face'),
-    face('shape', 'Face shape', SHONEN_FACES), face('nose', 'Nose', SHONEN_NOSES), face('ears', 'Ears', SHONEN_EARS),
-    { type: 'select', label: 'Eye shape', options: named(hero.eyes), get: () => hero.look.eyes, set: (v) => hero.setLook({ eyes: v }) },
-    slide('faceWidth'), slide('cheeks'), slide('jaw'), slide('chinWidth'), slide('chinLength'),
-    slide('noseSize'), slide('noseWidth'), slide('noseLength'), slide('noseBridge'), slide('noseTilt'),
-    slide('eyeSize'), slide('eyeSpacing'), slide('eyeTilt'), slide('browHeight'), slide('mouthWidth'),
-    heading('Hair'),
-    { type: 'select', label: 'Hairstyle', options: [['own', `Own (${styles[who].toLowerCase()})`], ...others.map((k) => [k, styles[k]])], get: () => hero.look.hairstyle, set: (v) => wear({ look: { hairstyle: v } }).catch(console.error) },
-    { ...size('hair'), label: 'Fullness' },
-    color('hair', 'Hair'), color('highlights', 'Highlights'), color('roots', 'Roots'), color('brows', 'Brows'),
-    heading('Body'),
-    { type: 'select', label: 'Build', options: [...named(Object.keys(builds)), ['custom', '(as set below)']], get: () => near(builds, (n) => hero.shape[n]), set: (v) => { if (builds[v]) hero.setShape(builds[v]); } },
-    ...Object.keys(SHONEN_SHAPE).filter((k) => k !== 'hair').map(size),
-    color('skin', 'Skin'), color('iris', 'Left eye'), color('irisR', 'Right eye'),
-    heading('Clothes'),
-    { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, u === 'gi' ? 'Training gi' : 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
-    { type: 'select', label: 'Colors', options: [...named(Object.keys(SHONEN_OUTFITS)), ['custom', '(as set below)']], get: outfitOf, set: (v) => { if (SHONEN_OUTFITS[v]) hero.setLook(SHONEN_OUTFITS[v]); } },
-    ...Object.entries({
-      gi: 'Gi / jacket', pants: 'Trousers', belt: 'Sash / cuffs', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots', emblem: 'Crest', ring: 'Ring / stripes',
-      gold: 'Trim', piping: 'Piping', seams: 'Seams', soles: 'Soles', ...(who === 'xx' ? { pins: 'Hairpins' } : {}), line: 'Ink',
-    }).map(([k, label]) => color(k, label)),
-    ...hero.pieces.map((k) => ({ type: 'check', label: `Wear ${words(k).toLowerCase()}`, get: () => hero.wear[k], set: (v) => hero.setWear({ [k]: v }) })),
-    heading('Manga tones'),
-    ...Object.entries({ hair: 'Hair', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots' }).map(([k, label]) => ({
-      type: 'select', label, options: [['own', 'Own'], ...SHONEN_TONES.map((t) => [t, words(t)])], get: () => hero.tones[k] ?? 'own', set: (v) => hero.setTones({ [k]: v === 'own' ? null : v }),
-    })),
+    ...fold([
+      heading('Face'),
+      face('shape', 'Face shape', SHONEN_FACES), face('nose', 'Nose', SHONEN_NOSES), face('ears', 'Ears', SHONEN_EARS),
+      { type: 'select', label: 'Eye shape', options: named(hero.eyes), get: () => hero.look.eyes, set: (v) => hero.setLook({ eyes: v }) },
+      slide('faceWidth'), slide('cheeks'), slide('jaw'), slide('chinWidth'), slide('chinLength'),
+      slide('noseSize'), slide('noseWidth'), slide('noseLength'), slide('noseBridge'), slide('noseTilt'),
+      slide('eyeSize'), slide('eyeSpacing'), slide('eyeTilt'), slide('browHeight'), slide('mouthWidth'),
+      heading('Hair'),
+      { type: 'select', label: 'Hairstyle', options: [['own', `Own (${styles[who].toLowerCase()})`], ...others.map((k) => [k, styles[k]])], get: () => hero.look.hairstyle, set: (v) => wear({ look: { hairstyle: v } }).catch(console.error) },
+      { ...size('hair'), label: 'Fullness' },
+      color('hair', 'Hair'), color('highlights', 'Highlights'), color('roots', 'Roots'), color('brows', 'Brows'),
+      heading('Body'),
+      { type: 'select', label: 'Build', options: [...named(Object.keys(builds)), ['custom', '(as set below)']], get: () => near(builds, (n) => hero.shape[n]), set: (v) => { if (builds[v]) hero.setShape(builds[v]); } },
+      ...Object.keys(SHONEN_SHAPE).filter((k) => k !== 'hair').map(size),
+      color('skin', 'Skin'), color('iris', 'Left eye'), color('irisR', 'Right eye'),
+      heading('Clothes'),
+      { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, u === 'gi' ? 'Training gi' : 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
+      { type: 'select', label: 'Colors', options: [...named(Object.keys(SHONEN_OUTFITS)), ['custom', '(as set below)']], get: outfitOf, set: (v) => { if (SHONEN_OUTFITS[v]) hero.setLook(SHONEN_OUTFITS[v]); } },
+      ...Object.entries({
+        gi: 'Gi / jacket', pants: 'Trousers', belt: 'Sash / cuffs', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots', emblem: 'Crest', ring: 'Ring / stripes',
+        gold: 'Trim', piping: 'Piping', seams: 'Seams', soles: 'Soles', ...(who === 'xx' ? { pins: 'Hairpins' } : {}), line: 'Ink',
+      }).map(([k, label]) => color(k, label)),
+      ...hero.pieces.map((k) => ({ type: 'check', label: `Wear ${words(k).toLowerCase()}`, get: () => hero.wear[k], set: (v) => hero.setWear({ [k]: v }) })),
+      heading('Manga tones'),
+      ...Object.entries({ hair: 'Hair', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots' }).map(([k, label]) => ({
+        type: 'select', label, options: [['own', 'Own'], ...SHONEN_TONES.map((t) => [t, words(t)])], get: () => hero.tones[k] ?? 'own', set: (v) => hero.setTones({ [k]: v === 'own' ? null : v }),
+      })),
+    ]),
   ];
 }
 
@@ -1394,28 +1416,33 @@ function shonenItem(who = 'hero') {
         if (thing.handling?.hands === 'two-handed' && style.stance === 'karate') restyle('stance', 'kendo');
         if (style.attack === 'punch' || style.attack === 'shove') restyle('attack', 'slash');
       };
-      const ui = [
-        { type: 'select', label: 'Holds', options: SHONEN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; arm(); } },
-        { type: 'select', label: 'Attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
+      const motionUi = [
+        heading('Held items'),
+        { type: 'select', label: 'Right hand item', options: SHONEN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; arm(); } },
+        heading('Moves and poses'),
+        { type: 'select', label: 'Attack move', clip: 'attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
         { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
-        { type: 'select', label: 'Dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
-        { type: 'select', label: 'Bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
+        { type: 'select', label: 'Dance', clip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
+        { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
         { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
         { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
-        { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
         ...musicUi(hero),
+      ];
+      const ui = [
+        {
+          type: 'select', label: 'Drawing',
+          options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white'], ['manga', 'Manga, black page'], ['manga-white', 'Manga, white page']],
+          get: () => drawing, set: drawAs,
+        },
+        { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
         ...shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES, SHONEN_UNIFORMS }),
       ];
-      ui.unshift({
-        type: 'select', label: 'Drawing',
-        options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white'], ['manga', 'Manga, black page'], ['manga-white', 'Manga, white page']],
-        get: () => drawing, set: drawAs,
-      });
       return {
         object: stageOf(hero),
         pose: (s) => hero.pose(s),
         clips,
         ui,
+        motionUi,
         info: { Source: module, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
     },

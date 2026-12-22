@@ -40,7 +40,16 @@ function makers(thing, now, usual) {
     ],
   };
 }
-const heading = (label) => ({ type: 'heading', label });
+export const heading = (label) => ({ type: 'heading', label });
+/** A list of controls with each heading's own folded away under it; `open` names one that starts open. */
+export function fold(list, open) {
+  const out = [];
+  let into = out;
+  for (const c of list) {
+    if (c.type === 'heading') { into = []; out.push({ type: 'section', label: c.label, items: into, open: c.label === open }); } else into.push(c);
+  }
+  return out;
+}
 
 const USUAL_GUITAR = {
   color: COLORS['Claude terracotta'].hex, finish: COLORS['Claude terracotta'].finish, burst: null, bodyWood: 'alder', neckWood: 'maple', fretboard: 'rosewood',
@@ -134,14 +143,14 @@ export function claudecasterItem() {
       return {
         object: guitar.group,
         environment: studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
-        ui: [
+        ui: fold([
           ...guitarControls(() => guitar, () => guitar),
-          { type: 'heading', label: 'Controls' },
+          heading('Controls'),
           { type: 'range', label: 'Volume', min: 1, max: 10, step: 0.1, ...set('volume') },
           { type: 'range', label: 'Tone (neck)', min: 1, max: 10, step: 0.1, ...set('tone') },
           { type: 'range', label: 'Tone (middle)', min: 1, max: 10, step: 0.1, ...set('tone2') },
           { type: 'range', label: 'Selector', min: 1, max: 5, step: 1, ...set('selector') },
-        ],
+        ], 'Finish'),
         info: {
           Source: 'instruments/claudecaster#createClaudecaster',
           Length: `${(guitar.dimensions.overallLength * 1000).toFixed(0)} mm`,
@@ -166,13 +175,13 @@ export function claudegearItem() {
       return {
         object: bass.group,
         environment: studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
-        ui: [
+        ui: fold([
           ...bassControls(() => bass, () => bass),
           heading('Controls'),
           ...['volume', 'balance', 'bass', 'mid', 'treble'].map((key) => ({ type: 'range', label: nice(key), min: 0, max: 10, step: 0.1, ...set(key) })),
           { type: 'check', label: 'Preamp on', ...set('eq') },
           { type: 'range', label: 'Mid frequency', min: 1, max: 3, step: 1, ...set('frequency') },
-        ],
+        ], 'Finish'),
         info: {
           Source: 'instruments/claudegear#createClaudegear',
           Length: `${(bass.dimensions.overallLength * 1000).toFixed(0)} mm`,
@@ -197,10 +206,10 @@ export function drumKitItem() {
         environment: studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         clips: ['idle', 'play'], loops: { idle: 4, play: 8 },
         pose: ({ clip, time }) => kit.pose({ clip, time }),
-        ui: [
+        ui: fold([
           ...drumControls(() => kit, () => kit),
           { type: 'range', label: 'Throne (m)', min: DRUM_SEAT[0], max: DRUM_SEAT[1], step: 0.005, get: () => kit.info.seat, set: (v) => kit.setSeat(v) },
-        ],
+        ], 'Shells'),
         info: {
           Source: 'instruments/drumkit#createDrumKit',
           get Drums() { return Object.entries(kit.info.drums).map(([k, [d, h]]) => `${k} ${d}×${h}″`).join(', '); },
