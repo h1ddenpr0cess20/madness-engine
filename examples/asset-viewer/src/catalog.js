@@ -13,6 +13,7 @@ import { createBuildings, FOOTPRINTS } from '../../../src/buildings/index.js';
 import { CALIFORNIA_FOOTPRINTS } from '../../../src/buildings/california.js';
 import { NEWYORK_FOOTPRINTS } from '../../../src/buildings/newyork.js';
 import { PACK_FOOTPRINTS, PACK_LABELS, PACK_OF } from '../../../src/buildings/packs/index.js';
+import { editPlayer } from './football-editor.js';
 import { editHero } from './zenith-editor.js';
 import { MOODS } from '../../../src/moods/index.js';
 import { tiled } from '../../../src/textures/painters.js';
@@ -836,6 +837,7 @@ async function humanHeld(choice, weapons) {
   if (choice === 'special:bat') return { thing: (await import('../../../src/weapons/bat.js')).createBaseballBat(GFX), how: 'grip' };
   if (choice === 'special:putter') return { thing: (await import('../../../src/props/putter.js')).createPutter(GFX), how: 'grip' };
   if (choice === 'special:shovel') return { thing: (await import('../../../src/props/snow-shovel.js')).createSnowShovel(GFX), how: 'grip' };
+  if (choice === 'football') return { thing: (await import('../../../src/props/football.js')).createFootball(GFX), how: 'tuck' };
   if (HUMAN_CARRIES.some(([v]) => v === choice)) return humanCarry(choice);
   return { thing: weapons[choice](GFX, {}), how: 'grip' };
 }
@@ -1075,11 +1077,33 @@ const vehicleItems = () => [
 
 function zenithItem(name) {
   const key = name.toLowerCase();
+  return figureItem({ id: `people/${key}`, group: 'zenith', name, source: 'people/zenith' }, async () => {
+    const { createZenithHero } = await import('../../../src/people/zenith.js');
+    const hero = await createZenithHero(GFX, { name: key, includeWardrobe: true });
+    return { hero, edit: (root, tools) => editHero(hero, root, tools) };
+  });
+}
+
+/** The American football player, on either figure, every piece of the gear to change, a ball among what the hands can hold. */
+function footballPlayerItem(figure) {
+  const female = figure === 'female';
+  return figureItem({ id: `people/football-player${female ? '-female' : ''}`, group: 'people', name: `Football player${female ? ', female' : ''}`, source: 'people/football' }, async () => {
+    const { createFootballPlayer, FOOTBALL_POSITIONS: positions, FOOTBALL_TEAMS: teams } = await import('../../../src/people/football.js');
+    const hero = await createFootballPlayer(GFX, { figure, ...(female ? { team: 'Marlins', number: 7 } : {}) });
+    // He starts with the ball, and is given it again for a throw or a catch.
+    const ball = await humanHeld('football');
+    hero.hold(ball.thing);
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams, positions }), holding: { R: 'football' }, ball: ball.thing };
+  }, [['football', 'Football']]);
+}
+
+/** Somebody on the heroes' body: `make` gives { hero, edit }, `carries` what else the hands can take. */
+function figureItem({ id, group, name, source }, make, carries = []) {
+  const [first, ...others] = HUMAN_WEAPONS, [none, ...left] = HUMAN_LEFT;
   return {
-    id: `people/${key}`, category: 'People', group: 'zenith', name, source: 'people/zenith', kind: 'object',
+    id, category: 'People', group, name, source, kind: 'object',
     async build() {
-      const { createZenithHero } = await import('../../../src/people/zenith.js');
-      const hero = await createZenithHero(GFX, { name: key, includeWardrobe: true });
+      const { hero, edit, holding = {}, ball = null } = await make();
       const weapons = await import('../../../src/weapons/variants.js');
       const { CLIPS } = await import('../../../src/people/human.js');
       const clips = [...new Set([...CLIPS, ...hero.clips])];
@@ -1089,7 +1113,7 @@ function zenithItem(name) {
       loops.noto = 1.8;
       const style = { attack: 'slash', dance: 'bounce', bow: 'rei' };
       const { attacks, stances, dances, bows, hands } = hero.actions;
-      const items = { L: 'none', R: 'none' }, pending = { L: 0, R: 0 };
+      const items = { L: 'none', R: 'none', ...holding }, pending = { L: 0, R: 0 };
       let disposed = false;
       function equip(hand, label, options) {
         const other = hand === 'L' ? 'R' : 'L';
@@ -1097,14 +1121,33 @@ function zenithItem(name) {
           const ticket = ++pending[hand];
           items[hand] = value;
           hero.release(hand);
+          // (A ball in both hands has gone from the other too.)
+          if (ball && items[other] === 'football' && !hero.ball) items[other] = 'none';
           if (value === 'none') return;
           const { thing, how, open = true } = await humanHeld(value, weapons);
           if (ticket !== pending[hand] || disposed) return;
+          if (ball && value === 'football') Object.assign(carrying, { how, hand });
           if (items[other] === 'book' || (how === 'book' && open)) hero.release(other);
           hero.hold(thing, { hand, how, open });
           if (!hero.held(other)) items[other] = 'none';
         } };
       }
+      /** How the football is held, and in which hand. */
+      const carrying = { how: 'tuck', hand: 'R' };
+      function carry(change) {
+        Object.assign(carrying, change);
+        for (const hand of ['L', 'R']) {
+          pending[hand]++;
+          if (hero.ball || hand === carrying.hand || carrying.how === 'ready') items[hand] = 'none';
+        }
+        hero.hold(hero.ball ?? ball, carrying);
+        items[carrying.hand] = 'football';
+      }
+      const ballUi = ball ? [
+        heading('Football'),
+        { type: 'select', label: 'Ball', options: [['tuck', 'Tucked away'], ['ready', 'Ready to pass'], ['grip', 'In one hand']], get: () => carrying.how, set: (how) => carry({ how }) },
+        { type: 'select', label: 'Ball hand', options: [['R', 'Right'], ['L', 'Left']], get: () => carrying.hand, set: (hand) => carry({ hand }) },
+      ] : [];
       const select = (label, key, options) => ({
         type: 'select', label, options, clip: key === 'lead' ? undefined : key, get: () => style[key] ?? 'auto',
         set(value) {
@@ -1118,13 +1161,13 @@ function zenithItem(name) {
           get: () => shape, set(v) { shape = v; hero.hands(v, { hand }); } };
       }
       const motionUi = [
-        heading('Held items'), equip('R', 'Right hand item', HUMAN_WEAPONS), equip('L', 'Left hand item', HUMAN_LEFT),
+        ...ballUi, heading('Held items'), equip('R', 'Right hand item', [first, ...carries, ...others]), equip('L', 'Left hand item', [none, ...carries, ...left]),
         heading('Moves and poses'), select('Attack move', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
         select('Lead foot', 'lead', ['auto', 'L', 'R']), select('Dance', 'dance', dances),
         select('Bow', 'bow', bows), handPose('R'), handPose('L'),
         ...musicUi(hero),
       ];
-      const ui = [{ type: 'editor', mount: (root, tools) => editHero(hero, root, tools) }];
+      const ui = [{ type: 'editor', mount: edit }];
       let previous, changed = false, start = -Infinity;
       hero.setStyle({ ...style });
       function pose({ clip, t, time, speed, paused }) {
@@ -1135,6 +1178,7 @@ function zenithItem(name) {
             start = time;
           } else start = -Infinity;
           if (changed) hero.setStyle({ ...style });
+          if (ball && !hero.ball && (clip === 'throw' || clip === 'catch')) carry({});
           previous = clip;
           changed = false;
         }
@@ -1147,9 +1191,9 @@ function zenithItem(name) {
         return hero.livePose(state);
       }
       return {
-        object: stageOf(hero), clips, loops, ui, motionUi, dispose() { disposed = true; hero.dispose(); },
+        object: stageOf(hero), clips, loops, ui, motionUi, dispose() { disposed = true; hero.dispose(); ball?.dispose(); },
         pose,
-        info: { Source: 'people/zenith', get Height() { return `${hero.height} m`; }, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
+        info: { Source: source, get Height() { return `${hero.height} m`; }, Bones: hero.skeleton.names.length, ...countOf(hero.group) },
       };
     },
   };
@@ -1696,7 +1740,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'));
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'));
   items.push(...vehicleItems());
   items.push(...buildingItems());
 

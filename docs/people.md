@@ -22,6 +22,7 @@ by casting rays onto that body.
 - [The robot](#the-robot)
 - [The shonen fighter](#the-shonen-fighter)
 - [Zenith heroes](#zenith-heroes)
+- [Football player](#football-player)
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
@@ -638,6 +639,131 @@ includes Toigo's skin, and Mindfront made the
 and [lashes](https://static.makehumancommunity.org/assets/assetpacks/eyelashes01.html).
 These MakeHuman assets are CC0.
 
+## Football player
+
+An American football player on the Zenith heroes' body, male or female, in a helmet, pads, jersey, pants, gloves and
+cleats. He is a separate model: the hero's suit, cape and wardrobe are left out, and all of the gear can be changed.
+In the [asset viewer](../examples/asset-viewer/), choose **People → Football player**. The Player, Head, Top, Arms,
+Legs and Body tabs hold the controls. He starts with a football; **Motion → Football** changes how he holds it, and the
+`throw` and `catch` clips are in the preview list.
+
+```js
+import * as GFX from 'madness-engine/gfx';
+import { createFootballPlayer } from 'madness-engine/people';
+
+const player = await createFootballPlayer(GFX, {
+  figure: 'male',            // or 'female'
+  team: 'Pines', number: 12, nameplate: 'RIVERA',
+  gear: { Facemask: 'Lineman', Visor: 'Smoke' },
+  colors: { Socks: '#ffffff' },
+});
+stage.scene.add(player.group);
+player.pose({ clip: 'run', time });
+
+player.setPosition('Receiver');                       // build, number and gear
+player.setTeam('Royals');                             // every color of the uniform
+player.setGear({ Pads: 'Skill', Gloves: 'Fingerless' });
+player.setColors({ Helmet: '#f4f5f6' });
+player.setFeatures({ Muscle: 0.2, Height: 1.95 });    // the gear is refitted
+player.hold(createFootball(GFX));                     // from madness-engine/props; see The ball, below
+const saved = JSON.stringify(player.design);          // createFootballPlayer(GFX, JSON.parse(saved)) brings him back
+```
+
+He moves, holds things and plays instruments as [the heroes](#zenith-heroes) do: `pose`, `livePose`, `freeze`, `hold`,
+`release`, `follow`, `putOn` and `dispose` are the same. `customize(patch)` takes any part of the design at once and
+`reset()` restores the defaults. A patch with anything unknown or out of range throws, and nothing is changed.
+
+| Gear (`FOOTBALL_GEAR`) | Choices, the default first |
+| --- | --- |
+| Helmet | Gloss, Matte, Metallic, Chrome, None |
+| Facemask | Skill, Lineman, Classic, Kicker, None |
+| Visor | None, Clear, Smoke, Gold, Ice |
+| Chinstrap | On, None |
+| Helmet stripe | Single, Triple, Wide, None |
+| Decal | Bolt, Star, Wing, Claws, Number, None |
+| Jersey | Game, Practice, None |
+| Pads | Standard, Skill, Lineman, None |
+| Jersey stripes | Sleeve, Shoulder, Side, None |
+| Sleeves | Bare, Both, Left, Right |
+| Elbows | None, Pads, Bands |
+| Wrists | Bands, Playbook, None |
+| Gloves | Full, Fingerless, None |
+| Pants | Side stripe, Triple stripe, Wide panel, Plain |
+| Towel | Front, Back, None |
+| Socks | Striped, Plain, Two-tone |
+| Cleats | Mid, Low, High |
+| Eye black | Strips, Smears, None |
+
+| Colors (`FOOTBALL_COLORS`) | On |
+| --- | --- |
+| Jersey | The jersey |
+| Numbers | The numbers and the name |
+| Trim | The stripes, the numbers' edge, the towel's hem, the glove cuffs |
+| Pants | The pants |
+| Stripe | The stripe on them |
+| Belt | The belt |
+| Helmet | The shell |
+| Facemask | The bars |
+| Decal | The emblem and the helmet's stripe |
+| Undershirt | What is under the pads |
+| Sleeves | Compression sleeves |
+| Gloves | The gloves and wristbands |
+| Grip | The gloves' palms |
+| Socks | The socks |
+| Cleats | The cleats |
+| Soles | Their soles and laces |
+| Pads | The shoulder pads, when they show |
+
+`Skin` and `Hair` can be colored too. Hair is hidden under the helmet and shows with `Helmet: 'None'`. Numbers are 0 to
+99, and a nameplate has up to 14 characters. Without a jersey the shoulder pads show.
+
+- **Teams** (`FOOTBALL_TEAMS`): Comets, Badgers, Pines, Ravagers, Marlins, Royals and Road. All invented.
+- **Positions** (`FOOTBALL_POSITIONS`): Quarterback, Receiver, Back, Lineman and Kicker.
+
+### The ball
+
+`hold(ball, { hand, how })` puts a football ([`createFootball`](library.md)) in his hands over whatever clip he is in.
+The fingers close on the leather, and the wrists and forearms turn no further than real ones do. It fits either figure,
+any build and either `hand` (`'R'`, or `'L'`).
+
+| `how` (`FOOTBALL_HOLDS`) | |
+| --- | --- |
+| `tuck` (the default) | Under the arm, the hand over the nose: for running |
+| `ready` | In both hands at the chest: before a pass |
+| `grip` | In one hand by the laces, the arm free to swing with the clip |
+
+`throw` and `catch` are clips of their own, 1.5 seconds each, played with `t` (0 to 1) or `time`. By themselves they show
+the ball in flight as well. `FOOTBALL_PLAYS` has when the ball leaves (`throw.release`) or arrives (`catch.catch`), as a
+fraction of the clip, and its `velocity` then in m/s, as [his left, up, ahead]. To throw it for real, take it from him at
+the release: `release()` leaves the ball where it was in the world, out of any scene.
+
+```js
+import { FOOTBALL_PLAYS } from 'madness-engine/people';
+
+const { seconds, release, velocity } = FOOTBALL_PLAYS.throw;
+const t = Math.min(1, (time - started) / seconds);
+if (t >= release && passer.ball) {
+  passer.pose({ clip: 'throw', t: release });
+  ball = passer.release(passer.held('R') ? 'R' : 'L');
+  stage.scene.add(ball.group);
+  flight = new GFX.Vector3(...velocity).applyQuaternion(passer.group.quaternion);   // then your own physics
+}
+passer.pose({ clip: 'throw', t });
+
+// The receiver is given it as it arrives, `catch.catch` of the way through his clip.
+receiver.hold(ball);
+receiver.pose({ clip: 'catch', t: FOOTBALL_PLAYS.catch.catch });
+```
+
+`player.ball` is the football he has, or null. Taking anything else in that hand, playing an instrument or sitting down
+puts it away. There is no kick or punt yet.
+
+The gear is built in the browser from the player's own measurements, so it follows his build and bends with him. Building
+him takes a few seconds. Later changes rebuild only the pieces concerned: a color is immediate, a glove takes tens of
+milliseconds, a jersey over half a second, so change the jersey between plays rather than during one.
+
+The bare arms and the portrait come out of the wardrobe. After exporting it again, run
+`node scripts/zenith/football-skin.mjs` to refresh `src/people/football/solan.js` and `vesper.js`.
 
 ## Use
 
@@ -1239,6 +1365,13 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/drummer.js`, `people/singer.js`, `people/music.js` | Sitting at a drum kit and playing it; singing into a microphone; whichever of these somebody has. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
+| `people/football.js` | `createFootballPlayer`: the design, teams and positions, on the Zenith body. |
+| `people/football/ball.js` | How he holds, throws and catches a football. |
+| `people/football/gear.js` | Every piece of the gear: its choices and colors, and how each is cut to the player. |
+| `people/football/cloth.js` | The kit it is cut with: fields, cutting, linings, skin weights. |
+| `people/football/outfit.js` | Finishes and weaves, making the pieces into meshes, and moving them with him. |
+| `people/football/art.js` | Numbers, names and helmet emblems. |
+| `people/football/solan.js`, `vesper.js` | Bare arms and the portrait (generated by `scripts/zenith/football-skin.mjs`). |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
 | `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |
 | `people/shonen/customize.js` | What can be changed of a figure: colors, proportions, builds, outfits, pieces, and refitting the mesh to them. |
