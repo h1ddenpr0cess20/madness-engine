@@ -1,19 +1,40 @@
 import './zenith-editor.css';
 
-/** The viewer edits the same serializable design a game can give createFootballPlayer. */
+/** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer or createReferee. */
 
 /** The gear's tabs: what is chosen on each, and the colors that go with it. */
 const PAGES = {
-  Head: { gear: ['Helmet', 'Facemask', 'Visor', 'Chinstrap', 'Helmet stripe', 'Decal', 'Eye black'], colors: ['Helmet', 'Facemask', 'Decal'] },
-  Top: { gear: ['Jersey', 'Pads', 'Jersey stripes'], colors: ['Jersey', 'Numbers', 'Trim', 'Undershirt', 'Pads'] },
-  Arms: { gear: ['Sleeves', 'Elbows', 'Wrists', 'Gloves'], colors: ['Sleeves', 'Gloves', 'Grip'] },
-  Legs: { gear: ['Pants', 'Towel', 'Socks', 'Cleats'], colors: ['Pants', 'Stripe', 'Belt', 'Socks', 'Cleats', 'Soles'] },
+  football: {
+    Head: { gear: ['Helmet', 'Facemask', 'Visor', 'Chinstrap', 'Helmet stripe', 'Decal', 'Eye black'], colors: ['Helmet', 'Facemask', 'Decal'] },
+    Top: { gear: ['Jersey', 'Pads', 'Jersey stripes'], colors: ['Jersey', 'Numbers', 'Trim', 'Undershirt', 'Pads'] },
+    Arms: { gear: ['Sleeves', 'Elbows', 'Wrists', 'Gloves'], colors: ['Sleeves', 'Gloves', 'Grip'] },
+    Legs: { gear: ['Pants', 'Towel', 'Socks', 'Cleats'], colors: ['Pants', 'Stripe', 'Belt', 'Socks', 'Cleats', 'Soles'] },
+  },
+  hockey: {
+    Head: { gear: ['Helmet', 'Face', 'Visor tint', 'Ear guards', 'Chinstrap', 'Decals'], colors: ['Helmet', 'Cage'] },
+    Top: { gear: ['Jersey', 'Stripes', 'Collar', 'Crest', 'Letter', 'Pads'], colors: ['Jersey', 'Numbers', 'Trim', 'Stripe', 'Crest', 'Undershirt', 'Pads'] },
+    Hands: { gear: ['Gloves'], colors: ['Gloves', 'Palms'] },
+    Legs: { gear: ['Pants', 'Socks', 'Sock tape', 'Skates', 'Steel'], colors: ['Pants', 'Socks', 'Skates', 'Holders', 'Laces'] },
+  },
+  'football referee': {
+    Head: { gear: ['Cap'], colors: ['Cap'] },
+    Top: { gear: ['Sleeves', 'Whistle'], colors: ['Shirt', 'Stripes', 'Numbers', 'Undershirt', 'Whistle'] },
+    Legs: { gear: ['Trousers', 'Flag', 'Shoes'], colors: ['Trousers', 'Piping', 'Belt', 'Flag', 'Shoes', 'Soles', 'Laces'] },
+  },
+  'hockey referee': {
+    Head: { gear: ['Helmet', 'Face'], colors: ['Helmet'] },
+    Top: { gear: ['Armbands', 'Whistle'], colors: ['Shirt', 'Stripes', 'Numbers', 'Armbands', 'Undershirt', 'Whistle'] },
+    Legs: { gear: ['Trousers', 'Skates', 'Steel'], colors: ['Trousers', 'Piping', 'Belt', 'Skates', 'Holders', 'Laces'] },
+  },
 };
+/** What of a team's colors its button shows. */
+const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
 const BODY = ['Height', 'Muscle', 'Mass', 'V taper', 'Waist', 'Hips'];
 const FACE = ['Face shape', 'Jaw', 'Chin', 'Cheekbones', 'Chin dimple', 'Brow slope', 'Brow height', 'Eye size', 'Eye spacing', 'Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile'];
 const IRIS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green' };
 
-export function editPlayer(player, root, { el, focus }, { teams, positions }) {
+export function editPlayer(player, root, { el, focus }, { teams, positions, sport = 'football' }) {
+  const referee = sport.endsWith('referee');
   const panel = el('div', { className: 'zenith' });
   const tabs = el('div', { className: 'zen-tabs' });
   const fields = el('div', { className: 'zen-fields' });
@@ -60,22 +81,22 @@ export function editPlayer(player, root, { el, focus }, { teams, positions }) {
       const plate = el('input', { type: 'text', value: nameplate, maxLength: 14 });
       plate.onchange = () => { player.customize({ nameplate: plate.value }); plate.value = player.design.nameplate; };
       return [
-        row('Number', digits), row('Name on back', plate),
+        row('Number', digits), ...(referee ? [] : [row('Name on back', plate)]),
         heading('Position'),
         el('div', { className: 'zen-palettes' }, ...Object.keys(positions).map((name) => button(name, () => { player.setPosition(name); render(); }))),
-        heading('Team colors'),
+        heading(referee ? 'Look' : 'Team colors'),
         el('div', { className: 'zen-palettes' }, ...Object.entries(teams).map(([name, values]) => {
           const b = button(name, () => { player.setTeam(name); render(); });
-          b.prepend(...['Helmet', 'Jersey', 'Pants'].map((k) => el('i', { style: `background:${values[k]}` })));
+          b.prepend(...SWATCHES[sport].map((k) => el('i', { style: `background:${values[k]}` })));
           return b;
         })),
       ];
     },
-    ...Object.fromEntries(Object.entries(PAGES).map(([name, page]) => [name, () => [...page.gear.map(gear), heading('Colors'), ...page.colors.map(color)]])),
+    ...Object.fromEntries(Object.entries(PAGES[sport]).map(([name, page]) => [name, () => [...page.gear.map(gear), heading('Colors'), ...page.colors.map(color)]])),
     Body: () => [
       ...BODY.map(range), color('Skin'),
       heading('Face'), menu('Iris', player.choices.eyes, player.design.eyes, (v) => player.customize({ eyes: v })), ...FACE.map(range),
-      heading('Hair (helmet off)'), menu('Cut', player.choices.hairStyle, player.design.hairStyle, (v) => player.customize({ hairStyle: v })), color('Hair'),
+      heading(`Hair (${sport === 'football referee' ? 'cap' : 'helmet'} off)`), menu('Cut', player.choices.hairStyle, player.design.hairStyle, (v) => player.customize({ hairStyle: v })), color('Hair'),
     ],
   };
 
@@ -101,6 +122,7 @@ export function editPlayer(player, root, { el, focus }, { teams, positions }) {
       if (selected.size > 65536) throw new Error('Choose a player JSON design under 64 KB.');
       const data = JSON.parse(await selected.text());
       if (!panel.isConnected) return;
+      if (Object.keys(data.gear ?? {}).some((k) => !Object.hasOwn(player.gear, k))) throw new Error(`That design is not a ${sport}${referee ? '' : ' player'}'s.`);
       if (data.figure !== player.figure) throw new Error('That design is for the other figure.');
       player.customize(data);
       render();
@@ -109,7 +131,7 @@ export function editPlayer(player, root, { el, focus }, { teams, positions }) {
   };
   function save() {
     const href = URL.createObjectURL(new Blob([JSON.stringify(player.design, null, 2)], { type: 'application/json' }));
-    el('a', { href, download: `football-player-${player.number}.json` }).click();
+    el('a', { href, download: `${referee ? sport.replace(' ', '-') : `${sport}-player`}-${player.number}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
   panel.append(tabs, fields, el('div', { className: 'zen-actions' }, button('Save design', save), button('Load design', () => file.click()), button('Reset', () => { player.reset(); render(); })), file, status);

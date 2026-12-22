@@ -23,6 +23,8 @@ by casting rays onto that body.
 - [The shonen fighter](#the-shonen-fighter)
 - [Zenith heroes](#zenith-heroes)
 - [Football player](#football-player)
+- [Hockey player](#hockey-player)
+- [Referee](#referee)
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
@@ -763,7 +765,197 @@ him takes a few seconds. Later changes rebuild only the pieces concerned: a colo
 milliseconds, a jersey over half a second, so change the jersey between plays rather than during one.
 
 The bare arms and the portrait come out of the wardrobe. After exporting it again, run
-`node scripts/zenith/football-skin.mjs` to refresh `src/people/football/solan.js` and `vesper.js`.
+`node scripts/zenith/athlete-skin.mjs` to refresh `src/people/athlete/solan.js` and `vesper.js`.
+
+## Hockey player
+
+An ice hockey player on the same body as the [football player](#football-player), male or female, in a helmet, jersey,
+pants, socks, gloves and skates. He skates, handles a puck, shoots, checks and fights. In the
+[asset viewer](../examples/asset-viewer/), choose **People → Hockey player**; **Motion → Hockey** has his stick, the puck,
+his gloves, and an opponent to check and to fight. There is no goalie yet.
+
+```js
+import * as GFX from 'madness-engine/gfx';
+import { createHockeyPlayer } from 'madness-engine/people';
+import { createHockeyStick, createPuck } from 'madness-engine/props';
+
+const player = await createHockeyPlayer(GFX, { figure: 'male', team: 'Embers', number: 19, nameplate: 'LIND' });
+stage.scene.add(player.group);
+player.setPosition('Enforcer');                       // build, number and gear
+player.setGear({ Face: 'Cage', Letter: 'C' });
+player.hold(createHockeyStick(GFX, { shoots: 'left', length: player.stickLength }));
+player.control(createPuck(GFX));                      // on his blade
+player.pose({ clip: 'skate', time });
+```
+
+The design, `customize`, `setGear`, `setColors`, `setFeatures`, `setTeam`, `setPosition` and `reset` work as the football
+player's do, and he moves and holds things as [the heroes](#zenith-heroes) do.
+
+| Gear (`HOCKEY_GEAR`) | Choices, the default first |
+| --- | --- |
+| Helmet | Gloss, Matte, Metallic, Chrome, None |
+| Face | Visor, Cage, Full shield, None |
+| Visor tint | Clear, Smoke, Gold, Ice |
+| Ear guards | On, None |
+| Chinstrap | On, None |
+| Decals | Numbers, Emblem, Both, None |
+| Jersey | Game, Practice, None |
+| Crest | Peak, Flame, Sticks, Star, Bolt, Wing, Claws, None |
+| Letter | None, C, A |
+| Collar | Laced, V-neck |
+| Pads | Standard, Light, Heavy, None |
+| Stripes | Classic, Bold, Yoke, None |
+| Gloves | Four-roll, Tapered, None |
+| Pants | Plain, Side stripe, Panel |
+| Socks | Striped, Bold, Plain |
+| Sock tape | Clear, White, Black, None |
+| Skates | Pro, Classic |
+| Steel | Steel, Black, Gold |
+
+| Colors (`HOCKEY_COLORS`) | On |
+| --- | --- |
+| Jersey | The jersey |
+| Numbers | The numbers and the name |
+| Trim | The first stripe, the numbers' edge, the collar, the gloves' cuffs |
+| Stripe | The second stripe, the yoke, the stripe on the pants |
+| Crest | The emblem |
+| Helmet | The shell |
+| Cage | The cage |
+| Pants | The pants |
+| Socks | The socks |
+| Gloves | The gloves |
+| Palms | Their palms |
+| Skates | The boots |
+| Holders | What holds the steel |
+| Laces | The laces |
+| Undershirt | What is under the pads |
+| Pads | The shoulder and elbow pads, when they show |
+
+- **Teams** (`HOCKEY_TEAMS`): Icebreakers, Lumberjacks, Embers, Polars, Reds, Amethysts and Pond. All invented.
+- **Positions** (`HOCKEY_POSITIONS`): Center, Wing, Defense, Enforcer and College.
+
+### The stick and the puck
+
+`hold(stick, { how })` puts a stick in both his gloves (`ready`, the default) or in one, carried (`carry`). The stick's own
+`shoots` says which hand is low, and `player.stickLength` is the length that suits him. The hands close round the shaft
+wherever a play takes it, and the wrists turn no further than real ones do. `control(puck)` puts a puck on the blade, and
+`losePuck()` takes it away, left where it was in the world. `player.stick` and `player.puck` are what he has.
+
+### Plays
+
+Each is a clip, played with `t` (0 to 1) or `time`. `HOCKEY_PLAYS` has how long each takes (`seconds`), what `kind` it is,
+and when what matters in it happens, as a fraction of it.
+
+| Kind | Clips | |
+| --- | --- | --- |
+| `skating` | `ready`, `skate`, `glide`, `stop` | `speed`: about how fast he would be going, in m/s |
+| `puck` | `dangle`, `pass`, `receive`, `wrister`, `slapshot` | `release` or `receive`: when the puck leaves the blade or comes to it; `velocity`: in m/s, as [his left, up, ahead] |
+| `check` | `check`, `hipcheck`, `crosscheck`, `pokecheck` | `contact`: when it lands; `hits`: what with; `reach`: how far off the other should be, in meters |
+| `fight` | `squareoff`, `jab`, `grab`, `clinch`, `overhand`, `hook`, `uppercut`, `cover` | The same, and `aim`: where on the other it goes; `grips`: he has him by the jersey |
+| `hurt` | `rocked`, `checked`, `fall`, `down`, `getup` | What a hit does to him; `down`: whether it `begins` or `ends` on the ice |
+
+He does not move over the ice by himself: move `player.group` at the play's `speed`.
+
+### Checking and fighting
+
+A pose takes `foe`, another player, and `side`, `'left'` or `'right'`, the arm or shoulder he leads with. His fists then
+go to the other's own chin or jersey wherever he is, on any build. `player.strike` is where what he is hitting with is now,
+a `Vector3` in the world, or null. `dropGloves()` throws off the gloves and returns the stick; `pullGloves()` puts the
+gloves back on.
+
+```js
+import { HOCKEY_PLAYS } from 'madness-engine/people';
+
+player.dropGloves();
+foe.dropGloves();
+const { seconds, contact, reach } = HOCKEY_PLAYS.overhand;     // stand them `reach` apart, face to face
+const t = Math.min(1, (time - started) / seconds);
+foe.pose(t < contact ? { clip: 'clinch', time, foe: player } : { clip: 'rocked', t: Math.min(1, (t - contact) * seconds / HOCKEY_PLAYS.rocked.seconds) });
+player.pose({ clip: 'overhand', t, side: 'right', foe });      // after the other, whose chin it goes to
+if (t >= contact && !landed) { landed = true; sparks(player.strike); }
+```
+
+These are the moves only. Who wins, and what a punch costs, is for the game to say.
+
+## Referee
+
+A referee for either game, on the same body, who gives the real signals. In the asset viewer they are **People → Football
+referee** and **Hockey referee**.
+
+```js
+import { createReferee } from 'madness-engine/people';
+
+const referee = await createReferee(GFX, { sport: 'hockey', figure: 'female', number: 9 });
+referee.pose({ clip: 'tripping', time });
+referee.pose({ clip: 'goal', t: 0.5, side: 'left' });   // with the left arm
+referee.setPosition('Linesman');                      // no armbands
+```
+
+`sport` is `'football'` (the default) or `'hockey'`, whose referee is on skates and also has the clips `skate` and `glide`.
+`look` is one of `REFEREE_LOOKS`: Classic, Throwback or Charity. `REFEREE_POSITIONS` are Referee, Umpire and Judge in
+football, Referee and Linesman in hockey. The design and what changes it work as the players' do. With `Whistle: 'Finger'`,
+`whistle` brings it to the lips; one on a lanyard stays on the chest.
+
+| Football gear | Choices, the default first |
+| --- | --- |
+| Cap | On, None |
+| Sleeves | Short, Long |
+| Whistle | Finger, Lanyard, None |
+| Flag | Belt, None |
+| Trousers | Side stripe, Plain |
+| Shoes | Low, Mid |
+
+| Hockey gear | Choices, the default first |
+| --- | --- |
+| Helmet | Gloss, Matte, None |
+| Face | Visor, None |
+| Armbands | On, None |
+| Whistle | Finger, Lanyard, None |
+| Trousers | Plain, Side stripe |
+| Skates | Pro, Classic |
+| Steel | Steel, Black, Gold |
+
+`REFEREE_COLORS` has the colors of each. A signal is raised, held and lowered over its `seconds` in `REFEREE_SIGNALS`,
+which also says what it `means`.
+
+| Football signals | |
+| --- | --- |
+| `whistle` | Blows the whistle |
+| `touchdown` | Touchdown, field goal, or a good try |
+| `first down` | First down |
+| `incomplete` | Incomplete pass, penalty declined, or no good |
+| `time out` | Time out |
+| `safety` | Safety |
+| `dead ball` | Dead ball |
+| `start clock` | Start the clock |
+| `false start` | False start or illegal formation |
+| `offside` | Offside or encroachment |
+| `holding` | Holding |
+| `pass interference` | Pass interference |
+| `personal foul` | Personal foul |
+| `unsportsmanlike` | Unsportsmanlike conduct |
+| `delay of game` | Delay of game |
+
+| Hockey signals | |
+| --- | --- |
+| `whistle` | Blows the whistle |
+| `goal` | Goal |
+| `washout` | No goal, or play on |
+| `delayed` | A penalty is coming |
+| `icing` | Icing |
+| `faceoff` | Drops the puck |
+| `tripping` | Tripping |
+| `hooking` | Hooking |
+| `slashing` | Slashing |
+| `holding` | Holding |
+| `high-sticking` | High-sticking |
+| `cross-checking` | Cross-checking |
+| `boarding` | Boarding |
+| `roughing` | Roughing |
+| `fighting` | Fighting |
+| `interference` | Interference |
+| `misconduct` | Misconduct |
+| `penalty shot` | Penalty shot |
 
 ## Use
 
@@ -1365,13 +1557,20 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/drummer.js`, `people/singer.js`, `people/music.js` | Sitting at a drum kit and playing it; singing into a microphone; whichever of these somebody has. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
-| `people/football.js` | `createFootballPlayer`: the design, teams and positions, on the Zenith body. |
+| `people/athlete.js` | What the players and the referee share: the design and what changes it, on the Zenith body. |
+| `people/athlete/body.js`, `cloth.js` | The measures the gear is made to, and the kit it is cut with: fields, cutting, linings, skin weights. |
+| `people/athlete/outfit.js` | Finishes and weaves, making the pieces into meshes, and moving them with him. |
+| `people/athlete/limbs.js`, `room.js` | Putting a hand or a foot where a play wants it, and keeping the arms out of what he wears. |
+| `people/athlete/art.js` | Numbers, names and emblems. |
+| `people/athlete/solan.js`, `vesper.js` | Bare arms and the portrait (generated by `scripts/zenith/athlete-skin.mjs`). |
+| `people/football.js` | `createFootballPlayer`: his teams and positions. |
 | `people/football/ball.js` | How he holds, throws and catches a football. |
 | `people/football/gear.js` | Every piece of the gear: its choices and colors, and how each is cut to the player. |
-| `people/football/cloth.js` | The kit it is cut with: fields, cutting, linings, skin weights. |
-| `people/football/outfit.js` | Finishes and weaves, making the pieces into meshes, and moving them with him. |
-| `people/football/art.js` | Numbers, names and helmet emblems. |
-| `people/football/solan.js`, `vesper.js` | Bare arms and the portrait (generated by `scripts/zenith/football-skin.mjs`). |
+| `people/hockey.js` | `createHockeyPlayer`: his teams and positions, his stick, his puck and his gloves. |
+| `people/hockey/plays.js`, `stance.js`, `stick.js` | What he does on the ice, as data; how he stands, skates and fights; how he handles the stick. |
+| `people/hockey/gear.js` | Every piece of his gear. |
+| `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
+| `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
 | `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |
 | `people/shonen/customize.js` | What can be changed of a figure: colors, proportions, builds, outfits, pieces, and refitting the mesh to them. |

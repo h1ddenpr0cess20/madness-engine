@@ -3,10 +3,10 @@ import { noise } from '../../models/sdf.js';
 import { bytes, surfaceOf } from '../zenith.js';
 import { sculptor } from '../zenith/creator.js';
 import { K, rack, skinOf, weld } from './cloth.js';
-import { measure, PARTS } from './gear.js';
+import { measure } from './body.js';
 
 /**
- * What the player wears, on the body: the gear's pieces (gear.js) made into meshes, posed with his skeleton, refitted when
+ * What an athlete wears, on the body: his gear's pieces (`parts`, football/gear.js) made into meshes, posed with his skeleton, refitted when
  * his figure changes, and recolored. Only what a change touches is made again.
  */
 
@@ -20,6 +20,11 @@ const FINISHES = {
   terry: { bump: 'pebbles', tile: 0.012, depth: 0.0012, roughness: 1, sheen: 0.3 },
   cloth: { bump: 'ribs', tile: 0.004, depth: 0.0003, roughness: 0.85 },
   leather: { bump: 'pebbles', tile: 0.01, depth: 0.0002, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 },
+  nylon: { bump: 'knit', tile: 0.005, depth: 0.00015, roughness: 0.66, sheen: 0.15 },
+  wool: { bump: 'ribs', tile: 0.011, depth: 0.0007, roughness: 0.95, sheen: 0.25 },
+  felt: { bump: 'pebbles', tile: 0.008, depth: 0.0003, roughness: 1, sheen: 0.3 },
+  composite: { bump: 'pebbles', tile: 0.004, depth: 0.0001, roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.35 },
+  'clear tape': { color: '#eef4f8', opacity: 0.4, roughness: 0.14, clearcoat: 1 },
   grip: { bump: 'pebbles', tile: 0.006, depth: 0.0004, roughness: 0.5 },
   foam: { bump: 'pebbles', tile: 0.01, depth: 0.0004, roughness: 0.95 },
   rubber: { roughness: 0.62 },
@@ -37,6 +42,7 @@ const FINISHES = {
   'visor Ice': { color: '#58b4ff', opacity: 0.88, roughness: 0.1, metalness: 0.85, iridescence: 0.8 },
   decal: { print: true, roughness: 0.34, clearcoat: 0.8, clearcoatRoughness: 0.1 },
   print: { print: true, roughness: 0.55 },
+  striped: { roughness: 0.66, sheen: 0.2 },
   card: { print: true, roughness: 0.25, clearcoat: 0.8 },
 };
 
@@ -49,7 +55,12 @@ const WEAVES = {
 
 const HEX = /^#[\da-f]{6}$/i;
 
-export function createOutfit(GFX, data, { arms }) {
+/**
+ * @param {object} data The hero's baked data (zenith.js).
+ * @param {object} options `parts`: each part of the gear, what builds it and which choices it is built `from`; `lift`: how
+ *   far his shoes stand him off the ground (m, at rest) past the hero's own; `arms`: his bare arms' surface.
+ */
+export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
   // What of the hero's body the gear is cut from. His suit, boots and trappings are not worn.
   const group = (test) => data.groups.find((g) => test.test(g.name));
   const kept = ['face', 'suit', 'arms', 'boots'];
@@ -77,7 +88,7 @@ export function createOutfit(GFX, data, { arms }) {
     textures = on.textures;
     const { skeleton } = on, [face, suit] = sources, n = suit.base;
     body = measure({
-      ...skin, skeleton, bones: skeleton.names.length, ground: -data.offset,
+      ...skin, skeleton, bones: skeleton.names.length, ground: -data.offset - lift,
       suit: piece('suit'), face: piece('face'), arms: piece('arms'), bareArms: piece('arms', { merge: false }),
       // The two together: they meet round the neck.
       neck: weld({
@@ -125,7 +136,7 @@ export function createOutfit(GFX, data, { arms }) {
       if (own) m.color.set(own);
       if (opacity) Object.assign(m, { transparent: true, opacity, depthWrite: false });
       if (print) Object.assign(m, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      m.userData.fixed = Boolean(own || print);
+      m.userData.fixed = Boolean(own || print || finish === 'striped');
     }
     return m;
   }
@@ -161,12 +172,12 @@ export function createOutfit(GFX, data, { arms }) {
     // A print has a material of its own, for its own picture.
     const mesh = new GFX.Mesh(geometry, art ? dyed(finish, null) : material(finish, color));
     mesh.name = name;
-    mesh.castShadow = !art && !finish.startsWith('visor');
+    mesh.castShadow = (!art || finish === 'striped') && !finish.startsWith('visor');
     mesh.receiveShadow = true;
     if (art) mesh.visible = false;
     const surface = { ...rest, index, posed: position.array, version: 0 };
     return {
-      mesh, art, surface, worn: !art && bone === null,
+      mesh, art, surface, worn: (!art || finish === 'striped') && bone === null,
       fit() {
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < 3; c++) {
@@ -221,7 +232,7 @@ export function createOutfit(GFX, data, { arms }) {
         });
       }
       const recolored = !design || Object.keys(next.colors).some((k) => next.colors[k] !== design.colors[k]);
-      for (const [name, { build, from }] of Object.entries(PARTS)) {
+      for (const [name, { build, from }] of Object.entries(parts)) {
         const stale = !design || from.some((k) => say(k) !== (design.gear[k] ?? design[k]));
         if (stale) {
           for (const piece of made.get(name) ?? []) piece.drop();
@@ -260,6 +271,8 @@ export function createOutfit(GFX, data, { arms }) {
       }
       return out;
     },
+    /** What is worn, as it is at rest, and which bones are the arms': see room.js. */
+    worn: () => [pieces().filter((p) => p.worn).map((p) => p.surface), body.sets.arm],
     meshes: () => pieces().map((p) => p.mesh),
     dispose() {
       for (const piece of pieces()) piece.drop();

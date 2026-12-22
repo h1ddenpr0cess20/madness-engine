@@ -1,4 +1,7 @@
-import { clamp, smooth } from './cloth.js';
+import { add, cross, lerp, mix, sub, unit } from '../athlete/body.js';
+import { clamp, smooth } from '../athlete/cloth.js';
+import { createRoom } from '../athlete/room.js';
+import { about, along, between, createLimbs, euler, frame, ofEuler, part, square, times, turn } from '../athlete/limbs.js';
 
 /**
  * A football player and his football (props/football.js): how he carries it, and the plays he makes with it.
@@ -26,52 +29,6 @@ export const FOOTBALL_PLAYS = Object.freeze({
 const SPIN = 56;
 const GRAVITY = 9.81;
 
-const FINGERS = ['index', 'middle', 'ring', 'pinky'];
-const mix = (a, b, t) => a + (b - a) * t;
-const lerp = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
-const sub = (a, b) => a.map((v, i) => v - b[i]);
-const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
-/** `v` less what of it is along `n`, of length one. */
-const square = (v, n) => unit(add(v, n, -dot(v, n)));
-
-// Turns are [x, y, z]: where the three axes go.
-const turn = (R, v) => [0, 1, 2].map((i) => R[0][i] * v[0] + R[1][i] * v[1] + R[2][i] * v[2]);
-const back = (R, v) => R.map((axis) => dot(axis, v));
-const times = (A, B) => B.map((axis) => turn(A, axis));
-/** The turn that takes frame `a` to frame `b`. */
-const between = (a, b) => [0, 1, 2].map((i) => [0, 1, 2].map((r) => a.reduce((s, axis, k) => s + axis[i] * b[k][r], 0)));
-/** A frame from a direction and another it is to have on its second axis. */
-const frame = (d, side) => { const x = unit(d), y = square(side, x); return [x, y, cross(x, y)]; };
-const about = (axis, angle) => {
-  const c = Math.cos(angle), s = Math.sin(angle), rodrigues = (v) => add(add(v.map((x) => x * c), cross(axis, v), s), axis, dot(axis, v) * (1 - c));
-  return [rodrigues([1, 0, 0]), rodrigues([0, 1, 0]), rodrigues([0, 0, 1])];
-};
-/** Euler angles for Rz·Ry·Rx, as the rig turns. */
-const euler = (R) => [Math.atan2(R[1][2], R[2][2]), Math.asin(clamp(-R[0][2], -1, 1)), Math.atan2(R[0][1], R[0][0])];
-const ofEuler = ([x, y, z]) => times(times(about([0, 0, 1], z), about([0, 1, 0], y)), about([1, 0, 0], x));
-
-/** Part way (`t`) from turn `A` to turn `B`, the short way round. */
-function part(A, B, t) {
-  const D = between(A, B), angle = Math.acos(clamp((D[0][0] + D[1][1] + D[2][2] - 1) / 2, -1, 1));
-  if (angle < 1e-6) return B;
-  let axis = [D[1][2] - D[2][1], D[2][0] - D[0][2], D[0][1] - D[1][0]];
-  if (Math.hypot(...axis) < 1e-5) axis = [0, 1, 2].map((i) => Math.sqrt(Math.max(0, (D[i][i] + 1) / 2)));
-  return times(about(unit(axis), angle * t), A);
-}
-
-/** Through keys [[t, value], ...], a smooth curve that slows at none of them. */
-function along(keys, t) {
-  let i = 0;
-  while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
-  const [p, a, b, q] = [keys[i - 1] ?? keys[i], keys[i], keys[i + 1], keys[i + 2] ?? keys[i + 1]], h = b[0] - a[0], u = clamp((t - a[0]) / h, 0, 1);
-  const slope = (l, r) => (r[0] - l[0] ? (n) => (r[1][n] - l[1][n]) / (r[0] - l[0]) * h : () => 0), m0 = slope(p, b), m1 = slope(a, q);
-  const u2 = u * u, u3 = u2 * u;
-  return a[1].map((v, n) => (2 * u3 - 3 * u2 + 1) * v + (u3 - 2 * u2 + u) * m0(n) + (3 * u2 - 2 * u3) * b[1][n] + (u3 - u2) * m1(n));
-}
-
 /**
  * Where a palm goes on the ball, in its own frame (+z its nose, +y its laces): how far toward the nose, how far round
  * from the side the hand is on (up, toward the laces), and which way the fingers run, from straight round it (0) to
@@ -93,67 +50,13 @@ const PLACES = Object.freeze({
   ready: { out: 0.015, up: -0.06, ahead: 0.144, nose: [0.08, 0.06, 0.8], laces: [0, 1, -0.2], pole: [0.28, -0.92, -0.27], other: [0.44, -0.48, -0.76] },
   catch: { out: 0, up: -0.07, ahead: 0.298, pole: [0.4, -0.9, 0.06] },
 });
-/** How far a wrist goes, in radians: bent back, bent in, to either side; and how far the forearm turns over. */
-const WRIST = Object.freeze({ back: 0.95, front: 0.75, side: 0.32, over: 1.35 });
-/** `x`, held within ±`most`: as it is up to most of the way, then ever slower. */
-const within = (x, most) => { const a = Math.abs(x) / most; return a < 0.75 ? x : Math.sign(x) * most * (0.75 + 0.25 * Math.tanh((a - 0.75) / 0.25)); };
+/** How far the arm's own surface is from its bones: at the elbow, the wrist and the knuckles. */
+const THICK = [0.05, 0.036, 0.034];
 
-export function createBallHandling(GFX, { skeleton: k, body, girth }) {
-  const id = (name) => k.index.get(name), pivot = (name) => k.pivots[id(name)];
+export function createBallHandling(GFX, { skeleton: k, body, girth, worn }) {
+  const limbs = createLimbs(k), { letter, id, pivot, hands, worldTurn, through, limb, curl, eased, stand } = limbs, room = createRoom(limbs, k, THICK);
+  limbs.keepOut(room);
   let ball = null, how = 'tuck', hand = -1, frozen = null, shown = null, inHands = false;
-  const letter = (m) => (m > 0 ? 'L' : 'R');
-
-  // Each hand at rest: the middle of its palm, the way the palm faces, the way its fingers run.
-  const hands = Object.fromEntries([1, -1].map((m) => {
-    const S = letter(m), wrist = pivot(`hand${S}`), knuckle = pivot(`middle1${S}`), run = unit(sub(knuckle, wrist));
-    let palm = unit(cross(run, sub(pivot(`index1${S}`), pivot(`pinky1${S}`))));
-    if (palm[0] * m > 0) palm = palm.map((v) => -v);
-    return [m, { palm, run, across: cross(palm, run), frame: frame(run, palm), at: add(lerp(wrist, knuckle, 0.62), palm, 0.013) }];
-  }));
-
-  // ———————————————————————————————————————————————— turning the bones
-
-  const parentOf = (i) => k.parents[i];
-  const worldTurn = (i) => { const M = k.matrices, o = i * 12; return [0, 1, 2].map((c) => unit([M[o + c], M[o + 4 + c], M[o + 8 + c]])); };
-  const through = (i, p) => { const M = k.matrices, o = i * 12; return [0, 1, 2].map((r) => M[o + r * 4] * p[0] + M[o + r * 4 + 1] * p[1] + M[o + r * 4 + 2] * p[2] + M[o + r * 4 + 3]); };
-  /** Turns bone `i` so what was so at rest is turned by `R` in all. */
-  function setTurn(i, R) {
-    // (Its parent's turn undone first.)
-    const P = worldTurn(parentOf(i)), r = k.pose[i].rot;
-    [r[0], r[1], r[2]] = euler(R.map((axis) => back(P, axis)));
-    k.computeBone(i);
-  }
-
-  /**
-   * Bends a limb of three bones so the third's joint comes to `to`, its middle joint toward `pole`, and the third is
-   * turned by `end`. With `m`, it is that arm: the wrist goes no further than one does (WRIST), and the forearm takes up
-   * most of its turning over, as its two bones do. Returns how the third is turned.
-   */
-  function limb(names, to, pole, end, restPole, m = 0) {
-    const [a, b, c] = names.map(id), [A, B, C] = [a, b, c].map((i) => k.pivots[i]);
-    for (const i of [b, c]) k.pose[i].move.fill(0);
-    const from = through(parentOf(a), add(A, k.pose[a].move)), l1 = Math.hypot(...sub(B, A)), l2 = Math.hypot(...sub(C, B));
-    const way = sub(to, from), d = clamp(Math.hypot(...way), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), u = unit(way);
-    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), side = square(pole, u);
-    const elbow = add(add(from, u, x), side, h), tip = add(from, u, d);
-    setTurn(a, between(frame(sub(B, A), restPole), frame(sub(elbow, from), side)));
-    const low = unit(sub(tip, elbow)), R = between(frame(sub(C, B), restPole), frame(low, side));
-    if (m && end) {
-      // The hand from the forearm: turned over about its length, then bent.
-      const D = times(end, [0, 1, 2].map((i) => R.map((axis) => axis[i]))), run = turn(D, low), hinge = cross(low, run), bend = Math.atan2(Math.hypot(...hinge), dot(low, run));
-      const bent = (to3, angle) => about(angle > 1e-6 ? unit(cross(low, to3)) : low, angle), unbent = times(about(bend > 1e-6 ? unit(hinge) : low, -bend), D);
-      const mark = square(side, low), marked = turn(unbent, mark), over = Math.atan2(dot(cross(mark, marked), low), dot(mark, marked)), turned = within(over, WRIST.over);
-      const O = times(about(low, turned), R), palm = turn(O, hands[m].palm), across = turn(O, hands[m].across), far = Math.hypot(dot(run, palm), dot(run, across)) || 1;
-      const inward = bend * dot(run, palm) / far, aside = bend * dot(run, across) / far;
-      const i = within(inward, inward < 0 ? WRIST.back : WRIST.front), j = within(aside, WRIST.side), angle = Math.hypot(i, j);
-      end = times(bent(add(palm.map((v) => v * i), across, j), angle), O);
-      setTurn(b, times(about(low, turned * 0.7), R));
-    } else setTurn(b, R);
-    if (end) setTurn(c, end);
-    else { k.pose[c].rot.fill(0); k.computeBone(c); }
-    return end;
-  }
-
   // ———————————————————————————————————————————————— the hands on the ball
 
   const size = () => 1 / body.scale.x;
@@ -180,31 +83,25 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
   function fingersOn(name, m) {
     const key = `${name}${m}${size().toFixed(4)}`;
     if (fits.has(key)) return fits.get(key);
-    const { spot, inBall } = handOn({ at: [0, 0, 0], turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }, GRIPS[name], m), rest = hands[m], S = letter(m), fit = {};
-    const toBall = (p) => add(turn(inBall, sub(p, rest.at)), spot);
-    for (const finger of ['thumb', ...FINGERS]) {
-      const joints = [1, 2, 3].map((n) => pivot(`${finger}${n}${S}`));
-      joints.push(add(joints[2], sub(joints[2], joints[1]), 0.85));
-      const axis = unit(cross(sub(joints[3], joints[0]), rest.palm)), first = finger === 'thumb' ? -0.7 : -0.35, gap = finger === 'thumb' ? 0.0135 : 0.0105;
-      let R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at = joints[0];
-      // The fingers fan a little over the leather.
-      const fan = { thumb: 0, index: 0.13, middle: 0.03, ring: -0.06, pinky: -0.16 }[finger];
-      if (fan) R = about(rest.palm, fan * Math.sign(dot(cross(rest.palm, rest.run), sub(pivot(`index1${S}`), pivot(`pinky1${S}`)))));
-      let before = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-      for (let n = 0; n < 3; n++) {
-        const bone = sub(joints[n + 1], joints[n]), end = (angle) => add(at, turn(times(R, about(axis, angle)), bone));
-        // From open, closed until the far end of the bone would touch.
-        let angle = first;
-        while (angle < 1.35 && outside(toBall(end(angle + 0.03))) > gap) angle += 0.03;
-        if (angle >= 1.34) angle = 0.55;
-        R = times(R, about(axis, angle));
-        at = end(0);
-        fit[`${finger}${n + 1}${S}`] = euler(R.map((v) => back(before, v)));
-        before = R;
-      }
-    }
+    const { spot, inBall } = handOn({ at: [0, 0, 0], turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }, GRIPS[name], m);
+    const fit = curl(m, (p) => outside(add(turn(inBall, sub(p, hands[m].at)), spot)));
     fits.set(key, fit);
     return fit;
+  }
+
+  /** The ball moved out of what he wears by as far as the hands on it are in: `by`, [[grip, m], ...]. */
+  function kept(place, by) {
+    let { at } = place;
+    for (let n = 0; n < 8; n++) {
+      let worst = null;
+      for (const [grip, m] of by) {
+        const on = handOn({ at, turn: place.turn }, typeof grip === 'string' ? GRIPS[grip] : grip, m);
+        for (const [p, r] of [[on.wrist, THICK[1]], [add(on.wrist, turn(on.turn, hands[m].run), 0.1), THICK[2]]]) { const o = room.into(p, r); if (o && o.deep > (worst?.deep ?? 0.001)) worst = o; }
+      }
+      if (!worst) break;
+      at = add(at, worst.way, worst.deep);
+    }
+    return { at, turn: place.turn };
   }
 
   /** Puts the hand on side `m` on the ball, as much as `amount`, its elbow toward `pole`. Returns where the ball is in that hand, if the wrist would not go all the way. */
@@ -212,25 +109,17 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
     if (amount <= 0) return place;
     const S = letter(m), names = [`arm${S}`, `fore${S}`, `hand${S}`], fit = fingersOn(grip, m), on = handOn(place, shape, m);
     let held;
-    eased([...names, ...Object.keys(fit)], amount, () => {
+    const blade = `clavicle${S}`;
+    eased([blade, ...names, ...Object.keys(fit)], amount, () => {
+      // (Whatever the clip had that shoulder doing, it is done.)
+      k.pose[id(blade)].rot.fill(0);
+      k.computeBone(id(blade));
       held = limb(names, on.wrist, pole, on.turn, [0, 0, -1], m);
       for (const [name, e] of Object.entries(fit)) { const r = k.pose[id(name)].rot; [r[0], r[1], r[2]] = e; }
     });
     const H = times(held, [0, 1, 2].map((i) => on.inBall.map((axis) => axis[i])));
     return { at: add(add(on.wrist, turn(held, sub(hands[m].at, pivot(`hand${S}`)))), turn(H, on.spot), -1), turn: H };
   }
-  /** What `change` makes of the bones `names`, blended with how they were. */
-  function eased(names, amount, change) {
-    const was = amount < 1 ? names.map((n) => k.pose[id(n)].rot.slice()) : null;
-    change();
-    if (!was) return;
-    names.forEach((n, i) => {
-      const r = k.pose[id(n)].rot;
-      [r[0], r[1], r[2]] = euler(part(ofEuler(was[i]), ofEuler(r), amount));
-      k.computeBone(id(n));
-    });
-  }
-
   // ———————————————————————————————————————————————— where the ball is
 
   /** The ball turned so its nose goes along `nose`, its laces up toward `laces`. */
@@ -257,26 +146,12 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
       const H = id(`hand${S}`), R = times(worldTurn(H), [0, 1, 2].map((i) => inBall.map((axis) => axis[i])));
       return { at: add(through(H, hands[m].at), turn(R, spot), -1), turn: R };
     }
-    const place = take(how === 'tuck' ? tucked(m) : readied(m), how === 'tuck' ? 'tuck' : 'pass', m, poles[how](m));
+    const place = take(how === 'tuck' ? kept(tucked(m), [['tuck', m]]) : kept(readied(m), [['pass', m], ['support', -m]]), how === 'tuck' ? 'tuck' : 'pass', m, poles[how](m));
     if (how === 'ready') take(place, 'support', -m, poles.other(-m));
     return place;
   }
 
   // ———————————————————————————————————————————————— the plays
-
-  /** Turns the hips and what is above them, and plants the feet where they were but for `steps` ({ [side]: [across, up, ahead, heel up] }). */
-  function stand({ sink = 0, shift = 0, yaw = 0, twist = 0, lean = 0, steps = {} }) {
-    k.compute();
-    const feet = [1, -1].map((m) => { const f = id(`foot${letter(m)}`); return { m, at: through(f, k.pivots[f]), turn: worldTurn(f) }; });
-    k.move('hips', 0, sink, shift).turn('hips', lean * 0.25, yaw).turn('spine', lean * 0.4, twist * 0.45).turn('chest', lean * 0.35, twist * 0.55);
-    k.turn('neck', -lean * 0.4, -(yaw + twist) * 0.45).turn('head', -lean * 0.3, -(yaw + twist) * 0.4);
-    k.compute();
-    for (const { m, at, turn: R } of feet) {
-      const S = letter(m), [x = 0, y = 0, z = 0, heel = 0] = steps[m] ?? [];
-      limb([`thigh${S}`, `shin${S}`, `foot${S}`], add(at, [x * m, y, z]), [m * 0.12, 0, 1], times(about([1, 0, 0], heel), R), [0, 0, 1]);
-    }
-    k.compute();
-  }
 
   // The throw, by a right-hander as he sees it: the ball from his shoulder ([out, up, ahead]), its nose, its laces, and the way the elbow points.
   const THROW = [
@@ -306,7 +181,7 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
     const v = along(THROW, t), sided = (a) => [v[a] * m, v[a + 1], v[a + 2]];
     const swung = { at: add(S, sided(0), s), turn: aimed(sided(3), sided(6)) }, off = Math.max(1 - smooth(0.04, 0.17, t), home);
     const aim = { at: lerp(swung.at, ready.at, off), turn: part(swung.turn, ready.turn, off) };
-    const place = take(aim, 'pass', m, lerp(sided(9), poles.ready(m), off));
+    const place = take(kept(aim, home > 0 ? [['pass', m], ['support', -m]] : [['pass', m]]), 'pass', m, lerp(sided(9), poles.ready(m), off));
     // The other hand stays with it until it goes back, then points the way, then pulls in.
     const O = through(id(`clavicle${letter(-m)}`), shoulder(-m)), free = letter(-m);
     const reachTo = along([[0.1, [0.02, -0.08, 0.3]], [0.32, [0.08, 0.0, 0.47]], [0.5, [0.05, -0.2, 0.2]], [0.66, [0.08, -0.26, 0.08]], [0.9, [0.02, -0.22, 0.2]]], t);
@@ -341,7 +216,7 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
     const chestward = { at: lerp(there.at, A.at, k1), turn: there.turn }, aim = { at: lerp(chestward.at, away.at, k2), turn: part(there.turn, away.turn, smooth(at + 0.06, 0.84, t)) };
     const turnedTo = smooth(at + 0.06, 0.8, t), g = GRIPS.catch, h = GRIPS.tuck, amount = smooth(0.02, at - 0.1, t);
     const shape = { z: mix(g.z, h.z, turnedTo), round: mix(g.round, h.round, turnedTo), run: mix(g.run, h.run, turnedTo) };
-    const inHand = take(aim, 'tuck', m, lerp(poles.catch(m), poles.tuck(m), k2), amount, shape), own = smooth(at, at + 0.1, t);
+    const inHand = take(kept(aim, [[shape, m]]), 'tuck', m, lerp(poles.catch(m), poles.tuck(m), k2), amount, shape), own = smooth(at, at + 0.1, t);
     const place = { at: lerp(aim.at, inHand.at, own), turn: part(aim.turn, inHand.turn, own) };
     take(place, 'catch', -m, poles.catch(-m), amount * (1 - smooth(0.58, 0.8, t)));
     if (t >= at) return { place, held: true };
@@ -360,8 +235,8 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
 
   /** The skeleton, posed by a clip, given the ball or the play it is in (`play`, at `t`). `blend`: how far he is from how he was when frozen. */
   function pose(play, t, blend = 1) {
-    if (!ball && !play) return;
     k.compute();
+    if (!ball && !play) { room.clear(); return; }
     if (play === 'throw' && !leaving[hand]) {
       // Where it leaves the hand is where the swing has it at that moment.
       const was = k.pose.map((p) => [p.rot.slice(), p.move.slice()]);
@@ -371,8 +246,12 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
     }
     let place;
     inHands = true;
+    // (The hands on the ball stay on it; what is free is kept clear.)
+    if (!play) room.clear(how === 'ready' ? [] : how === 'tuck' ? [-hand] : [1, -1]);
     if (play) ({ place, held: inHands } = play === 'throw' ? throwing(hand, t) : catching(hand, t));
     else place = holding(hand);
+    if (play === 'throw' && t > 0.2) room.clear(inHands ? [-hand] : [1, -1]);
+    if (play === 'catch') room.clear(inHands ? (t > 0.8 ? [-hand] : []) : [1, -1]);
     if (blend < 1 && frozen) {
       k.pose.forEach((p, i) => {
         [p.rot[0], p.rot[1], p.rot[2]] = euler(part(ofEuler(frozen.rots[i]), ofEuler(p.rot), blend));
@@ -385,7 +264,7 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
   }
 
   return {
-    pose,
+    pose, room,
     get ball() { return ball; },
     get how() { return how; },
     get hand() { return letter(hand); },
@@ -403,7 +282,7 @@ export function createBallHandling(GFX, { skeleton: k, body, girth }) {
       body.add(thing.group);
     },
     /** His build has changed: what is worked out from it is again. */
-    refit() { delete leaving[1]; delete leaving[-1]; },
+    refit() { room.fit(...worn()); delete leaving[1]; delete leaving[-1]; },
     /** Lets go of it: it is left, out of the scene, placed in the world where he had it. */
     drop() {
       const thing = ball;

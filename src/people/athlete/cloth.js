@@ -1,5 +1,5 @@
 /**
- * Cutting and sewing for the football player's gear.
+ * Cutting and sewing for an athlete's gear.
  *
  * A piece is { pos, nor, src, share, idx } at rest: every point of it hangs on `K` points of the body (`src`, how much
  * by each: `share`), and through them it is moved by the same bones and refitted by the same sliders as the body under
