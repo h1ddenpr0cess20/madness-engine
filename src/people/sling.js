@@ -3,7 +3,7 @@ import { createStrap } from './sling/strap.js';
 import { TEMPO } from './human/motion.js';
 
 /**
- * An instrument worn on a strap, and the hands on it: what `man.wear(guitar)` puts on. It works from a figure's skeleton and
+ * An instrument worn on a strap, and the hands on it: what `man.putOn(guitar)` puts on. It works from a figure's skeleton and
  * the surfaces of its skin and clothes alone, so every one of the library's people wears one the same way.
  *
  * The instrument (`thing.sling`, see instruments/claudecaster) hangs in front of the waist from the left shoulder, the neck to
@@ -117,7 +117,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
         let torso = 0, leg = 0;
         for (let k = 0; k < 4; k++) {
           const n = names[I[v * 4 + k]], w = W[v * 4 + k];
-          if (TORSO.has(n) || (n === 'neck' && P[v * 3 + 1] < neck)) torso += w; else if (ARMS.has(n) && Math.abs(P[v * 3]) < joint * 1.12) torso += w; else if (LEGS.has(n)) leg += w;
+          if (TORSO.has(n) || (n === 'neck' && P[v * 3 + 1] < neck)) torso += w; else if (ARMS.has(n) && Math.abs(P[v * 3]) < joint * 1.35) torso += w; else if (LEGS.has(n)) leg += w;
         }
         let id = -1;
         if (torso > 0.5 || (leg > 0.5 && P[v * 3 + 1] > knee + 0.06)) {

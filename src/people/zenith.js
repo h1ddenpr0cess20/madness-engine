@@ -289,8 +289,8 @@ export async function createZenithHero(GFX, options = {}) {
   Object.defineProperty(hero, 'instrument', { get: () => sling.thing, enumerable: true });
   return Object.assign(hero, live.api, {
     /** Puts on an instrument (from instruments/), on its strap, the hands on it. */
-    wear(thing) {
-      if (!isInstrument(thing)) throw new TypeError('Zenith: wear takes an instrument (from madness-engine/instruments)');
+    putOn(thing) {
+      if (!isInstrument(thing)) throw new TypeError('Zenith: putOn takes an instrument (from madness-engine/instruments)');
       sling.put(thing);
       return hero.repose();
     },

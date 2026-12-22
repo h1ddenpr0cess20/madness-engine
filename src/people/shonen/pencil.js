@@ -16,6 +16,7 @@
  *     mesh.material = look.surface('gi');         // look.lines('skin') is a line's two passes
  *     look.set({ mono: true, boil: Math.floor(time * 6), pixelRatio: 2 });
  */
+import { baseSurface } from './customize.js';
 
 // The paper (linear), and the graphite of the lines and the hatching: in color and in black and white (pencil.py's).
 export const PAPER = Object.freeze([0.80, 0.735, 0.615]);
@@ -235,10 +236,10 @@ export function pencilMaterials(GFX, mats) {
   const surfaces = {};
   const plainShade = new GFX.Color(0.55, 0.5, 0.62);
   const make = (key, cel, shading) => {
-    const ink = key === 'ink';
-    const eye = key === 'eye' && !!cel.map;
+    const base = baseSurface(key), ink = base === 'ink';
+    const eye = base === 'eye' && !!cel.map;
     const uniforms = {
-      uColor: { value: ink ? colorOf(GFX, INK) : cel.color },
+      uColor: { value: key === 'ink' ? colorOf(GFX, INK) : cel.color },
       uShade: { value: cel.toonShade ?? new GFX.Color(1, 1, 1) },
       uThreshold: { value: shading.threshold ?? 0.08 },
       uHatch: { value: ink ? 0 : shading.hatch ?? 1 },
@@ -258,11 +259,12 @@ export function pencilMaterials(GFX, mats) {
       wgsl: wgslSurface(eye),
     });
     m.ink = ink;
+    m.cel = cel;
     m.kind = lineKind(key);
     all.push(m);
     return m;
   };
-  for (const [key, cel] of Object.entries(mats)) if (key !== 'line') surfaces[key] = make(key, cel, SHADING[key] ?? {});
+  for (const [key, cel] of Object.entries(mats)) if (key !== 'line') surfaces[key] = make(key, cel, SHADING[baseSurface(key)] ?? {});
   // Anything else drawn with him (what he holds): its color washed and hatched as his cloth is, a shadow of its own.
   const others = new WeakMap();
   const sketch = (material) => {
@@ -304,6 +306,8 @@ export function pencilMaterials(GFX, mats) {
       for (const m of all) {
         const u = m.uniforms;
         u.uPixel.value = pixelRatio;
+        // (An eye's map is another when the two are colored apart.)
+        if (u.uData) u.uData.value = m.cel.map;
         if (u.uMono) u.uMono.value = mono ? 1 : 0;
         (u.uLine ?? u.uContour).value.setRGB(...(mono ? LINE_MONO : LINE)[m.kind]);
         u.uBoil.value = boil + (m.pass ?? 0) * 5;

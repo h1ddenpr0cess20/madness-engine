@@ -250,18 +250,20 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
 
 - `pose(state)` takes the human's states (`clip`, `t`, `time`; `from` and `mix` to crossfade from another state;
   `stance` and `attack` to override the style for this state).
+- `freeze()` keeps the pose as it is shown, to crossfade from with `pose({ ...state, from: 'frozen', mix })`, so a move that
+  cuts in on another never snaps (as the human's does). `point(bone, p)` says where a point of a bone is as he is posed.
 - `setStyle({ stance, attack, dance, bow, hands })`: his fighting style for the clips (`STANCES`, `MOVES`, `DANCES`,
   `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist`, `open` or `flat`) to hold his hands so whatever the
   clip. By default they make fists in a stance or an attack, lie flat kneeling (in `seiza` and the `zarei` bow) and
   hang relaxed otherwise. Each finger curls about its own axis (`people/shonen/hands.js`).
-- `setLook(patch)` accepts `hair`, `iris`, `skin`, `gi`, `pants`, `belt`, `gold` (trim), `emblem` (chest and back
-  crests), `wraps` and `midnight` (base layer), and `eyes`, the shape of his eyes (`SHONEN_EYES`): `bright` (the
+- `setLook(patch)` sets his colors, `eyes`, the shape of his eyes (`SHONEN_EYES`): `bright` (the
   default: broad, arched and open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded, drooping
   outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged), `bold` (a
   thick flat line with lashes standing off it) or `doe` (big and soft, a lifted wing with long lashes swept off the
   outer corner: the heroine's default). Each shape has its own opening, eyeball, lash lines, lid crease and
   blink (`EYE_STYLES` in `portrait.py`), and only the chosen shape is drawn and posed. Read the current colors and
-  eye shape from `hero.look`, or supply `{ look }` when creating the fighter.
+  eye shape from `hero.look`, or supply `{ look }` when creating the fighter. The colors, and everything else that can
+  be changed of him, are under [designing a figure](#designing-a-figure).
 - `expression` in `setStyle` or a pose state accepts `auto`, `smirk`, `focused`, `shout` or `closed`. Automatic
   expressions follow the clip. Speech uses a timed mouth cycle, and the face keys blend during crossfades.
 - `setInk(v)` scales his ink lines (0 hides them); `createShonen(GFX, { outline })` sets it at the start.
@@ -297,6 +299,81 @@ hero.hold(sword);                    // in his group, placed by his hand from no
 hero.setStyle({ stance: 'kendo', attack: 'slash' });
 ```
 
+### Designing a figure
+
+All three figures (the fighter, [the heroine](#the-heroine) and [Model XX](#model-xx-manga)) are customized the same
+way, live, with no trip through Blender:
+
+```js
+import { createShonen, SHONEN_BUILDS, SHONEN_OUTFITS } from 'madness-engine/people';
+import * as HEROINE from 'madness-engine/people/shonen/heroine.js';
+
+const hero = createShonen(GFX, { hairstyles: { ponytail: HEROINE } });
+hero.setLook({ ...SHONEN_OUTFITS.jade, hair: '#e8c860', irisR: '#d03050', hairstyle: 'ponytail' });
+hero.setFace({ shape: 'square', nose: 'aquiline', eyeSize: 0.4 });
+hero.setShape({ ...SHONEN_BUILDS.athletic, height: 1.05 });
+hero.setWear({ crest: false });
+
+const saved = JSON.stringify(hero.design);                          // only what was changed
+const twin = createShonen(GFX, { hairstyles: { ponytail: HEROINE }, design: JSON.parse(saved) });
+```
+
+`hero.design` is all that has been changed, as plain data: `{ look, shape, face, wear, tones, ink }`.
+`customize(design)` puts any part of one on and leaves the rest. `resetDesign()` takes all of it off. Each group has a
+setter of its own (below), and in any of them `null` puts a value back to the figure's own. A name the figure has not
+got (an eye shape, a hairstyle, a piece) throws, and nothing of that design is put on. Numbers are kept within their range.
+
+**Colors** (`setLook`, sRGB):
+
+- `skin`, `hair`, `iris`, `gi`, `pants`, `belt`, `wraps` (wristbands), `midnight` (base layer), `gold` (trim),
+  `emblem` (chest and back crests), `ring` (the crest's pale ring), `soles`, `brows`, `pins` (Model XX's hairpins) and
+  `line` (the cel's ink line).
+- These follow another until they are set: `roots` and `highlights` (the hair), `irisR` (his right eye; `iris`),
+  `boots` and `piping` (the base layer) and `seams` (the gi).
+- A pale dye softens the shadow of a surface made black, so blond hair does not have black shadows.
+- `SHONEN_OUTFITS` has whole sets for the clothes: `crimson`, `frost`, `jade`, `violet`, `shadow`, `ivory`, and `own`.
+
+**Uniform** (`setLook({ uniform })`, `SHONEN_UNIFORMS`): `gi`, the training gi, or `tracksuit`, a zipped jacket with a
+standing collar and the crest, and straight trousers over the shoes. The track suit is cut to the figure the first time
+it is put on, from its own measurements (`people/shonen/tracksuit.js`), so it needs no model of its own; it moves, takes
+a build and is drawn in every style as the gi is. It wears the same colors: `gi` is the jacket, `pants` the trousers,
+`belt` the collar, hem and cuffs, `ring` the stripes, `gold` the zip and `boots` the shoes.
+
+**Hair** (`setLook({ hairstyle })`): `own`, or another figure's, given by name in `createShonen`'s `hairstyles` or later
+with `addHairstyle(name, figure)`. It is grown on this figure's head, fitted by the cap under it, in this figure's hair
+color. `hero.hairstyles` lists them. `setShape({ hair })` makes any of them fuller or closer.
+
+**Face** (`setFace`):
+
+| Key | Choices |
+| --- | --- |
+| `shape` (`SHONEN_FACES`) | `own`, `oval`, `round`, `square`, `heart`, `long`, `diamond`, `chiseled` |
+| `nose` (`SHONEN_NOSES`) | `own`, `button`, `dot`, `snub`, `straight`, `pointed`, `broad`, `aquiline` |
+| `ears` (`SHONEN_EARS`) | `own`, `pointed` |
+| sliders, -1 to 1 (`SHONEN_FACE`) | `faceWidth`, `cheeks`, `jaw`, `chinWidth`, `chinLength`, `noseWidth`, `noseLength`, `noseSize`, `noseBridge`, `noseTilt`, `eyeSize`, `eyeSpacing`, `eyeTilt`, `browHeight`, `mouthWidth` |
+
+The sliders are added to the styles', so a `straight` nose can be made shorter. Each nose has its own profile and its
+own lines (a bridge, nostrils, a wedge), drawn on the skin, as from the front a drawn nose is mostly its lines. The
+whole head is bent as one (`people/shonen/face.js`), so the eyes, lashes, mouth and scars stay on the skin, and he
+still blinks and speaks. The eyes' own shape is `setLook({ eyes })`.
+
+**Proportions** (`setShape`), each a share of the figure's own, in the ranges of `SHONEN_SHAPE`: `height`, `head`,
+`neck` (its length), `shoulders`, `chest`, `waist`, `hips`, `arms`, `legs`, `legLength`, `hands` and `hair`. `SHONEN_BUILDS` has whole
+builds: `lean`, `athletic`, `powerhouse`, `tall`, `young`, and `own`. The clothes, joints, fingers and grip are refitted
+with the body, his feet stay on the ground, and his arms are kept clear of the body he then has. This costs around a
+tenth of a second, so set it when he is designed, not every frame.
+
+The necks in the baked data are short and upright, so every figure's is lengthened, slimmed and leaned a little forward
+when it is made (`NECK` in `people/shonen/customize.js`); `neck` is a share of that.
+
+**Pieces** (`setWear({ piece: false })`): `stripes` (the track suit's), `crest`, `shoulders` (the gi's shoulder rolls), `seams`, `wristbands`, `tails`
+(the sash's), `bootTrim`, `highlights`, `cheekLines`, and where the figure has them `hairTie`, `pins` and `stitches`.
+`hero.pieces` lists those he has.
+
+**Manga tones** (`setTones`): colors do not show in manga, so there a surface is filled `black`, `dark` or `tone` (a
+heavy or a light halftone) or `white` (`SHONEN_TONES`): `setTones({ hair: 'white', gi: 'dark' })`. The keys are the
+colors' names. The crest, seams and trim turn black or white to show against what they are on.
+
 ### Drawn in pencil
 
 `setDrawing('pencil')` draws him live as the Blender renders' pencil sketch is drawn (`people/shonen/pencil.js`), in
@@ -327,7 +404,8 @@ hero.setDrawing('pencil-mono', { pixelRatio: renderer.getPixelRatio() });
 ```
 
 The asset viewer lists him under **People** as **Shonen fighter (anime, training gi)**, with the drawing, attack,
-stance, dance, bow, hand pose, weapon, expression, eye shape, color and ink controls. **Drawing** chooses **Cel
+stance, dance, bow, hand pose, weapon, expression and ink controls, and his whole design: face, hair, body, clothes,
+colors and manga tones, a random one (**Surprise me**), and **Copy design** and **Paste a design** as JSON. **Drawing** chooses **Cel
 (inked)**, **Pencil sketch** or **Pencil, black and white**, and hangs a sheet of paper round the stage while he is
 drawn in pencil. `render.py --eyes` renders any eye shape
 in Blender.
@@ -386,7 +464,8 @@ xx.setDrawing('manga', { pixelRatio: renderer.getPixelRatio() });
 `setDrawing('manga')` (`people/shonen/manga.js`) draws any of the three figures so: the dark surfaces solid black with
 broken white lines toward the light, the skin a halftone screen fixed to the page, the shadows feathered, the sash,
 wraps and trim white, and what he holds black, toned or white by its lightness. It is drawn for a black page or a white
-one: the scene's background is the page. `setLook` colors do not show in it, and it has no loose hairs or cast
+one: the scene's background is the page. `setLook` colors do not show in it (`setTones` says which surfaces
+are black, toned or white instead: [designing a figure](#designing-a-figure)), and it has no loose hairs or cast
 shadows, which only the Blender drawing has. The asset viewer lists him under **People** as **Model XX (manga, black
 gi)**, and offers **Manga, black page** and **Manga, white page** under **Drawing** for all three.
 
@@ -994,13 +1073,12 @@ they were the frame before, so they move smoothly (`people/human/carry.js`).
 import { createClaudecaster } from 'madness-engine/instruments';
 
 const guitar = createClaudecaster(GFX, { color: 'fiesta red' });
-man.wear(guitar);
+man.putOn(guitar);
 man.pose({ clip: 'play', time });
 man.remove(guitar);
 ```
 
-`wear` takes an instrument as well as a garment, and so do the robot, the shonen figures and the Zenith heroes
-(`wear`, `remove` and `instrument`). It hangs on its strap over whatever he has on, his left hand fretting chords and his
+The robot, the shonen figures and the Zenith heroes have the same `putOn`, `remove` and `instrument`. It hangs on its strap over whatever he has on, his left hand fretting chords and his
 right strumming with a pick. See [Instruments](instruments.md#worn-and-played).
 
 ## Fighting
@@ -1158,6 +1236,10 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
 | `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |
+| `people/shonen/customize.js` | What can be changed of a figure: colors, proportions, builds, outfits, pieces, and refitting the mesh to them. |
+| `people/shonen/face.js` | The face shapes, noses, ears and face sliders, and the nose lines. |
+| `people/shonen/collar.js` | The gi's collar, laid round the back of the neck from lapel to lapel. |
+| `people/shonen/tracksuit.js` | The track suit, cut to a figure from its own parts. |
 | `people/shonen/pencil.js` | The pencil sketch's materials (`setDrawing`): wash, hatching, contours, lines. |
 | `people/shonen/manga.js` | The manga panel's materials (`setDrawing('manga')`): blacks, screentone, feathering, lines. |
 | `people/shonen/model_xx.js` | Model XX's data (generated). |

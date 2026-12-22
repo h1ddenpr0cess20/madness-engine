@@ -88,11 +88,11 @@ export function claudecasterItem() {
   };
 }
 
-/** Controls that put a Claudecaster on `person` (any of the people: they all `wear` one) and change it there. */
+/** Controls that put a Claudecaster on `person` (any of the people: they all `putOn` one) and change it there. */
 export function guitarUi(person) {
   let guitar = null;
   const worn = () => person.instrument && person.instrument === guitar;
-  const put = () => { guitar ??= createClaudecaster(GFX); if (!worn()) person.wear(guitar); return guitar; };
+  const put = () => { guitar ??= createClaudecaster(GFX); if (!worn()) person.putOn(guitar); return guitar; };
   return [
     { type: 'heading', label: 'Guitar' },
     { type: 'check', label: 'Claudecaster', title: 'Worn on its strap; the play clip plays it', get: () => Boolean(worn()), set: (on) => { if (on) put(); else person.remove('claudecaster'); } },

@@ -80,13 +80,14 @@ export function createStrap(GFX) {
     const span = sub(o.to.at, o.from.at), reach = Math.hypot(...span), along = scaled(span, 1 / reach), up = sub(o.over, o.from.at);
     const rise = unit(sub(up, scaled(along, dot(up, along)))), n = cross(along, rise);
     const mid = line(o, n, along, rise, 0, reach), a = line(o, n, along, rise, HALF, reach), b = line(o, n, along, rise, -HALF, reach);
+    const between = [0.5, -0.5].map((k) => line(o, n, along, rise, HALF * k, reach));
     const P = position.array, N = normal.array, C = color.array, ground = add(add(o.from.at, scaled(along, reach / 2)), scaled(rise, 0.1));
     for (let i = 0; i <= PARTS; i++) {
       const s = (i / PARTS) * mid.length, left = Math.min(s, mid.length - s), end = s < mid.length / 2 ? o.from : o.to;
       const dir = unit(sub(mid.at[Math.min(PARTS, i + 1)], mid.at[Math.max(0, i - 1)]));
       let half = sub(a.at[i], b.at[i]);
       half = sub(half, scaled(dir, dot(half, dir)));
-      const across = scaled(add(a.at[i], b.at[i]), 0.5), bulge = sub(mid.at[i], across), c = mid.at[i];
+      const c = mid.at[i];
       // At its ends it lies flat on the shoulder of the button it is hung on, and is cut narrow.
       let flat = unit(cross(dir, end.dir));
       if (dot(flat, half) < 0) flat = scaled(flat, -1);
@@ -94,8 +95,9 @@ export function createStrap(GFX) {
       half = scaled(unit(add(scaled(unit(half), twist), scaled(flat, 1 - twist))), width);
       let out = unit(cross(half, dir));
       if (dot(out, sub(c, ground)) < 0) out = scaled(out, -1);
-      // Too stiff to cup: where he is hollow under its middle it bridges the hollow, from edge to edge.
-      const bridge = Math.max(0, -dot(bulge, out)) * smooth((left - 0.03) / 0.1);
+      // Too stiff to cup: it lies flat across whatever stands highest under it, and bridges what is hollow.
+      const above = (q, k) => dot(sub(q.at[i], add(c, scaled(half, k))), out);
+      const bridge = Math.max(0, above(a, 1), above(b, -1), above(between[0], 0.5), above(between[1], -0.5)) * smooth((left - 0.03) / 0.1);
       const lift = scaled(out, OFF * smooth(left / 0.06) + bridge), top = scaled(out, THICK), side = unit(half), at = add(c, lift);
       const right = dot(cross(side, dir), out) > 0;
       const l = add(at, half), r = sub(at, half), lt = add(l, top), rt = add(r, top);

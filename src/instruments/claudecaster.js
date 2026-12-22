@@ -18,7 +18,7 @@ import { Solid } from './claudecaster/shape.js';
  *     const guitar = createClaudecaster(GFX, { color: 'sonic blue', fretboard: 'rosewood', pickups: 'HSS' });
  *     scene.add(guitar.group);
  *     guitar.setFinish('three-tone burst').setBodyWood('swamp ash').setPickups({ bridge: 'p90' });
- *     man.wear(guitar);                    // on its strap, his hands on it
+ *     man.putOn(guitar);                   // on its strap, his hands on it
  *     man.pose({ clip: 'play', time });    // and `man.remove(guitar)` takes it off again
  *
  * One unit is one meter. It stands on its end strap button at the origin, neck up (+y), its front to +z.
@@ -262,7 +262,7 @@ export function createClaudecaster(GFX, options = {}) {
   const bodyVolume = once('volume', () => volume(bodySolid) - ROUTED), neckVolume = once('neck volume', () => volume(neck.neck)), boardVolume = 420 * 49 * 4.8;
   const api = {
     group,
-    /** What `wear` and `remove` know it by. */
+    /** What `putOn` and `remove` know it by. */
     name: 'claudecaster',
     kind: 'instrument',
     dimensions: CLAUDECASTER_DIMENSIONS,

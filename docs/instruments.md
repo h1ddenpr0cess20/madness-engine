@@ -16,7 +16,7 @@ const guitar = createClaudecaster(GFX, { color: 'sonic blue', pickups: 'HSS' });
 const man = createHuman(GFX);
 scene.add(man.group);
 
-man.wear(guitar);                        // on its strap, his hands on it
+man.putOn(guitar);                       // on its strap, his hands on it
 man.pose({ clip: 'play', time });        // every frame
 guitar.setFinish('three-tone burst');    // changed at any time, worn or not
 man.remove(guitar);                      // or man.remove('claudecaster')
@@ -70,8 +70,8 @@ has on, and each string's note, frequency and diameter.
 ### Worn and played
 
 Every person in `madness-engine/people` wears it the same way: `createHuman` (either figure), `createRobot`,
-`createShonen` (any figure) and `createZenithHero`, with `wear(guitar)`, `remove(guitar)` and `instrument` (what is worn,
-or null).
+`createShonen` (any figure) and `createZenithHero`, with `putOn(guitar)`, `remove(guitar)` and `instrument` (what is worn,
+or null). (The human's `wear` takes one too; a shonen figure's `wear` is what clothes are on.)
 
 - **It hangs on whoever wears it.** Each pose, it is laid against the belly of the skin or clothes as they are, so it sits
   as well over a jacket as over a bare chest or a robot's shell. It keeps its real size on someone tall or short, and rides
@@ -88,7 +88,7 @@ or null).
 
 ### Making another instrument
 
-`wear` takes anything with `kind: 'instrument'`, a `name`, a `group`, `info.strap`, and `sling`: what the player needs to know
+`putOn` takes anything with `kind: 'instrument'`, a `name`, a `group`, `info.strap`, and `sling`: what the player needs to know
 about it, in its own frame (neck to +y, front to +z). `sling` has the strap buttons (`horn` and `end`, each `{ at, dir }`), the
 `middle` of the body, its `outline` and `backAt(x, y)`, and `string(i, y)`, `fretted(i, fret)`, `neckBack(fret)` and `top` for
 the hands. A `pick` (a mesh) is optional.

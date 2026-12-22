@@ -2288,6 +2288,11 @@ export function createHuman(GFX, options = {}) {
     get instrument() { return sling.thing; },
     wear,
     remove,
+    /** Puts on an instrument (from instruments/), on its strap, his hands on it: as `wear` does, by the name every figure has it. */
+    putOn(thing) {
+      if (!isInstrument(thing)) throw new Error('human: putOn takes an instrument (from madness-engine/instruments)');
+      return wear(thing);
+    },
     /** Puts on exactly these (by name), taking off the rest. */
     dress(names) {
       for (const n of [...worn.keys()]) if (!names.includes(n)) remove(n);

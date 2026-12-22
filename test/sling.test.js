@@ -29,7 +29,7 @@ const meshOf = (person, name) => { let found = null; person.group.traverse((o) =
 for (const [name, make] of Object.entries(FIGURES)) {
   test(`${name}: wears a Claudecaster, its fingers on the strings and the pick over them`, () => {
     const person = make(), guitar = createClaudecaster(GFX);
-    person.wear(guitar);
+    person.putOn(guitar);
     assert.equal(person.instrument, guitar);
     for (const [time, fingers] of CHORDS) {
       person.pose({ clip: 'play', time });
@@ -55,7 +55,7 @@ for (const [name, make] of Object.entries(FIGURES)) {
 
   test(`${name}: the guitar and its strap lie on the outside of whoever wears it`, () => {
     const person = make(), guitar = createClaudecaster(GFX);
-    person.wear(guitar);
+    person.putOn(guitar);
     const strap = meshOf(person, 'guitar strap'), P = strap.geometry.attributes.position;
     for (const state of [{ clip: 'idle', time: 1 }, { clip: 'walk', time: 0.4 }, { clip: 'play', time: 3.1 }, { clip: 'sit', t: 1, time: 0 }]) {
       person.pose(state);
@@ -112,7 +112,7 @@ test('taken off, by its name or itself, it is as it was, and so is he', () => {
   man.pose({ clip: 'idle', time: 1 });
   assert.equal(JSON.stringify(man.skeleton.pose), pose);
   assert.ok(!man.outfit.includes('claudecaster'), 'it is not a garment');
-  assert.throws(() => createShonen(GFX).wear('hat'), /takes an instrument/);
+  assert.throws(() => createShonen(GFX).putOn('hat'), /takes an instrument/);
 });
 
 test('a pose is the same however it is come to', () => {
@@ -127,7 +127,7 @@ test('a pose is the same however it is come to', () => {
 
 test('a Zenith hero wears it too, at its real size however tall the hero is made', async () => {
   const hero = await createZenithHero(GFX, { name: 'vesper' }), guitar = createClaudecaster(GFX);
-  hero.wear(guitar);
+  hero.putOn(guitar);
   assert.equal(hero.instrument, guitar);
   for (const Height of [1.6, 2.1]) {
     hero.setFeatures({ Height });
@@ -144,4 +144,46 @@ test('a Zenith hero wears it too, at its real size however tall the hero is made
   assert.equal(hero.instrument, null);
   assert.equal(guitar.group.parent, null);
   hero.dispose();
+});
+
+test('a shonen reshaped, or changed into a track suit, still has his fingers on the strings', () => {
+  const hero = createShonen(GFX), guitar = createClaudecaster(GFX);
+  hero.putOn(guitar);
+  assert.equal(typeof hero.wear, 'object', '`wear` is his clothes');
+  for (const change of [{ shape: { height: 1.08 } }, { shape: { height: 0.94 } }, { look: { uniform: 'tracksuit' } }]) {
+    hero.customize(change);
+    hero.pose({ clip: 'play', time: 0.4 });
+    const p = inGuitar(guitar, tipOf(hero, 'index')), to = guitar.sling.fretted(0, 5);
+    assert.ok(Math.hypot(...p.map((v, i) => v - to[i])) < 0.018, `${JSON.stringify(change)}: ${(Math.hypot(...p.map((v, i) => v - to[i])) * 1000).toFixed(1)} mm off`);
+  }
+});
+
+test('nothing a shonen has on comes up through his strap, his arm raised to the neck or not', () => {
+  for (const uniform of ['gi', 'tracksuit']) {
+    const hero = createShonen(GFX, { look: { uniform } }), v = new GFX.Vector3();
+    hero.putOn(createClaudecaster(GFX));
+    const { position, normal } = hero.group.getObjectByName('guitar strap').geometry.attributes, at = (a, i) => v.fromBufferAttribute(a, i).toArray();
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for (const state of [{ clip: 'play', time: 1.4 }, { clip: 'play', time: 2.4 }, { clip: 'walk', time: 0.5 }]) {
+      hero.pose(state);
+      // Each section of the strap's face: its middle, which way is across it and which is out, and how wide it is.
+      const sections = [];
+      for (let i = 16; i < position.count - 16; i += 8) {
+        const a = at(position, i), b = at(position, i + 1), out = at(normal, i), wide = Math.hypot(...a.map((q, k) => q - b[k])) / 2;
+        const across = a.map((q, k) => (q - b[k]) / 2 / wide), along = [0, 1, 2].map((k) => across[(k + 1) % 3] * out[(k + 2) % 3] - across[(k + 2) % 3] * out[(k + 1) % 3]);
+        sections.push({ mid: a.map((q, k) => (q + b[k]) / 2), across, along, out, wide });
+      }
+      for (const p of hero.parts.filter((q) => q.uniform && q.mesh.visible)) {
+        const P = p.position.array;
+        for (let i = 0; i < P.length; i += 3) {
+          for (const s of sections) {
+            const d = [P[i] - s.mid[0], P[i + 1] - s.mid[1], P[i + 2] - s.mid[2]];
+            if (Math.abs(dot(d, s.along)) > 0.008 || Math.abs(dot(d, s.across)) > s.wide) continue;
+            const up = dot(d, s.out);
+            assert.ok(up < 0.0005 || up > 0.04, `${uniform}, ${state.clip} at ${state.time}: ${p.name} is ${(up * 1000).toFixed(1)} mm through`);
+          }
+        }
+      }
+    }
+  }
 });
