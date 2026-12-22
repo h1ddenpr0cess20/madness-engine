@@ -1,0 +1,254 @@
+import { skinDual } from '../../models/rig.js';
+import { noise } from '../../models/sdf.js';
+import { bytes, surfaceOf } from '../zenith.js';
+import { sculptor } from '../zenith/creator.js';
+import { K, rack, skinOf, weld } from './cloth.js';
+import { measure, PARTS } from './gear.js';
+
+/**
+ * What the player wears, on the body: the gear's pieces (gear.js) made into meshes, posed with his skeleton, refitted when
+ * his figure changes, and recolored. Only what a change touches is made again.
+ */
+
+/** How each kind of thing takes the light: { bump: its weave, tile: how big one repeat is (m), depth, ...the material's own }. */
+const FINISHES = {
+  jersey: { bump: 'knit', tile: 0.012, depth: 0.00035, roughness: 0.62, sheen: 0.25 },
+  mesh: { bump: 'holes', tile: 0.018, depth: 0.0009, roughness: 0.72, sheen: 0.25 },
+  spandex: { bump: 'knit', tile: 0.006, depth: 0.00012, roughness: 0.46, sheen: 0.3 },
+  stretch: { bump: 'knit', tile: 0.006, depth: 0.0002, roughness: 0.78, sheen: 0.2 },
+  knit: { bump: 'ribs', tile: 0.008, depth: 0.0006, roughness: 0.9, sheen: 0.2 },
+  terry: { bump: 'pebbles', tile: 0.012, depth: 0.0012, roughness: 1, sheen: 0.3 },
+  cloth: { bump: 'ribs', tile: 0.004, depth: 0.0003, roughness: 0.85 },
+  leather: { bump: 'pebbles', tile: 0.01, depth: 0.0002, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 },
+  grip: { bump: 'pebbles', tile: 0.006, depth: 0.0004, roughness: 0.5 },
+  foam: { bump: 'pebbles', tile: 0.01, depth: 0.0004, roughness: 0.95 },
+  rubber: { roughness: 0.62 },
+  plastic: { roughness: 0.38, clearcoat: 0.3 },
+  metal: { roughness: 0.28, metalness: 0.95 },
+  coated: { roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.25 },
+  greasepaint: { roughness: 0.85 },
+  'shell Gloss': { roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 },
+  'shell Matte': { roughness: 0.74 },
+  'shell Metallic': { roughness: 0.36, metalness: 0.62, clearcoat: 1, clearcoatRoughness: 0.08 },
+  'shell Chrome': { roughness: 0.07, metalness: 1 },
+  'visor Clear': { color: '#eaf4ff', opacity: 0.16, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03 },
+  'visor Smoke': { color: '#0b0d11', opacity: 0.8, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 },
+  'visor Gold': { color: '#e8a63a', opacity: 0.9, roughness: 0.1, metalness: 0.9 },
+  'visor Ice': { color: '#58b4ff', opacity: 0.88, roughness: 0.1, metalness: 0.85, iridescence: 0.8 },
+  decal: { print: true, roughness: 0.34, clearcoat: 0.8, clearcoatRoughness: 0.1 },
+  print: { print: true, roughness: 0.55 },
+  card: { print: true, roughness: 0.25, clearcoat: 0.8 },
+};
+
+const WEAVES = {
+  knit: (u, v) => 0.5 + 0.25 * Math.sin(u * 4 * Math.PI * 2) + 0.25 * Math.sin((v * 4 + u * 4) * Math.PI * 2),
+  ribs: (u) => 0.5 + 0.5 * Math.cos(u * 3 * Math.PI * 2),
+  holes: (u, v) => { const d = (a, b) => Math.hypot(((u - a + 1.5) % 1) - 0.5, ((v - b + 1.5) % 1) - 0.5); return Math.min(1, Math.max(0, (Math.min(d(0, 0), d(0.5, 0.5)) - 0.17) * 9)); },
+  pebbles: (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI * 2; return 0.5 + 0.7 * noise(Math.cos(a) * 2 + 5, Math.sin(a) * 2 + Math.cos(b) * 2, Math.sin(b) * 2 + 3); },
+};
+
+const HEX = /^#[\da-f]{6}$/i;
+
+export function createOutfit(GFX, data, { arms }) {
+  // What of the hero's body the gear is cut from. His suit, boots and trappings are not worn.
+  const group = (test) => data.groups.find((g) => test.test(g.name));
+  const kept = ['face', 'suit', 'arms', 'boots'];
+  const sources = [group(/^body\s+\/\s+Skin/), group(/^body\s+\/\s+Suit/), arms, group(/^body\s+\/\s+Boot/)].map((g) => ({ data: g, ...surfaceOf(g) }));
+  data.groups = data.groups.filter((g) => g.name.startsWith('hair') || /^body\s+\/\s+(Skin|Iris|Brows)/.test(g.name));
+
+  let base = 0;
+  const at = {};
+  sources.forEach((s, i) => { at[kept[i]] = s.base = base; base += s.rest.position.length / 3; });
+  const all = (Type, size, from) => { const out = new Type(base * size); for (const s of sources) out.set(from(s), s.base * size); return out; };
+  const still = { position: all(Float32Array, 3, (s) => s.rest.position), normal: all(Float32Array, 3, (s) => s.rest.normal) };
+  const now = { position: still.position.slice(), normal: still.normal.slice() };
+  const uvs = all(Float32Array, 2, (s) => s.uv);
+  const skin = { skinIndex: all(Uint8Array, 4, (s) => s.rest.skinIndex), skinWeight: all(Float32Array, 4, (s) => s.rest.skinWeight) };
+  const sculpts = sources.map((s) => sculptor(s.rest, s.data.shapes, bytes));
+  const neutral = Object.fromEntries(Object.entries(data.limits).map(([k, r]) => [k, r[2]]));
+  const listed = (name, every = 1) => { const s = sources[kept.indexOf(name)]; return Array.from({ length: Math.floor(s.rest.position.length / 3 / every) }, (_, i) => s.base + i * every); };
+  const piece = (name, options) => { const s = sources[kept.indexOf(name)]; return weld({ ...s.rest, index: s.index }, s.base, options); };
+
+  let parent, body, textures, design = null;
+  const made = new Map(), weaves = new Map(), materials = new Map();
+
+  function wear(on) {
+    parent = on.body;
+    textures = on.textures;
+    const { skeleton } = on, [face, suit] = sources, n = suit.base;
+    body = measure({
+      ...skin, skeleton, bones: skeleton.names.length, ground: -data.offset,
+      suit: piece('suit'), face: piece('face'), arms: piece('arms'), bareArms: piece('arms', { merge: false }),
+      // The two together: they meet round the neck.
+      neck: weld({
+        position: still.position.subarray(0, 3 * n + suit.rest.position.length), normal: still.normal,
+        index: [...face.index, ...Array.from(suit.index, (i) => i + n)],
+      }),
+      hang: rack(still.position, [...listed('suit', 3), ...listed('boots', 2)]),
+      onFace: rack(still.position, listed('face', 2)),
+    });
+  }
+
+  function weave(name) {
+    if (!weaves.has(name)) {
+      const n = 64, pixels = new Uint8Array(n * n * 4);
+      for (let i = 0; i < n * n; i++) {
+        const v = Math.round(255 * Math.min(1, Math.max(0, WEAVES[name]((i % n) / n, Math.floor(i / n) / n))));
+        pixels.set([v, v, v, 255], 4 * i);
+      }
+      const map = new GFX.DataTexture(pixels, n, n);
+      map.wrapS = map.wrapT = GFX.RepeatWrapping;
+      map.generateMipmaps = true;
+      map.minFilter = GFX.LinearMipmapLinearFilter;
+      map.needsUpdate = true;
+      weaves.set(name, map);
+    }
+    return weaves.get(name);
+  }
+
+  /** The material of `finish` in `color` (a design's color, or its own), one for all that share it. */
+  function material(finish, color) {
+    const key = `${finish}|${color}`;
+    if (!materials.has(key)) materials.set(key, dyed(finish, color));
+    return materials.get(key);
+  }
+  function dyed(finish, color) {
+    let m;
+    if (finish === 'skin') {
+      m = new GFX.MeshStandardMaterial({ name: 'Arms', map: textures[arms.map] ?? null, roughness: arms.roughness, bumpMap: textures['pores.png'] ?? null, bumpScale: 0.0001 });
+    } else {
+      const { bump, depth, print, opacity, color: own, sheen = 0, ...look } = FINISHES[finish];
+      delete look.tile;
+      m = new GFX.MeshPhysicalMaterial({ name: `${finish} ${color ?? ''}`, side: GFX.DoubleSide, metalness: 0, ...look });
+      if (sheen) { m.sheen = sheen; m.sheenRoughness = 0.5; }
+      if (bump) { m.bumpMap = weave(bump); m.bumpScale = depth; }
+      if (own) m.color.set(own);
+      if (opacity) Object.assign(m, { transparent: true, opacity, depthWrite: false });
+      if (print) Object.assign(m, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      m.userData.fixed = Boolean(own || print);
+    }
+    return m;
+  }
+
+  /** Where a garment's weave lies on it: round and up, without a seam. */
+  function wovenUv(p, tile) {
+    const uv = new Float32Array(p.pos.length / 3 * 2);
+    for (let i = 0; i < uv.length / 2; i++) {
+      const x = Math.abs(p.pos[3 * i]), y = p.pos[3 * i + 1], z = p.pos[3 * i + 2];
+      uv[2 * i] = (x + z * Math.sign(p.nor[3 * i] * p.pos[3 * i] || 1)) / tile;
+      uv[2 * i + 1] = (y - 0.4 * x) / tile;
+    }
+    return uv;
+  }
+
+  function sew(item) {
+    const { piece: p, name, finish, color, bone = null, uv, art } = item, n = p.pos.length / 3;
+    const rest = { position: new Float32Array(3 * n), normal: new Float32Array(3 * n), ...skinOf(p, skin, body.bones, bone === null ? null : body.skeleton.index.get(bone)) };
+    let map = new Float32Array(2 * n);
+    if (finish === 'skin') {
+      for (let i = 0; i < n; i++) for (let a = 0; a < K; a++) for (let c = 0; c < 2; c++) map[2 * i + c] += p.share[K * i + a] * uvs[2 * p.src[K * i + a] + c];
+    } else if (uv) {
+      for (let i = 0; i < n; i++) map.set(uv(p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]), 2 * i);
+    } else if (FINISHES[finish].tile) map = wovenUv(p, FINISHES[finish].tile);
+    const geometry = new GFX.BufferGeometry();
+    const position = new GFX.BufferAttribute(new Float32Array(3 * n), 3), normal = new GFX.BufferAttribute(new Float32Array(3 * n), 3);
+    const index = n > 65535 ? Uint32Array.from(p.idx) : Uint16Array.from(p.idx);
+    geometry.setAttribute('position', position);
+    geometry.setAttribute('normal', normal);
+    geometry.setAttribute('uv', new GFX.BufferAttribute(map, 2));
+    geometry.setIndex(new GFX.BufferAttribute(index, 1));
+    geometry.boundingSphere = new GFX.Sphere(new GFX.Vector3(0, 1, 0), 3);
+    // A print has a material of its own, for its own picture.
+    const mesh = new GFX.Mesh(geometry, art ? dyed(finish, null) : material(finish, color));
+    mesh.name = name;
+    mesh.castShadow = !art && !finish.startsWith('visor');
+    mesh.receiveShadow = true;
+    if (art) mesh.visible = false;
+    const surface = { ...rest, index, posed: position.array, version: 0 };
+    return {
+      mesh, art, surface, worn: !art && bone === null,
+      fit() {
+        for (let i = 0; i < n; i++) {
+          for (let c = 0; c < 3; c++) {
+            let d = 0, e = 0;
+            for (let a = 0; a < K; a++) {
+              const v = 3 * p.src[K * i + a] + c, s = p.share[K * i + a];
+              if (s) { d += s * (now.position[v] - still.position[v]); e += s * (now.normal[v] - still.normal[v]); }
+            }
+            rest.position[3 * i + c] = p.pos[3 * i + c] + d;
+            rest.normal[3 * i + c] = p.nor[3 * i + c] + e;
+          }
+        }
+        surface.version++;
+      },
+      deform() {
+        skinDual(rest, body.skeleton, position.array, normal.array);
+        position.needsUpdate = normal.needsUpdate = true;
+      },
+      drop() {
+        parent.remove(mesh);
+        geometry.dispose();
+        if (art) { mesh.material.map?.dispose(); mesh.material.dispose(); }
+      },
+    };
+  }
+
+  function print({ mesh, art }, colors) {
+    // (There is nothing to paint on in a headless simulation.)
+    if (typeof document === 'undefined') return;
+    const map = new GFX.CanvasTexture(art(colors));
+    map.colorSpace = GFX.SRGBColorSpace;
+    mesh.material.map?.dispose();
+    mesh.material.map = map;
+    mesh.material.needsUpdate = true;
+    mesh.visible = true;
+  }
+
+  const pieces = () => [...made.values()].flat();
+
+  return {
+    wear,
+    /** Dresses him as `next` says: { gear, colors, number, nameplate, features }. */
+    dress(next) {
+      const say = (key) => next.gear[key] ?? next[key];
+      const reshaped = !design || Object.keys(neutral).some((k) => next.features[k] !== design.features[k]);
+      if (reshaped) {
+        sculpts.forEach((sculpt, i) => {
+          const s = sources[i];
+          sculpt({ ...neutral, ...next.features }, neutral);
+          now.position.set(s.rest.position, 3 * s.base);
+          now.normal.set(s.rest.normal, 3 * s.base);
+        });
+      }
+      const recolored = !design || Object.keys(next.colors).some((k) => next.colors[k] !== design.colors[k]);
+      for (const [name, { build, from }] of Object.entries(PARTS)) {
+        const stale = !design || from.some((k) => say(k) !== (design.gear[k] ?? design[k]));
+        if (stale) {
+          for (const piece of made.get(name) ?? []) piece.drop();
+          made.set(name, build(body, next).filter(({ piece }) => piece.idx.length).map(sew));
+          for (const { mesh } of made.get(name)) parent.add(mesh);
+        }
+        for (const piece of made.get(name)) {
+          if (stale || reshaped) { piece.fit(); piece.deform(); }
+          if (piece.art && (stale || recolored)) print(piece, next.colors);
+        }
+      }
+      for (const [key, m] of materials) {
+        const color = key.slice(key.indexOf('|') + 1);
+        if (m.userData.fixed) continue;
+        if (color === 'Skin') m.color.set(next.colors.Skin);
+        else m.color.set(HEX.test(color) ? color : next.colors[color]);
+      }
+      design = { ...next, gear: { ...next.gear }, colors: { ...next.colors }, features: { ...next.features } };
+    },
+    deform() { for (const piece of pieces()) piece.deform(); },
+    surfaces: () => pieces().filter((p) => p.worn).map((p) => ({ ...p.surface })),
+    meshes: () => pieces().map((p) => p.mesh),
+    dispose() {
+      for (const piece of pieces()) piece.drop();
+      made.clear();
+      for (const m of materials.values()) m.dispose();
+      for (const map of weaves.values()) map.dispose();
+    },
+  };
+}

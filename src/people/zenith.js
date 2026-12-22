@@ -12,7 +12,7 @@ const loaders = {
 };
 export const ZENITH_HEROES = Object.freeze(Object.keys(loaders));
 
-function bytes(text) {
+export function bytes(text) {
   if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
   const binary = atob(text), result = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) result[i] = binary.charCodeAt(i);
@@ -26,7 +26,11 @@ const wardrobes = {
 
 async function load(name, source = loaders) {
   if (!Object.hasOwn(loaders, name)) throw new RangeError('Unknown Zenith hero: ' + name);
-  const { default: encoded } = await source[name]();
+  return unzip(await source[name]());
+}
+
+/** What is packed in a baked module. */
+export async function unzip({ default: encoded }) {
   const stream = new Blob([bytes(encoded)]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).json();
 }
@@ -82,8 +86,8 @@ function knit(GFX, { width, height, patterns }) {
 
 const unpack = (data, Type, scale) => Float32Array.from(new Type(bytes(data).buffer), (x) => x / scale);
 
-function part(GFX, data, suit, textures) {
-  const geometry = new GFX.BufferGeometry();
+/** A baked group's points as they lie at rest, its faces and its texture's place on them. */
+export function surfaceOf(data) {
   const rest = {
     position: unpack(data.p, Int16Array, data.origin ? 100000 : 10000),
     normal: unpack(data.n, Int8Array, 127),
@@ -94,12 +98,18 @@ function part(GFX, data, suit, textures) {
   if (data.origin) {
     for (let i = 0; i < rest.position.length; i++) rest.position[i] += data.origin[i % 3];
   }
+  return { rest, uv: unpack(data.uv, Uint16Array, 65535), index: new Uint16Array(bytes(data.index).buffer) };
+}
+
+function part(GFX, data, suit, textures) {
+  const geometry = new GFX.BufferGeometry();
+  const { rest, uv, index } = surfaceOf(data);
   const position = new GFX.BufferAttribute(rest.position.slice(), 3);
   const normal = new GFX.BufferAttribute(rest.normal.slice(), 3);
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
-  geometry.setAttribute('uv', new GFX.BufferAttribute(unpack(data.uv, Uint16Array, 65535), 2));
-  geometry.setIndex(new GFX.BufferAttribute(new Uint16Array(bytes(data.index).buffer), 1));
+  geometry.setAttribute('uv', new GFX.BufferAttribute(uv, 2));
+  geometry.setIndex(new GFX.BufferAttribute(index, 1));
   // The rest bounds of a small part, such as a cuff, do not include its full reach.
   geometry.computeBoundingSphere();
   geometry.boundingSphere.radius += 2;
@@ -218,10 +228,19 @@ function motion(skeleton, clips, ratio, skin) {
  *     hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 });
  *     hero.setColors({ Suit: '#13264a' });
  */
-export async function createZenithHero(GFX, options = {}) {
+export const createZenithHero = (GFX, options = {}) => createFigure(GFX, options);
+
+/**
+ * The hero, or somebody else on his body: `dress(data)` (football.js) takes the baked data before anything is made of it,
+ * to leave out what is not worn, and returns what is worn instead: { wear({ body, skeleton, textures }), deform(), surfaces(), dispose() }.
+ */
+export async function createFigure(GFX, options = {}, dress = null) {
   const { name = 'solan', cape = true, crest = true, hair = true, includeWardrobe = false, ...settings } = options;
   const data = await load(name);
-  if (includeWardrobe || settings.Top !== undefined || ['fade','coils','sweep','knot','waves'].includes(settings.hairStyle)) {
+  const outfit = await dress?.(data);
+  if (outfit) {
+    settings.features = { ...data.wardrobe.portrait, ...settings.features };
+  } else if (includeWardrobe || settings.Top !== undefined || ['fade','coils','sweep','knot','waves'].includes(settings.hairStyle)) {
     // The Blender export owns the meshes, shapes, palettes and visibility rules.
     const { groups, colors, ...catalog } = await load(name, wardrobes);
     data.wardrobe = catalog;
@@ -241,18 +260,20 @@ export async function createZenithHero(GFX, options = {}) {
   await Promise.all(Object.entries(data.textures).map(async ([key, encoded]) => {
     textures[key] = await imageMap(GFX, encoded, hairMaps.has(key), key === 'pores.png' || key === 'gleam.png');
   }));
-  const suit = knit(GFX, data.suit);
+  const suit = outfit ? { map: null, fabrics: [], paint() {} } : knit(GFX, data.suit);
   const parts = data.groups.map((p) => part(GFX, p, suit, textures));
   for (const p of parts) body.add(p.mesh);
+  outfit?.wear({ body, skeleton, textures });
 
   const music = createMusic(GFX, {
     skeleton, root: group, parent: body, scale: () => body.scale.x,
-    surfaces: () => parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })),
+    surfaces: () => [...parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })), ...outfit?.surfaces() ?? []],
   });
   let posed = {};
   function deform() {
     if (music.active) music.pose(posed, { L: hero.held('L'), R: hero.held('R') });
     for (const part of parts) if (part.mesh.visible) part.deform(skeleton);
+    outfit?.deform();
     music.lay();
   }
 
@@ -277,7 +298,8 @@ export async function createZenithHero(GFX, options = {}) {
       mesh.material.dispose();
     }
     for (const map of Object.values(textures)) map?.dispose();
-    suit.map.dispose();
+    suit.map?.dispose();
+    outfit?.dispose();
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);

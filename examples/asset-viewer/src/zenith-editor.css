@@ -21,6 +21,6 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
-#itemuirows .zenith input[type=range], #itemuirows .zenith input[type=text] { min-width: 0; width: 0; }
+#itemuirows .zenith input[type=range], #itemuirows .zenith input[type=text], #itemuirows .zenith input[type=number] { min-width: 0; width: 0; }
 .zenith .zen-row output { flex: none; }
 .zenith .zen-actions, .zenith .zen-tabs, .zenith .zen-row { min-width: 0; }

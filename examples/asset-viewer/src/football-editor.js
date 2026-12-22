@@ -1,0 +1,118 @@
+import './zenith-editor.css';
+
+/** The viewer edits the same serializable design a game can give createFootballPlayer. */
+
+/** The gear's tabs: what is chosen on each, and the colors that go with it. */
+const PAGES = {
+  Head: { gear: ['Helmet', 'Facemask', 'Visor', 'Chinstrap', 'Helmet stripe', 'Decal', 'Eye black'], colors: ['Helmet', 'Facemask', 'Decal'] },
+  Top: { gear: ['Jersey', 'Pads', 'Jersey stripes'], colors: ['Jersey', 'Numbers', 'Trim', 'Undershirt', 'Pads'] },
+  Arms: { gear: ['Sleeves', 'Elbows', 'Wrists', 'Gloves'], colors: ['Sleeves', 'Gloves', 'Grip'] },
+  Legs: { gear: ['Pants', 'Towel', 'Socks', 'Cleats'], colors: ['Pants', 'Stripe', 'Belt', 'Socks', 'Cleats', 'Soles'] },
+};
+const BODY = ['Height', 'Muscle', 'Mass', 'V taper', 'Waist', 'Hips'];
+const FACE = ['Face shape', 'Jaw', 'Chin', 'Cheekbones', 'Chin dimple', 'Brow slope', 'Brow height', 'Eye size', 'Eye spacing', 'Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile'];
+const IRIS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green' };
+
+export function editPlayer(player, root, { el, focus }, { teams, positions }) {
+  const panel = el('div', { className: 'zenith' });
+  const tabs = el('div', { className: 'zen-tabs' });
+  const fields = el('div', { className: 'zen-fields' });
+  const status = el('output', { className: 'zen-status' });
+  const row = (name, control, ...rest) => el('label', { className: 'zen-row' }, el('span', {}, name), control, ...rest);
+  const button = (text, onclick) => el('button', { type: 'button', onclick }, text);
+  const heading = (title) => el('div', { className: 'heading' }, title);
+  const title = (key) => key[0].toUpperCase() + key.slice(1);
+
+  function menu(name, options, value, set) {
+    const select = el('select', {}, ...options.map((v) => el('option', { value: v }, IRIS[v] ?? title(v))));
+    select.value = value;
+    select.onchange = () => set(select.value);
+    return row(name, select);
+  }
+  const gear = (key) => menu(key, player.choices.gear[key], player.gear[key], (v) => player.setGear({ [key]: v }));
+
+  function range(key) {
+    const [min, max] = player.limits[key], original = player.defaults.features[key];
+    const input = el('input', { type: 'range', min, max, step: 0.01, value: player.design.features[key], title: 'Double-click to reset' });
+    const value = el('output', {}, Number(input.value).toFixed(2));
+    input.oninput = () => {
+      player.setFeatures({ [key]: Math.min(max, Math.max(min, Number(input.value))) });
+      value.value = Number(input.value).toFixed(2);
+    };
+    input.ondblclick = () => { input.value = original; input.oninput(); };
+    return row(key === 'Height' ? 'Height (m)' : key, input, value);
+  }
+  function color(key) {
+    const input = el('input', { type: 'color', value: player.colors[key] });
+    const value = el('code', {}, input.value);
+    input.oninput = () => { player.setColors({ [key]: input.value }); value.textContent = input.value; };
+    return row(key, input, value);
+  }
+
+  const pages = {
+    Player: () => {
+      const { number, nameplate } = player.design;
+      const digits = el('input', { type: 'number', min: 0, max: 99, step: 1, value: number });
+      digits.onchange = () => {
+        digits.value = Math.min(99, Math.max(0, Math.round(Number(digits.value) || 0)));
+        player.setNumber(Number(digits.value));
+      };
+      const plate = el('input', { type: 'text', value: nameplate, maxLength: 14 });
+      plate.onchange = () => { player.customize({ nameplate: plate.value }); plate.value = player.design.nameplate; };
+      return [
+        row('Number', digits), row('Name on back', plate),
+        heading('Position'),
+        el('div', { className: 'zen-palettes' }, ...Object.keys(positions).map((name) => button(name, () => { player.setPosition(name); render(); }))),
+        heading('Team colors'),
+        el('div', { className: 'zen-palettes' }, ...Object.entries(teams).map(([name, values]) => {
+          const b = button(name, () => { player.setTeam(name); render(); });
+          b.prepend(...['Helmet', 'Jersey', 'Pants'].map((k) => el('i', { style: `background:${values[k]}` })));
+          return b;
+        })),
+      ];
+    },
+    ...Object.fromEntries(Object.entries(PAGES).map(([name, page]) => [name, () => [...page.gear.map(gear), heading('Colors'), ...page.colors.map(color)]])),
+    Body: () => [
+      ...BODY.map(range), color('Skin'),
+      heading('Face'), menu('Iris', player.choices.eyes, player.design.eyes, (v) => player.customize({ eyes: v })), ...FACE.map(range),
+      heading('Hair (helmet off)'), menu('Cut', player.choices.hairStyle, player.design.hairStyle, (v) => player.customize({ hairStyle: v })), color('Hair'),
+    ],
+  };
+
+  let current = 'Player';
+  function render() {
+    fields.replaceChildren(...pages[current]());
+    for (const tab of tabs.children) tab.classList.toggle('on', tab.textContent === current);
+  }
+  for (const page of Object.keys(pages)) {
+    tabs.append(button(page, () => {
+      current = page;
+      render();
+      focus(page === 'Head', player.height);
+    }));
+  }
+
+  const file = el('input', { type: 'file', accept: '.json', hidden: true });
+  file.onchange = async () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    file.value = '';
+    try {
+      if (selected.size > 65536) throw new Error('Choose a player JSON design under 64 KB.');
+      const data = JSON.parse(await selected.text());
+      if (!panel.isConnected) return;
+      if (data.figure !== player.figure) throw new Error('That design is for the other figure.');
+      player.customize(data);
+      render();
+      status.value = `Loaded number ${player.number}`;
+    } catch (e) { status.value = e.message; }
+  };
+  function save() {
+    const href = URL.createObjectURL(new Blob([JSON.stringify(player.design, null, 2)], { type: 'application/json' }));
+    el('a', { href, download: `football-player-${player.number}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+  panel.append(tabs, fields, el('div', { className: 'zen-actions' }, button('Save design', save), button('Load design', () => file.click()), button('Reset', () => { player.reset(); render(); })), file, status);
+  root.append(panel);
+  render();
+}
