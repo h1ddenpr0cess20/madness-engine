@@ -249,6 +249,8 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
 
 - `pose(state)` takes the human's states (`clip`, `t`, `time`; `from` and `mix` to crossfade from another state;
   `stance` and `attack` to override the style for this state).
+- `freeze()` keeps the pose as it is shown, to crossfade from with `pose({ ...state, from: 'frozen', mix })`, so a move that
+  cuts in on another never snaps (as the human's does). `point(bone, p)` says where a point of a bone is as he is posed.
 - `setStyle({ stance, attack, dance, bow, hands })`: his fighting style for the clips (`STANCES`, `MOVES`, `DANCES`,
   `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist`, `open` or `flat`) to hold his hands so whatever the
   clip. By default they make fists in a stance or an attack, lie flat kneeling (in `seiza` and the `zarei` bow) and

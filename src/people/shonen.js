@@ -618,6 +618,10 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     });
   }
   const fromPose = new Float32Array(skeleton.names.length * 9);
+  // The pose as it was shown when `freeze` was last called, to crossfade from ({ from: 'frozen' }), and the clip it was of.
+  const frozen = { pose: new Float32Array(skeleton.names.length * 9), state: null };
+  const keep = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
+  function freeze() { keep(frozen.pose); frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined }; }
   // What each hand holds: { thing, object, y (where up its grip the fist is), second (where a second hand takes
   // it), hands, fist (fistRound's), scale, slant }.
   const held = { L: null, R: null };
@@ -633,13 +637,15 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
     const { lap, thigh } = laid ??= lapOf(wornParts(), skeleton);
     const styled = (s) => ({ ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, lap, thigh });
-    if (mix < 1 && typeof state.from === 'object') {
+    const still = state.from === 'frozen' && frozen.state;
+    if (mix < 1 && still) fromPose.set(frozen.pose);
+    else if (mix < 1 && typeof state.from === 'object') {
       moveHuman(skeleton, state.from, styled(state.from));
-      skeleton.pose.forEach((p, b) => { fromPose.set(p.rot, b * 9); fromPose.set(p.move, b * 9 + 3); fromPose.set(p.scale, b * 9 + 6); });
+      keep(fromPose);
       skeleton.reset();
     }
     moveHuman(skeleton, state, styled(state));
-    if (mix >= 1 || typeof state.from !== 'object') return;
+    if (mix >= 1 || !(still || typeof state.from === 'object')) return;
     skeleton.pose.forEach((p, b) => {
       const o = b * 9;
       for (let a = 0; a < 3; a++) {
@@ -669,6 +675,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   /** Where the thing in hand `S` is (3×4, its own frame to his), the hand as it is posed now. */
   const heldMatrix = (S) => compose(boneMatrix(skeleton, handOf[S]), heldRest(held[S].fist, S, held[S].y, held[S].scale, held[S].slant));
 
+  /** The state the pose is crossfading from: a clip's, or the one that was frozen. */
+  const cameFrom = (state) => (state.from === 'frozen' ? frozen.state : typeof state.from === 'object' ? state.from : null);
+
   function pose(state = {}) {
     last = state;
     skeleton.reset();
@@ -686,7 +695,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     // The other hand on the grip of a weapon made for two (part way, crossfading in or out of a move that takes it).
     const holder = held.R && !held.L ? 'R' : held.L && !held.R ? 'L' : null;
     const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
-    const grip = !holder ? 0 : twoHanded(state, holder) * mix + (mix < 1 && typeof state.from === 'object' ? twoHanded(state.from, holder) * (1 - mix) : 0);
+    const grip = !holder ? 0 : twoHanded(state, holder) * mix + (mix < 1 && cameFrom(state) ? twoHanded(cameFrom(state), holder) * (1 - mix) : 0);
     skeleton.compute();
     if (grip > 0) {
       const h = held[holder], O = holder === 'R' ? 'L' : 'R';
@@ -744,8 +753,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       h.object.matrixWorldNeedsUpdate = true;
     }
     const keys = expression(state, style);
-    if (mix < 1 && typeof state.from === 'object') {
-      const previous = expression(state.from, style);
+    if (mix < 1 && cameFrom(state)) {
+      const previous = expression(cameFrom(state), style);
       for (const key of Object.keys(keys)) keys[key] = previous[key] * (1 - mix) + keys[key] * mix;
     }
     for (const p of parts) {
@@ -814,6 +823,13 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   pose({ clip: 'idle', t: 0, time: 0 });
   const api = {
     group, skeleton, parts, pose, hold,
+    /**
+     * Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`), as the human's
+     * does: a move that cuts in on another, even half way through a crossfade, never snaps.
+     */
+    freeze,
+    /** Where point `p` of bone `bone` (at rest) is as he is posed, in his group's space. */
+    point: (bone, p) => skeleton.point(bone, p),
     /** The shapes the figure's eyes can take (as SHONEN_EYES, for his), its default first. */
     eyes: EYES,
     /** Puts down what hand `hand` holds ('R' or 'L'; both, if none is named). */
