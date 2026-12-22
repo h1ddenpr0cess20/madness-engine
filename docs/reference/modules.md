@@ -22,7 +22,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/view` | Camera view helpers and coordinate conversion. |
 | `madness-engine/people` | Human and robot characters. |
 | `madness-engine/weapons` | Measured weapon factories and categories. |
-| `madness-engine/instruments` | Instruments people can wear and play. |
+| `madness-engine/instruments` | Instruments people can wear, sit at, play and sing into. |
 | `madness-engine/characters` | Shared character definitions and roster. |
 | `madness-engine/props` | Shared props and prop factories. |
 | `madness-engine/props/dice` | Dice definitions and constructors. |

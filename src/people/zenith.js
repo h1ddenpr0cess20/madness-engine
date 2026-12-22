@@ -3,7 +3,7 @@ import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './zenith/creator.js';
 import { hairDetail, prepareHair } from './zenith/hair.js';
 import { FIGURES } from './human/skeleton.js';
-import { createSling, isInstrument } from './sling.js';
+import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
 const loaders = {
@@ -245,15 +245,15 @@ export async function createZenithHero(GFX, options = {}) {
   const parts = data.groups.map((p) => part(GFX, p, suit, textures));
   for (const p of parts) body.add(p.mesh);
 
-  const sling = createSling(GFX, {
-    skeleton, parent: body, scale: () => body.scale.x,
+  const music = createMusic(GFX, {
+    skeleton, root: group, parent: body, scale: () => body.scale.x,
     surfaces: () => parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })),
   });
   let posed = {};
   function deform() {
-    if (sling.thing) sling.pose(posed, { L: hero.held('L'), R: hero.held('R') });
+    if (music.active) music.pose(posed, { L: hero.held('L'), R: hero.held('R') });
     for (const part of parts) if (part.mesh.visible) part.deform(skeleton);
-    sling.lay();
+    music.lay();
   }
 
   function skin(after, state = posed) {
@@ -270,7 +270,7 @@ export async function createZenithHero(GFX, options = {}) {
 
   function dispose() {
     live.disposeDriver();
-    sling.dispose();
+    music.dispose();
     group.parent?.remove(group);
     for (const { mesh } of parts) {
       mesh.geometry.dispose();
@@ -281,23 +281,45 @@ export async function createZenithHero(GFX, options = {}) {
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  const hero = creator(data, parts, group, body, skeleton, textures, suit, () => { if (sling.thing) deform(); });
+  const hero = creator(data, parts, group, body, skeleton, textures, suit, () => { if (music.active) deform(); });
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   animation.pose();
-  Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, dispose, steady: () => sling.freeze() });
+  Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, dispose, steady: () => music.freeze() });
   const live = liveMotion(GFX, hero, body, animation, data.height / FIGURES[data.sex].height);
-  Object.defineProperty(hero, 'instrument', { get: () => sling.thing, enumerable: true });
+  Object.defineProperty(hero, 'instrument', { get: () => music.thing, enumerable: true });
+  Object.defineProperty(hero, 'kit', { get: () => music.kit, enumerable: true });
+  Object.defineProperty(hero, 'microphone', { get: () => music.microphone, enumerable: true });
   return Object.assign(hero, live.api, {
     /** Puts on an instrument (from instruments/), on its strap, the hands on it. */
     putOn(thing) {
       if (!isInstrument(thing)) throw new TypeError('Zenith: putOn takes an instrument (from madness-engine/instruments)');
-      sling.put(thing);
+      music.put(thing);
       return hero.repose();
+    },
+    /** Sits down at a drum kit (from instruments/), a stick in each hand, until `getUp`. */
+    sitAt(kit) {
+      if (!isDrumKit(kit)) throw new TypeError('Zenith: sitAt takes a drum kit (from madness-engine/instruments)');
+      music.sit(kit, () => hero.repose());
+      return hero.repose();
+    },
+    /** Gets up from it, back to where the hero was. */
+    getUp() {
+      return music.up() ? hero.repose() : hero;
+    },
+    /** Takes a loose microphone (from instruments/) in the `hand`, or steps up to one on a stand, which is set to the hero's mouth. */
+    singAt(mic, { hand } = {}) {
+      if (!isMicrophone(mic)) throw new TypeError('Zenith: singAt takes a microphone (from madness-engine/instruments)');
+      music.sing(mic, { hand, left: () => hero.repose() });
+      return hero.repose();
+    },
+    /** Puts it down, or steps away from it, back to where the hero was. */
+    leaveMic() {
+      return music.hush() ? hero.repose() : hero;
     },
     /** Takes off the instrument worn, by its name or itself. */
     remove(what) {
-      if (!sling.is(what)) return hero;
-      sling.take();
+      if (!music.is(what)) return hero;
+      music.take();
       return hero.repose();
     },
   });

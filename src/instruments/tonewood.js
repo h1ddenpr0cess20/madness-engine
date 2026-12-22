@@ -8,7 +8,7 @@
  * (open and long in ash and mahogany, none to see in maple), the drift of color through it, and the curl of a figured board (`flame`).
  * `figure` is how far the rings wander across the board, 0.62 unless it is cut on the quarter.
  */
-import { fractal, pixels, texture } from '../../textures/painters.js';
+import { fractal, pixels, texture } from '../textures/painters.js';
 
 export const TONEWOOD_SPAN = 0.4;
 
@@ -21,6 +21,12 @@ export const TONEWOODS = Object.freeze({
   maple: { light: [238, 208, 160], dark: [218, 180, 128], rings: 7, late: 0.3, pores: 0.04, drift: 0.25, seed: 239 },
   'flame maple': { light: [240, 208, 156], dark: [214, 170, 114], rings: 7, late: 0.22, pores: 0.04, drift: 0.2, flame: 0.75, seed: 241 },
   'roasted maple': { light: [186, 126, 76], dark: [146, 90, 50], rings: 8, late: 0.4, pores: 0.06, drift: 0.35, flame: 0.12, seed: 251 },
+  birch: { light: [236, 212, 172], dark: [206, 172, 126], rings: 8, late: 0.22, pores: 0.03, drift: 0.45, flame: 0.12, seed: 271 },
+  bubinga: { light: [158, 82, 58], dark: [96, 40, 32], rings: 15, figure: 0.3, late: 0.55, pores: 0.35, drift: 0.5, flame: 0.1, seed: 277 },
+  hickory: { light: [236, 208, 164], dark: [206, 168, 118], rings: 11, figure: 0.3, late: 0.4, pores: 0.3, drift: 0.3, seed: 281 },
+  okoume: { light: [204, 142, 104], dark: [164, 100, 70], rings: 9, late: 0.3, pores: 0.45, drift: 0.45, flame: 0.1, seed: 283 },
+  jatoba: { light: [160, 88, 54], dark: [110, 54, 34], rings: 12, figure: 0.3, late: 0.4, pores: 0.4, drift: 0.4, seed: 293 },
+  wenge: { light: [86, 62, 46], dark: [34, 24, 20], rings: 42, figure: 0.12, late: 0.8, pores: 0.3, drift: 0.2, seed: 307 },
   rosewood: { light: [104, 64, 46], dark: [50, 29, 23], rings: 22, figure: 0.16, late: 0.75, pores: 0.95, drift: 0.8, seed: 257 },
   'pau ferro': { light: [150, 102, 68], dark: [88, 54, 36], rings: 24, figure: 0.16, late: 0.6, pores: 0.5, drift: 0.6, seed: 263 },
   ebony: { light: [44, 38, 36], dark: [22, 19, 19], rings: 16, figure: 0.08, late: 0.4, pores: 0.3, drift: 0.5, seed: 269 },

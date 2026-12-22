@@ -17,7 +17,7 @@ import { smoothKeys } from './curve.js';
  * `heavy` (0..1, slower and deeper).
  */
 
-export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave', 'play']);
+export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave', 'play', 'sing']);
 
 /** Beats a second of the music `play` moves to. */
 export const TEMPO = 2;
@@ -123,6 +123,22 @@ function play(k, T) {
   k.turn('head', 0.05 + 0.08 * beat + 0.06 * turn, 0.08 + 0.12 * turn, -0.04 * sway);
   k.turn('armL', -0.45, 0, 0.3); k.turn('foreL', -1.45, 0.25, 0);
   k.turn('armR', -0.05 - 0.08 * Math.cos(b * 2), 0, -0.2); k.turn('foreR', -1.25, 0.75, 0);
+}
+
+/**
+ * Singing: on his feet as in `play`, his face out to the crowd, the right hand up where a microphone is held to the mouth (singer.js
+ * puts one there) and the left reaching out on the long notes and dropping back between them.
+ */
+function sing(k, T) {
+  const line = (T * TEMPO) / 8, long = pos(Math.sin((line % 1) * Math.PI * 2 - 0.6), 0.25), sway = Math.sin((T * TEMPO * Math.PI) / 2), lift = 0.5 - 0.5 * Math.cos(line * Math.PI);
+  play(k, T);
+  for (const n of ['neck', 'head', 'armL', 'foreL', 'armR', 'foreR']) k.bone(n).rot.fill(0);
+  hangArms(k);
+  k.turn('chest', -0.05 - 0.05 * long, 0, 0);
+  k.turn('neck', 0.05 + 0.02 * Math.cos(T * TEMPO * 2 * Math.PI), 0.1 * Math.sin(line * Math.PI), -0.02 * sway);
+  k.turn('head', 0.02 - 0.1 * long, 0.08 * Math.sin(line * Math.PI), 0.05 * sway);
+  k.turn('armL', -0.22 - 0.55 * long, 0, 0.12 + 0.35 * long * lift); k.turn('foreL', -0.5 - 0.35 * long, -0.25, 0); k.turn('handL', 0, 0, 0.35 * long);
+  k.turn('armR', -0.75, 0, -0.12); k.turn('foreR', -2.0, 0.55, 0);
 }
 
 function walk(k, T, speed, heavy, armed) {
@@ -476,6 +492,7 @@ export function moveHuman(k, state = {}, style = {}) {
       break;
     }
     case 'play': play(k, T); break;
+    case 'sing': sing(k, T); break;
     case 'walk': walk(k, T, speed, heavy, armed); break;
     case 'run': run(k, T, speed, heavy, armed); break;
     case 'jump': case 'leap': jump(k, t, clip === 'leap', armed); break;

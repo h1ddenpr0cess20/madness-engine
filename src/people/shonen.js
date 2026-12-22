@@ -15,6 +15,7 @@
 import { Skeleton, skinDual } from '../models/rig.js';
 import { armDepth, clearArms, measure } from './human/clearance.js';
 import { CLIPS, moveHuman } from './human/motion.js';
+import { singing } from './human.js';
 import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } from './human/martial.js';
 import {
   COLORS, HAIR_PARTS, LINKS, PIECES, SHONEN_BUILDS, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES,
@@ -26,7 +27,7 @@ import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, held
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { mangaMaterials } from './shonen/manga.js';
 import { pencilMaterials } from './shonen/pencil.js';
-import { createSling, isInstrument } from './sling.js';
+import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
 import { GI_PARTS, cutTracksuit } from './shonen/tracksuit.js';
 
@@ -189,6 +190,7 @@ function expression(state, style) {
   if (automatic) {
     if (clip === 'yell') speak = 0.94 + Math.sin(time * 24) * 0.06;
     else if (clip === 'talk') speak = 0.06 + 0.62 * Math.abs(Math.sin(time * 10) * Math.cos(time * 3.8));
+    else if (clip === 'sing') speak = Math.min(1, 1.15 * singing(time).jaw);
     else speak = 0.54 * attack;
   }
   const blink = face === 'closed' || (automatic && clip === 'ko') ? 1 : closing * closing * (3 - 2 * closing);
@@ -606,7 +608,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     }
     show();
     for (const h of Object.values(held)) if (h) sketchHeld(h.object, sketch);
-    for (const o of sling.objects) sketchHeld(o, sketch);
+    for (const o of music.objects) sketchHeld(o, sketch);
     hand?.set({ mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
   }
   /** What he holds drawn by the same hand as he is (`on`), or in its own materials again. */
@@ -621,14 +623,14 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     });
   }
   const fromPose = new Float32Array(skeleton.names.length * 9);
-  const sling = createSling(GFX, {
-    skeleton, parent: group,
+  const music = createMusic(GFX, {
+    skeleton, root: group, parent: group,
     surfaces: () => parts.filter((p) => p.mesh.visible).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.mesh.geometry.index.array, posed: p.position.array, version: shaped })),
   });
   // The pose as it was shown when `freeze` was last called, to crossfade from ({ from: 'frozen' }), and the clip it was of.
   const frozen = { pose: new Float32Array(skeleton.names.length * 9), state: null };
   const keep = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
-  function freeze() { sling.freeze(); keep(frozen.pose); frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined }; }
+  function freeze() { music.freeze(); keep(frozen.pose); frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined }; }
   // What each hand holds: { thing, object, y (where up its grip the fist is), second (where a second hand takes
   // it), hands, fist (fistRound's), scale, slant }.
   const held = { L: null, R: null };
@@ -753,7 +755,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       if (back) skeleton.compute();
     }
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
-    sling.pose({ ...state, dance: state.dance ?? style.dance }, held);
+    music.pose({ ...state, dance: state.dance ?? style.dance }, held);
     for (const S of ['L', 'R']) {
       const h = held[S];
       if (!h) continue;
@@ -777,24 +779,67 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       for (let i = 0; i < P.length; i++) L[i] = P[i] + N[i] * w;
       p.line.position.needsUpdate = true;
     }
-    sling.lay();
+    music.lay();
   }
 
   /** Puts on an instrument (from instruments/), on its strap, his hands on it. */
   function putOn(thing) {
     if (!isInstrument(thing)) throw new Error('shonen: putOn takes an instrument (from madness-engine/instruments)');
-    remove(sling.thing);
-    sling.put(thing);
-    if (drawn !== 'cel') for (const o of sling.objects) sketchHeld(o, true);
+    remove(music.thing);
+    getUp();
+    music.put(thing);
+    if (drawn !== 'cel') for (const o of music.objects) sketchHeld(o, true);
     pose(last);
     return api;
   }
 
   /** Takes off the instrument he wears, by its name or itself. */
   function remove(what) {
-    if (!sling.is(what)) return api;
-    if (hand) for (const o of sling.objects) sketchHeld(o, false);
-    sling.take();
+    if (!music.is(what)) return api;
+    if (hand) for (const o of music.objects) sketchHeld(o, false);
+    music.take();
+    pose(last);
+    return api;
+  }
+
+  /** Sits him down at a drum kit (from instruments/), a stick in each hand, until he gets up. */
+  function sitAt(kit) {
+    if (!isDrumKit(kit)) throw new Error('shonen: sitAt takes a drum kit (from madness-engine/instruments)');
+    remove(music.thing);
+    getUp();
+    leaveMic();
+    music.sit(kit, (sticks) => { plain(sticks); pose(last); });
+    if (drawn !== 'cel') for (const o of music.objects) sketchHeld(o, true);
+    pose(last);
+    return api;
+  }
+  const plain = (objects) => { if (hand) for (const o of objects) sketchHeld(o, false); };
+
+  /** Gets him up from the kit, back to where he was. */
+  function getUp() {
+    if (!music.kit) return api;
+    plain(music.objects);
+    music.up();
+    pose(last);
+    return api;
+  }
+
+  /** Takes a loose microphone (from instruments/) in his `hand`, or steps up to one on a stand, which is set to his mouth. */
+  function singAt(mic, { hand: S } = {}) {
+    if (!isMicrophone(mic)) throw new Error('shonen: singAt takes a microphone (from madness-engine/instruments)');
+    getUp();
+    leaveMic();
+    music.sing(mic, { hand: S, left: (objects) => { plain(objects); pose(last); } });
+    if (drawn !== 'cel') for (const o of music.objects) sketchHeld(o, true);
+    pose(last);
+    return api;
+  }
+  /** Puts it down, or steps away from it. */
+  function leaveMic() {
+    const mic = music.microphone;
+    if (!mic) return api;
+    plain([mic.group]);
+    music.hush();
     pose(last);
     return api;
   }
@@ -855,7 +900,14 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     /** Puts on an instrument (from instruments/), on its strap, his hands on it; `remove` takes it off. (`wear` is his clothes.) */
     putOn, remove,
     /** The instrument he wears on a strap, or null. */
-    get instrument() { return sling.thing; },
+    get instrument() { return music.thing; },
+    /** Sits down at a drum kit (from instruments/) and gets up again; `kit` is the one he is at, or null. */
+    sitAt, getUp,
+    get kit() { return music.kit; },
+    /** The microphone he sings into, or null. */
+    get microphone() { return music.microphone; },
+    singAt,
+    leaveMic,
     /**
      * Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`), as the human's
      * does: a move that cuts in on another, even half way through a crossfade, never snaps.

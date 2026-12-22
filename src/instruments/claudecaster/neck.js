@@ -1,7 +1,7 @@
 import {
   BOARD_THICKNESS, BOARD_TOP, boardZ, fretAt, FRETS, headBass, HEADSTOCK_FACE, HEADSTOCK_LENGTH, HEADSTOCK_THICKNESS, headTreble, HEEL, INCH, neckHalf, SCALE,
 } from './layout.js';
-import { circle, lerp, placed, smooth, Solid, steps } from './shape.js';
+import { circle, lerp, placed, smooth, Solid, steps } from '../shape.js';
 
 const UNDER = BOARD_TOP - BOARD_THICKNESS;
 /** How far past the nut the board runs before the headstock drops away from it. */

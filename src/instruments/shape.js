@@ -1,5 +1,5 @@
 /**
- * The small modeling kit the Claudecaster is cut with. Everything is a grid of points (a sweep, a lathe, a plate with a
+ * The small modeling kit the instruments are made with. Everything is a grid of points (a sweep, a lathe, a plate with a
  * profiled edge) in millimeters, gathered by material into one mesh. Each smooth strip of a surface is a grid of its
  * own, so an edge between two strips stays crisp and the rest is shaded smooth.
  */
@@ -295,3 +295,13 @@ export class Solid {
     return g;
   }
 }
+
+/** A closed solid's volume, mm³. */
+export const volume = ({ pos, idx }) => {
+  let v = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => pos.slice(idx[i + k] * 3, idx[i + k] * 3 + 3));
+    v += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  return Math.abs(v) / 6;
+};

@@ -144,3 +144,59 @@ export function solveFingers(hand, at, targets, inside, start = null, fine = tru
   }
   return { bends, cost: total, angles };
 }
+
+/**
+ * A round thing `r` thick in `hand`, and the fingers round it, in the hand's rest frame: { at (its middle where it is held), dir (its way,
+ * toward the thumb), bends, frame }. `slant` is how far it is turned from the fingers toward the thumb.
+ */
+export function gripRound(hand, r, slant) {
+  const { along, index, palm } = hand.axis, size = hand.upper / 0.27, thick = 0.0085 * size;
+  const dir = unit(add(scaled(along, Math.cos(slant)), scaled(index, Math.sin(slant))));
+  const middle = add(hand.root.index, add(scaled(along, 0.024 * size), scaled(palm, r + 0.013 * size)));
+  const off = (p) => { const d = sub(p, middle); return Math.hypot(...sub(d, scaled(dir, dot(d, dir)))); };
+  const inside = (p) => Math.max(0, r + thick - off(p));
+  const near = (f) => { const d = dot(sub(hand.root[f], middle), index) / dot(dir, index); return add(middle, scaled(dir, d)); };
+  // Each finger over it and back under it; the thumb along the side of it, across from the first finger.
+  const targets = Object.fromEntries(['index', 'middle', 'ring', 'pinky'].map((f) => [f, add(near(f), add(scaled(palm, (r + thick) * 0.93), scaled(along, -(r + thick) * (f === 'index' ? 0.2 : 0.75))))]));
+  const across = unit(cross(palm, dir)), out = scaled(across, dot(across, along) < 0 ? 1 : -1);
+  targets.thumb = add(add(middle, scaled(dir, 0.02 * size)), add(scaled(out, (r + thick) * 0.85), scaled(palm, (r + thick) * 0.35)));
+  const { bends } = solveFingers(hand, { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], p: [0, 0, 0] }, targets, inside);
+  return { at: middle, dir, bends, frame: basis(dir, palm, cross(palm, dir)) };
+}
+
+/**
+ * A fist round something `r` thick, as gripRound gives it: it lies in the palm along the roots of the fingers, and each finger is closed
+ * over it joint by joint, as far as it goes before that part of it is against it. The thumb comes round the other way to meet them.
+ */
+export function clasp(hand, r) {
+  const { along, palm } = hand.axis, size = hand.upper / 0.27, row = sub(hand.root.index, hand.root.pinky);
+  const dir = unit(sub(row, scaled(palm, dot(row, palm)))), flesh = [0.0098, 0.0088, 0.0078].map((v) => v * size);
+  const roots = scaled(add(hand.root.index, hand.root.pinky), 0.5), middle = add(roots, add(scaled(along, 0.006 * size), scaled(palm, r + 0.0125 * size)));
+  const off = (p) => { const d = sub(p, middle); return Math.hypot(...sub(d, scaled(dir, dot(d, dir)))); };
+  const bends = {};
+  for (const f of ['index', 'middle', 'ring', 'pinky']) {
+    const v = [0, 0, 0, 0], most = [1.5, 1.85, 1.35];
+    // Side by side, square across it (an open hand's are spread).
+    const aslant = (a) => { v[0] = a; const js = hand.chain(f, hand.turns(f, v)); return Math.abs(dot(unit(sub(js[1], js[0])), dir)); };
+    let best = 0;
+    for (let a = -0.5; a <= 0.5; a += 0.02) if (aslant(a) < aslant(best)) best = a;
+    v[0] = best;
+    for (let i = 0; i < 3; i++) {
+      const clear = (a) => {
+        v[i + 1] = a;
+        const js = hand.chain(f, hand.turns(f, v));
+        // (Not by its own root, which the palm holds where it is.)
+        return Math.min(...[0.45, 0.7, 1].map((t) => off(add(js[i], scaled(sub(js[i + 1], js[i]), t))))) - r - flesh[i];
+      };
+      let low = i ? 0.05 : -0.1, high = low;
+      while (high < most[i] && clear(high) > 0) { low = high; high += 0.05; }
+      for (let k = 0; k < 8 && high > low; k++) { const mid = (low + high) / 2; if (clear(mid) > 0) low = mid; else high = mid; }
+      v[i + 1] = Math.min(low, most[i]);
+    }
+    bends[f] = hand.turns(f, v);
+  }
+  const out = unit(sub(along, scaled(dir, dot(along, dir)))), thick = 0.0095 * size, reach = r + thick;
+  const target = add(add(middle, scaled(dir, 0.026 * size)), add(scaled(palm, reach * 0.8), scaled(out, -reach * 0.6)));
+  bends.thumb = solveFingers(hand, { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], p: [0, 0, 0] }, { thumb: target }, (p) => Math.max(0, reach - off(p))).bends.thumb;
+  return { at: middle, dir, bends, frame: basis(dir, palm, cross(palm, dir)) };
+}
