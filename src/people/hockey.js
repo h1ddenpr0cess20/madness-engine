@@ -1,10 +1,9 @@
-import { ATHLETE_FIGURES, createAthlete } from './athlete.js';
+import { createAthlete } from './athlete.js';
 import { GEAR, GEAR_COLORS, LIFT, PARTS } from './hockey/gear.js';
 import { HOCKEY_PLAYS } from './hockey/plays.js';
 import { createStickHandling, HOCKEY_HOLDS, isHockeyStick, isPuck } from './hockey/stick.js';
 import { HOCKEY_STICK_LENGTHS } from '../props/hockey.js';
 
-export const HOCKEY_FIGURES = ATHLETE_FIGURES;
 export const HOCKEY_GEAR = GEAR;
 export { HOCKEY_HOLDS, HOCKEY_PLAYS, GEAR_COLORS as HOCKEY_COLORS };
 
@@ -33,7 +32,7 @@ export const HOCKEY_POSITIONS = Object.freeze({
 });
 
 export async function createHockeyPlayer(GFX, options = {}) {
-  const { player, outfit, body, ground, start } = await createAthlete(GFX, { name: 'hockey', gear: GEAR, parts: PARTS, teams: HOCKEY_TEAMS, positions: HOCKEY_POSITIONS, lift: LIFT }, options);
+  const { player, outfit, body, ground, start } = await createAthlete(GFX, { name: 'hockey', figures: ['male'], gear: GEAR, parts: PARTS, teams: HOCKEY_TEAMS, positions: HOCKEY_POSITIONS, lift: LIFT }, options);
 
   // The stick goes in his hands over whatever he is doing; what he does on the ice are clips of their own.
   const handling = createStickHandling(GFX, { skeleton: player.skeleton, body, ground, worn: outfit.worn });

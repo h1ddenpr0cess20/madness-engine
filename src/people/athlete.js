@@ -18,7 +18,7 @@ const HEX = /^#?[\da-f]{6}$/i;
 const BODY = ['callsign', 'features', 'hairStyle', 'eyes'];
 
 /**
- * @param {object} sport What sport he plays: `name` ('football'), `who` he is in it (its player, unless said), its `gear` (each choice's list, the default first), the
+ * @param {object} sport What sport he plays: `name` ('football'), `who` he is in it (its player, unless said), the `figures` he comes in (both, unless said), its `gear` (each choice's list, the default first), the
  *   `parts` that build it, its `teams` (finished colors) and `positions` (builds, numbers and gear), and `lift`, how far
  *   his shoes stand him off the ground. `settings` are what else his design has, { key: [default, valid(value)] }; `hair(gear)`, whether his shows.
  * @param {object} options `figure`, `team` and any part of the design.
@@ -26,9 +26,9 @@ const BODY = ['callsign', 'features', 'hairStyle', 'eyes'];
  *   options on him. `changed` is called after every change.
  */
 export async function createAthlete(GFX, sport, options = {}) {
-  const { name: game, who = `${game} player`, gear: GEAR, parts, teams, positions, lift = 0, settings = {}, hair = (gear) => gear.Helmet === 'None' } = sport;
+  const { name: game, who = `${game} player`, figures = ATHLETE_FIGURES, gear: GEAR, parts, teams, positions, lift = 0, settings = {}, hair = (gear) => gear.Helmet === 'None' } = sport;
   const { figure = 'male', team = Object.keys(teams)[0], ...wanted } = options;
-  if (!Object.hasOwn(FIGURES, figure)) throw new RangeError(`${who}: no figure ${figure}; choose ${ATHLETE_FIGURES.join(' or ')}`);
+  if (!figures.includes(figure)) throw new RangeError(`${who}: no figure ${figure}; choose ${figures.join(' or ')}`);
   if (!Object.hasOwn(teams, team)) throw new RangeError(`${who}: no team ${team}`);
   function merged(base, patch, what, valid) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new TypeError(`${who}: ${what} must be an object`);

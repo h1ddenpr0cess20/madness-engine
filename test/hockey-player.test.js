@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as GFX from 'madness-engine/gfx';
-import { createHockeyPlayer, HOCKEY_COLORS, HOCKEY_FIGURES, HOCKEY_GEAR, HOCKEY_HOLDS, HOCKEY_PLAYS, HOCKEY_POSITIONS, HOCKEY_TEAMS } from 'madness-engine/people';
+import { createHockeyPlayer, HOCKEY_COLORS, HOCKEY_GEAR, HOCKEY_HOLDS, HOCKEY_PLAYS, HOCKEY_POSITIONS, HOCKEY_TEAMS } from 'madness-engine/people';
 import { createHockeyStick, createPuck } from '../src/props/hockey.js';
 
 const meshesOf = (player) => { const meshes = []; player.group.traverse((o) => { if (o.isMesh) meshes.push(o); }); return meshes; };
@@ -37,52 +37,51 @@ test('teams, positions, plays: only gear, colors and times that exist, and what 
     if (play.contact != null) assert.ok(play.hits && play.reach > 0, name);
   }
   await assert.rejects(createHockeyPlayer(GFX, { figure: 'robot' }), RangeError);
+  await assert.rejects(createHockeyPlayer(GFX, { figure: 'female' }), RangeError);
   await assert.rejects(createHockeyPlayer(GFX, { team: 'Nobody' }), RangeError);
 });
 
-for (const figure of HOCKEY_FIGURES) {
-  test(`the ${figure} player is dressed for every position, on both skates, in every play`, async () => {
-    const player = await createHockeyPlayer(GFX, { figure, nameplate: 'Lind' });
-    for (const position of Object.keys(HOCKEY_POSITIONS)) { player.setPosition(position); sound(player, position); }
-    for (const clip of Object.keys(HOCKEY_PLAYS)) {
-      assert.ok(player.clips.includes(clip));
-      assert.equal(player.duration(clip), HOCKEY_PLAYS[clip].seconds);
-      for (const t of [0, 0.45, 1]) { player.pose({ clip, t }); assert.ok(meshesOf(player).every((m) => m.geometry.attributes.position.array.every(Number.isFinite)), `${clip} ${t}`); }
-    }
-    // Standing, the steel is on the ice: neither over it nor in it.
-    player.pose({ clip: 'ready', t: 0 });
-    player.group.updateMatrixWorld(true);
-    let low = Infinity;
-    for (const mesh of meshesOf(player)) {
-      const p = mesh.geometry.attributes.position, at = new GFX.Vector3();
-      for (let i = 0; i < p.count; i++) low = Math.min(low, mesh.localToWorld(at.fromBufferAttribute(p, i)).y);
-    }
-    assert.ok(Math.abs(low) < 0.02, `the steel is ${low.toFixed(3)} m off the ice`);
-    player.dispose();
-  });
+test('the player is dressed for every position, on both skates, in every play', async () => {
+  const player = await createHockeyPlayer(GFX, { nameplate: 'Lind' });
+  for (const position of Object.keys(HOCKEY_POSITIONS)) { player.setPosition(position); sound(player, position); }
+  for (const clip of Object.keys(HOCKEY_PLAYS)) {
+    assert.ok(player.clips.includes(clip));
+    assert.equal(player.duration(clip), HOCKEY_PLAYS[clip].seconds);
+    for (const t of [0, 0.45, 1]) { player.pose({ clip, t }); assert.ok(meshesOf(player).every((m) => m.geometry.attributes.position.array.every(Number.isFinite)), `${clip} ${t}`); }
+  }
+  // Standing, the steel is on the ice: neither over it nor in it.
+  player.pose({ clip: 'ready', t: 0 });
+  player.group.updateMatrixWorld(true);
+  let low = Infinity;
+  for (const mesh of meshesOf(player)) {
+    const p = mesh.geometry.attributes.position, at = new GFX.Vector3();
+    for (let i = 0; i < p.count; i++) low = Math.min(low, mesh.localToWorld(at.fromBufferAttribute(p, i)).y);
+  }
+  assert.ok(Math.abs(low) < 0.02, `the steel is ${low.toFixed(3)} m off the ice`);
+  player.dispose();
+});
 
-  for (const shoots of ['right', 'left']) {
-    test(`${figure}, ${shoots}: both hands are round the shaft, no wrist is broken, and no arm goes through him`, async () => {
-      const player = await createHockeyPlayer(GFX, { figure }), stick = createHockeyStick(GFX, { shoots, length: player.stickLength });
-      player.hold(stick);
-      for (const [clip, play] of Object.entries(HOCKEY_PLAYS)) {
-        if (!['skating', 'puck', 'check'].includes(play.kind)) continue;
-        // (One hand reaches with the stick, or comes off it, in these.)
-        const hands = ['pokecheck', 'hipcheck'].includes(clip) ? [shoots === 'right' ? 'L' : 'R'] : ['L', 'R'];
-        for (let t = 0; t <= 1; t += 0.1) {
-          player.pose({ clip, t });
-          // (An elbow presses the loose sleeve to his ribs; no more than that.)
-          assert.ok(player.armsIn() < 0.075, `${clip} ${t.toFixed(1)}: an arm is ${(player.armsIn() * 1000).toFixed(0)} mm in`);
-          for (const S of hands) {
-            for (const finger of ['middle2', 'ring2']) { const off = offShaft(player, stick, finger + S); assert.ok(off < 0.07, `${clip} ${t.toFixed(1)}: ${finger}${S} is ${off.toFixed(3)} m off the shaft`); }
-            assert.ok(wristBend(player, S) < 60, `${clip} ${t.toFixed(1)}: wrist ${S} is bent ${wristBend(player, S).toFixed(0)}°`);
-          }
+for (const shoots of ['right', 'left']) {
+  test(`${shoots}: both hands are round the shaft, no wrist is broken, and no arm goes through him`, async () => {
+    const player = await createHockeyPlayer(GFX), stick = createHockeyStick(GFX, { shoots, length: player.stickLength });
+    player.hold(stick);
+    for (const [clip, play] of Object.entries(HOCKEY_PLAYS)) {
+      if (!['skating', 'puck', 'check'].includes(play.kind)) continue;
+      // (One hand reaches with the stick, or comes off it, in these.)
+      const hands = ['pokecheck', 'hipcheck'].includes(clip) ? [shoots === 'right' ? 'L' : 'R'] : ['L', 'R'];
+      for (let t = 0; t <= 1; t += 0.1) {
+        player.pose({ clip, t });
+        // (An elbow presses the loose sleeve to his ribs; no more than that.)
+        assert.ok(player.armsIn() < 0.035, `${clip} ${t.toFixed(1)}: an arm is ${(player.armsIn() * 1000).toFixed(0)} mm in`);
+        for (const S of hands) {
+          for (const finger of ['middle2', 'ring2']) { const off = offShaft(player, stick, finger + S); assert.ok(off < 0.07, `${clip} ${t.toFixed(1)}: ${finger}${S} is ${off.toFixed(3)} m off the shaft`); }
+          assert.ok(wristBend(player, S) < 60, `${clip} ${t.toFixed(1)}: wrist ${S} is bent ${wristBend(player, S).toFixed(0)}°`);
         }
       }
-      player.dispose();
-      stick.dispose();
-    });
-  }
+    }
+    player.dispose();
+    stick.dispose();
+  });
 }
 
 test('the puck is on the blade, and leaves it at the speed that is told', async () => {
@@ -185,5 +184,27 @@ test('he takes a stick, lets go of it where it was, and takes other things inste
   assert.ok(!player.stick && player.held('L'));
   player.hold(stick);
   assert.equal(player.dropGloves(), stick);
+  player.dispose();
+});
+
+test('his arms move without a jump and stay out of him, in every play', async () => {
+  const player = await createHockeyPlayer(GFX), k = player.skeleton;
+  const at = (name) => { const p = k.point(name, k.pivots[k.index.get(name)]); return new GFX.Vector3(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]); };
+  player.hold(createHockeyStick(GFX, { length: player.stickLength }));
+  for (const [clip, { kind, seconds }] of Object.entries(HOCKEY_PLAYS)) {
+    if (kind === 'fight' && player.stick) player.dropGloves();
+    const frames = Math.round(seconds * 30);
+    let was = null;
+    const most = { elbow: 0, hand: 0 };
+    for (let i = 0; i <= frames; i++) {
+      player.pose({ clip, t: i / frames });
+      assert.ok(player.armsIn() < 0.04, `${clip} ${(i / frames).toFixed(2)}: an arm is ${(player.armsIn() * 1000).toFixed(0)} mm in`);
+      const now = ['foreL', 'foreR', 'handL', 'handR'].map(at);
+      if (was) now.forEach((p, n) => { const which = n < 2 ? 'elbow' : 'hand'; most[which] = Math.max(most[which], p.distanceTo(was[n])); });
+      was = now;
+    }
+    // (An elbow goes about as fast as the hand it is behind; one that flips over to the other side goes far faster.)
+    assert.ok(most.elbow < most.hand * 1.2 + 0.03, `${clip}: an elbow goes ${(most.elbow * 1000).toFixed(0)} mm in a frame, the hands ${(most.hand * 1000).toFixed(0)}`);
+  }
   player.dispose();
 });

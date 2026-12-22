@@ -769,7 +769,7 @@ The bare arms and the portrait come out of the wardrobe. After exporting it agai
 
 ## Hockey player
 
-An ice hockey player on the same body as the [football player](#football-player), male or female, in a helmet, jersey,
+An ice hockey player on the same body as the [football player](#football-player), in a helmet, jersey,
 pants, socks, gloves and skates. He skates, handles a puck, shoots, checks and fights. In the
 [asset viewer](../examples/asset-viewer/), choose **People → Hockey player**; **Motion → Hockey** has his stick, the puck,
 his gloves, and an opponent to check and to fight. There is no goalie yet.
@@ -779,7 +779,7 @@ import * as GFX from 'madness-engine/gfx';
 import { createHockeyPlayer } from 'madness-engine/people';
 import { createHockeyStick, createPuck } from 'madness-engine/props';
 
-const player = await createHockeyPlayer(GFX, { figure: 'male', team: 'Embers', number: 19, nameplate: 'LIND' });
+const player = await createHockeyPlayer(GFX, { team: 'Embers', number: 19, nameplate: 'LIND' });
 stage.scene.add(player.group);
 player.setPosition('Enforcer');                       // build, number and gear
 player.setGear({ Face: 'Cage', Letter: 'C' });
@@ -789,7 +789,7 @@ player.pose({ clip: 'skate', time });
 ```
 
 The design, `customize`, `setGear`, `setColors`, `setFeatures`, `setTeam`, `setPosition` and `reset` work as the football
-player's do, and he moves and holds things as [the heroes](#zenith-heroes) do.
+player's do (he comes in one figure, the man's), and he moves and holds things as [the heroes](#zenith-heroes) do.
 
 | Gear (`HOCKEY_GEAR`) | Choices, the default first |
 | --- | --- |

@@ -1097,12 +1097,11 @@ function footballPlayerItem(figure) {
   }, [['football', 'Football']]);
 }
 
-/** The ice hockey player, on either figure: his gear, a stick and a puck, and somebody to check and to fight. */
-function hockeyPlayerItem(figure) {
-  const female = figure === 'female';
-  return figureItem({ id: `people/hockey-player${female ? '-female' : ''}`, group: 'people', name: `Hockey player${female ? ', female' : ''}`, source: 'people/hockey' }, async () => {
+/** The ice hockey player: his gear, a stick and a puck, and somebody to check and to fight. */
+function hockeyPlayerItem() {
+  return figureItem({ id: 'people/hockey-player', group: 'people', name: 'Hockey player', source: 'people/hockey' }, async () => {
     const [{ createHockeyPlayer, HOCKEY_PLAYS: plays, HOCKEY_POSITIONS: positions, HOCKEY_TEAMS: teams }, { createHockeyStick, createPuck, HOCKEY_STICK_PALETTES }] = await Promise.all([import('../../../src/people/hockey.js'), import('../../../src/props/hockey.js')]);
-    const hero = await createHockeyPlayer(GFX, { figure, ...(female ? { team: 'Amethysts', number: 9 } : {}) });
+    const hero = await createHockeyPlayer(GFX);
     const stick = createHockeyStick(GFX, { length: hero.stickLength }), puck = createPuck(GFX);
     const set = { how: 'ready', side: 'auto', other: 'none', palette: 'carbon' };
     let foe = null, coming = null;
@@ -1111,7 +1110,7 @@ function hockeyPlayerItem(figure) {
     async function bring(value) {
       set.other = value;
       if (value === 'none') { foe?.group.removeFromParent(); return; }
-      coming ??= createHockeyPlayer(GFX, { figure, team: 'Polars', number: 4, gear: { Gloves: 'None', Face: 'None' } });
+      coming ??= createHockeyPlayer(GFX, { team: 'Polars', number: 4, gear: { Gloves: 'None', Face: 'None' } });
       foe = await coming;
       if (set.other !== value) return;
       foe.group.rotation.y = Math.PI;
@@ -1826,7 +1825,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem('male'), hockeyPlayerItem('female'));
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem());
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems());
   items.push(...buildingItems());

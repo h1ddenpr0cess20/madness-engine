@@ -12,7 +12,7 @@ const FEET = STANCE.slice(7, 17), HEAD = STANCE.slice(17);
  * fists put where they go. In the skeleton's own frame, as limbs.js.
  */
 export function createStance(limbs, k, ground) {
-  const { letter, id, pivot, hands, worldTurn, through, limb, reach, fist } = limbs, s = pivot('armL')[1] / 1.524;
+  const { letter, id, pivot, hands, worldTurn, through, limb, reach, fist, outOf } = limbs, s = pivot('armL')[1] / 1.524;
 
   function feet(own) {
     for (const side of [1, -1]) {
@@ -52,10 +52,11 @@ export function createStance(limbs, k, ground) {
 
   /** Arms with nothing in them: pumping as he skates, by `amount`; `sides`, whose. */
   function swing(t, amount, sides = [1, -1]) {
+    const way = worldTurn(id('hips'));
     for (const side of sides) {
       const u = Math.sin((t + (side > 0 ? 0 : 0.5)) * Math.PI * 2 + 2.6) * amount, A = through(id(`clavicle${letter(side)}`), pivot(`arm${letter(side)}`));
-      const to = add(A, turn(worldTurn(id('hips')), [side * (0.09 - 0.14 * Math.max(0, u)), -0.36 + 0.08 * Math.abs(u), 0.2 + 0.24 * u]), s);
-      hand(side, () => to, [-side, 0, 0.35], [side * 0.6, -0.2, -0.8]);
+      const to = add(A, turn(way, [side * (0.09 - 0.14 * Math.max(0, u)), -0.36 + 0.08 * Math.abs(u), 0.2 + 0.24 * u]), s);
+      hand(side, () => outOf(to, 0.09 * s), turn(way, [-side, 0, 0.35]), turn(way, [side * 0.6, -0.2, -0.8]));
       fist(side, 0.45);
     }
   }
@@ -71,7 +72,7 @@ export function createStance(limbs, k, ground) {
     const chest = worldTurn(id('chest'));
     for (const [side, [out, up, ahead, aim, roll, open]] of [[-m, keys.slice(0, 6)], [m, keys.slice(6)]]) {
       const S = letter(side), rest = pivot(`arm${S}`), own = through(id('chest'), [side * out * s, rest[1] + up * s, rest[2] + ahead * s]);
-      const at = aim ? add(own, sub(aims(side), own), aim) : own, wrist = pivot(`hand${S}`);
+      const at = aim ? add(own, sub(aims(side), own), aim) : outOf(own, 0.07 * s), wrist = pivot(`hand${S}`);
       // (Off the ice, when he is down.)
       const low = ground + 0.06 * s, spot = at[1] < low ? [at[0], low, at[2]] : at;
       const palm = [-side * Math.cos(roll), -Math.sin(roll), 0], pole = turn(chest, [side * mix(0.25, 1, open), -Math.cos(Math.min(1.5, open * 1.4)), -0.35]);

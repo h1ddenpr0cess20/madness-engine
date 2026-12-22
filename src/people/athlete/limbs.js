@@ -50,6 +50,9 @@ const WRIST = Object.freeze({ back: 0.95, front: 0.75, side: 0.32, over: 1.35 })
 /** `x`, held within ±`most`: as it is up to most of the way, then ever slower. */
 const within = (x, most) => { const a = Math.abs(x) / most; return a < 0.75 ? x : Math.sign(x) * most * (0.75 + 0.25 * Math.tanh((a - 0.75) / 0.25)); };
 
+/** The elbow's angles that are weighed: how far either way of where it is asked for (radians), in how many steps, what cost is little, and how sharply dearer ones are left out. */
+const MOST = 0.9, SWEEP = 4, WARM = 8, SHARP = 1.5;
+
 /** The limbs of `skeleton`. */
 export function createLimbs(k) {
   let room = null;
@@ -100,24 +103,23 @@ export function createLimbs(k) {
       const from = unit(sub(A, root)), to = unit(sub(add(A, unit(sub(aim, A)), 0.065 * Math.tanh(short / 0.065)), root)), hinge = cross(from, to), l = Math.hypot(...hinge);
       if (l > 1e-6) { setTurn(blade, times(about(unit(hinge), Math.atan2(l, dot(from, to))), worldTurn(blade))); A = through(blade, pivot(`arm${S}`)); }
     }
-    let R = null, fore = unit(sub(aim, A)), near = null;
+    let R = null, fore = unit(sub(aim, A));
     for (let i = 0; i < 6; i++) {
       R = turned(fore);
-      const bent = elbow(m, A, at(R), l1, l2, pole, R, near);
-      near = bent.cost < 3 ? bent.angle : null;
+      const bent = elbow(m, A, at(R), l1, l2, pole, R);
       fore = unit(add(fore, bent.low, i ? 1 : 3));
     }
     // (Where the wrist will not go, the fist still does: the hand is moved to have it there.)
     let end = R;
-    for (let i = 0; i < 5; i++) end = limb([`arm${S}`, `fore${S}`, `hand${S}`], at(end), pole, R, [0, 0, -1], m, near);
+    for (let i = 0; i < 5; i++) end = limb([`arm${S}`, `fore${S}`, `hand${S}`], at(end), pole, R, [0, 0, -1], m);
     return end;
   }
 
   /**
    * Where the elbow goes, of arm `m` from `A` to `to`: toward `pole`, or as near that as leaves it and the forearm clear of
-   * what he wears, and the forearm not wrung by a hand turned by `end`; looked for about the angle `near`, if it is known. { side, low (the way the forearm runs), angle, cost }.
+   * what he wears, and the forearm not wrung by a hand turned by `end`. { side, low (the way the forearm runs), angle }.
    */
-  function elbow(m, A, to, l1, l2, pole, end, near = null) {
+  function elbow(m, A, to, l1, l2, pole, end) {
     const down = sub(pivot(`hand${letter(m)}`), pivot(`fore${letter(m)}`)), way = sub(to, A), d = clamp(Math.hypot(...way), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), u = unit(way);
     const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), wrist = add(A, u, d), middle = add(A, u, x), straight = square(pole, u), aside = cross(u, straight);
     const placed = (angle) => { const side = add(straight.map((v) => v * Math.cos(angle)), aside, Math.sin(angle)), at = add(middle, side, h); return { side, at, low: unit(sub(wrist, at)) }; };
@@ -125,12 +127,11 @@ export function createLimbs(k) {
       const { side, at, low } = placed(angle), { over, bend } = end ? strain(between(frame(down, [0, 0, -1]), frame(low, side)), low, side, end) : { over: 0, bend: 0 };
       return 0.3 * angle * angle + (Math.max(0, Math.abs(over) - 0.85) / 0.17) ** 2 + (Math.max(0, bend - 0.6) / 0.2) ** 2 + (room?.ready ? room.crowding(at, wrist) : 0);
     };
-    const STEP = near === null ? 0.22 : 0.12, half = near === null ? 10 : 2, from = near ?? 0, costs = [];
-    let best = 0;
-    for (let n = 0; n <= 2 * half; n++) { costs.push(price(from + (n - half) * STEP)); if (costs[n] < costs[best]) best = n; }
-    let angle = from + (best - half) * STEP;
-    if (best > 0 && best < 2 * half) { const [a, b, c] = costs.slice(best - 1, best + 2), k2 = a - 2 * b + c; if (k2 > 1e-9) angle += clamp((a - c) / (2 * k2), -0.5, 0.5) * STEP; }
-    return { ...placed(angle), angle, cost: costs[best] };
+    // The mean of the angles, each for as much as it is cheap: he goes from one way round to another through what is between, never at a jump.
+    let sum = 0, angle = 0;
+    for (let n = -SWEEP; n <= SWEEP; n++) { const a = n * MOST / SWEEP, c = price(a), w = (1 + c / WARM) ** -SHARP; sum += w; angle += w * a; }
+    angle /= sum;
+    return { ...placed(angle), angle };
   }
 
   /**
@@ -188,12 +189,12 @@ export function createLimbs(k) {
    * turned by `end`. With `m`, it is that arm: the wrist goes no further than one does (WRIST), and the forearm takes up
    * most of its turning over, as its two bones do. Returns how the third is turned.
    */
-  function limb(names, to, pole, end, restPole, m = 0, near = null) {
+  function limb(names, to, pole, end, restPole, m = 0) {
     const [a, b, c] = names.map(id), [A, B, C] = [a, b, c].map((i) => k.pivots[i]);
     for (const i of [b, c]) k.pose[i].move.fill(0);
     const from = through(parentOf(a), add(A, k.pose[a].move)), l1 = Math.hypot(...sub(B, A)), l2 = Math.hypot(...sub(C, B));
     const way = sub(to, from), d = clamp(Math.hypot(...way), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), u = unit(way);
-    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), side = m ? elbow(m, from, to, l1, l2, pole, end, near).side : square(pole, u);
+    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), side = m ? elbow(m, from, to, l1, l2, pole, end).side : square(pole, u);
     const joint = add(add(from, u, x), side, h), tip = add(from, u, d);
     setTurn(a, between(frame(sub(B, A), restPole), frame(sub(joint, from), side)));
     const low = unit(sub(tip, joint)), R = between(frame(sub(C, B), restPole), frame(low, side));
@@ -208,6 +209,12 @@ export function createLimbs(k) {
     if (end) setTurn(c, end);
     else { k.pose[c].rot.fill(0); k.computeBone(c); }
     return end;
+  }
+
+  /** `p`, moved out of what he wears till a ball of radius `r` there is clear of it. */
+  function outOf(p, r) {
+    for (let n = 0; n < 8 && room?.ready; n++) { const o = room.into(p, r); if (!o || o.deep < 5e-4) break; p = add(p, o.way, o.deep); }
+    return p;
   }
 
   /** What `change` makes of the bones `names`, blended with how they were. */
@@ -268,5 +275,5 @@ export function createLimbs(k) {
 
   /** Has the elbows keep out of what he wears: `it`, createRoom's (room.js). */
   const keepOut = (it) => { room = it; };
-  return { keepOut, letter, id, pivot, hands, worldTurn, through, setTurn, limb, reach, fist, thumb, curl, eased, stand };
+  return { keepOut, outOf, letter, id, pivot, hands, worldTurn, through, setTurn, limb, reach, fist, thumb, curl, eased, stand };
 }

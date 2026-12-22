@@ -12,7 +12,7 @@ import { createStance } from './stance.js';
  *
  * The stick is what is placed, by its top hand and the way it lies from there to the ice; the hands then go to it. Each takes
  * the shaft across the roots of its fingers, thumb toward the blade, and turns about it to where its wrist is bent least, so
- * the same strokes fit either figure, any build, any length of stick and either side to shoot from.
+ * the same strokes fit any build, any length of stick and either side to shoot from.
  *
  * Everything here is in the skeleton's own frame: he faces +z, his left toward +x. `m` is a side: 1 left, −1 right; `m` of
  * the stick is the side of its low hand, and what is `aside` is toward it.
@@ -112,8 +112,16 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
     const way = place.turn[1], S = letter(m);
     down = slid(place, m, down);
     grip(-m, onStick(place, [0, TOP, 0]), way, chestward(POLES.top, -m));
+    const names = [`arm${S}`, `fore${S}`, `hand${S}`], hand = id(names[2]), take = () => grip(m, onStick(place, [0, down * s / size(), 0]), way, chestward(POLES.low, m));
     if (on < 1) swing(0, 0, [m]);
-    limbs.eased([`arm${S}`, `fore${S}`, `hand${S}`], on, () => grip(m, onStick(place, [0, down * s / size(), 0]), way, chestward(POLES.low, m)));
+    if (on <= 0 || on >= 1) { if (on > 0) take(); return; }
+    // On its way there it goes round him: the hand along its path, kept off what he wears, and the elbow where there is room for it.
+    const now = () => ({ at: through(hand, pivot(names[2])), turn: worldTurn(hand) }), loose = now(), was = names.map((n) => k.pose[id(n)].rot.slice());
+    take();
+    const held = now(), end = part(loose.turn, held.turn, on);
+    const to = limbs.outOf(lerp(loose.at, held.at, on), THICK[1]);
+    names.forEach((n, i) => { const r = k.pose[id(n)].rot; [r[0], r[1], r[2]] = was[i]; });
+    limbs.eased(names, smooth(0, 0.3, on), () => limbs.limb(names, to, chestward(POLES.low, m), end, [0, 0, -1], m));
   }
   /** How far down the shaft hand `m` gets, that would go `down`: it slides up it as far as its arm needs. */
   function slid(place, m, down) {
@@ -203,12 +211,12 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
     let stroke = STROKES.ready[0][1];
     if (play === 'skate') {
       const sway = skate(t) * m;
-      stroke = add(stroke, [0.05 * sway, 0, 0.03 + 0.02 * Math.cos(t * Math.PI * 4), 0.08 * sway, 0, 0, 0, 0]);
+      stroke = add(stroke, [0.11 + 0.05 * sway, 0, 0.035 + 0.02 * Math.cos(t * Math.PI * 4), 0.08 * sway - 0.09, 0, 0, -0.03, 0]);
     } else if (play === 'glide' || play === 'dangle' || play === 'ready') {
       stand(add(STANCE, [0, 0.006 * beat, 0, 0, 0, 0.012 * beat, 0, ...new Array(13).fill(0)]), m);
       if (play === 'dangle') {
         // (Further ahead on his backhand, where the top hand would be in his belly.)
-        k.turn('chest', 0, m * 0.12 * beat).compute(); stroke = add(stroke, [0, 0, 0.02 + 0.12 * Math.max(0, -beat), 0.25, 0, 0, 0, 0]);
+        k.turn('chest', 0, m * 0.12 * beat).compute(); stroke = add(stroke, [0.025, 0.045, 0.005 + 0.12 * Math.max(0, -beat), 0.47, 0, 0, 0.045, 0]);
       }
     } else {
       // (With the stick it is the same whichever shoulder he puts into it.)
