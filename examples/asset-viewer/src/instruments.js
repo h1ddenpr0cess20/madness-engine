@@ -270,14 +270,15 @@ export function musicUi(person) {
   }
   const micNow = () => (person.microphone && person.microphone === made.microphone ? made.microphone : null);
   const strap = (name) => ({ type: 'color', label: 'Strap', get: () => made[name]?.info.strap ?? '#1b1a1c', set: (v) => { give(name).setStrap(v); } });
-  const under = (label, list) => list.map((c) => (c.type === 'heading' ? { ...c, label: `${label}: ${c.label.toLowerCase()}` } : c));
+  // (What it is made of shows only while it is had, and folded away.)
+  const section = (label, when, items) => ({ type: 'section', label, when, items });
   return [
     heading('Music'),
     { type: 'select', label: 'Instrument', title: 'The play clip plays it (and sing, singing)', options: [['none', 'None'], ['claudecaster', 'Claudecaster guitar'], ['claudegear', 'Claudegear bass'], ['claudewig', 'Claudewig drum kit']], get: () => is.now, set: (v) => { give(v); } },
     { type: 'select', label: 'Microphone', title: 'The sing clip sings into it', options: [['off', 'None'], ['none', 'In the hand'], ['straight', 'On a stand'], ['boom', 'On a boom stand']], get: () => micNow()?.info.stand ?? 'off', set: (v) => { sing(v === 'off' ? null : v); } },
-    ...under('Guitar', [...guitarControls(() => give('claudecaster'), () => made.claudecaster), strap('claudecaster')]),
-    ...under('Bass', [...bassControls(() => give('claudegear'), () => made.claudegear), strap('claudegear')]),
-    ...under('Microphone', [heading('Finish'), ...microphoneControls(() => micNow() ?? sing('none'), () => made.microphone)]),
-    ...under('Drums', drumControls(() => give('claudewig'), () => made.claudewig)),
+    section('Guitar options', () => is.now === 'claudecaster', [...guitarControls(() => give('claudecaster'), () => made.claudecaster), strap('claudecaster')]),
+    section('Bass options', () => is.now === 'claudegear', [...bassControls(() => give('claudegear'), () => made.claudegear), strap('claudegear')]),
+    section('Drum options', () => is.now === 'claudewig', drumControls(() => give('claudewig'), () => made.claudewig)),
+    section('Microphone options', () => Boolean(micNow()), microphoneControls(() => micNow() ?? sing('none'), () => made.microphone)),
   ];
 }

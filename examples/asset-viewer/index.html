@@ -49,6 +49,9 @@
       #colorrows .swatchrow.changed button { visibility: visible; }
       #itemuirows input[type=range] { flex: 1; min-width: 90px; } #itemuirows input[type=text], #itemuirows textarea { flex: 1; min-width: 0; }
       #itemuirows .line > label:first-child { min-width: 64px; } #itemuirows .heading { margin-top: 8px; color: var(--dim); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; } #itemuirows textarea { min-height: 84px; }
+      details.section { margin: 6px 0; border: 1px solid var(--line, #2a3244); border-radius: 6px; padding: 5px 8px; }
+      details.section > summary { cursor: pointer; }
+      details.section[open] > summary { margin-bottom: 6px; }
       kbd { background: #1d2230; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; }
       @media (max-width: 900px) { #app { grid-template-columns: 1fr; grid-template-rows: 200px 1fr 220px; } aside { border: 0; } aside.right { border-top: 1px solid var(--line); } }
     </style>

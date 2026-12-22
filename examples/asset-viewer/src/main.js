@@ -247,7 +247,8 @@ let uiTimer = null;
  * An item can hand over `ui`, a list of controls for itself: { type: 'buttons', items: [{ label, onClick }] },
  * { type: 'range', label, min, max, step, get, set }, { type: 'select', label, options, get, set },
  * { type: 'color' | 'text', label, get, set }, { type: 'check', label, get, set }, { type: 'textarea', label, apply, onApply }
- * and { type: 'heading', label }. Those with a `get` follow the item while it moves on its own; `disabled` grays a
+ * { type: 'heading', label } and { type: 'section', label, items, open, when }, which folds away (and is there only while `when()`
+ * holds, if it has one). Those with a `get` follow the item while it moves on its own; `disabled` grays a
  * control out (its `title` saying why).
  */
 function renderItemUi(specs) {
@@ -258,66 +259,74 @@ function renderItemUi(specs) {
   $('itemui').style.display = specs === null ? 'none' : '';
   if (!specs?.length) return;
   const syncs = [];
-  for (const sp of specs) {
-    if (sp.type === 'editor') {
-      sp.mount(rows, { el, focus(close, height) {
-        if (close && view.clip !== 'idle') {
-          $('clip').value = 'idle';
-          $('clip').dispatchEvent(new Event('change'));
-          poseNow();
-        }
-        const center = new GFX.Vector3(0, height * (close ? 0.936 : 0.51), 0);
-        frame(close ? 0.08 : 0.38, 0.05, { center, radius: height * (close ? 0.125 : 0.62) });
-      } });
-    } else if (sp.type === 'heading') {
-      rows.append(el('div', { className: 'heading' }, sp.label));
-    } else if (sp.type === 'readout') {
-      const out = el('output', {});
-      rows.append(el('div', { className: 'line' }, el('label', {}, sp.label), out));
-      syncs.push(() => { const v = sp.get(); if (v !== out.value) out.value = v; });
-    } else if (sp.type === 'buttons') {
-      rows.append(el('div', { className: 'line' }, ...sp.items.map((b) => el('button', { title: b.title ?? '', onclick: () => b.onClick() }, b.label))));
-    } else if (sp.type === 'textarea') {
-      const area = el('textarea', { placeholder: sp.placeholder ?? '' });
-      const status = el('div', { style: 'color:var(--dim)' });
-      area.value = sp.value ?? '';
-      rows.append(el('div', { className: 'group' }, el('label', { style: 'color:var(--dim)' }, sp.label), area, el('div', { className: 'line' }, el('button', { onclick: () => { status.textContent = sp.onApply(area.value) ?? ''; } }, sp.apply ?? 'Apply')), status));
-    } else {
-      let input;
-      const readout = el('span', { style: 'min-width:34px;text-align:right;color:var(--dim)' });
-      if (sp.type === 'range') {
-        input = el('input', { type: 'range', min: sp.min, max: sp.max, step: sp.step });
-        input.oninput = () => { sp.set(Number(input.value)); readout.textContent = Number(input.value).toFixed(2); };
-        syncs.push(() => { if (document.activeElement !== input || !sp.get) { if (sp.get) { input.value = sp.get(); readout.textContent = Number(input.value).toFixed(2); } } });
-      } else if (sp.type === 'select') {
-        input = el('select', {}, ...sp.options.map((o) => (Array.isArray(o) ? el('option', { value: o[0] }, o[1]) : el('option', { value: o }, o))));
-        input.onchange = () => {
-          sp.set(input.value);
-          if (sp.clip && view.built?.clips?.includes(sp.clip)) {
-            $('clip').value = sp.clip;
+  function renderControls(specs, rows) {
+    for (const sp of specs) {
+      if (sp.type === 'editor') {
+        sp.mount(rows, { el, focus(close, height) {
+          if (close && view.clip !== 'idle') {
+            $('clip').value = 'idle';
             $('clip').dispatchEvent(new Event('change'));
             poseNow();
           }
-        };
-        syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
-      } else if (sp.type === 'color') {
-        input = el('input', { type: 'color', style: 'padding:0;width:34px;height:22px' });
-        input.onchange = () => sp.set(input.value);
-        syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
-      } else if (sp.type === 'text') {
-        input = el('input', { type: 'text' });
-        input.onchange = () => sp.set(input.value);
-        syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
-      } else if (sp.type === 'check') {
-        input = el('input', { type: 'checkbox' });
-        input.onchange = () => sp.set(input.checked);
-        syncs.push(() => { if (sp.get) input.checked = !!sp.get(); });
+          const center = new GFX.Vector3(0, height * (close ? 0.936 : 0.51), 0);
+          frame(close ? 0.08 : 0.38, 0.05, { center, radius: height * (close ? 0.125 : 0.62) });
+        } });
+      } else if (sp.type === 'section') {
+        const inner = el('div', {}), box = el('details', { className: 'section', open: sp.open ?? false }, el('summary', {}, sp.label), inner);
+        renderControls(sp.items, inner);
+        rows.append(box);
+        if (sp.when) syncs.push(() => { box.hidden = !sp.when(); });
+      } else if (sp.type === 'heading') {
+        rows.append(el('div', { className: 'heading' }, sp.label));
+      } else if (sp.type === 'readout') {
+        const out = el('output', {});
+        rows.append(el('div', { className: 'line' }, el('label', {}, sp.label), out));
+        syncs.push(() => { const v = sp.get(); if (v !== out.value) out.value = v; });
+      } else if (sp.type === 'buttons') {
+        rows.append(el('div', { className: 'line' }, ...sp.items.map((b) => el('button', { title: b.title ?? '', onclick: () => b.onClick() }, b.label))));
+      } else if (sp.type === 'textarea') {
+        const area = el('textarea', { placeholder: sp.placeholder ?? '' });
+        const status = el('div', { style: 'color:var(--dim)' });
+        area.value = sp.value ?? '';
+        rows.append(el('div', { className: 'group' }, el('label', { style: 'color:var(--dim)' }, sp.label), area, el('div', { className: 'line' }, el('button', { onclick: () => { status.textContent = sp.onApply(area.value) ?? ''; } }, sp.apply ?? 'Apply')), status));
+      } else {
+        let input;
+        const readout = el('span', { style: 'min-width:34px;text-align:right;color:var(--dim)' });
+        if (sp.type === 'range') {
+          input = el('input', { type: 'range', min: sp.min, max: sp.max, step: sp.step });
+          input.oninput = () => { sp.set(Number(input.value)); readout.textContent = Number(input.value).toFixed(2); };
+          syncs.push(() => { if (document.activeElement !== input || !sp.get) { if (sp.get) { input.value = sp.get(); readout.textContent = Number(input.value).toFixed(2); } } });
+        } else if (sp.type === 'select') {
+          input = el('select', {}, ...sp.options.map((o) => (Array.isArray(o) ? el('option', { value: o[0] }, o[1]) : el('option', { value: o }, o))));
+          input.onchange = () => {
+            sp.set(input.value);
+            if (sp.clip && view.built?.clips?.includes(sp.clip)) {
+              $('clip').value = sp.clip;
+              $('clip').dispatchEvent(new Event('change'));
+              poseNow();
+            }
+          };
+          syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
+        } else if (sp.type === 'color') {
+          input = el('input', { type: 'color', style: 'padding:0;width:34px;height:22px' });
+          input.onchange = () => sp.set(input.value);
+          syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
+        } else if (sp.type === 'text') {
+          input = el('input', { type: 'text' });
+          input.onchange = () => sp.set(input.value);
+          syncs.push(() => { if (document.activeElement !== input && sp.get) input.value = sp.get(); });
+        } else if (sp.type === 'check') {
+          input = el('input', { type: 'checkbox' });
+          input.onchange = () => sp.set(input.checked);
+          syncs.push(() => { if (sp.get) input.checked = !!sp.get(); });
+        }
+        if (!input) continue;
+        if (sp.disabled) Object.assign(input, { disabled: true, title: sp.title ?? '' });
+        rows.append(el('div', { className: 'line', title: sp.title ?? '', style: sp.disabled ? 'opacity:0.5' : '' }, el('label', {}, sp.label), input, sp.type === 'range' ? readout : ''));
       }
-      if (!input) continue;
-      if (sp.disabled) Object.assign(input, { disabled: true, title: sp.title ?? '' });
-      rows.append(el('div', { className: 'line', title: sp.title ?? '', style: sp.disabled ? 'opacity:0.5' : '' }, el('label', {}, sp.label), input, sp.type === 'range' ? readout : ''));
     }
   }
+  renderControls(specs, rows);
   const sync = () => {
     for (const f of syncs) f();
     for (const cell of $('stats').querySelectorAll('[data-stat]')) {
