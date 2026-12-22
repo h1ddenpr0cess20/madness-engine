@@ -4,6 +4,7 @@ import { about, along, between, createLimbs, euler, ofEuler, part, square, times
 import { PUCK_DIMENSIONS } from '../../props/hockey.js';
 import { createRoom } from '../athlete/room.js';
 import { BODIES, FISTS, HOCKEY_PLAYS, STANCE, STROKES } from './plays.js';
+import { createCrease } from './crease.js';
 import { createStance } from './stance.js';
 
 /**
@@ -39,8 +40,9 @@ const AIMS = Object.freeze({ jaw: ['head', 0.03, 0.035, -0.004], cheek: ['head',
 /** Which way the knuckles go in: they stop this far short of it, in meters. */
 const SHORT = 0.012;
 
-export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
-  const limbs = createLimbs(k), { letter, id, pivot, hands, worldTurn, through, reach, curl, thumb } = limbs, { stand, skate, swing, fists, knuckles } = createStance(limbs, k, ground);
+/** `goalie`: which side he catches on (1 left, −1 right) if he is dressed as a goalie, else 0. */
+export function createStickHandling(GFX, { skeleton: k, body, ground, worn, goalie = () => 0 }) {
+  const limbs = createLimbs(k), { letter, id, pivot, hands, worldTurn, through, reach, curl, thumb } = limbs, stance = createStance(limbs, k, ground), { stand, skate, swing, fists, knuckles } = stance;
   const room = createRoom(limbs, k, THICK);
   limbs.keepOut(room);
   let stick = null, puck = null, how = 'ready', low = -1, frozen = null, shown = {}, onBlade = false, landed = null;
@@ -92,6 +94,12 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
 
   // ———————————————————————————————————————————————— the stick
 
+  // A goalie's stick is a goalie's to hold, whoever has it: in one hand, over the paddle.
+  const catches = () => goalie() || (stick?.kind === 'goalie stick' ? (stick.shoots === 'left' ? 1 : -1) : 0);
+  /** The same, of anyone: a skater in a crease has his stick in his low hand. */
+  const handed = () => catches() || (stick ? -low : 1);
+  const lowOf = (thing) => (goalie() || thing.kind === 'goalie stick' ? -(goalie() || (thing.shoots === 'left' ? 1 : -1)) : thing.shoots === 'left' ? 1 : -1);
+
   /** The stick as a key of STROKES says: { at: its butt, turn: its frame }. */
   function placed([aside, high, ahead, toeing, up, closed], m) {
     const { ice, length } = stick, k1 = size(), L = length * k1;
@@ -130,6 +138,7 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
     const farthest = -b + Math.sqrt(Math.max(0, b * b - dot(o, o) + most * most));
     return clamp(Math.min(down, farthest / s), 0.2, 0.7);
   }
+  const crease = createCrease(limbs, stance, k, ground, { room, palms, slants: SLANT, fisted, close, onStick, size });
   const chestward = (v, m) => turn(worldTurn(id('chest')), sided(v, m));
 
   /** Held by the chest, for a clip that is not hockey's. */
@@ -145,10 +154,51 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
     const H = id(`hand${letter(m)}`), R = worldTurn(H), { at } = palms[m], [axis, ahead] = fisted(m, EASY), way = turn(R, axis), side = turn(R, ahead);
     // (Its toe up.)
     const T = between([[0, 1, 0], [1, 0, 0], [0, 0, -1]], [way, side.map((v) => -v), cross(way, side.map((v) => -v))]);
-    return { at: add(through(H, at), turn(T, [0, stick.length * 0.62, 0]), -size()), turn: T };
+    return { at: add(through(H, at), turn(T, [0, catches() ? stick.hold : stick.length * 0.62, 0]), -size()), turn: T };
   }
 
   // ———————————————————————————————————————————————— the plays
+
+  /** A goalie's: what is his alone, or a skater's play with his own stick and glove. */
+  function keeping(play, t, side) {
+    const c = handed(), at = HOCKEY_PLAYS[play], toward = side ?? c, own = play === 'ready' ? 'crease' : play;
+    if (at?.kind !== 'goal' && play !== 'ready') {
+      let sway = 0;
+      if (play === 'skate') sway = skate(t); else stand(along(BODIES[play] ?? BODIES.ready, t), -c);
+      const place = crease.arms(c, how === 'carry' ? null : stick, sway);
+      return { place: how === 'carry' && stick ? carried(-c) : place, puck: place && puck ? { at: before(place), turn: FLAT } : null, held: true };
+    }
+    let place = crease.pose(own, t, c, how === 'carry' ? null : stick, side);
+    if (how === 'carry' && stick) place = carried(-c);
+    if (!puck) return { place, held: false };
+    /** What `where()` is at `when`, and him left as he is now. */
+    const later = (when, where) => {
+      const was = k.pose.map((p) => [p.rot.slice(), p.move.slice()]), now = place;
+      place = crease.pose(own, when, c, how === 'carry' ? null : stick, side);
+      const there = where();
+      place = now;
+      k.pose.forEach((p, i) => { p.rot.splice(0, 3, ...was[i][0]); p.move.splice(0, 3, ...was[i][1]); });
+      k.compute();
+      return there;
+    };
+    const lies = ground + PUCK_DIMENSIONS.thickness / 2 * size();
+    if (!at?.stops) {
+      if (!at?.covers) return { place, puck: place && how !== 'carry' ? { at: before(place), turn: FLAT } : null, held: true };
+      // It lies ahead of him till he is on it.
+      const under = later(at.covers, () => crease.spot('glove', c));
+      under[1] = lies;
+      return { place, puck: { at: under, turn: FLAT }, held: t >= at.covers };
+    }
+    const spot = () => (at.stops === 'blade' ? (stick && how !== 'carry' ? before(place) : [0, lies, 0.45 * s]) : crease.spot(at.stops, at.stops === 'glove' ? c : at.stops === 'blocker' ? -c : toward));
+    if (at.keeps && t >= at.receive) return { place, puck: { at: spot(), turn: crease.facing(c).turn }, held: true };
+    // (Where it is met is where that is then, not now.)
+    const met = later(at.receive, spot), dt = (t - at.receive) * at.seconds, [x, y, z] = dt < 0 ? at.velocity : at.rebound;
+    if (at.velocity[1] === 0) met[1] = lies;
+    const to = add(met, [dt < 0 ? x : x * toward * (at.stops === 'pad' ? 1 : c * toward), y - GRAVITY / 2 * dt, z], dt * size());
+    return { place, puck: { at: [to[0], Math.max(lies, to[1]), to[2]], turn: about([0, 1, 0], 14 * dt * c) }, held: false };
+  }
+  /** Where a puck lies before a goalie's blade, whichever way that is curved. */
+  const before = (place) => { const p = stick.ice.puck.slice(); if (dot(turn(place.turn, stick.ice.forehand), [0, 0, 1]) < 0) p[2] *= -1; const q = onStick(place, p); return [q[0], ground + PUCK_DIMENSIONS.thickness / 2 * size(), q[2]]; };
 
   /** Where the puck is when the stick is at `place` with it on the forehand. */
   const cradled = (place) => { const p = onStick(place, stick.ice.puck); return [p[0], ground + PUCK_DIMENSIONS.thickness / 2 * size(), p[2]]; };
@@ -176,15 +226,17 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
 
   /** What he does with his fists up, or his hands empty. */
   function fighting(play, m, t, foe) {
-    const { aim = 'jersey', grips: held, loop, reach: reaches = 0.95 } = HOCKEY_PLAYS[play], beat = Math.sin(t * Math.PI * 2), keys = along(FISTS[play], t);
-    if (loop && play !== 'down') {
+    const { aim = 'jersey', grips: held, loop, contact, reach: reaches = 0.95 } = HOCKEY_PLAYS[play], its = HOCKEY_PLAYS[play], beat = Math.sin(t * Math.PI * 2), keys = along(FISTS[play], t);
+    // (A goalie stands straighter to it: bent, their pads would be through each other.)
+    const straighter = goalie() && its.kind === 'fight' ? 0.055 : 0;
+    if (loop && !its.down && contact == null) {
       // Never still: up and down on his edges, his fists a little behind; and with a hold on him, hauling at it.
       const pull = play === 'clinch' ? 1 : 0.4;
-      stand(add(BODIES[play][0][1], [0.02 * beat, 0.012 * Math.cos(t * Math.PI * 4), 0.02 * pull * beat, 0.07 * beat, -0.05 * beat, 0.03 * beat, 0, ...new Array(13).fill(0)]), m);
+      stand(add(BODIES[play][0][1], [0.02 * beat, straighter + 0.012 * Math.cos(t * Math.PI * 4), 0.02 * pull * beat, 0.07 * beat, -0.05 * beat, 0.03 * beat, 0, ...new Array(13).fill(0)]), m);
       keys[1] += 0.015 * Math.cos(t * Math.PI * 4 - 0.8);
       keys[7] += 0.02 * Math.cos(t * Math.PI * 4 - 1.2);
       keys[8] += 0.025 * beat;
-    } else stand(along(BODIES[play], t), m);
+    } else stand(add(along(BODIES[play], t), [0, straighter, ...new Array(18).fill(0)]), m);
     const goes = (side) => {
       const to = aimAt(foe, side === -m && (held || play === 'grab') ? 'jersey' : aim, side, reaches), A = through(id(`clavicle${letter(side)}`), pivot(`arm${letter(side)}`));
       return add(to, unit(sub(to, A)), -SHORT * s);
@@ -208,6 +260,7 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
       grip(m, spot, way, chestward(POLES.low, m));
       return { place: { at: add(spot, turn(T, [0, stick.length * 0.4, 0]), -size()), turn: T }, held: false };
     }
+    if (catches() || at?.kind === 'goal') return keeping(play, t, side);
     let stroke = STROKES.ready[0][1];
     if (play === 'skate') {
       const sway = skate(t) * m;
@@ -266,13 +319,16 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
 
   /** The skeleton, posed by a clip, given the stick, or what he does on the ice (`play`, at `t`). `still`: he only stands. `blend`: how far he is from how he was when frozen. */
   function pose(play, t, { still = false, blend = 1, side = null, foe = null } = {}) {
-    landed = play && HOCKEY_PLAYS[play].hits ? { play, side } : null;
+    landed = play && (HOCKEY_PLAYS[play].hits || HOCKEY_PLAYS[play].stops) ? { play, side } : null;
     k.compute();
-    if (!stick && !play) { room.clear(); return; }
-    if (!play && !still) room.clear(how === 'carry' ? [1, -1] : []);
+    stance.widen(goalie() ? 0.075 : 0);
+    const c = catches();
+    if (goalie() && !play && !still) apart();
+    if (!stick && !play && !(c && still)) { room.clear(); return; }
+    if (!play && !still) room.clear(how === 'carry' || c ? [1, -1] : []);
     let now;
     if (play) now = playing(play, low, t, { side, foe });
-    else if (how === 'carry') now = { place: carried(low) };
+    else if (stick && (how === 'carry' || (c && !still))) now = { place: carried(low) };
     else if (still) now = playing('ready', low, t);
     else {
       const place = across(low);
@@ -287,11 +343,25 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
         for (let a = 0; a < 3; a++) p.move[a] = mix(frozen.moves[i][a], p.move[a], blend);
       });
       for (const key of ['place', 'puck']) if (frozen[key] && now[key]) now[key] = { at: lerp(frozen[key].at, now[key].at, blend), turn: part(frozen[key].turn, now[key].turn, blend) };
-      if (now.place && how === 'ready' && !HOCKEY_PLAYS[play]?.down) { k.compute(); const stroke = along(STROKES[play] ?? STROKES.ready, t); bothHands(now.place, low, play || still ? stroke[6] : ACROSS.low, clamp(stroke[7], 0, 1)); }
+      const alone = c || HOCKEY_PLAYS[play]?.kind === 'goal';
+      if (alone && now.place && how === 'ready' && (still || play) && !HOCKEY_PLAYS[play]?.down) { k.compute(); crease.grip(stick, now.place, -handed()); } else if (!alone && now.place && how === 'ready' && !HOCKEY_PLAYS[play]?.down) { k.compute(); const stroke = along(STROKES[play] ?? STROKES.ready, t); bothHands(now.place, low, play || still ? stroke[6] : ACROSS.low, clamp(stroke[7], 0, 1)); }
     }
     shown = now;
     if (stick) { stick.group.visible = Boolean(now.place); if (now.place) lay(stick, now.place); }
     if (puck) { puck.group.visible = Boolean(now.puck); if (now.puck) lay(puck, now.puck); }
+  }
+
+  /** Legs far enough apart, in a clip that is a hero's, for the pads to pass each other. */
+  function apart() {
+    for (const m of [1, -1]) {
+      const S = letter(m), foot = id(`foot${S}`), to = about([0, 0, 1], m * 0.13);
+      const was = worldTurn(foot);
+      limbs.setTurn(id(`thigh${S}`), times(to, worldTurn(id(`thigh${S}`))));
+      k.computeBone(id(`shin${S}`));
+      k.computeBone(foot);
+      limbs.setTurn(foot, was);
+      k.computeBone(id(`toes${S}`));
+    }
   }
 
   /** Lets go of `thing`: it is left, out of the scene, placed in the world where he had it. */
@@ -311,14 +381,20 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
   return {
     pose, room,
     /** What he wears has changed. */
-    refit() { room.fit(...worn()); },
+    refit() { room.fit(...worn()); if (stick) low = lowOf(stick); },
     get stick() { return stick; },
     get puck() { return puck; },
     get how() { return how; },
     /** What he hits with, where it is now: a point in the skeleton's frame, or null if he is not hitting anyone. */
     get strike() {
       if (!landed) return null;
-      const { play, side } = landed, { hits } = HOCKEY_PLAYS[play], fist = hits.includes('fist'), m = side ?? (fist ? -1 : low), own = hits === 'lead fist' ? -m : m, S = letter(own);
+      const { play, side } = landed, { hits, stops } = HOCKEY_PLAYS[play], c = handed();
+      if (stops) {
+        const at = stops === 'blade' ? (shown.place ? before(shown.place) : null) : crease.spot(stops, stops === 'glove' ? c : stops === 'blocker' ? -c : side ?? c);
+        if (at && stops === 'pad') at[1] = ground + PUCK_DIMENSIONS.thickness / 2 * size();
+        return at;
+      }
+      const fist = hits.includes('fist'), m = side ?? (fist ? -1 : low), own = hits === 'lead fist' ? -m : m, S = letter(own);
       if (fist) return through(id(`hand${S}`), knuckles[own]);
       if (hits === 'shoulder') return through(id(`arm${S}`), add(pivot(`arm${S}`), [own * 0.075, 0, 0], s));
       if (hits === 'hip') return through(id('hips'), add(pivot('hips'), [own * 0.19, -0.03, -0.06], s));
@@ -327,9 +403,11 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn }) {
     /** Whether the puck is on his blade, rather than on its way. */
     get controlled() { return onBlade; },
     /** Whether hand `S` is on the stick. */
-    uses: (S) => Boolean(stick) && (how === 'ready' || S === letter(low)),
+    uses: (S) => Boolean(stick) && ((how === 'ready' && !catches()) || S === letter(low)),
+    /** Which hands `thing` takes, held so. */
+    wants: (thing, as) => (as === 'ready' && !goalie() && thing.kind !== 'goalie stick' ? ['L', 'R'] : [letter(lowOf(thing))]),
     freeze() { frozen = { rots: k.pose.map((p) => p.rot.slice()), moves: k.pose.map((p) => p.move.slice()), place: shown.place, puck: shown.puck }; },
-    take(thing, as) { stick = thing; how = as; low = thing.shoots === 'left' ? 1 : -1; enter(thing); },
+    take(thing, as) { stick = thing; how = as; low = lowOf(thing); enter(thing); },
     give(thing) { puck = thing; enter(thing); },
     drop() { const thing = stick; stick = null; return leave(thing); },
     dropPuck() { const thing = puck; puck = null; onBlade = false; return leave(thing); },
@@ -342,5 +420,5 @@ function chinOf(k) {
   return [0, eye[1] - 0.115, Math.max(jaw[2], eye[2] + 0.012)];
 }
 
-export const isHockeyStick = (thing) => thing?.kind === 'hockey stick' && Boolean(thing.ice);
+export const isHockeyStick = (thing) => ['hockey stick', 'goalie stick'].includes(thing?.kind) && Boolean(thing.ice);
 export const isPuck = (thing) => thing?.kind === 'puck' && Boolean(thing.group);

@@ -16,6 +16,12 @@ const PAGES = {
     Hands: { gear: ['Gloves'], colors: ['Gloves', 'Palms'] },
     Legs: { gear: ['Pants', 'Socks', 'Sock tape', 'Skates', 'Steel'], colors: ['Pants', 'Socks', 'Skates', 'Holders', 'Laces'] },
   },
+  'hockey goalie': {
+    Head: { gear: ['Helmet', 'Mask cage', 'Mask paint', 'Throat guard', 'Decals'], colors: ['Mask', 'Mask paint', 'Cage'] },
+    Top: { gear: ['Jersey', 'Stripes', 'Collar', 'Crest', 'Letter', 'Pads'], colors: ['Jersey', 'Numbers', 'Trim', 'Stripe', 'Crest', 'Undershirt', 'Pads'] },
+    Hands: { gear: ['Gloves'], colors: ['Leg pads', 'Pad marks', 'Gloves', 'Palms'] },
+    Legs: { gear: ['Leg pads', 'Pants', 'Socks', 'Skates', 'Steel'], colors: ['Leg pads', 'Pad marks', 'Pants', 'Socks', 'Skates', 'Holders', 'Laces'] },
+  },
   'football referee': {
     Head: { gear: ['Cap'], colors: ['Cap'] },
     Top: { gear: ['Sleeves', 'Whistle'], colors: ['Shirt', 'Stripes', 'Numbers', 'Undershirt', 'Whistle'] },
@@ -28,13 +34,13 @@ const PAGES = {
   },
 };
 /** What of a team's colors its button shows. */
-const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
+const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'hockey goalie': ['Jersey', 'Trim', 'Leg pads'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
 const BODY = ['Height', 'Muscle', 'Mass', 'V taper', 'Waist', 'Hips'];
 const FACE = ['Face shape', 'Jaw', 'Chin', 'Cheekbones', 'Chin dimple', 'Brow slope', 'Brow height', 'Eye size', 'Eye spacing', 'Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile'];
 const IRIS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green' };
 
 export function editPlayer(player, root, { el, focus }, { teams, positions, sport = 'football' }) {
-  const referee = sport.endsWith('referee');
+  const referee = sport.endsWith('referee'), named = referee || sport.endsWith('goalie');
   const panel = el('div', { className: 'zenith' });
   const tabs = el('div', { className: 'zen-tabs' });
   const fields = el('div', { className: 'zen-fields' });
@@ -122,7 +128,7 @@ export function editPlayer(player, root, { el, focus }, { teams, positions, spor
       if (selected.size > 65536) throw new Error('Choose a player JSON design under 64 KB.');
       const data = JSON.parse(await selected.text());
       if (!panel.isConnected) return;
-      if (Object.keys(data.gear ?? {}).some((k) => !Object.hasOwn(player.gear, k))) throw new Error(`That design is not a ${sport}${referee ? '' : ' player'}'s.`);
+      if (Object.keys(data.gear ?? {}).some((k) => !Object.hasOwn(player.gear, k))) throw new Error(`That design is not a ${sport}${named ? '' : ' player'}'s.`);
       if (data.figure !== player.figure) throw new Error('That design is for the other figure.');
       player.customize(data);
       render();
@@ -131,7 +137,7 @@ export function editPlayer(player, root, { el, focus }, { teams, positions, spor
   };
   function save() {
     const href = URL.createObjectURL(new Blob([JSON.stringify(player.design, null, 2)], { type: 'application/json' }));
-    el('a', { href, download: `${referee ? sport.replace(' ', '-') : `${sport}-player`}-${player.number}.json` }).click();
+    el('a', { href, download: `${named ? sport.replace(' ', '-') : `${sport}-player`}-${player.number}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
   panel.append(tabs, fields, el('div', { className: 'zen-actions' }, button('Save design', save), button('Load design', () => file.click()), button('Reset', () => { player.reset(); render(); })), file, status);

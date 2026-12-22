@@ -14,29 +14,46 @@ const FEET = STANCE.slice(7, 17), HEAD = STANCE.slice(17);
 export function createStance(limbs, k, ground) {
   const { letter, id, pivot, hands, worldTurn, through, limb, reach, fist, outOf } = limbs, s = pivot('armL')[1] / 1.524;
 
-  function feet(own) {
+  // What of a leg would be in the ice first, at rest: the pad's corners, over the ankle and at its top; its foot, and the steel.
+  const corners = Object.fromEntries([1, -1].map((m) => { const S = letter(m), a = pivot(`foot${S}`), b = pivot(`shin${S}`); return [m, [...[[a, 0.2, 0.07], [b, 0.21, 0.12]].flatMap(([p, up, ahead]) => [-0.1, 0.165].flatMap((out) => [0, 0.06].map((c) => [p[0] + m * out * s, p[1] + up * s, p[2] + (ahead + c) * s]))).map((p) => [b, p]), ...[[0.15, 0.04, 0.17], [-0.09, 0.04, 0.17], [0, 0, -0.06], [0, 0, 0.16]].map(([out, up, ahead]) => [a, [a[0] + m * out * s, ground + up * s, a[2] + ahead * s]])].map(([bone, p]) => [bone === a ? `foot${S}` : `shin${S}`, p])]; }));
+  /** How far into the ice a goalie's leg is. */
+  const sunk = (m) => Math.max(...corners[m].map(([bone, p]) => ground - through(id(bone), p)[1]));
+  /** How much wider than a skater he stands: a goalie's pads need the room. */
+  let wider = 0;
+  function feet(own, lying = 0) {
     for (const side of [1, -1]) {
       const S = letter(side), [apart, high, on, out, down] = own[side];
       // (Sat or lying, his knees are up; on one of them, it is down.)
-      const pole = turn(about([0, 1, 0], side * out * 0.75), [side * 0.16, 0, 1]);
-      limb([`thigh${S}`, `shin${S}`, `foot${S}`], add(pivot(`foot${S}`), [apart * side * s, high * s, on * s]), pole, times(about([0, 1, 0], side * out), about([1, 0, 0], down)), [0, 0, 1]);
+      const pole = turn(about([0, 1, 0], side * out * 0.75), [side * 0.16, 2.5 * lying, 1]);
+      const to = add(pivot(`foot${S}`), [(apart + wider) * side * s, high * s, on * s]);
+      // (With pads on, the foot is as high as keeps them out of the ice.)
+      for (let n = 0, deep = 1; n < 5 && deep > 0.002; n++) {
+        limb([`thigh${S}`, `shin${S}`, `foot${S}`], to, pole, times(about([0, 1, 0], side * out), about([1, 0, 0], wider && down > 0 ? down * 0.35 : down)), [0, 0, 1]);
+        deep = wider ? sunk(side) : 0;
+        to[1] += deep > 0.002 ? deep * 1.3 : 0;
+      }
       k.pose[id(`toes${S}`)].rot.fill(0);
     }
     k.compute();
   }
 
-  /** Sets him as a key of BODIES (plays.js) says, done from the side `m`. */
-  function stand([aside, up, ahead, yaw, twist, lean, tilt, ...more], m) {
+  /** Sets his trunk: the hips' [aside, up, ahead, yaw], the chest's twist on them, the lean and the tilt; how far he is tipped over whole, and the head's nod and look aside. */
+  function trunk([aside, up, ahead, yaw, twist, lean, tilt], [over, nod, look], m) {
     // Nothing is left of the clip he stood in.
     for (const name of ['hips', 'spine', 'chest', 'neck', 'head', 'clavicleL', 'clavicleR']) { const p = k.pose[id(name)]; p.rot.fill(0); p.move.fill(0); }
-    const [over, nod, look] = more.slice(10), back = (yaw + twist) * m;
+    const back = (yaw + twist) * m;
     k.move('hips', aside * m * s, up * s, ahead * s).turn('hips', lean * 0.55 + over, yaw * m, -tilt * m * 0.4);
     k.turn('spine', lean * 0.2, twist * m * 0.45, -tilt * m * 0.3).turn('chest', lean * 0.25, twist * m * 0.55, -tilt * m * 0.3);
     // He looks up the ice.
     const level = -lean * smooth(1.2, 0.6, Math.abs(over)), way = clamp(back, -1.3, 1.3);
     k.turn('neck', level * 0.35 + nod * 0.4, -way * 0.42 + look * m * 0.4, 0).turn('head', level * 0.42 + nod * 0.6, -way * 0.42 + look * m * 0.6, 0);
     k.compute();
-    feet({ [-m]: more.slice(0, 5), [m]: more.slice(5, 10) });
+  }
+  /** Sets him as a key of BODIES (plays.js) says, done from the side `m`. */
+  function stand(key, m) {
+    const more = key.slice(7);
+    trunk(key, more.slice(10), m);
+    feet({ [-m]: more.slice(0, 5), [m]: more.slice(5, 10) }, smooth(-0.3, -1, more[10]));
   }
 
   /** Skating, `t` of the way through a stride off each foot. Returns how far he is over to his left. */
@@ -80,5 +97,5 @@ export function createStance(limbs, k, ground) {
       fist(side);
     }
   }
-  return { stand, skate, swing, hand, fists, knuckles };
+  return { sunk, widen(by) { wider = by; }, trunk, stand, skate, swing, hand, fists, knuckles };
 }

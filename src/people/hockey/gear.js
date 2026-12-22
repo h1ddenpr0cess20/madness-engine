@@ -11,6 +11,7 @@ import { band, blown, both, clamp, cut, even, flip, grid, join, lining, melt, ne
 
 /** What can be chosen of the gear, its default first. */
 export const GEAR = Object.freeze({
+  Kit: ['Skater', 'Goalie'],
   Helmet: ['Gloss', 'Matte', 'Metallic', 'Chrome', 'None'],
   Face: ['Visor', 'Cage', 'Full shield', 'None'],
   'Visor tint': ['Clear', 'Smoke', 'Gold', 'Ice'],
@@ -260,6 +261,13 @@ const PADS = Object.freeze({
   Standard: { up: 0.018, out: 0.02, chest: 0.018, r: 0.069 },
   Heavy: { up: 0.027, out: 0.034, chest: 0.026, r: 0.074 },
 });
+/** A goalie's: a chest and arm protector, thick all down the front. */
+const CHEST = Object.freeze({
+  None: null,
+  Light: { up: 0.018, out: 0.024, chest: 0.034, r: 0.074 },
+  Standard: { up: 0.022, out: 0.032, chest: 0.044, r: 0.079 },
+  Heavy: { up: 0.028, out: 0.042, chest: 0.054, r: 0.084 },
+});
 const shareSleeve = 0.066;
 
 /** How far below the hips' joint the jersey hangs, and the pants' waist is above it. */
@@ -354,8 +362,8 @@ export function sweater(body, { pads: P = null, sleeve = body.reach - shareSleev
   return { whole, sleeves, field, hole, drop, up: (x, y, z) => wrist - far(x, y, z), straight, trunk };
 }
 
-function jersey(body, { gear, number, nameplate }) {
-  const { joints: J, size: s, hang } = body, P = PADS[gear.Pads], A = J.arm;
+export function jersey(body, { gear, number, nameplate }) {
+  const { joints: J, size: s, hang } = body, P = (gear.Kit === 'Goalie' ? CHEST : PADS)[gear.Pads], A = J.arm;
   if (gear.Jersey === 'None') return P ? [...barePads(body, P), ...elbowPads(body)] : [];
   const { whole, sleeves, field, hole, drop, up, straight } = sweater(body, { pads: P });
   const items = [], weave = gear.Jersey === 'Practice' ? 'mesh' : 'jersey', style = gear.Stripes;
@@ -428,7 +436,7 @@ const shirt = (body, { gear }) => undershirt(body, gear.Jersey === 'None' ? null
 
 // ———————————————————————————————————————————————— the hands
 
-function gloves(body, { gear }) {
+export function gloves(body, { gear }) {
   const { size: s, arms: skin, bareArms, joints: J, reach, skeleton } = body, items = [];
   const put = (name, piece, color, finish) => { if (piece.idx.length) items.push({ name, piece, color, finish }); };
   const far = (x, y, z) => armAlong(body, x, y, z), cuff = reach - 0.03 * s, gloved = gear.Gloves !== 'None';
@@ -500,7 +508,7 @@ function gloves(body, { gear }) {
 }
 
 /** The right-hand side's copy of a piece made for the left, on the bones there. */
-function other({ skeleton, bones }, p) {
+export function other({ skeleton, bones }, p) {
   const out = mirrored(p);
   const across = Array.from({ length: bones }, (_, b) => { const n = skeleton.names[b], to = n.endsWith('L') ? `${n.slice(0, -1)}R` : n; return skeleton.index.get(to); });
   return { ...out, w: p.w.map((w) => { const v = new Float32Array(bones); w.forEach((k, b) => { if (k) v[across[b]] += k; }); return v; }) };
@@ -527,17 +535,17 @@ export function legOf(body) {
 }
 
 /** Padded, to just over the knee: a girdle about the hips, and a stiff wide leg over each thigh. */
-function pants(body, { gear }) {
+export function pants(body, { gear }) {
   const { joints: J, size: s, hang, bones, skeleton } = body, leg = legOf(body), items = [];
-  const knee = J.shin[1], hem = knee + 0.032 * s, top = J.hips[1] + 0.075 * s, crotch = J.thigh[1] - 0.085 * s;
+  const knee = J.shin[1], hem = knee + 0.032 * s, top = J.hips[1] + 0.075 * s, crotch = J.thigh[1] - 0.085 * s, bulk = gear.Kit === 'Goalie' ? 0.014 : 0;
   const field = (x, y, z) => {
-    const ax = Math.abs(x), q = leg(y), e = mix(0.041, 0.027, smooth(hem, crotch, y)) * s;
+    const ax = Math.abs(x), q = leg(y), e = (mix(0.041, 0.027, smooth(hem, crotch, y)) + bulk) * s;
     // The plates in it: over the front of the thigh, down the outside, over the hip and the tail.
     const front = smooth(0.0, 0.05 * s, z - q.z), out = smooth(0.0, 0.05 * s, ax - q.x), high = smooth(hem + 0.02 * s, hem + 0.05 * s, y) * smooth(crotch + 0.06 * s, crotch, y);
     const plate = 0.008 * s * high * Math.max(front * smooth(0.062, 0.05, Math.abs(ax - q.x)), out * smooth(0.055, 0.045, Math.abs(z - q.z)));
     const seam = 0.003 * s * smooth(0.017 * s, 0, Math.abs(y - hem - 0.11 * s)) * front;
     const limb = both(oval(ax - q.x - 0.006 * s, z - q.z, q.rx + e, q.rz + e, 2.3), 0.0035 * s + 0.012 * s * smooth(crotch, crotch - 0.05 * s, y) - ax, 0.008 * s) - plate + seam;
-    const r = body.torso(Math.max(y, J.hips[1] - 0.02)), g = 0.016 * s + 0.005 * s * smooth(J.hips[1] + 0.04 * s, J.hips[1] - 0.03 * s, y);
+    const r = body.torso(Math.max(y, J.hips[1] - 0.02)), g = (0.016 + bulk * 0.6) * s + 0.005 * s * smooth(J.hips[1] + 0.04 * s, J.hips[1] - 0.03 * s, y);
     const girdle = both(oval(x, z - (r.front + r.back) / 2, r.w + g, (r.front - r.back) / 2 + g, 2.4), crotch + 0.012 * s - y, 0.03 * s);
     const wrinkle = 0.0035 * noise(x * 24, y * 20, z * 24) + 0.004 * noise(x * 12, y * 30 + 4, z * 12) * smooth(0.09 * s, 0, Math.abs(y - crotch - 0.02 * s));
     return melt(both(limb, y - J.thigh[1] - 0.04 * s, 0.05 * s), girdle, 0.035 * s) - wrinkle;
@@ -551,6 +559,8 @@ function pants(body, { gear }) {
     v[thigh] += v[shin] + v[across] * low;
     v[shin] = 0;
     v[across] *= 1 - low;
+    // (Wide enough to be by his hands, it is still none of theirs.)
+    for (const b of body.sets.arm) v[b] = 0;
     for (let b = 0; b < bones; b++) v[b] *= b === thigh ? 1 : 1 - low;
     let sum = 0;
     for (let b = 0; b < bones; b++) if (b !== thigh) sum += v[b];

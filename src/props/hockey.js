@@ -19,6 +19,10 @@ const RAD = Math.PI / 180;
 export const HOCKEY_STICK_DIMENSIONS = Object.freeze({
   length: 1.5, shaftWidth: 0.0295, shaftDepth: 0.0195, bladeLength: 0.315, bladeHeight: 0.074, bladeThickness: 0.0095, lie: 45, mass: 0.42, unit: 'm',
 });
+/** A goalie's: the shaft widens into a paddle `paddleLength` up from the heel, and he takes it just above that. */
+export const GOALIE_STICK_DIMENSIONS = Object.freeze({
+  length: 1.36, shaftWidth: 0.031, shaftDepth: 0.021, bladeLength: 0.37, bladeHeight: 0.092, bladeThickness: 0.0125, lie: 62, paddleLength: 0.61, paddleWidth: 0.09, mass: 0.68, unit: 'm',
+});
 /** What the length may be, in meters. */
 export const HOCKEY_STICK_LENGTHS = Object.freeze({ min: 1.1, max: 1.65 });
 /** A regulation puck: 3 in across, 1 in thick, 6 oz. */
@@ -97,7 +101,7 @@ function canvas(GFX, c) {
 }
 
 /** The shaft's paint, round it across and along it up (its top toward the blade): a fade to the accent low down, bars, the name on both broad faces. */
-function shaftArt(GFX, { shaft, accent, letters }, name) {
+function shaftArt(GFX, { shaft, accent, letters }, name, goalie = false) {
   const w = 256, h = 2048, c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -111,7 +115,7 @@ function shaftArt(GFX, { shaft, accent, letters }, name) {
   g.fillStyle = fade;
   g.fillRect(0, 0, w, h * 0.42);
   g.fillStyle = shaft;
-  for (let k = 0; k < 7; k++) {
+  for (let k = 0; k < (goalie ? 3 : 7); k++) {
     const y = h * (0.1 + 0.032 * k), t = h * (0.003 + 0.0021 * k);
     g.beginPath();
     for (const x of [0, w / 2]) { g.moveTo(x, y + 40); g.lineTo(x + w / 2, y - 40); g.lineTo(x + w / 2, y - 40 + t); g.lineTo(x, y + 40 + t); g.closePath(); }
@@ -121,7 +125,7 @@ function shaftArt(GFX, { shaft, accent, letters }, name) {
     const text = lettering(860, 74, name.toUpperCase(), { fill: letters, weight: 0.17 });
     for (const [x, turn] of [[w * 0.25, 1], [w * 0.75, -1]]) {
       g.save();
-      g.translate(x, h * 0.53);
+      g.translate(x, h * (goalie ? 0.27 : 0.53));
       g.rotate(turn * Math.PI / 2);
       g.drawImage(text, -430, -37);
       g.restore();
@@ -147,6 +151,9 @@ function tapeBump(GFX) {
   return map;
 }
 
+/** A goalie's stick, as createHockeyStick: `shoots` 'left' (its default) suits one who catches with his left, and has the stick in his right. */
+export const createGoalieStick = (GFX, options = {}) => createStick(GFX, { shoots: 'left', length: GOALIE_STICK_DIMENSIONS.length, tape: 'full', ...options }, GOALIE_STICK_DIMENSIONS);
+
 /**
  * @param {object} GFX The engine's graphics API.
  * @param {object} [options]
@@ -158,9 +165,11 @@ function tapeBump(GFX) {
  * @param {object} [options.colors] `{ shaft, accent, letters, blade, tape, grip }`, six-digit hex colors.
  * @param {string|false} [options.label] The name down the shaft (default 'Madness'); false for none.
  */
-export function createHockeyStick(GFX, options = {}) {
+export const createHockeyStick = (GFX, options = {}) => createStick(GFX, options, HOCKEY_STICK_DIMENSIONS);
+
+function createStick(GFX, options, D) {
   if (!GFX?.Group || !GFX?.MeshPhysicalMaterial) throw new TypeError('createHockeyStick requires the Madness Engine GFX module');
-  const D = HOCKEY_STICK_DIMENSIONS, palettes = Object.keys(HOCKEY_STICK_PALETTES);
+  const goalie = Boolean(D.paddleLength), kind = goalie ? 'goalie stick' : 'hockey stick', palettes = Object.keys(HOCKEY_STICK_PALETTES);
   const given = (next, base) => { const out = { ...base }; for (const [k, v] of Object.entries(next)) { if (!Object.hasOwn(base, k)) throw new RangeError(`hockey: no stick color ${k}`); out[k] = hex(v, k); } return out; };
   let colors = given(options.colors ?? {}, HOCKEY_STICK_PALETTES[oneOf(options.palette ?? 'carbon', palettes, 'stick palette')]);
   const fits = (v) => { if (!(v >= HOCKEY_STICK_LENGTHS.min && v <= HOCKEY_STICK_LENGTHS.max)) throw new RangeError(`hockey: a stick is ${HOCKEY_STICK_LENGTHS.min} to ${HOCKEY_STICK_LENGTHS.max} m long`); return v; };
@@ -170,7 +179,7 @@ export function createHockeyStick(GFX, options = {}) {
   let label = said(options.label ?? 'Madness');
 
   const group = new GFX.Group();
-  group.name = 'hockey stick';
+  group.name = kind;
   const material = (name, look) => new GFX.MeshPhysicalMaterial({ name, metalness: 0, ...look });
   const weave = tapeBump(GFX);
   const shaftMaterial = material('stick shaft', { roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.18 }), bladeMaterial = material('stick blade', { roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.3 });
@@ -185,13 +194,15 @@ export function createHockeyStick(GFX, options = {}) {
     // Its face opens toward the toe.
     const z = bend + t - forehand() * v * 0.14 * u;
     // (Its heel leans back up the shaft.)
-    const a = s - v * smooth(0.09, 0.0, s);
+    const a = s - (goalie ? 0 : v * smooth(0.09, 0.0, s));
     return [toe[0] * a + up[0] * v, length + toe[1] * a + up[1] * v, z];
   };
+  /** Where a goalie's blade starts, behind the paddle. */
+  const HEEL = -0.05;
   /** The blade's section at `s`: from how high to how high, and how thick. */
   const section = (s) => {
-    const L = D.bladeLength, end = Math.sqrt(Math.max(0, 1 - clamp((s - L + 0.046) / 0.046, 0, 1) ** 2)), start = Math.sqrt(Math.max(0, 1 - clamp((0.012 - s) / 0.03, 0, 1) ** 2));
-    const tall = D.bladeHeight * mix(0.74, 1, smooth(0.03, 0.17, s)), sole = 0.0025 * ((s / L - 0.42) / 0.58) ** 2;
+    const L = D.bladeLength, end = Math.sqrt(Math.max(0, 1 - clamp((s - L + 0.046) / 0.046, 0, 1) ** 2)), start = Math.sqrt(Math.max(0, 1 - clamp(((goalie ? HEEL + 0.034 : 0.012) - s) / (goalie ? 0.034 : 0.03), 0, 1) ** 2));
+    const tall = D.bladeHeight * mix(goalie ? 0.95 : 0.74, 1, smooth(0.03, 0.17, s)), sole = 0.0025 * ((s / L - 0.42) / 0.58) ** 2;
     const lo = mix(0.036, sole, end) + (1 - start) * 0.022, hi = mix(0.045, tall, end);
     return { lo, hi, thick: D.bladeThickness * mix(1.15, 0.62, smooth(0, L, s)) };
   };
@@ -206,9 +217,10 @@ export function createHockeyStick(GFX, options = {}) {
   function shaftRings(from, to, grow, rows) {
     const rings = [];
     for (let i = 0; i <= rows; i++) {
-      const y = mix(from, to, i / rows), k = smooth(length - 0.16, length - 0.02, y), extra = typeof grow === 'function' ? grow(y) : grow;
+      const y = mix(from, to, i / rows), k = smooth(length - (goalie ? 0.08 : 0.16), length - 0.02, y), extra = typeof grow === 'function' ? grow(y) : grow;
       // It narrows into the blade's heel, and goes over to its line.
-      const w = mix(D.shaftWidth, 0.027, k) + 2 * extra, d = mix(D.shaftDepth, 0.0115, k) + 2 * extra;
+      const paddle = goalie ? smooth(length - D.paddleLength - 0.02, length - D.paddleLength + 0.03, y) : 0;
+      const w = mix(mix(D.shaftWidth, D.paddleWidth ?? 0, paddle), goalie ? D.paddleWidth * 0.9 : 0.027, k) + 2 * extra, d = mix(D.shaftDepth, 0.0115, k) + 2 * extra;
       rings.push(outline(d, w, 0.0052 + extra, 4).map(([t, v]) => [v, y, t]));
     }
     return rings;
@@ -226,11 +238,11 @@ export function createHockeyStick(GFX, options = {}) {
     for (const mesh of Object.values(meshes)) { group.remove(mesh); mesh.geometry.dispose(); }
     meshes = {};
     // (Its paint goes round from the middle of a narrow side, so each broad face is one half of the picture.)
-    const rings = shaftRings(0.004, length - 0.03, 0, 60), n = rings[0].length, round = [];
+    const rings = shaftRings(0.004, length - (goalie ? 0.05 : 0.03), 0, 60), n = rings[0].length, round = [];
     rings[0].reduce((s, p, k) => { round[k] = s; const q = rings[0][(k + 1) % n]; return (round[k + 1] = s + Math.hypot(p[0] - q[0], p[2] - q[2])); }, 0);
     const start = round[Math.round(n * 0.125)];
     put('shaft', loft(GFX, rings, (r, k) => [(round[k] - start) / round[n], r / 60]), shaftMaterial);
-    put('blade', loft(GFX, bladeRings(-0.0175, D.bladeLength - 0.0008, 0, 64)), bladeMaterial);
+    put('blade', loft(GFX, bladeRings(goalie ? HEEL + 0.0004 : -0.0175, D.bladeLength - 0.0008, 0, 64)), bladeMaterial);
     if (tape !== 'none') {
       const from = tape === 'full' ? 0.03 : 0.17, turns = (D.bladeLength - from) / 0.021;
       put('blade tape', loft(GFX, bladeRings(from, D.bladeLength - 0.0006, 0.0011, 48), (r, k) => [k / 16 * 6, r / 48 * turns]), tapeMaterial);
@@ -241,7 +253,7 @@ export function createHockeyStick(GFX, options = {}) {
   }
   function paint() {
     shaftMaterial.map?.dispose();
-    shaftMaterial.map = typeof document === 'undefined' ? null : shaftArt(GFX, colors, label);
+    shaftMaterial.map = typeof document === 'undefined' ? null : shaftArt(GFX, colors, label, goalie);
     shaftMaterial.color.set(shaftMaterial.map ? '#ffffff' : colors.shaft);
     shaftMaterial.needsUpdate = true;
     bladeMaterial.color.set(colors.blade);
@@ -253,7 +265,7 @@ export function createHockeyStick(GFX, options = {}) {
 
   const redo = (change) => { change(); build(); return api; };
   const api = {
-    group, kind: 'hockey stick',
+    group, kind,
     get shoots() { return shoots; },
     get length() { return length; },
     get curve() { return curve; },
@@ -262,8 +274,10 @@ export function createHockeyStick(GFX, options = {}) {
     get colors() { return { ...colors }; },
     get meshes() { return Object.values(meshes); },
     /** Where the shaft may be taken, up it from the butt. */
-    get gripBounds() { return { bottom: 0.03, top: 0.62 }; },
+    get gripBounds() { return { bottom: 0.03, top: goalie ? length - D.paddleLength - 0.02 : 0.62 }; },
     secondGrip: 0.42,
+    /** How far up it from the butt a goalie takes it: over the paddle. A skater's has none, so he would by its middle. */
+    get hold() { return length - (goalie ? D.paddleLength + 0.045 : 0.66); },
     get handling() { return handlingOf({ hands: HANDS.TWO, reach: reachOf({ overallLength: length, gripLength: 0.6 }) }); },
     get dimensions() { return Object.freeze({ ...D, length }); },
     /**

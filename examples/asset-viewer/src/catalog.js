@@ -1097,36 +1097,60 @@ function footballPlayerItem(figure) {
   }, [['football', 'Football']]);
 }
 
+/** Has `hero` drop his gloves and his stick when a fight starts, and take back what he dropped, the stick by `hold(stick)`, when it is over. */
+function bareHanded(hero, plays, hold) {
+  let dropped = null;
+  return ({ clip }) => {
+    const fights = plays[clip]?.kind === 'fight';
+    if (fights && !dropped && hero.gear.Gloves !== 'None') dropped = { stick: hero.dropGloves() };
+    else if (dropped && !fights && plays[clip]?.kind !== 'hurt') {
+      const { stick } = dropped;
+      dropped = null;
+      hero.pullGloves();
+      if (stick) hold(stick);
+    }
+  };
+}
+
+/** Somebody for a hockey player to check and to fight, built by `make` when he is asked for: his menu, and `answer(state)`, what he makes of what `hero` does. */
+function rivalOf(hero, plays, make) {
+  let other = 'none', foe = null, coming = null;
+  return {
+    menu: { type: 'select', label: 'Checks and fights', options: [['none', 'Nobody'], ['foe', 'An opponent'], ['turtle', 'One who turtles']], get: () => other, async set(value) {
+      other = value;
+      if (value === 'none') { foe?.group.removeFromParent(); return; }
+      coming ??= make();
+      foe = await coming;
+      if (other === 'none') return;
+      foe.group.rotation.y = Math.PI;
+      hero.group.add(foe.group);
+    } },
+    /** He stands where the play has him, and takes what he is given. */
+    answer(state) {
+      const play = plays[state.clip], up = foe && foe.group.parent && play && ['check', 'fight'].includes(play.kind);
+      if (foe) foe.group.visible = Boolean(up);
+      if (!up) return {};
+      const fight = play.kind === 'fight', t = state.t ?? 0, down = state.clip === 'takedown', turtles = fight && other === 'turtle';
+      const struck = play.contact != null && (play.aim !== 'jersey' || down) && t > play.contact, after = struck ? (t - play.contact) * play.seconds : 0, hurt = down ? 'fall' : fight ? 'rocked' : 'checked';
+      foe.group.position.z = (turtles ? 1.25 : play.reach + (down ? 0.5 * Math.min(1, after / 0.7) : 0)) / hero.group.scale.z;
+      if (turtles) foe.pose({ clip: 'turtle', time: state.time ?? 0 });
+      else foe.pose(struck ? { clip: hurt, t: Math.min(1, after / plays[hurt].seconds) } : { clip: fight ? 'squareoff' : 'glide', time: state.time ?? 0 });
+      return { foe };
+    },
+    dispose() { foe?.dispose(); },
+  };
+}
+
 /** The ice hockey player: his gear, a stick and a puck, and somebody to check and to fight. */
 function hockeyPlayerItem() {
   return figureItem({ id: 'people/hockey-player', group: 'people', name: 'Hockey player', source: 'people/hockey' }, async () => {
     const [{ createHockeyPlayer, HOCKEY_PLAYS: plays, HOCKEY_POSITIONS: positions, HOCKEY_TEAMS: teams }, { createHockeyStick, createPuck, HOCKEY_STICK_PALETTES }] = await Promise.all([import('../../../src/people/hockey.js'), import('../../../src/props/hockey.js')]);
     const hero = await createHockeyPlayer(GFX);
     const stick = createHockeyStick(GFX, { length: hero.stickLength }), puck = createPuck(GFX);
-    const set = { how: 'ready', side: 'auto', other: 'none', palette: 'carbon' };
-    let foe = null, coming = null;
+    const set = { how: 'ready', side: 'auto', palette: 'carbon' };
     hero.hold(stick);
     hero.control(puck);
-    async function bring(value) {
-      set.other = value;
-      if (value === 'none') { foe?.group.removeFromParent(); return; }
-      coming ??= createHockeyPlayer(GFX, { team: 'Polars', number: 4, gear: { Gloves: 'None', Face: 'None' } });
-      foe = await coming;
-      if (set.other !== value) return;
-      foe.group.rotation.y = Math.PI;
-      hero.group.add(foe.group);
-    }
-    /** The other stands where the play has him, and takes what he is given. */
-    function answer(state) {
-      const play = plays[state.clip], up = foe && foe.group.parent && play && ['check', 'fight'].includes(play.kind);
-      if (foe) foe.group.visible = Boolean(up);
-      if (!up) return {};
-      foe.group.position.z = play.reach / hero.group.scale.z;
-      const t = state.t ?? 0, struck = play.contact != null && play.aim !== 'jersey' && t > play.contact, after = struck ? (t - play.contact) * play.seconds : 0;
-      const hurt = play.kind === 'fight' ? 'rocked' : 'checked';
-      foe.pose(struck ? { clip: hurt, t: Math.min(1, after / plays[hurt].seconds) } : { clip: play.kind === 'fight' ? 'squareoff' : 'glide', time: state.time ?? 0 });
-      return { foe };
-    }
+    const rival = rivalOf(hero, plays, () => createHockeyPlayer(GFX, { team: 'Polars', number: 4, gear: { Gloves: 'None', Face: 'None' } }));
     const motion = [
       heading('Hockey'),
       { type: 'select', label: 'Stick', options: [['ready', 'In both hands'], ['carry', 'Carried'], ['none', 'Put down']], get: () => (hero.stick ? set.how : 'none'), set(how) {
@@ -1139,10 +1163,40 @@ function hockeyPlayerItem() {
       { type: 'select', label: 'Puck', options: [['on', 'On his blade'], ['off', 'None']], get: () => (hero.puck ? 'on' : 'off'), set: (v) => (v === 'on' ? hero.control(puck) : hero.losePuck()) },
       { type: 'select', label: 'Gloves', options: [['on', 'On'], ['off', 'Dropped']], get: () => (hero.gear.Gloves === 'None' ? 'off' : 'on'), set: (v) => (v === 'on' ? hero.pullGloves() : hero.dropGloves()) },
       { type: 'select', label: 'Hits from', options: [['auto', 'His own side'], ['left', 'Left'], ['right', 'Right']], get: () => set.side, set: (v) => { set.side = v; } },
-      { type: 'select', label: 'Checks and fights', options: [['none', 'Nobody'], ['foe', 'An opponent']], get: () => set.other, set: bring },
+      rival.menu,
     ];
-    const drive = (state) => ({ ...state, ...(set.side === 'auto' ? {} : { side: set.side }), ...answer(state) });
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams, positions, sport: 'hockey' }), motion, drive, tidy() { stick.dispose(); puck.dispose(); foe?.dispose(); } };
+    const bare = bareHanded(hero, plays, (thing) => hero.hold(thing, { how: set.how }));
+    const drive = (state) => { bare(state); return { ...state, ...(set.side === 'auto' ? {} : { side: set.side }), ...rival.answer(state) }; };
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams, positions: Object.fromEntries(Object.entries(positions).filter(([name]) => name !== 'Goalie')), sport: 'hockey' }), motion, drive, tidy() { stick.dispose(); puck.dispose(); rival.dispose(); } };
+  });
+}
+
+/** The hockey goalie: his gear, his stick, and shots to stop. */
+function hockeyGoalieItem() {
+  return figureItem({ id: 'people/hockey-goalie', group: 'people', name: 'Hockey goalie', source: 'people/hockey' }, async () => {
+    const [{ createHockeyPlayer, HOCKEY_PLAYS: plays, HOCKEY_POSITIONS: { Goalie }, HOCKEY_TEAMS: teams }, { createGoalieStick, createPuck, HOCKEY_STICK_PALETTES }] = await Promise.all([import('../../../src/people/hockey.js'), import('../../../src/props/hockey.js')]);
+    const hero = await createHockeyPlayer(GFX, Goalie), stick = createGoalieStick(GFX), puck = createPuck(GFX), set = { how: 'ready', side: 'auto', palette: 'carbon' };
+    hero.hold(stick);
+    hero.control(puck);
+    // The other goalie, come the length of the ice.
+    const rival = rivalOf(hero, plays, async () => { const foe = await createHockeyPlayer(GFX, { ...Goalie, team: 'Reds', number: 30 }); foe.dropGloves(); return foe; });
+    const motion = [
+      heading('Goal'),
+      { type: 'select', label: 'Stick', options: [['ready', 'On the ice'], ['carry', 'Carried'], ['none', 'Put down']], get: () => (hero.stick ? set.how : 'none'), set(how) {
+        if (how === 'none') { hero.release(hero.held('R') === stick ? 'R' : 'L'); return; }
+        set.how = how;
+        hero.hold(stick, { how });
+      } },
+      { type: 'select', label: 'Catches', options: [['Left', 'Left'], ['Right', 'Right']], get: () => hero.gear.Catches, set(v) { stick.setShoots(v.toLowerCase()); hero.setGear({ Catches: v }); if (hero.stick) hero.hold(stick, { how: set.how }); } },
+      { type: 'select', label: 'Stick colors', options: Object.keys(HOCKEY_STICK_PALETTES), get: () => set.palette, set(v) { set.palette = v; stick.setPalette(v); } },
+      { type: 'select', label: 'Puck', options: [['on', 'In play'], ['off', 'None']], get: () => (hero.puck ? 'on' : 'off'), set: (v) => (v === 'on' ? hero.control(puck) : hero.losePuck()) },
+      { type: 'select', label: 'Gloves', options: [['on', 'On'], ['off', 'Dropped']], get: () => (hero.gear.Gloves === 'None' ? 'off' : 'on'), set: (v) => (v === 'on' ? hero.pullGloves() : hero.dropGloves()) },
+      { type: 'select', label: 'Goes to', options: [['auto', 'His own side'], ['left', 'Left'], ['right', 'Right']], get: () => set.side, set: (v) => { set.side = v; } },
+      rival.menu,
+    ];
+    const bare = bareHanded(hero, plays, (thing) => hero.hold(thing, { how: set.how }));
+    const drive = (state) => { bare(state); return { ...state, ...(set.side === 'auto' ? {} : { side: set.side }), ...rival.answer(state) }; };
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams, positions: { Goalie }, sport: 'hockey goalie' }), motion, drive, tidy() { stick.dispose(); puck.dispose(); rival.dispose(); } };
   });
 }
 
@@ -1676,6 +1730,17 @@ function hockeyStickItem() {
     },
   };
 }
+function goalieStickItem() {
+  return {
+    id: 'props/goalie-stick', category: 'Props', group: 'sports', name: 'Goalie stick', source: 'props/hockey', kind: 'object',
+    options: { look: ['carbon', 'ember', 'glacier', 'pine', 'pond'], catches: ['left', 'right'], tape: ['full', 'toe', 'none'] },
+    async build({ look = 'carbon', catches = 'left', tape = 'full' } = {}) {
+      const { createGoalieStick } = await import('../../../src/props/hockey.js');
+      const made = createGoalieStick(GFX, { palette: look, shoots: catches, tape });
+      return { object: made.group, info: { Source: 'props/hockey#createGoalieStick', ...made.info, ...countOf(made.group) } };
+    },
+  };
+}
 function puckItem() {
   return {
     id: 'props/puck', category: 'Props', group: 'sports', name: 'Hockey puck', source: 'props/hockey', kind: 'object',
@@ -1822,10 +1887,10 @@ export async function loadCatalog(onProgress = () => {}) {
 
   items.push(...HEROES.map(heroItem), ...MOVING.map(movingItem));
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
-  items.push(baseballItem(), footballItem(), hockeyStickItem(), puckItem());
+  items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems());
   items.push(...buildingItems());

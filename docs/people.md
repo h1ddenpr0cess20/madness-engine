@@ -772,7 +772,7 @@ The bare arms and the portrait come out of the wardrobe. After exporting it agai
 An ice hockey player on the same body as the [football player](#football-player), in a helmet, jersey,
 pants, socks, gloves and skates. He skates, handles a puck, shoots, checks and fights. In the
 [asset viewer](../examples/asset-viewer/), choose **People → Hockey player**; **Motion → Hockey** has his stick, the puck,
-his gloves, and an opponent to check and to fight. There is no goalie yet.
+his gloves, and an opponent to check and to fight. **People → Hockey goalie** is [the same player in goal](#the-goalie).
 
 ```js
 import * as GFX from 'madness-engine/gfx';
@@ -793,6 +793,7 @@ player's do (he comes in one figure, the man's), and he moves and holds things a
 
 | Gear (`HOCKEY_GEAR`) | Choices, the default first |
 | --- | --- |
+| Kit | Skater, Goalie |
 | Helmet | Gloss, Matte, Metallic, Chrome, None |
 | Face | Visor, Cage, Full shield, None |
 | Visor tint | Clear, Smoke, Gold, Ice |
@@ -811,6 +812,11 @@ player's do (he comes in one figure, the man's), and he moves and holds things a
 | Sock tape | Clear, White, Black, None |
 | Skates | Pro, Classic |
 | Steel | Steel, Black, Gold |
+| Catches | Left, Right (the goalie's from here down) |
+| Mask cage | Cat eye, Bars |
+| Mask paint | Flames, Bolt, Stripes, Plain |
+| Throat guard | On, None |
+| Leg pads | Chevron, Bars, Blocks, Plain |
 
 | Colors (`HOCKEY_COLORS`) | On |
 | --- | --- |
@@ -830,9 +836,13 @@ player's do (he comes in one figure, the man's), and he moves and holds things a
 | Laces | The laces |
 | Undershirt | What is under the pads |
 | Pads | The shoulder and elbow pads, when they show |
+| Mask | A goalie's mask |
+| Mask paint | What is painted on it |
+| Leg pads | His leg pads, blocker and catching glove |
+| Pad marks | The marks on those |
 
 - **Teams** (`HOCKEY_TEAMS`): Icebreakers, Lumberjacks, Embers, Polars, Reds, Amethysts and Pond. All invented.
-- **Positions** (`HOCKEY_POSITIONS`): Center, Wing, Defense, Enforcer and College.
+- **Positions** (`HOCKEY_POSITIONS`): Center, Wing, Defense, Enforcer, College and Goalie.
 
 ### The stick and the puck
 
@@ -851,8 +861,9 @@ and when what matters in it happens, as a fraction of it.
 | `skating` | `ready`, `skate`, `glide`, `stop` | `speed`: about how fast he would be going, in m/s |
 | `puck` | `dangle`, `pass`, `receive`, `wrister`, `slapshot` | `release` or `receive`: when the puck leaves the blade or comes to it; `velocity`: in m/s, as [his left, up, ahead] |
 | `check` | `check`, `hipcheck`, `crosscheck`, `pokecheck` | `contact`: when it lands; `hits`: what with; `reach`: how far off the other should be, in meters |
-| `fight` | `squareoff`, `jab`, `grab`, `clinch`, `overhand`, `hook`, `uppercut`, `cover` | The same, and `aim`: where on the other it goes; `grips`: he has him by the jersey |
-| `hurt` | `rocked`, `checked`, `fall`, `down`, `getup` | What a hit does to him; `down`: whether it `begins` or `ends` on the ice |
+| `fight` | `squareoff`, `jab`, `grab`, `clinch`, `overhand`, `hook`, `uppercut`, `flurry`, `takedown`, `cover` | The same, and `aim`: where on the other it goes; `grips`: he has him by the jersey |
+| `goal` | `crease`, `shuffle`, `drop`, `butterfly`, `rise`, `glovesave`, `blockersave`, `padsave`, `sticksave`, `smother` | A goalie's: see [below](#the-goalie) |
+| `hurt` | `rocked`, `checked`, `fall`, `down`, `getup`, `turtle` | What a hit does to him; `down`: whether it `begins` or `ends` on the ice |
 
 He does not move over the ice by himself: move `player.group` at the play's `speed`.
 
@@ -875,7 +886,38 @@ player.pose({ clip: 'overhand', t, side: 'right', foe });      // after the othe
 if (t >= contact && !landed) { landed = true; sparks(player.strike); }
 ```
 
+`flurry` goes round and round, one punch after another. `takedown` hauls him down by the jersey: from its `contact` the other
+is in `fall`, half a meter further off. One who wants no part of it is in `turtle`, on his knees with his arms over his head.
+
 These are the moves only. Who wins, and what a punch costs, is for the game to say.
+
+### The goalie
+
+`setPosition('Goalie')`, or `Kit: 'Goalie'` in the gear, puts him in a mask, leg pads, a blocker, a catching glove and a
+heavier chest protector. `Helmet` is then the mask's finish, `Pads` its chest protector's thickness, and `Gloves: 'None'`
+bares both hands. `Catches` is the hand with the glove; the stick goes in the other.
+
+```js
+import { createGoalieStick, createPuck } from 'madness-engine/props';
+
+const goalie = await createHockeyPlayer(GFX, { ...HOCKEY_POSITIONS.Goalie, team: 'Reds' });
+goalie.hold(createGoalieStick(GFX));                  // { shoots: 'right' } for one who catches with his right
+goalie.control(createPuck(GFX));
+goalie.pose({ clip: 'crease', time });
+goalie.pose({ clip: 'padsave', t, side: 'left' });    // the leg he throws out
+```
+
+| Clip | |
+| --- | --- |
+| `crease` | Set for a shot; also how he stands (`ready`, `idle`) |
+| `shuffle` | Across the crease, toward `side` |
+| `drop`, `butterfly`, `rise` | Down on his knees with the pads along the ice, held there, and up again |
+| `glovesave`, `blockersave`, `padsave`, `sticksave` | A stop. The shot comes in at `velocity`, is met at `receive` by what `stops` it, and is kept (`keeps`) or sent off at `rebound` |
+| `smother` | Down over a loose puck; `covers` is when the glove is on it |
+
+The puck he was given with `control` flies in and is stopped as the play says. For a shot of the game's own, take it from
+him and use `player.strike`: during a save it is where the puck has to be met. He skates and falls as the others do,
+and fights in his pads: `dropGloves()` takes his mask off too, and `pullGloves()` puts it back.
 
 ## Referee
 
@@ -1569,6 +1611,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/hockey.js` | `createHockeyPlayer`: his teams and positions, his stick, his puck and his gloves. |
 | `people/hockey/plays.js`, `stance.js`, `stick.js` | What he does on the ice, as data; how he stands, skates and fights; how he handles the stick. |
 | `people/hockey/gear.js` | Every piece of his gear. |
+| `people/hockey/goalie.js`, `crease.js` | A goalie's gear; what he does in his crease, as data and as poses. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
