@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import * as GFX from '../src/gfx/index.js';
+import { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, createShonen } from '../src/people/shonen.js';
+import * as HERO from '../src/people/shonen/data.js';
+import * as HEROINE from '../src/people/shonen/heroine.js';
+import * as MODEL_XX from '../src/people/shonen/model_xx.js';
+import { armDepth, measure } from '../src/people/human/clearance.js';
+import { createMadnessGiantSword } from '../src/weapons/index.js';
+
+const part = (h, name) => h.parts.find((p) => p.name === name);
+const shown = (h) => h.parts.filter((p) => p.mesh.visible).map((p) => p.name);
+const low = (h) => Math.min(...h.parts.filter((p) => p.mesh.visible).map((p) => p.position.array.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), Infinity)));
+const top = (h) => part(h, 'hair cap').position.array.reduce((m, v, i) => (i % 3 === 1 ? Math.max(m, v) : m), -Infinity);
+const still = { clip: 'idle', t: 0, time: 0 };
+
+const DESIGN = {
+  look: { hair: '#e8c860', irisR: '#d03050', gi: '#a51c26', line: '#5a2010', eyes: 'calm', hairstyle: 'heroine' },
+  shape: { height: 1.1, arms: 1.2, hair: 1.2 }, face: { shape: 'square', nose: 'aquiline', ears: 'pointed', eyeSize: 0.5 },
+  wear: { crest: false, tails: false }, tones: { hair: 'white' }, ink: 0.5,
+};
+
+test('a design is plain data: put on another it makes the same figure, and taken off leaves the figure as it was', () => {
+  const hairstyles = { heroine: HEROINE };
+  const a = createShonen(GFX, { hairstyles }), fresh = createShonen(GFX);
+  assert.deepEqual(a.design, { look: {}, shape: {}, face: {}, wear: {}, tones: {}, ink: 1 }, 'nothing changed, nothing said');
+  a.customize(DESIGN);
+  assert.deepEqual(a.design, DESIGN);
+  const b = createShonen(GFX, { hairstyles, design: JSON.parse(JSON.stringify(a.design)) });
+  assert.deepEqual(b.look, a.look);
+  assert.deepEqual(shown(b), shown(a));
+  a.pose(still); b.pose(still);
+  for (const name of ['body', 'gi', 'hands']) assert.deepEqual(part(b, name).position.array, part(a, name).position.array, name);
+  a.resetDesign();
+  assert.deepEqual(a.design, fresh.design);
+  assert.deepEqual(a.look, fresh.look);
+  assert.deepEqual(shown(a), shown(fresh));
+  for (const p of fresh.parts) {
+    assert.deepEqual(part(a, p.name).position.array, p.position.array, p.name);
+    assert.ok(part(a, p.name).mesh.material.color.equals(p.mesh.material.color), `${p.name}: its own color`);
+  }
+});
+
+test('what a figure has not got is refused, and none of the design it is in is put on', () => {
+  const h = createShonen(GFX);
+  const bad = [{ look: { eyes: 'sunken' } }, { look: { hairstyle: 'heroine' } }, { shape: { tail: 2 } }, { shape: { arms: NaN } }, { face: { nose: 'none' } }, { face: { jaw: 'big' } }, { wear: { hat: true } }, { tones: { hair: 'gray' } }, { tones: { iris: 'white' } }];
+  for (const d of bad) assert.throws(() => h.customize({ ...d, look: { hair: '#ff0000', ...d.look }, ink: 0 }), /^Error: shonen: /, JSON.stringify(d));
+  assert.deepEqual(h.design, createShonen(GFX).design);
+  h.setShape({ arms: 99, legs: -1 }).setFace({ jaw: 5 });
+  assert.deepEqual([h.shape.arms, h.shape.legs, h.face.jaw], [SHONEN_SHAPE.arms[1], SHONEN_SHAPE.legs[0], 1], 'kept to how far each goes');
+});
+
+test('colors follow the one they go with until set themselves, and the two eyes can differ', () => {
+  const h = createShonen(GFX), was = h.look;
+  h.setLook({ midnight: '#803020', iris: '#3a7be0' });
+  assert.equal(h.look.boots, '#803020');
+  assert.equal(h.look.irisR, '#3a7be0');
+  assert.equal(part(h, 'eyeL').mesh.material.map, part(h, 'eyeR').mesh.material.map);
+  h.setLook({ boots: '#101010', irisR: '#d03050' });
+  h.setLook({ midnight: '#208030' });
+  assert.equal(h.look.boots, '#101010');
+  const map = (n) => part(h, n).mesh.material.map.image.data;
+  assert.notDeepEqual(map('eyeL'), map('eyeR'));
+  // (In pencil too, whose eyes are the same maps.)
+  h.setDrawing('pencil');
+  assert.notEqual(part(h, 'eyeL').mesh.material.uniforms.uData.value, part(h, 'eyeR').mesh.material.uniforms.uData.value);
+  h.setLook({ irisR: null });
+  assert.equal(part(h, 'eyeL').mesh.material.uniforms.uData.value, part(h, 'eyeR').mesh.material.uniforms.uData.value);
+  h.setDrawing('cel');
+  h.setLook({ boots: null });
+  assert.equal(h.look.boots, '#208030');
+  h.setLook({ midnight: null, iris: null });
+  assert.deepEqual(h.look, was);
+  for (const outfit of Object.values(SHONEN_OUTFITS)) h.setLook(outfit);
+  h.setLook(SHONEN_OUTFITS.own);
+  assert.deepEqual(h.look, was);
+});
+
+test('every face shape, nose and pair of ears, and each slider, bends only the head, its normals still units', () => {
+  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX })) {
+    const h = createShonen(GFX, { figure }), body = part(h, 'body').data;
+    const own = body.position.slice(), neck = h.skeleton.pivots[h.skeleton.index.get('neck')][1], tried = new Set([own.join()]);
+    const faces = [
+      ...SHONEN_FACES.slice(1).map((shape) => ({ shape })), ...SHONEN_NOSES.slice(1).map((nose) => ({ nose })), ...SHONEN_EARS.slice(1).map((ears) => ({ ears })),
+      ...(name === 'hero' ? SHONEN_FACE.flatMap((k) => [{ [k]: 1 }, { [k]: -1 }]) : []),
+    ];
+    for (const face of faces) {
+      h.customize({ face: { ...Object.fromEntries(Object.keys(h.face).map((k) => [k, null])), ...face } });
+      const what = `${name} ${JSON.stringify(face)}`, now = body.position;
+      let far = 0;
+      for (let v = 0; v < body.count; v++) {
+        const d = Math.hypot(now[v * 3] - own[v * 3], now[v * 3 + 1] - own[v * 3 + 1], now[v * 3 + 2] - own[v * 3 + 2]);
+        far = Math.max(far, d);
+        if (own[v * 3 + 1] < neck - 0.03) assert.equal(d, 0, `${what}: the body is let be`);
+        const l = Math.hypot(body.normal[v * 3], body.normal[v * 3 + 1], body.normal[v * 3 + 2]);
+        assert.ok(Math.abs(l - 1) < 1e-4, `${what}: a normal ${l} long`);
+      }
+      assert.ok(far > 0.0008 && far < 0.06, `${what}: moved ${far}`);
+      const key = now.join();
+      assert.ok(!tried.has(key), `${what}: its own`);
+      tried.add(key);
+      // Only the nose chosen has its lines, and they lie on the skin.
+      const lines = h.parts.filter((p) => p.nose && p.mesh.visible);
+      assert.ok(lines.length === (face.nose ? 1 : 0) && lines.every((p) => p.nose === face.nose), `${what}: its lines alone`);
+    }
+  }
+});
+
+test('a face reshaped still blinks and speaks: the lids meet as far down, the iris staying still', () => {
+  const h = createShonen(GFX).setFace({ eyeSize: 1, shape: 'square', mouthWidth: 1 });
+  const lash = part(h, 'lashUpL'), was = lash.position.array.slice();
+  h.pose({ ...still, expression: 'closed' });
+  const own = createShonen(GFX), first = part(own, 'lashUpL').position.array.slice();
+  own.pose({ ...still, expression: 'closed' });
+  const drop = (from, to) => from.reduce((m, v, i) => (i % 3 === 1 ? Math.max(m, v - to[i]) : m), 0);
+  const ratio = drop(was, lash.position.array) / drop(first, part(own, 'lashUpL').position.array);
+  assert.ok(Math.abs(ratio - 1.2) < 0.05, `the bigger lid falls further (${ratio})`);
+});
+
+test('any build stands on the ground, plays the clips, and keeps the arms out of the body', () => {
+  const extremes = { least: Object.fromEntries(Object.entries(SHONEN_SHAPE).map(([k, v]) => [k, v[0]])), most: Object.fromEntries(Object.entries(SHONEN_SHAPE).map(([k, v]) => [k, v[1]])) };
+  const h = createShonen(GFX), own = top(h);
+  for (const [name, build] of Object.entries({ ...SHONEN_BUILDS, ...extremes })) {
+    h.resetDesign().setShape(build).pose(still);
+    assert.ok(Math.abs(low(h)) < 0.012, `${name}: on the ground (${low(h)})`);
+    if (build.height && build.height !== 1) assert.ok((top(h) - own) * (build.height - 1) > 0, `${name}: as tall as asked`);
+    const names = ['body', 'hands', 'gi', 'lapel', 'undershirt', 'base layer', 'shoulder rolls', 'belt', 'sash tucks', 'pants', 'wrapL', 'wrapR'];
+    const room = measure(names.map((n) => part(h, n).data), h.skeleton.names, h.skeleton.pivots, h.shape.height, { fingers: true, toNeck: true, shins: true });
+    for (const clip of ['idle', 'walk', 'run', 'jump']) {
+      for (const t of [0.1, 0.35, 0.6, 0.85]) {
+        h.pose({ clip, t, time: t });
+        const deep = armDepth(h.skeleton, room);
+        assert.ok(Math.max(deep.L, deep.R) < 0.02, `${name}, ${clip} at ${t}: an arm ${Math.max(deep.L, deep.R)} in`);
+        assert.ok(h.parts.every((p) => p.position.array.every(Number.isFinite)), `${name}, ${clip}: whole`);
+      }
+    }
+  }
+});
+
+test('what he holds stays in both fists when he is reshaped', () => {
+  const h = createShonen(GFX), sword = createMadnessGiantSword(GFX);
+  h.hold(sword);
+  const gap = () => {
+    h.pose({ clip: 'stance', stance: 'kendo', t: 0, time: 0 });
+    const m = (sword.group ?? sword).matrix.elements;
+    return ['L', 'R'].map((S) => {
+      const k = h.skeleton.point(`middle1${S}`, h.skeleton.pivots[h.skeleton.index.get(`middle1${S}`)]), d = k.map((v, i) => v - m[12 + i]), y = [m[4], m[5], m[6]], l = Math.hypot(...y);
+      const a = d.reduce((s, v, i) => s + (v * y[i]) / l, 0);
+      return Math.hypot(...d.map((v, i) => v - (a * y[i]) / l));
+    });
+  };
+  const own = gap();
+  h.setShape({ ...SHONEN_BUILDS.powerhouse });
+  gap().forEach((g, i) => assert.ok(Math.abs(g - own[i]) < 0.02, `a fist ${g} from the grip (${own[i]} before)`));
+});
+
+test('each figure can wear the others\' hair, on its own head, and only one head of hair at once', () => {
+  const all = { hero: HERO, heroine: HEROINE, xx: MODEL_XX };
+  for (const [who, figure] of Object.entries(all)) {
+    const h = createShonen(GFX, { figure });
+    const cap = (p) => { let hi = -9, wide = 0; p.data.position.forEach((v, i) => { if (i % 3 === 1) hi = Math.max(hi, v); if (i % 3 === 0) wide = Math.max(wide, v); }); return [hi, wide]; };
+    const own = cap(part(h, 'hair cap'));
+    for (const [name, from] of Object.entries(all)) {
+      if (name === who) continue;
+      h.addHairstyle(name, from).setLook({ hairstyle: name });
+      const on = h.parts.filter((p) => p.hair && p.mesh.visible);
+      assert.ok(on.length >= 3 && on.every((p) => p.hair === name), `${who} in ${name}'s hair`);
+      cap(on.find((p) => p.name === 'hair cap')).forEach((v, i) => assert.ok(Math.abs(v - own[i]) < 1e-4, 'fitted to the head'));
+    }
+    assert.deepEqual(h.hairstyles, ['own', ...Object.keys(all).filter((n) => n !== who)]);
+    h.setLook({ hairstyle: null });
+    assert.ok(h.parts.every((p) => !p.hair || p.mesh.visible === (p.hair === 'own')));
+  }
+});
+
+test('pieces come off with their lines, and stay off however he is drawn', () => {
+  const h = createShonen(GFX).setWear({ wristbands: false });
+  assert.ok(!h.pieces.includes('stitches') && createShonen(GFX, { figure: MODEL_XX }).pieces.includes('stitches'), 'only what the figure has');
+  for (const mode of ['cel', 'pencil', 'manga']) {
+    h.setDrawing(mode).setInk(1);
+    for (const n of ['wrapL', 'wrapR']) assert.ok(!part(h, n).mesh.visible && !part(h, n).line.mesh.visible && !part(h, n).line.again.visible, `${mode}: ${n}`);
+  }
+  h.setWear({ wristbands: true });
+  assert.ok(part(h, 'wrapL').mesh.visible && part(h, 'wrapL').line.again.visible);
+});
+
+test('manga tones: a surface filled as asked, what lies on it showing against it, its lines black round what is pale', () => {
+  const xx = createShonen(GFX, { figure: MODEL_XX, design: { tones: { hair: 'white', gi: 'dark' } } });
+  const u = (n) => part(xx, n).mesh.material.uniforms, white = (n) => part(xx, n).line.mesh.material.uniforms.uWhite.value;
+  assert.deepEqual(['hair', 'pins', 'gi', 'solar rays'].map((n) => u(n).uFill.value), [2, 0, 1, 2]);
+  assert.ok(u('gi').uGray.value > u('body').uGray.value);
+  assert.equal(white('hair'), 0);
+  xx.setTones({ hair: null, gi: null });
+  assert.deepEqual(['hair', 'pins', 'gi', 'solar rays'].map((n) => u(n).uFill.value), [0, 2, 0, 2]);
+  assert.equal(white('hair'), 1);
+});

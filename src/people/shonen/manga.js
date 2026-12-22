@@ -15,8 +15,9 @@
  *     mesh.material = look.surface('gi');           // look.lines('skin') is a line's two passes
  *     look.set({ boil: Math.floor(time * 6), pixelRatio: 2 });
  */
+import { COLORS, baseSurface } from './customize.js';
 
-// What each surface is filled with: 0 black, 1 the skin's screen, 2 paper white, 3 the eye. (Any other is black.)
+// What each surface is filled with: 0 black, 1 a screen (the skin's), 2 paper white, 3 the eye. (Any other is black.)
 const BLACK = 0, TONE = 1, WHITE = 2, EYE = 3;
 const FILL = Object.freeze({
   skin: TONE, tongue: TONE, eye: EYE,
@@ -26,6 +27,13 @@ const FILL = Object.freeze({
 const SHADED = new Set(['skin', 'belt', 'wraps']);
 // The dark ones that take no white lines: the cap under the locks, and what is ink already.
 const PLAIN = new Set(['roots', 'glint', 'ink', 'umber']);
+
+// How much of the page each screen covers, and the fills and screens a surface can be given (SHONEN_TONES).
+const SCREEN = 0.40, DARK_SCREEN = 0.68;
+const TONES = Object.freeze({ black: [BLACK, SCREEN], dark: [TONE, DARK_SCREEN], tone: [TONE, SCREEN], white: [WHITE, SCREEN] });
+// What goes with a surface given another fill: the same (its locks' highlights), or whichever shows on it (its trim).
+const SAME = Object.freeze({ glint: 'hair', roots: 'hair', boots: 'midnight' });
+const OVER = Object.freeze({ selvedge: 'gi', emblem: 'gi', ivory: 'gi', pins: 'hair', edge: 'midnight', gold: 'midnight' });
 
 /** The page's white (linear). */
 export const MANGA_WHITE = 0.90;
@@ -55,7 +63,7 @@ void main() {
 }`;
 
 function glslSurface(eye) {
-  return `uniform float uFill; uniform float uShaded; uniform float uScratch; uniform float uBoil; uniform float uPixel;
+  return `uniform float uFill; uniform float uGray; uniform float uShaded; uniform float uScratch; uniform float uBoil; uniform float uPixel;
 ${eye ? 'uniform sampler2D uData;' : ''}
 varying vec3 vN; varying vec2 vUv; varying vec3 vView;
 ${GLSL_COMMON}${GLSL_PAGE}
@@ -86,7 +94,7 @@ void main() {
     float rim = dot(N.xy, vec2(-0.88, 0.48));
     v = (1.0 - smoothstep(0.7, 1.7, turn)) * smoothstep(0.35, 0.6, rim) * smoothstep(0.42, 0.56, broken) * uScratch;
   } else if (uFill < 2.5) {
-    v = uFill < 1.5 ? halftone(px, 0.40) : 1.0;
+    v = uFill < 1.5 ? halftone(px, uGray) : 1.0;
     float dark = 1.0 - smoothstep(-0.28, 0.30, ndl);
     v *= 1.0 - feather(px, dark) * uShaded;
     v *= mix(1.0, smoothstep(0.8, 1.9, turn), uShaded);
@@ -175,7 +183,7 @@ fn feather(px: vec2f, dark: f32) -> f32 {
     let rim = dot(N.xy, vec2f(-0.88, 0.48));
     v = (1.0 - smoothstep(0.7, 1.7, turn)) * smoothstep(0.35, 0.6, rim) * smoothstep(0.42, 0.56, broken) * m.uScratch;
   } else if (m.uFill < 2.5) {
-    v = select(1.0, halftone(px, 0.40), m.uFill < 1.5);
+    v = select(1.0, halftone(px, m.uGray), m.uFill < 1.5);
     let dark = 1.0 - smoothstep(-0.28, 0.30, ndl);
     v *= 1.0 - feather(px, dark) * m.uShaded;
     v *= mix(1.0, smoothstep(0.8, 1.9, turn), m.uShaded);
@@ -259,7 +267,8 @@ export function mangaEyeTexels(size = 512) {
 /**
  * The manga's materials for a figure whose cel materials are `mats` (keyed by surface, as shonen.js makes them), with
  * the pencil's interface (pencil.js): `surface(key)`, `lines(key)`, `sketch(material)` for what the figure holds (black,
- * toned or white by its color's lightness) and `set({ boil, pixelRatio })`. The figure's colors do not show in it.
+ * toned or white by its color's lightness) and `set({ boil, pixelRatio })`. The figure's colors do not show in it: `setTones(tones)`
+ * says which surfaces are black, screened or white instead.
  */
 export function mangaMaterials(GFX, mats) {
   const all = [];
@@ -272,7 +281,7 @@ export function mangaMaterials(GFX, mats) {
   const make = (name, fill, shaded, scratched) => {
     const eye = fill === EYE;
     const uniforms = {
-      uFill: { value: fill }, uShaded: { value: shaded ? 1 : 0 }, uScratch: { value: scratched ? 1 : 0 },
+      uFill: { value: fill }, uGray: { value: SCREEN }, uShaded: { value: shaded ? 1 : 0 }, uScratch: { value: scratched ? 1 : 0 },
       uBoil: { value: 0 }, uPixel: { value: 1 },
     };
     if (eye) uniforms.uData = { value: map };
@@ -286,7 +295,21 @@ export function mangaMaterials(GFX, mats) {
   };
   const surfaces = {};
   for (const key of Object.keys(mats)) {
-    if (key !== 'line') surfaces[key] = make(key, FILL[key] ?? BLACK, SHADED.has(key), !PLAIN.has(key));
+    const base = baseSurface(key);
+    if (key !== 'line') surfaces[key] = make(key, FILL[base] ?? BLACK, SHADED.has(base), !PLAIN.has(base));
+  }
+  /** Fills each surface as `tones` says (by its color's name: { hair: 'white' }), the rest as they are of themselves. */
+  function setTones(tones = {}) {
+    const asked = {};
+    for (const [name, tone] of Object.entries(tones)) asked[COLORS[name]] = tone;
+    for (const [key, m] of Object.entries(surfaces)) {
+      const base = baseSurface(key), over = asked[OVER[key]];
+      const tone = asked[key] ?? asked[SAME[key]] ?? (over && (over === 'black' || over === 'dark' ? 'white' : 'black'));
+      const [fill, gray] = TONES[tone] ?? [FILL[base] ?? BLACK, SCREEN];
+      m.uniforms.uFill.value = fill;
+      m.uniforms.uGray.value = gray;
+      m.uniforms.uShaded.value = SHADED.has(base) || (tone && fill !== BLACK && !OVER[key]) ? 1 : 0;
+    }
   }
   const others = new WeakMap();
   const sketch = (material) => {
@@ -313,7 +336,8 @@ export function mangaMaterials(GFX, mats) {
     materials: all,
     surface: (key) => surfaces[key] ?? surfaces.gi,
     sketch,
-    lines: (key) => ((FILL[key] ?? BLACK) === BLACK && !PLAIN.has(key) ? lines.white : lines.black),
+    setTones,
+    lines: (key) => (surfaces[key]?.uniforms.uFill.value === BLACK && !PLAIN.has(baseSurface(key)) ? lines.white : lines.black),
     set({ boil = state.boil, pixelRatio = state.pixelRatio } = {}) {
       Object.assign(state, { boil, pixelRatio });
       for (const m of all) {
