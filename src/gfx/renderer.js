@@ -222,6 +222,18 @@ export class Renderer {
   }
 
   /**
+   * Draws `scene` as `camera` sees it and keeps the picture in `texture` (a FrameTexture) for a ShaderMaterial to read: the
+   * other side of a mirror or a lake, a screen in the scene. The picture is sRGB, as it goes to the screen, its first row the
+   * lowest. Call it before the frame's own `render`, which draws over it on the canvas. `scale` (0 to 1) draws it smaller,
+   * where the backend can (WebGL 2).
+   */
+  capture(scene, camera, texture, { scale = 1 } = {}) {
+    this.backend.beginCapture?.(scale);
+    try { this.render(scene, camera); this.backend.keepFrame(texture); } finally { this.backend.endCapture?.(); }
+    return texture;
+  }
+
+  /**
    * The pixels of the transmission map the transmissive draws can read: `scissor`, [x, y, width, height] counted
    * from the bottom left of the drawing buffer, and `bounds`, [u0, v0, u1, v1], where their rays can leave them,
    * before the blur; or null for all of it. A transmissive surface samples the map where its

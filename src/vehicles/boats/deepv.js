@@ -95,7 +95,7 @@ export const INFO = {
       "at": [
         0,
         0.4,
-        1.456
+        2.06
       ],
       "radius": 0.35
     },

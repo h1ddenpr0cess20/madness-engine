@@ -340,6 +340,9 @@ function depth(body, M, p, r) {
   return most;
 }
 
+/** How far a ball at `p` (world), `r` in radius, is inside `body` as `skeleton` is posed (0 if it is clear): the body's trunk and legs. */
+export const inBody = (skeleton, body, p, r = 0) => depth(body, skeleton.matrices, p, r);
+
 /** `p` turned by `angle` about the unit axis `k` through `o`. */
 function turnAbout(p, o, k, angle) {
   const v = [p[0] - o[0], p[1] - o[1], p[2] - o[2]], c = Math.cos(angle), s = Math.sin(angle);

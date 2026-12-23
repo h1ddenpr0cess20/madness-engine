@@ -314,7 +314,7 @@ def bass():
     lid(m, 0, z(0.15), 1.30, 0.50, ya)
     # A step down from the front deck, and the seats: two buckets and one between.
     m.box('step', 'carpet', (0, floor + 0.09, z(c1) - 0.14), (0.78, 0.18, 0.28), bevel=0.012)
-    sz = z(c0) + 0.33
+    sz = z(c0) + 0.73
     for s in (-1, 1):
         bucket_seat(m, s * 0.63, 0.31, sz)
     m.cushion('seats', 'seat trim', (0, 0.35, sz - 0.05), (0.40, 0.13, 0.40))
@@ -363,9 +363,9 @@ def bass():
         length=6.40, beam=2.44, weight=990, maxHp=300, defaultHp=250, motors=2, transom=[0, 0.40, z(0) - 0.0], jack=True, motorSpread=0.62,
         helm=dict(seat=[-0.63, 0.445, sz + 0.02], floor=floor, wheel=w, throttle=[-0.975, 0.55, cz - 0.42], stand=False),
         seats=[[0.63, 0.445, sz + 0.02]],
-        spots=[dict(name='bow', at=[0, yf(0.80), z(0.775)], radius=0.42), dict(name='stern', at=[0, ya, z(0.12)], radius=0.4)],
+        spots=[dict(name='bow', at=[0, 0.4362, 2.4], radius=0.3), dict(name='stern', at=[0, ya, -2.7], radius=0.4)],
         trolling=dict(at=[-0.17, h.ys(z(0.955)) + 0.028, z(0.94)], turn=-0.12), poles=[[0.74, 0.42, z(0) - 0.03], [-0.74, 0.42, z(0) - 0.03]],
-        screens=screens, letter=h.letter(0.24, 0.62, 0.24, 0.92), stow=straps, waterline=0.0, speed=33.0, planes=True,
+        screens=screens, letter=h.letter(0.24, 0.62, 0.24, 0.92, out=0.013), stow=straps, waterline=0.0, speed=33.0, planes=True,
     )
     return m
 
@@ -408,12 +408,12 @@ def jon():
     m.box('bow deck', 'liner', (0, 0.10, z(0.70) + 0.012), (2 * h.bs(z(0.70)) - 0.14, 0.36, 0.02), bevel=0.004)
     lid(m, 0, z(0.80), 0.70, 0.40, 0.30)
     pedestal_seat(m, 0, 0.295, z(0.47), 'middle seat', post=0.14)
-    pedestal_seat(m, 0, 0.295, z(0.14), 'stern seat', post=0.12)
+    pedestal_seat(m, 0.26, 0.295, z(0.14) + 0.14, 'stern seat', post=0.12)
     for s in (1, -1):
         m.tube('hardware', 'chrome', [(s * 0.34, 0.30, z(1) + 0.012), (s * 0.34, 0.36, z(1) + 0.05), (s * 0.22, 0.36, z(1) + 0.05), (s * 0.22, 0.30, z(1) + 0.012)], 0.009, around=8, smooth_path=12)
     lights(m, (0, h.ys(z(0.985)) + 0.02, z(0.975)), None)
     m.points = dict(length=4.30, beam=1.52, weight=110, maxHp=25, defaultHp=15, motors=1, transom=[0, 0.40, z(0)], jack=False, motorSpread=0,
-                    helm=dict(seat=[0, 0.50, z(0.14) + 0.02], floor=-0.09, wheel=None, tiller=True, stand=False), seats=[],
+                    helm=dict(seat=[0.26, 0.50, z(0.14) + 0.16], floor=-0.09, wheel=None, tiller=True, stand=False), seats=[],
                     spots=[dict(name='bow', at=[0, 0.316, z(0.80)], radius=0.25), dict(name='middle', at=[0, -0.09, z(0.31)], radius=0.25)],
                     trolling=dict(at=[-0.12, h.ys(z(1)) - 0.02, z(0.96)], turn=0.0), poles=[], screens=[], letter=h.letter(0.52, 0.86, 0.22, 0.66), stow=[dict(at=[0.50, 0.30, z(0.20)], along=[0.0, 0.04, 1.0])],
                     speed=11.0, planes=True)
@@ -480,7 +480,7 @@ def deepv():
     h.keep(m, 'floor', 'liner', 'consoles', 'bow deck', 'stern deck')
     m.points = dict(length=5.60, beam=2.36, weight=720, maxHp=200, defaultHp=150, motors=1, transom=[0, 0.44, z(0)], jack=False, motorSpread=0.5,
                     helm=dict(seat=[-0.62, 0.50, sz + 0.02], floor=floor, wheel=w, throttle=[-0.97, 0.53, cz - 0.42], stand=False), seats=[[0.62, 0.50, sz + 0.02]],
-                    spots=[dict(name='bow', at=[0, top, z(0.76)], radius=0.35), dict(name='cockpit', at=[0, floor, z(0.26)], radius=0.5)],
+                    spots=[dict(name='bow', at=[0, top, 2.06], radius=0.3), dict(name='cockpit', at=[0, floor, z(0.26)], radius=0.5)],
                     trolling=dict(at=[-0.15, h.ys(z(0.95)) + 0.03, z(0.93)], turn=-0.1), poles=[], screens=screens, letter=h.letter(0.14, 0.50, 0.50, 0.84), stow=holders, speed=22.0, planes=True)
     return m
 
@@ -525,7 +525,7 @@ def center():
     m.tube('throttle', 'metal', [(0, 0, 0), (0, 0.10, 0)], 0.009)
     m.lathe('throttle', 'black', [(0.014, -0.045), (0.018, -0.03), (0.018, 0.03), (0.014, 0.045)], at=(0, 0.11, 0), axis='x', around=12)
     # The leaning post, with its rod rack.
-    lz = cz - 0.98
+    lz = cz - 1.28
     for s in (1, -1):
         m.tube('leaning post', 'chrome', [(s * 0.40, floor, lz - 0.18), (s * 0.38, 0.72, lz - 0.10), (s * 0.38, 0.72, lz + 0.14), (s * 0.40, floor, lz + 0.20)], 0.018, smooth_path=0)
     m.cushion('leaning post', 'seat', (0, 0.80, lz), (0.90, 0.13, 0.36))

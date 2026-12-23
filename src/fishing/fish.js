@@ -1,7 +1,6 @@
 /**
  * Freshwater fish, at any size: bass, panfish, pike, catfish, trout, carp and the rest, each lofted from its own outline, scaled
- * and marked in its own colors, with rayed fins and a jaw that opens. They swim, thrash, and hang from a thumb. And a troll,
- * who is not a fish, but bites.
+ * and marked in its own colors, with rayed fins and a jaw that opens. They swim, thrash, and hang from a thumb.
  *
  *     import { createFish } from 'madness-engine/fishing/fish';
  *
@@ -13,7 +12,6 @@
  * It faces +z, its middle at the origin, `length` meters from nose to tail.
  */
 import { clamp, lerp, smooth } from '../instruments/shape.js';
-import { createTroll } from './troll.js';
 
 /** Values along the body from `points` ([along, value]...), smooth between. */
 function track(points) {
@@ -73,10 +71,9 @@ export const FISH = Object.freeze({
     mark: () => 0 },
   goldfish: { scales: 28, label: 'Goldfish', latin: 'Carassius auratus', body: CARP, mouth: 0.04, eye: [0.090, 0.030, 0.0180], colors: { back: '#e2592b', side: '#f58a2c', belly: '#ffd98a', mark: '#fff3d6', fin: '#f7a44a', eye: '#2a1c14' }, usual: [0.12, 0.4], tail: { spread: 0.19, fork: 0.08, long: 0.24 }, fins: [{ ...SOFT, a: 0.36, b: 0.70, high: [[0, 0.12], [0.3, 0.12], [1, 0.05]], rays: 14 }, ANAL],
     mark: (u, v) => 0.85 * smooth(0.52, 0.60, cloud(u * 7 + 3, v * 1.6)) },
-  troll: { label: 'Internet Troll', latin: 'Trollus anonymus', troll: true, usual: [0.3, 0.6], colors: { back: '#6c8f4a', side: '#84a85a', belly: '#b7c98a', mark: '#4e6b38', fin: '#e06fb0', eye: '#f2d53c' } },
 });
 /** Its weight for its length (meters), in pounds, about. */
-export const poundsOf = (kind, length) => { const { body, troll } = FISH[kind]; if (troll) return 14 * length ** 1.5; const deep = track(body.back)(0.36) - track(body.belly)(0.36), wide = track(body.wide)(0.34) * 2; return 1250 * deep * wide * length ** 3; };
+export const poundsOf = (kind, length) => { const { body } = FISH[kind], deep = track(body.back)(0.36) - track(body.belly)(0.36), wide = track(body.wide)(0.34) * 2; return 1250 * deep * wide * length ** 3; };
 
 const inSRGB = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const blend = (a, b, t) => { const k = clamp(t); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
@@ -340,7 +337,6 @@ export function createFish(GFX, kind = 'largemouth', { length, colors = {} } = {
   for (const [k, v] of Object.entries(colors)) { if (!(k in base.colors)) throw new RangeError(`fish: no color '${k}' (${Object.keys(base.colors).join(', ')})`); if (!/^#[\da-f]{6}$/i.test(v)) throw new TypeError(`fish: ${k} must be a six-digit hex color`); }
   const spec = { ...base, colors: { ...base.colors, ...colors } }, long = length ?? lerp(...base.usual, 0.35);
   if (!(long > 0)) throw new RangeError('fish: its length is in meters');
-  if (spec.troll) return createTroll(GFX, { spec, kind, length: long, pounds: poundsOf(kind, long) });
   const c = (hex) => { const q = new GFX.Color(hex); return [q.r, q.g, q.b]; };
   const { parts, hinge } = shapeFish(spec, c), { map, bump } = paintSkin(GFX, kind, spec), web = finMap(GFX), white = () => new GFX.Color('#ffffff');
   const materials = {

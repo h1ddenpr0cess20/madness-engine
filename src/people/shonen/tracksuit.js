@@ -189,7 +189,7 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
     const i0 = Math.floor(i), j0 = Math.floor(j), g = (r, c) => wide[r * COLS + (c % COLS)];
     const r = mix(mix(g(i0, j0), g(i0, j0 + 1), j - j0), mix(g(i0 + 1, j0), g(i0 + 1, j0 + 1), j - j0), i - i0);
     const up = (y - y0) / k;
-    return r + k * (0.007 + 0.010 * ease(0.032, 0.05, up) * (1 - ease(0.06, 0.2, up))
+    return r + k * (0.007 + 0.010 * ease(0.018, 0.04, up) * (1 - ease(0.06, 0.2, up))
       + 0.0022 * Math.sin(up * 105 + 2.2 * Math.sin(a * 2 + 0.7)) * bump((up - 0.085) / 0.075) * (0.5 + 0.5 * Math.abs(Math.sin(a))));
   };
   // (From the armpits' height up it closes over the shoulders to the neck: steep at first, then along their slope.)
@@ -215,10 +215,17 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
   for (let i = 0; i < ROWS; i++) if (rowY(i) > y0 + HEM + 0.004 * k && rowY(i) < over) rows.push(rowY(i));
   for (let i = 0; i <= 12; i++) rows.push(over + (y1 - over) * (1 - (1 - i / 12) ** 2.6));
   rows.unshift(y0 + HEM);
-  add('track jacket', 'gi', [[sheet(rows.length, COLS, (i, j) => round(rows[i], (j / COLS) * TAU), true, awayTrunk), trunk]], true);
   // The hem: a band drawn in, its edge turned under.
   const hem = [[0.002, -0.014], [0, -0.003], [0.006, 0.001], [0.017, 0.0015], [0.028, 0.0008], [0.034, -0.002], [0.036, -0.012]];
   const banded = (y, a) => trunkR(y0 + 0.004 * k, a) * 0.5 + trunkR(y, a) * 0.5;
+  // (The jacket's own lower edge goes on down inside the band, so nothing under it shows between the two as he bends.)
+  const tuck = [0.012, 0.024].map((v) => y0 + v * k);
+  add('track jacket', 'gi', [[sheet(rows.length + 2, COLS, (i, j) => {
+    const a = (j / COLS) * TAU;
+    if (i > 1) return round(rows[i - 2], a);
+    const r = banded(tuck[i], a) - 0.004 * k;
+    return [Math.sin(a) * r, tuck[i], mid + Math.cos(a) * r];
+  }, true, awayTrunk), trunk]], true);
   const cloths = trunk.slice(0, 3), bands = [[sheet(hem.length, COLS, (i, j) => {
     const a = (j / COLS) * TAU, r = banded(y0 + hem[i][0] * k, a) + hem[i][1] * k;
     return [Math.sin(a) * r, y0 + hem[i][0] * k, mid + Math.cos(a) * r];

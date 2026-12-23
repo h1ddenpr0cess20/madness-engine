@@ -33,6 +33,8 @@ import { claudecasterItem, claudegearItem, drumKitItem, fold, heading, microphon
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
 import { HANDS, RANGE } from '../../../src/weapons/categories.js';
 import { createFreighter, FREIGHTER, FREIGHTER_DRIVE } from '../../../src/vehicles/freighter.js';
+import { createFish, createLure, createRod, FISH, LURE_PATTERNS, LURES, ROD_ACTIONS, ROD_GRIPS, ROD_PALETTES, ROD_POWERS, ROD_TYPES } from '../../../src/fishing/index.js';
+import { BOAT_FINISHES, BOAT_PALETTES, BOAT_SCHEMES, BOATS, createBoat, MOTOR_MAKES, MOTOR_POWERS, PROP_BLADES } from '../../../src/vehicles/boats.js';
 import { createElectricCar, ELECTRIC_CAR, ELECTRIC_CAR_DRIVE } from '../../../src/vehicles/electric-car.js';
 import { createElectricBus, ELECTRIC_BUS, ELECTRIC_BUS_DRIVE } from '../../../src/vehicles/electric-bus.js';
 
@@ -1075,6 +1077,62 @@ const vehicleItems = () => [
   vehicleItem({ id: 'freighter', name: 'Electric freighter', create: createFreighter, dimensions: FREIGHTER, drive: FREIGHTER_DRIVE }),
 ];
 
+const BOAT_CLIPS = { idle: {}, 'half ahead': { throttle: 0.4 }, 'full ahead': { throttle: 1 }, 'hard to port': { throttle: 0.6, steer: 1 }, 'hard to starboard': { throttle: 0.6, steer: -1 }, astern: { throttle: -0.35 } };
+
+/** The fishing boats, each in any colors, scheme and finish, with any motor on it. */
+const boatItems = () => Object.entries(BOATS).map(([kind, { label, about }]) => ({
+  id: `vehicles/boats/${kind}`, category: 'Vehicles', group: 'boats', name: `${label} (${about})`, source: `vehicles/boats/${kind}`, kind: 'object',
+  options: {
+    palette: ['own', ...Object.keys(BOAT_PALETTES)], scheme: ['own', ...BOAT_SCHEMES], finish: ['own', ...BOAT_FINISHES],
+    ...(/drift|kayak|canoe/.test(kind) ? {} : { motor: Object.keys(MOTOR_MAKES), power: ['own', ...MOTOR_POWERS.map(String)], blades: PROP_BLADES.map(String) }),
+  },
+  async build({ palette = 'own', scheme = 'own', finish = 'own', motor = 'Mercurial', power = 'own', blades = '3' } = {}) {
+    const own = Object.fromEntries(Object.entries({ palette, scheme, finish }).filter(([, v]) => v !== 'own'));
+    const boat = await createBoat(GFX, kind, { ...own, name: 'Reel Talk', motor: { make: motor, blades: Number(blades), ...(power === 'own' ? {} : { hp: Number(power) }) } });
+    let clip = 'idle', last = 0;
+    // (Driven as a game drives it, and held where it is.)
+    const pose = ({ clip: now = 'idle', time = 0 }) => {
+      if (now !== clip) { clip = now; boat.place(0, 0, 0); last = time; }
+      boat.update(Math.max(0, time - last), BOAT_CLIPS[clip] ?? {});
+      last = time;
+      boat.group.position.set(0, boat.group.position.y, 0);
+      boat.group.rotation.y = 0;
+    };
+    return { object: boat.group, pose, clips: Object.keys(BOAT_CLIPS), info: { Source: `vehicles/boats#createBoat('${kind}')`, Length: `${boat.info.length} m`, 'Top speed': `${Math.round(boat.topSpeed * 2.237)} mph`, ...countOf(boat.group) } };
+  },
+}));
+
+/** The tackle: rods with their reels, lures, and what they catch. */
+const fishingItems = () => [
+  ...Object.entries(ROD_TYPES).map(([type, { label }]) => ({
+    id: `fishing/rod-${type}`, category: 'Props', group: 'fishing', name: `${label} rod`, source: 'fishing/rod', kind: 'object',
+    options: { palette: Object.keys(ROD_PALETTES), grip: ROD_GRIPS, power: ['medium', ...Object.keys(ROD_POWERS).filter((k) => k !== 'medium')], action: ['fast', ...Object.keys(ROD_ACTIONS).filter((k) => k !== 'fast')] },
+    async build({ palette = 'whistle', grip = 'cork', power = 'medium', action = 'fast' } = {}) {
+      const rod = createRod(GFX, { type, palette, grip, power, action });
+      let last = 0;
+      const pose = ({ clip = 'idle', time = 0 }) => { const dt = Math.max(0, time - last); last = time; rod.load([0, 0, -1], clip === 'fight' ? 0.55 + 0.2 * Math.sin(time * 5) : 0); if (clip !== 'idle') rod.crank(dt * 9); };
+      return { object: rod.group, pose, clips: ['idle', 'wind', 'fight'], info: { Source: `fishing/rod#createRod('${type}')`, ...countOf(rod.group) } };
+    },
+  })),
+  ...Object.entries(LURES).map(([kind, { label, pattern: own }]) => ({
+    id: `fishing/lure-${kind}`, category: 'Props', group: 'fishing', name: label, source: 'fishing/lures', kind: 'object',
+    options: { pattern: [own, ...Object.keys(LURE_PATTERNS).filter((k) => k !== own)] },
+    async build({ pattern = own } = {}) {
+      const lure = createLure(GFX, kind, { pattern });
+      let last = 0;
+      return { object: lure.group, pose: ({ clip = 'swim', time = 0 }) => { lure.update(Math.max(0, time - last), clip === 'swim' ? 1.2 : 0); last = time; }, clips: ['swim', 'still'], info: { Source: `fishing/lures#createLure('${kind}')`, ...countOf(lure.group) } };
+    },
+  })),
+  ...Object.entries(FISH).map(([kind, { label }]) => ({
+    id: `fishing/fish-${kind}`, category: 'Props', group: 'fish', name: label, source: 'fishing/fish', kind: 'object',
+    async build() {
+      const fish = createFish(GFX, kind);
+      let last = 0;
+      return { object: fish.group, pose: ({ clip = 'swim', time = 0 }) => { fish.swim(Math.max(0, time - last), { swim: 1, thrash: 3 }[clip] ?? 0); fish.gape(clip === 'swim' ? 0.1 : 0.7); last = time; }, clips: ['swim', 'thrash', 'held'], info: { Source: `fishing/fish#createFish('${kind}')`, ...countOf(fish.group) } };
+    },
+  })),
+];
+
 function zenithItem(name) {
   const key = name.toLowerCase();
   return figureItem({ id: `people/${key}`, group: 'zenith', name, source: 'people/zenith' }, async () => {
@@ -1510,13 +1568,14 @@ function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, S
       ...Object.keys(SHONEN_SHAPE).filter((k) => k !== 'hair').map(size),
       color('skin', 'Skin'), color('iris', 'Left eye'), color('irisR', 'Right eye'),
       heading('Clothes'),
-      { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, u === 'gi' ? 'Training gi' : 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
+      { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, ({ gi: 'Training gi', angler: "Angler's clothes" })[u] ?? 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
       { type: 'select', label: 'Colors', options: [...named(Object.keys(SHONEN_OUTFITS)), ['custom', '(as set below)']], get: outfitOf, set: (v) => { if (SHONEN_OUTFITS[v]) hero.setLook(SHONEN_OUTFITS[v]); } },
       ...Object.entries({
         gi: 'Gi / jacket', pants: 'Trousers', belt: 'Sash / cuffs', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots', emblem: 'Crest', ring: 'Ring / stripes',
         gold: 'Trim', piping: 'Piping', seams: 'Seams', soles: 'Soles', ...(who === 'xx' ? { pins: 'Hairpins' } : {}), line: 'Ink',
       }).map(([k, label]) => color(k, label)),
       ...hero.pieces.map((k) => ({ type: 'check', label: `Wear ${words(k).toLowerCase()}`, get: () => hero.wear[k], set: (v) => hero.setWear({ [k]: v }) })),
+      ...Object.entries({ cap: 'cap', glasses: 'glasses', vest: 'fishing vest', whistle: 'whistle' }).map(([k, label]) => ({ type: 'check', label: `Wear ${label}`, get: () => !!hero.design.gear?.[k], set: (v) => hero.customize({ gear: { [k]: v } }) })),
       heading('Manga tones'),
       ...Object.entries({ hair: 'Hair', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots' }).map(([k, label]) => ({
         type: 'select', label, options: [['own', 'Own'], ...SHONEN_TONES.map((t) => [t, words(t)])], get: () => hero.tones[k] ?? 'own', set: (v) => hero.setTones({ [k]: v === 'own' ? null : v }),
@@ -1946,7 +2005,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
-  items.push(...vehicleItems());
+  items.push(...vehicleItems(), ...boatItems(), ...fishingItems());
   items.push(...buildingItems());
 
   // A painter re-exported from another file (venue.js passes the floors and walls of painters.js on) is listed once.

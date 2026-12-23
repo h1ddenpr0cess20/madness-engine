@@ -264,6 +264,8 @@ export class Vector4 {
     return this;
   }
 }
+
+Vector4.prototype.isVector4 = true;
 Vector4.prototype.isVector4 = true;
 
 export class Quaternion {

@@ -18,13 +18,13 @@ const still = { clip: 'idle', t: 0, time: 0 };
 const DESIGN = {
   look: { hair: '#e8c860', irisR: '#d03050', gi: '#a51c26', line: '#5a2010', eyes: 'calm', hairstyle: 'heroine' },
   shape: { height: 1.1, arms: 1.2, hair: 1.2 }, face: { shape: 'square', nose: 'aquiline', ears: 'pointed', eyeSize: 0.5 },
-  wear: { crest: false, tails: false }, tones: { hair: 'white' }, ink: 0.5,
+  gear: { whistle: true }, wear: { crest: false, tails: false }, tones: { hair: 'white' }, ink: 0.5,
 };
 
 test('a design is plain data: put on another it makes the same figure, and taken off leaves the figure as it was', () => {
   const hairstyles = { heroine: HEROINE };
   const a = createShonen(GFX, { hairstyles }), fresh = createShonen(GFX);
-  assert.deepEqual(a.design, { look: {}, shape: {}, face: {}, wear: {}, tones: {}, ink: 1 }, 'nothing changed, nothing said');
+  assert.deepEqual(a.design, { look: {}, shape: {}, face: {}, gear: {}, wear: {}, tones: {}, ink: 1 }, 'nothing changed, nothing said');
   a.customize(DESIGN);
   assert.deepEqual(a.design, DESIGN);
   const b = createShonen(GFX, { hairstyles, design: JSON.parse(JSON.stringify(a.design)) });

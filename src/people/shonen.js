@@ -13,7 +13,7 @@
  *     hero.hold(createMadnessGiantSword(GFX));                    // in his right hand; both hands on it to swing it
  */
 import { Skeleton, skinDual } from '../models/rig.js';
-import { armDepth, clearArms, measure } from './human/clearance.js';
+import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { singing } from './human.js';
 import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } from './human/martial.js';
@@ -23,7 +23,7 @@ import {
 } from './shonen/customize.js';
 import { SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, bendBy, bendOf, eyeScale, headFrame, keepsMarks, noseLines, slidersOf } from './shonen/face.js';
 import * as HERO from './shonen/data.js';
-import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
+import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { HAIR_BOX, SHONEN_HAIRSTYLES, growCut } from './shonen/hairstyles.js';
 import { celMaterials, createDresser } from './shonen/held.js';
@@ -744,19 +744,33 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
 
   /**
    * Hand `S` closed round a grip at `at` (in his group's space) running `along`, its knuckles leading `out`; `radius` thick,
-   * `slant` across the palm. With `place` (3×4), what that hand holds is put there, and the hand goes to it. Gives the hand's shape.
+   * `slant` across the palm. With `place` (3×4), what that hand holds is put there, and the hand goes to it. With `ease`, how it is
+   * turned about the grip (and `slant`) are only where to start from: the hand takes it however leaves the wrist easiest
+   * (grip.js, easeWrist); `ease: 'loose'` for something small enough to lie any way in the fingers. Gives the hand's shape.
    */
-  function takeGrip(S, { at, along, out, radius = 0.012, slant = 0, place = null, amount = 1 }) {
+  function takeGrip(S, { at, along, out, radius = 0.012, slant = 0, place = null, amount = 1, ease = false }) {
     const y = unitOf(along), d = out[0] * y[0] + out[1] * y[1] + out[2] * y[2], x = unitOf([0, 1, 2].map((i) => out[i] - d * y[i])), z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
     const h = held[S], fist = h ? h.fist : (fists[radius] ??= { shaped: -1 }).shaped === shaped ? fists[radius].fist : (fists[radius] = { shaped, fist: fistRound(joints, wrist(), radius) }).fist;
-    reachHand(skeleton, S, compose([x[0], y[0], z[0], at[0], x[1], y[1], z[1], at[1], x[2], y[2], z[2], at[2]], invert(heldRest(fist, S, 0, [1, 1, 1], slant))), amount);
+    const make = (roll, sl) => {
+      let [X, Z] = [x, z];
+      if (roll) { const c = Math.cos(roll), q = Math.sin(roll); [X, Z] = [X.map((v, i) => v * c + Z[i] * q), Z.map((v, i) => v * c - X[i] * q)]; }
+      return compose([X[0], y[0], Z[0], at[0], X[1], y[1], Z[1], at[1], X[2], y[2], Z[2], at[2]], invert(heldRest(fist, S, 0, [1, 1, 1], sl)));
+    };
+    if (ease === 'loose') { const { target, swivel } = pinchWrist(skeleton, S, fist, at, { inside: insideHim }); reachHand(skeleton, S, target, amount, swivel); return wrapShape(joints, fist, slant, { over: true }); }
+    const way = ease ? easeWrist(skeleton, S, make, { slant, inside: insideHim }) : { roll: 0, slant, swivel: 0 };
+    reachHand(skeleton, S, make(way.roll, way.slant), amount, way.swivel);
     if (h && place) h.place = place;
-    return wrapShape(joints, fist, slant);
+    return wrapShape(joints, fist, way.slant, { over: !!ease });
   }
   const fists = {};
 
   /** The state the pose is crossfading from: a clip's, or the one that was frozen. */
   const cameFrom = (state) => (state.from === 'frozen' ? frozen.state : typeof state.from === 'object' ? state.from : null);
+
+  /** What his arms (and what he holds) are kept out of, as he is shaped and dressed. */
+  const measureHim = () => (clearance ??= measure(SURFACES.map((n) => wornParts().find((p) => p.name === n)?.data).filter(Boolean), skeleton.names, skeleton.pivots, shape.height, { fingers: true, fingerRoom: 0.012, toNeck: true, shins: true }));
+  /** How far a ball at `p`, `r` in radius, is inside him, as he stands. */
+  const insideHim = (p, r = 0) => inBody(skeleton, measureHim(), p, r);
 
   function pose(state = {}) {
     last = state;
@@ -793,7 +807,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       reachHand(skeleton, O, target, grip);
     }
     // Hands put where they are told to be: closed on a grip, or on what they hold wherever it has been put.
-    const grips = (typeof state.grips === 'function' ? state.grips((bone, p) => skeleton.point(bone, p)) : state.grips) ?? {};
+    const grips = (typeof state.grips === 'function' ? state.grips((bone, p) => skeleton.point(bone, p), insideHim) : state.grips) ?? {};
     const closed = {};
     for (const S of ['R', 'L']) if (grips[S]) closed[S] = takeGrip(S, grips[S]);
     const fighting = state.clip === 'stance' || state.clip === 'attack';
@@ -810,7 +824,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     // The arms kept out of the body and what is worn on it (clearance.js, as the human's are): one that would pass
     // into it is swung out from the shoulder just enough, eased in so it never jolts. (Not those on a grip held in
     // both hands: they are where the grip has them.)
-    clearance ??= measure(SURFACES.map((n) => wornParts().find((p) => p.name === n)?.data).filter(Boolean), skeleton.names, skeleton.pivots, shape.height, { fingers: true, fingerRoom: 0.012, toNeck: true, shins: true });
+    measureHim();
     // (Nor those laid on his thighs or on the floor, kneeling: they are put down on him, or it, as they should be.)
     const clearing = grip > 0 || kneeling ? [] : ['L', 'R'].filter((S) => !closed[S]);
     const was = armDepth(skeleton, clearance), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());

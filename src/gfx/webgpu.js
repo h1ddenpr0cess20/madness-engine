@@ -488,6 +488,7 @@ export class WebGPUBackend {
       const i = o / 4;
       if (type === 'f32') f[i] = value;
       else if (type === 'vec2f') f.set([value.x, value.y], i);
+      else if (type === 'vec4f') f.set([value.x, value.y, value.z, value.w], i);
       else if (type === 'vec3f') f.set(value.isColor ? [value.r, value.g, value.b] : [value.x, value.y, value.z], i);
       else if (type === 'mat4x4f') f.set(value.elements, i);
       o += SIZE[type];
@@ -674,7 +675,25 @@ export class WebGPUBackend {
     return entry;
   }
 
-  _texture(texture) {
+  /** Copies what was just drawn into `texture`, its rows as WebGL has them. */
+  keepFrame(texture) {
+    this._entry(texture);
+    const { resolve, width, height } = this._canvasTargets(), entry = this.textures.get(texture);
+    if (entry.width !== width || entry.height !== height) {
+      entry.texture?.destroy();
+      entry.texture = this.device.createTexture({ size: [width, height], format: this.format, usage: T.TEXTURE_BINDING | T.COPY_DST });
+      entry.sampler = this._sampler(false, 1, texture.wrapS, texture.wrapT);
+      Object.assign(entry, { width, height, id: `${texture.id}.${width}x${height}` });
+      this.drawGroups.clear();
+      this.customGroups?.clear();
+    }
+    const encoder = this.device.createCommandEncoder();
+    encoder.copyTextureToTexture({ texture: resolve }, { texture: entry.texture }, [width, height]);
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  /** What this backend keeps of `texture`, made the first time. */
+  _entry(texture) {
     let entry = this.textures.get(texture);
     if (!entry) {
       entry = { id: texture.id, version: -1 };
@@ -683,6 +702,16 @@ export class WebGPUBackend {
         entry.texture?.destroy();
         this.textures.delete(texture);
       });
+    }
+    return entry;
+  }
+
+  _texture(texture) {
+    const entry = this._entry(texture);
+    // (A frame that has not been kept yet is read as nothing.)
+    if (texture.isFrameTexture && !entry.texture) {
+      entry.texture = this.device.createTexture({ size: [1, 1], format: this.format, usage: T.TEXTURE_BINDING | T.COPY_DST });
+      entry.sampler = this._sampler(false, 1, texture.wrapS, texture.wrapT);
     }
     if (entry.version !== texture.version && texture.image) {
       const image = texture.image;
@@ -831,7 +860,7 @@ export class WebGPUBackend {
     t?.depth.destroy();
     t?.resolve.destroy();
     const size = [this.width, this.height];
-    const resolve = this.device.createTexture({ size, format: this.format, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+    const resolve = this.device.createTexture({ size, format: this.format, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
     this.canvasTargets = {
       width: this.width, height: this.height, resolve,
       msaa: this.device.createTexture({ size, format: this.format, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT }),
@@ -970,8 +999,8 @@ export class WebGPUBackend {
 }
 
 const IDENTITY3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-const ALIGNMENT = { f32: 4, vec2f: 8, vec3f: 16, mat4x4f: 16 };
-const SIZE = { f32: 4, vec2f: 8, vec3f: 12, mat4x4f: 64 };
+const ALIGNMENT = { f32: 4, vec2f: 8, vec3f: 16, vec4f: 16, mat4x4f: 16 };
+const SIZE = { f32: 4, vec2f: 8, vec3f: 12, vec4f: 16, mat4x4f: 64 };
 
 /**
  * How much of the arena a hand-written material's uniforms are bound through:

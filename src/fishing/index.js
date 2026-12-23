@@ -3,5 +3,4 @@ export { createRod, ROD_ACTIONS, ROD_GRIPS, ROD_PALETTES, ROD_POWERS, ROD_SURFAC
 export { REELS } from './reels.js';
 export { createLure, LURES, LURE_PATTERNS } from './lures.js';
 export { createFish, poundsOf, FISH } from './fish.js';
-export { loadTroll } from './troll.js';
 export { createStrand, hang } from './strand.js';

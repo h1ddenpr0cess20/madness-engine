@@ -1093,6 +1093,17 @@ export class DataTexture extends Texture {
 }
 DataTexture.prototype.isDataTexture = true;
 
+/** A picture the renderer takes for itself (`renderer.capture`): there is nothing in it until it has. */
+export class FrameTexture extends Texture {
+  constructor() {
+    super(null);
+    this.flipY = false;
+    this.generateMipmaps = false;
+    this.minFilter = LinearFilter;
+  }
+}
+FrameTexture.prototype.isFrameTexture = true;
+
 // ---------------------------------------------------------------- materials
 
 let materialId = 0;

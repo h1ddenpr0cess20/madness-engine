@@ -297,8 +297,12 @@ export function createRod(GFX, options = {}) {
     get design() { return { ...design, colors: { ...design.colors } }; },
     /** Where a hand closes on it (meters up it): ahead of the reel's stem or behind it, as its kind is held. */
     get gripBounds() { const { rear, seat } = spec; return { bottom: (rear + seat * 0.1) / 1000, top: (rear + seat * 0.9) / 1000 }; },
-    /** Where each hand goes, in its own space: `rod` the one that holds it, `rear` the butt's, `fore` the fore grip's. */
-    get grips() { const { rear, seat, fore } = spec; return { rod: (rear + seat * 0.5) / 1000, rear: Math.min(rear * 0.35, 90) / 1000, fore: (rear + seat + fore * 0.5) / 1000 }; },
+    /** Where each hand goes, in its own space: `rod` the one that holds it, `rear` the butt's, `fore` the fore grip's; and how thick the butt and the reel's knob are to a hand. */
+    get grips() {
+      // (Behind a baitcaster, his thumb over it; astride a spinning reel's foot; on the cork before a fly reel.)
+      const { rear, seat, fore } = spec, hold = { casting: rear - 22, spincast: rear - 22, spinning: rear + seat * 0.5, fly: rear + seat + fore * 0.45 }[design.type];
+      return { rod: hold / 1000, rear: Math.min(rear * 0.35, 90) / 1000, fore: (design.type === 'fly' ? rear + seat + fore + 60 : rear + seat + Math.max(fore * 0.5, 34)) / 1000, rearRadius: 0.0146, knobRadius: design.type === 'spinning' ? 0.017 : 0.014 };
+    },
     get length() { return L / 1000; },
     /** Pulls its tip toward `way` (a vector in its own space), 0 to 1 and more: how hard. */
     load(way, amount) {

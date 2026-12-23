@@ -271,6 +271,8 @@ export async function createBoat(GFX, kind = 'bass', options = {}) {
     group, kind, label: make.label, info, materials, motorMaterials, joints, screens, set,
     helm: info.helm, spots: info.spots, seats: info.seats, stow: info.stow,
     get motors() { return motors; },
+    /** Where the grip of a hand-steered motor's tiller is, in the boat's space ([x, y, z]), or null. */
+    get tiller() { const m = info.helm.tiller && motors[0]; if (!m) return null; const p = m.mount.position, a = m.swing.rotation.y; return [p.x + Math.sin(a) * 0.41 + Math.cos(a) * 0.01, p.y + 0.133, p.z + Math.cos(a) * 0.41]; },
     get design() { return { ...design, colors: { ...design.colors }, gear: { ...design.gear }, motor: { ...design.motor } }; },
     /** The extras this boat has that can be left off (`set({ gear: { shade: false } })`). */
     get gear() { return Object.keys(BOAT_GEAR).filter((k) => BOAT_GEAR[k].some((n) => meshes.some((m) => m.name === n) || extras.some((g) => g.name === n))); },
@@ -279,7 +281,7 @@ export async function createBoat(GFX, kind = 'bass', options = {}) {
       turned += dt * (6 + Math.abs(throttle) * 50) * Math.sign(throttle || 0.0001) * (Math.abs(throttle) > 0.02 ? 1 : 0);
       if (joints.wheel) joints.wheel.rotation.z = steer * 2.2;
       if (joints.throttle) joints.throttle.rotation.x = throttle * 0.75;
-      for (const m of motors) { m.swing.rotation.y = -steer * 0.5; m.spin.rotation.z = turned; }
+      for (const m of motors) { m.swing.rotation.y = -steer * (info.helm.tiller ? 0.34 : 0.5); m.spin.rotation.z = turned; }
     },
     /** Points the trolling motor (radians, 0 ahead) and turns its propeller by `push`. */
     troll(heading, push, dt) { if (!joints.trolling) return; joints.trolling.rotation.y = heading; joints.trollingProp.rotation.z += push * dt * 30; },

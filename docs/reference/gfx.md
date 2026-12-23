@@ -87,3 +87,15 @@ const skin = new GFX.MeshStandardMaterial({
 For the ink line round a form, draw a second mesh of it a little larger (each point pushed out along its normal) in a
 dark `MeshBasicMaterial` with `side: GFX.BackSide`: only its inside shows, as a line round the edge. The shonen
 fighter (`createShonen`, see [people](../people.md#the-shonen-fighter)) is drawn so.
+
+## A picture of a scene, as a texture
+
+`renderer.capture(scene, camera, texture, { scale })` draws the scene and keeps the frame in a `FrameTexture`, `scale` of
+the canvas's size, for a hand-written material to read in the frame after: a mirror, or the reflections in a lake.
+
+```js
+const picture = new GFX.FrameTexture();
+renderer.capture(scene, mirrored, picture, { scale: 0.5 });
+```
+
+A `ShaderMaterial`'s uniforms may be numbers, `Color`, `Vector2`, `Vector3`, `Vector4`, `Matrix4` and textures.

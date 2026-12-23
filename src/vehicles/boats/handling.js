@@ -64,11 +64,14 @@ export function attachHandling(boat, info, motorOf) {
     group.rotation.set(s.pitch + pitch, s.heading, s.roll + roll);
     boat.steerTo(s.steer, s.throttle, dt);
   }
-  return Object.assign(boat, {
+  Object.assign(boat, {
     state: s, update,
     /** Puts it at (x, z), pointed at `heading`, still. */
     place(x, z, heading = 0) { Object.assign(s, { x, z, heading, speed: 0, slide: 0, turn: 0, throttle: 0, steer: 0, pitch: 0, roll: 0, rise: 0 }); update(0); return boat; },
-    get mph() { return Math.abs(s.speed) * 2.23694; },
-    get topSpeed() { const { hp, count } = motorOf(); return topSpeed(info, hp, count); },
+  });
+  // (Getters, which Object.assign would read once and leave as they were.)
+  return Object.defineProperties(boat, {
+    mph: { enumerable: true, get: () => Math.abs(s.speed) * 2.23694 },
+    topSpeed: { enumerable: true, get() { const { hp, count } = motorOf(); return topSpeed(info, hp, count); } },
   });
 }
