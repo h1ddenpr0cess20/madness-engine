@@ -1,0 +1,266 @@
+/**
+ * The ink man: a pen drawing of a man in a striped t-shirt, stood up in three dimensions (scripts/ink-portrait builds him
+ * in Blender from the drawing). He is paper white, his hair and shoes solid black, with an ink line round every form (a
+ * shell of it pushed out along the normals, its inside showing) and the pen's own strokes lying on him: the brows, eyes,
+ * mouth and stubble of the drawing, the shirt's stripes, the creases of his jeans.
+ *
+ * He has the human's skeleton (the same bones, by name, at his own joints), so every clip the human plays poses him
+ * (human/motion.js), and his strokes move with the skin and cloth they are drawn on.
+ *
+ *     const man = createInkMan(GFX);
+ *     scene.add(man.group);
+ *     man.pose({ clip: 'walk', time });                                      // every frame
+ *     man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossfading
+ */
+import { Skeleton, skinDual } from '../models/rig.js';
+import { singing, speech, yelling } from './human.js';
+import { armDepth, clearArms, measure } from './human/clearance.js';
+import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
+import { CLIPS, moveHuman } from './human/motion.js';
+import { BONES, BOUNDS, FINGERS, PARTS } from './ink/data.js';
+import { decodePart } from './shonen.js';
+import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
+import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
+
+export { CLIPS };
+
+/** His colors (sRGB): the paper he is drawn on, the ink he is drawn in, his hair, shoes and laces. */
+export const INK_LOOK = Object.freeze({ paper: '#ffffff', ink: '#000000', hair: '#000000', shoe: '#000000', lace: '#ffffff' });
+
+/** The hand shapes `setStyle({ hands })` takes. */
+export const INK_HANDS = Object.freeze(Object.keys(SHONEN_HANDS));
+
+/** How thick his outline is (meters), as heavy as the drawing's; finer round his hands and arms, whose fingers it would fill. */
+const LINE = 0.0052, FINE = 0.0036;
+/** What the arms are kept out of, and measured off (the face first: the head is measured off it). */
+const SURFACES = ['face', 'neck', 'shirt', 'jeans', 'sleeve left', 'sleeve right', 'arm left', 'arm right'];
+/** The swings made with a weapon (any other attack, with one made for two hands, is swung as a slash). */
+const SWINGS = new Set(['slash', 'chop', 'thrust', 'smite', ...BLADE_MOVES]);
+/** How far below the first hand on a grip the second takes it (meters), and how far a wrist bends and a grip slants (as the shonen's). */
+const SECOND_GRIP = 0.09, ULNAR = 0.62, DIAGONAL = 0.5;
+const sideOf = (hand) => (hand === 'L' || hand === 'left' ? 'L' : 'R');
+const unitOf = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+
+/** What his face does in `state`: how far his eyes are shut, and his mouth open. */
+function faceOf(state) {
+  const { clip, time = 0 } = state;
+  const shut = Math.max(0, 1 - Math.abs(((time + 0.78) % 3.7) - 1.85) / 0.095);
+  const said = clip === 'yell' || state.yell ? yelling(time) : clip === 'sing' ? singing(time) : clip === 'talk' || state.speaking ? speech(time) : null;
+  return { blink: clip === 'ko' ? Math.min(1, (state.t ?? 1) * 2) : shut * shut * (3 - 2 * shut), open: Math.min(1, Math.max(0, said?.jaw ?? 0)) };
+}
+
+/**
+ * The ink man. `look` changes his colors (INK_LOOK), `outline` scales the line round him (0 for none). Returns
+ * { group, skeleton, parts, pose(state), freeze(), point(bone, p), setStyle(style), setLook(look), setInk(v),
+ * hold(thing, { hand }), release(hand), held(hand) }, which work as the human's and the shonen fighter's do.
+ */
+export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
+  const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...INK_LOOK }, mats = {};
+  group.name = 'ink man';
+  // (Flat, and as they are given: a drawing is not lit, nor its white toned down.)
+  for (const [key, side] of [['paper', GFX.FrontSide], ['hair', GFX.FrontSide], ['shoe', GFX.FrontSide], ['ink', GFX.DoubleSide], ['lace', GFX.DoubleSide], ['line', GFX.BackSide]]) {
+    mats[key] = new GFX.MeshBasicMaterial({ color: INK_LOOK[key] ?? INK_LOOK.ink, side });
+    mats[key].toneMapped = false;
+    mats[key].name = `ink man ${key}`;
+  }
+
+  // One sphere round all of him, with room to be posed, to be culled by.
+  const tall = BOUNDS[1][1], sphere = new GFX.Sphere(new GFX.Vector3(0, tall / 2, 0), tall);
+  const add = (name, geometry, material, shadow) => {
+    const mesh = new GFX.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.castShadow = shadow;
+    group.add(mesh);
+    return mesh;
+  };
+  const parts = PARTS.map((part) => {
+    const data = decodePart(part, BOUNDS), drawn = data.material === 'ink' || data.material === 'lace';
+    const geometry = new GFX.BufferGeometry(), index = new GFX.BufferAttribute(data.index, 1);
+    const position = new GFX.BufferAttribute(data.position.slice(), 3), normal = new GFX.BufferAttribute(data.normal.slice(), 3);
+    geometry.setAttribute('position', position);
+    geometry.setAttribute('normal', normal);
+    geometry.setIndex(index);
+    geometry.boundingSphere = sphere;
+    const p = { name: data.name, data, position, normal, mesh: add(data.name, geometry, mats[data.material], !drawn), line: null };
+    if (!drawn) {
+      const shell = new GFX.BufferGeometry(), at = new GFX.BufferAttribute(new Float32Array(data.position.length), 3);
+      shell.setAttribute('position', at);
+      shell.setIndex(index);
+      shell.boundingSphere = sphere;
+      p.line = { mesh: add(`${data.name} line`, shell, mats.line, false), position: at, width: data.name.startsWith('arm') ? FINE : LINE };
+    }
+    return p;
+  });
+  const body = measure(SURFACES.map((n) => parts.find((p) => p.name === n).data), skeleton.names, skeleton.pivots, 1, { fingers: true, shins: true });
+
+  let style = { stance: 'boxing' }, last = {}, ink = outline;
+  const size = skeleton.names.length * 9, fromPose = new Float32Array(size), frozen = { pose: new Float32Array(size), state: null };
+  const keep = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
+  // What each hand holds: { thing, object, y (where up its grip the fist is), second (where another hand takes it), hands, fist, radius, scale, slant }.
+  const held = { L: null, R: null };
+  const handOf = { L: skeleton.index.get('handL'), R: skeleton.index.get('handR') };
+  const styleOf = (s) => ({ ...style, ...(s.attack ? { attack: s.attack } : {}), ...(s.stance ? { stance: s.stance } : {}) });
+  const cameFrom = (s) => (s.from === 'frozen' ? frozen.state : typeof s.from === 'object' ? s.from : null);
+  const mixOf = (s) => (cameFrom(s) ? Math.min(1, Math.max(0, s.mix ?? 1)) : 1);
+  const heldMatrix = (S) => compose(boneMatrix(skeleton, handOf[S]), heldRest(held[S].fist, S, held[S].y, held[S].scale, held[S].slant));
+
+  /** The clip `state` names, posed, his face too; `mix` of the way on from what it crossfades from. */
+  function move(state) {
+    const armed = held.R && held.L ? 'both' : held.R ? 'R' : held.L ? 'L' : null;
+    const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
+    const play = (s) => {
+      skeleton.reset();
+      moveHuman(skeleton, s, { ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0 });
+      const { blink, open } = faceOf(s);
+      for (const S of ['L', 'R']) skeleton.scale(`eye${S}`, 1, 1 - 0.85 * blink, 1);
+      skeleton.move('lipLower', 0, -0.014 * open, 0);
+    };
+    const from = cameFrom(state), mix = mixOf(state);
+    if (mix < 1 && state.from === 'frozen') fromPose.set(frozen.pose);
+    else if (mix < 1) { play(from); keep(fromPose); }
+    play(state);
+    if (mix >= 1) return;
+    skeleton.pose.forEach((p, b) => {
+      [p.rot, p.move, p.scale].forEach((to, g) => {
+        for (let a = 0; a < 3; a++) { const was = fromPose[b * 9 + g * 3 + a]; to[a] = was + (to[a] - was) * mix; }
+      });
+    });
+  }
+
+  /** How much the other hand takes the weapon in hand `S` too, in `state`: in stances made for both, and in swings of one made for two. */
+  function twoHanded(state, S) {
+    const o = styleOf(state);
+    if ((state.clip === 'stance' || state.clip === 'attack') && stanceTakesBoth(state, o)) return 1;
+    if (state.clip !== 'attack' || !(o.attack === 'chop' || (SWINGS.has(o.attack) && held[S].hands === 'two-handed'))) return 0;
+    const t = state.t ?? 0;
+    return Math.min(1, Math.max(0, (t - 0.04) / 0.12)) * Math.min(1, Math.max(0, (0.88 - t) / 0.12));
+  }
+
+  /** Keeps his arms out of his body: one that would pass into it is swung out from the shoulder just enough. */
+  function clear(sides) {
+    const was = armDepth(skeleton, body), clip = sides.map((S) => skeleton.bone(`arm${S}`).rot.slice());
+    if (!clearArms(skeleton, body, skeleton.pivots, sides)) return;
+    skeleton.compute();
+    for (let pass = 0; pass < 3; pass++) {
+      const deep = armDepth(skeleton, body), inside = sides.filter((S) => deep[S] > 0.002);
+      if (!inside.length || !clearArms(skeleton, body, skeleton.pivots, inside, 0.16)) break;
+      skeleton.compute();
+    }
+    // (An arm the turn left further in, across the chest say, goes back to where the clip has it.)
+    const now = armDepth(skeleton, body), worse = sides.filter((S) => now[S] > was[S] + 0.01);
+    for (const S of worse) skeleton.bone(`arm${S}`).rot.splice(0, 3, ...clip[sides.indexOf(S)]);
+    if (worse.length) skeleton.compute();
+  }
+
+  /** Poses him: the human's states ({ clip, t, time, speed, seed, stance, attack, dance }), and `from` and `mix` to crossfade from another (or from 'frozen'). */
+  function pose(state = {}) {
+    last = state;
+    move(state);
+    // A grip turns across the palm as far as a clip bends the wrist past what a wrist does.
+    for (const S of ['L', 'R']) {
+      if (!held[S]) continue;
+      const { rot } = skeleton.bone(`hand${S}`);
+      held[S].slant = Math.min(DIAGONAL, Math.max(0, rot[0] - ULNAR * 0.5));
+      rot[0] -= held[S].slant;
+    }
+    skeleton.compute();
+    const holder = held.R && !held.L ? 'R' : held.L && !held.R ? 'L' : null, mix = mixOf(state);
+    const grip = holder ? twoHanded(state, holder) * mix + (mix < 1 ? twoHanded(cameFrom(state), holder) * (1 - mix) : 0) : 0;
+    if (grip > 0) {
+      const h = held[holder], O = holder === 'R' ? 'L' : 'R', W = heldMatrix(holder);
+      centerOn(skeleton, holder, applyMatrix(W, [0, (h.y + h.second) / 2, 0]), state.clip === 'stance' ? unitOf([W[1], W[5], W[9]]) : null, grip);
+      reachHand(skeleton, O, compose(heldMatrix(holder), invert(heldRest(h.fist, O, h.second, h.scale))), grip);
+    }
+    const fighting = state.clip === 'stance' || state.clip === 'attack';
+    const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling;
+    for (const S of ['L', 'R']) {
+      const h = held[S], other = held[S === 'R' ? 'L' : 'R'];
+      const shape = h ? wrapShape(FINGERS, h.fist, h.slant) : other && grip > 0.5 ? wrapShape(FINGERS, other.fist)
+        : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
+      curlFingers(skeleton, FINGERS, shape, S);
+    }
+    skeleton.compute();
+    // (Not arms on a grip held in both hands, nor laid on his thighs or the floor: they are where they should be.)
+    if (!(grip > 0) && !kneeling) clear(['L', 'R']);
+    for (const h of [held.L, held.R]) {
+      if (!h) continue;
+      const M = heldMatrix(h === held.L ? 'L' : 'R');
+      h.object.matrix.set(...M, 0, 0, 0, 1);
+      h.object.matrixWorldNeedsUpdate = true;
+    }
+    for (const p of parts) {
+      const P = p.position.array, N = p.normal.array;
+      skinDual(p.data, skeleton, P, N);
+      p.position.needsUpdate = p.normal.needsUpdate = true;
+      if (!p.line || !p.line.mesh.visible) continue;
+      const L = p.line.position.array, w = p.line.width * ink;
+      for (let i = 0; i < P.length; i++) L[i] = P[i] + N[i] * w;
+      p.line.position.needsUpdate = true;
+    }
+  }
+
+  function letGo(S) {
+    if (!held[S]) return;
+    group.remove(held[S].object);
+    held[S].object.matrixAutoUpdate = true;
+    held[S] = null;
+  }
+
+  function show() {
+    for (const p of parts) if (p.line) p.line.mesh.visible = ink > 0;
+  }
+
+  const api = {
+    group, skeleton, parts, pose,
+    /** Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`): a move that cuts in on another never snaps. */
+    freeze() {
+      keep(frozen.pose);
+      frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined };
+    },
+    /** Where point `p` of bone `bone` (at rest) is as he is posed, in his group's space. */
+    point: (bone, p) => skeleton.point(bone, p),
+    get style() { return style; },
+    /** How he moves: `stance`, `attack`, `dance`, `bow`, `heavy`, and `hands` (INK_HANDS) to hold his hands so whatever the clip. */
+    setStyle(next) { style = { stance: 'boxing', ...next }; return api; },
+    get look() { return { ...colors }; },
+    /** Changes any of his colors (INK_LOOK); null puts one back. */
+    setLook(patch) {
+      for (const key of Object.keys(patch)) if (!Object.hasOwn(INK_LOOK, key)) throw new Error(`ink man: no color ${key}; choose ${Object.keys(INK_LOOK).join(', ')}`);
+      for (const [key, color] of Object.entries(patch)) {
+        colors[key] = color ?? INK_LOOK[key];
+        mats[key].color.set(colors[key]);
+        if (key === 'ink') mats.line.color.set(colors.ink);
+      }
+      return api;
+    },
+    /** How thick the line round him is, as a share of its own (0 hides it). */
+    get ink() { return ink; },
+    setInk(v) { ink = Math.max(0, v); show(); pose(last); return api; },
+    /** Takes a weapon (anything with `gripBounds`, as weapons/ builds them) in his fist, 'R' or 'L'; one made for two hands takes the other hand in the moves that call for it. */
+    hold(thing, { hand = 'R' } = {}) {
+      const S = sideOf(hand), O = S === 'R' ? 'L' : 'R', object = thing.group ?? thing, bounds = thing.gripBounds;
+      if (!bounds) throw new Error('ink man: hold takes a weapon (something with gripBounds)');
+      letGo(S);
+      const hands = thing.handling?.hands ?? 'one-handed';
+      if (held[O] && (hands === 'two-handed' || held[O].hands === 'two-handed')) letGo(O);
+      const y = Math.max((bounds.bottom + bounds.top) / 2, bounds.top - 0.05), gap = typeof thing.secondGrip === 'number' ? thing.secondGrip : SECOND_GRIP;
+      const fist = fistRound(FINGERS, skeleton.pivots[handOf.L], gripRadius(GFX, object, bounds));
+      object.matrixAutoUpdate = false;
+      group.add(object);
+      held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: object.scale.toArray(), slant: 0 };
+      pose(last);
+      return api;
+    },
+    /** Puts down what hand `hand` holds (both, if none is named). */
+    release(hand = null) {
+      for (const S of hand ? [sideOf(hand)] : ['L', 'R']) letGo(S);
+      pose(last);
+      return api;
+    },
+    held: (hand = 'R') => held[sideOf(hand)]?.thing ?? null,
+  };
+  show();
+  api.setLook(look);
+  pose({ clip: 'idle', t: 0, time: 0 });
+  return api;
+}

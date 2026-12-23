@@ -1642,6 +1642,60 @@ function shonenItem(who = 'hero') {
   };
 }
 
+/** The ink man (people/ink): the drawing stood up, on the human's clips, on a white page. */
+function inkManItem() {
+  return {
+    id: 'people/ink',
+    category: 'People',
+    group: 'people',
+    name: 'Ink man (pen drawing)',
+    source: 'people/ink',
+    kind: 'object',
+    async build({ setSky = null } = {}) {
+      const [{ createInkMan, CLIPS: clips, INK_HANDS, INK_LOOK }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
+        import('../../../src/people/ink.js'),
+        import('../../../src/people/human/martial.js'),
+        import('../../../src/people/human/dance.js'),
+        import('../../../src/weapons/variants.js'),
+      ]);
+      const man = createInkMan(GFX), style = { stance: 'boxing', attack: 'punch' };
+      setSky?.(pageSky('#fff'));
+      man.setStyle(style);
+      const restyle = (k, v) => { style[k] = v; man.setStyle(style); };
+      let weapon = 'none', arming = 0;
+      const arm = async () => {
+        const mine = ++arming;
+        man.release('R');
+        if (weapon === 'none') return;
+        const { thing } = await humanHeld(weapon, weapons);
+        if (mine !== arming) return;
+        man.hold(thing);
+        if (style.attack === 'punch' || style.attack === 'shove') restyle('attack', 'slash');
+      };
+      return {
+        object: stageOf(man),
+        pose: (s) => man.pose(s),
+        clips,
+        ui: [
+          { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => man.ink, set: (v) => man.setInk(v) },
+          ...Object.keys(INK_LOOK).map((k) => ({ type: 'color', label: k[0].toUpperCase() + k.slice(1), get: () => man.look[k], set: (v) => man.setLook({ [k]: v }) })),
+        ],
+        motionUi: [
+          heading('Held items'),
+          { type: 'select', label: 'Right hand item', options: SHONEN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; arm(); } },
+          heading('Moves and poses'),
+          { type: 'select', label: 'Attack move', clip: 'attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
+          { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
+          { type: 'select', label: 'Dance', clip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
+          { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
+          { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...INK_HANDS], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', INK_HANDS.includes(v) ? v : undefined) },
+        ],
+        info: { Source: 'people/ink', Bones: man.skeleton.names.length, ...countOf(man.group) },
+      };
+    },
+  };
+}
+
 /**
  * Stands a staff up from the viewer's choices. `wood` is `{ species, finish }` for the wooden staff or `{ metal }` for
  * the metal one, passed on its own: the viewer hands every item all the options, and the other kind's must not leak in.
@@ -1924,7 +1978,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems());
