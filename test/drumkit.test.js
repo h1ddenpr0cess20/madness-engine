@@ -6,7 +6,7 @@ import {
   createClaudecaster, createDrumKit, CYMBAL_FINISHES, DRUM_COLORS, DRUM_FINISHES, DRUMS, FRONT_HEADS, HEADS, KIT_SIZES, SHELL_WOODS, SNARE_METALS, STICKS,
 } from '../src/instruments/index.js';
 import { HITS, kickDown } from '../src/instruments/drumkit/groove.js';
-import { createHuman, createRobot, createShonen, createZenithHero } from '../src/people/index.js';
+import { createHuman, createInkMan, createRobot, createShonen, createZenithHero } from '../src/people/index.js';
 import { METALS } from '../src/props/metalglobe.js';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} should be ${b} ± ${by}`);
@@ -62,7 +62,7 @@ test('the groove can be played by two hands and two feet', () => {
 });
 
 const FIGURES = {
-  man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), shonen: () => createShonen(GFX), hero: () => createZenithHero(GFX, { name: 'solan' }),
+  man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), shonen: () => createShonen(GFX), ink: () => createInkMan(GFX), hero: () => createZenithHero(GFX, { name: 'solan' }),
 };
 for (const [name, make] of Object.entries(FIGURES)) {
   test(`${name}: sits down at it, feet on the pedals, and every hit lands`, async () => {

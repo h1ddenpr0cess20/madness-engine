@@ -7,7 +7,7 @@ import {
 } from '../src/instruments/index.js';
 import { fretAt, FRETS, NUT_WIDTH, SCALE, STRINGS, stringX } from '../src/instruments/claudegear/layout.js';
 import { neckBack } from '../src/instruments/claudegear/neck.js';
-import { createHuman, createRobot, createShonen } from '../src/people/index.js';
+import { createHuman, createInkMan, createRobot, createShonen } from '../src/people/index.js';
 import { METALS } from '../src/props/metalglobe.js';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} should be ${b} ± ${by}`);
@@ -99,7 +99,7 @@ const HELD = [
 ];
 /** Some of the notes: when, in beats, on which string, and by which finger. */
 const PLUCKED = [[1, 0, 'middle'], [1.5, 2, 'index'], [3, 1, 'index'], [5.5, 2, 'index'], [13, 1, 'middle'], [15, 2, 'index']];
-for (const [name, make] of Object.entries({ man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), shonen: () => createShonen(GFX) })) {
+for (const [name, make] of Object.entries({ man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), shonen: () => createShonen(GFX), ink: () => createInkMan(GFX) })) {
   test(`${name}: plays the line, one hand on the frets and two fingers on the strings`, () => {
     const person = make(), bass = createClaudegear(GFX), k = person.skeleton;
     const inBass = (p) => new GFX.Vector3(...p).applyMatrix4(bass.group.matrix.clone().invert()).toArray(), at = (n) => k.pivots[k.index.get(n)];
