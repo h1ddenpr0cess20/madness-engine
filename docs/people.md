@@ -21,6 +21,7 @@ by casting rays onto that body.
 - [Scale and proportions](#scale-and-proportions)
 - [The robot](#the-robot)
 - [The shonen fighter](#the-shonen-fighter)
+- [The ink man](#the-ink-man)
 - [Zenith heroes](#zenith-heroes)
 - [Football player](#football-player)
 - [Hockey player](#hockey-player)
@@ -492,6 +493,31 @@ them in the scene to redraw by hand. `--seed` inks him differently. The strokes 
 from, so draw each view anew.
 
 The first command writes `src/people/shonen/model_xx.js` and, in the work directory, his rigged `fighter.blend`.
+
+## The ink man
+
+A pen drawing of a man in a striped t-shirt, stood up in three dimensions: paper white, his hair and shoes solid black, a line
+round every form and the pen's own strokes lying on him. He has the human's bones by name, at his own joints, so he plays every
+clip, stance, move, dance and bow the human does.
+
+```js
+import { createInkMan } from 'madness-engine/people/ink';
+
+const man = createInkMan(GFX);
+scene.add(man.group);
+man.pose({ clip: 'walk', time });                                      // every frame
+man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossfading
+```
+
+- `setStyle({ stance, attack, dance, bow, hands })`, `freeze()`, `point(bone, p)`, `hold(weapon, { hand })`, `release(hand)` and
+  `held(hand)` work as the shonen fighter's do. He holds weapons only: he has no clothes to change and plays no instruments.
+- `setInk(v)` scales the line round him (0 hides it); `setLook({ paper, ink, hair, shoe, lace })` changes his colors.
+- He blinks, and his mouth opens as he talks, sings and yells. He is drawn flat, so lights do not shade him; he casts shadows.
+- `?you=ink` plays him in Human World (`examples/human-world`).
+
+`scripts/ink-portrait` builds him in Blender from the drawing, his face's lines traced off it. `python build.py out.blend` makes
+the Grease Pencil version; `python export.py` stands him square, weights him to the bones and regenerates `src/people/ink/data.js`.
+Both need Python with `bpy`, `numpy`, `scipy` and `scikit-image`.
 
 ## Zenith heroes
 

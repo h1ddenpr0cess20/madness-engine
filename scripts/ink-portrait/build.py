@@ -113,6 +113,7 @@ def hair_form(p):
     return cut(d, (line - z) * 0.6, 0.05)
 
 
+NECK_X = -0.15      # The middle of the neckband.
 NECK = ((-0.14, 0.14, -1.45), (-0.20, 0.20, -0.1))
 
 
@@ -141,16 +142,20 @@ def column(p, rx, ry, y=0.10):
     return (np.hypot(p[..., 0] / rx, (p[..., 1] - y) / ry) - 1) * ry
 
 
-def shirt_form(p):
+def sleeve_form(p, s=1):
+    top = np.array((s * SHOULDER[0], *SHOULDER[1:]))
+    axis = np.array((s * SLEEVE_AXIS.x, SLEEVE_AXIS.y, SLEEVE_AXIS.z))
+    return cut(capsule(p, top, top + axis * 2.5, 0.38, 0.41), (p - top) @ axis - SLEEVE, 0.03)
+
+
+def shirt_form(p, sleeves=True):
     d = ellipsoid(p, (0, 0.10, -2.35), (1.36, 0.74, 1.55))
     trunk = np.maximum(column(p, 1.13 + 0.03 * np.sin(p[..., 2] * 2.6), 0.70), p[..., 2] + 2.3)
     d = join(d, trunk, 0.35)
     for s in (-1, 1):
         d = join(d, capsule(p, (s * 0.42, 0.12, -1.03), (s * 1.16, 0.12, -1.48), 0.38, 0.38), 0.25)
-        top = np.array((s * SHOULDER[0], *SHOULDER[1:]))
-        axis = np.array((s * SLEEVE_AXIS.x, SLEEVE_AXIS.y, SLEEVE_AXIS.z))
-        arm = capsule(p, top, top + axis * 2.5, 0.38, 0.41)
-        d = join(d, cut(arm, (p - top) @ axis - SLEEVE, 0.03), 0.16)
+        if sleeves:
+            d = join(d, sleeve_form(p, s), 0.16)
     # The neckband stands off the neck.
     d = join(d, cut(neck_form(p) - 0.055, p[..., 2] - collar_line(p[..., 1]), 0.03), 0.10)
     # Hollow underneath, so that the hem's edge is always the outline.
@@ -390,9 +395,14 @@ def broken(run, rng, chance):
 BAND = 0.13      # How deep the neckband is.
 
 
-def shirt_strokes(tree):
+def shirt_strokes(tree, sleeves=None):
+    """
+    The shirt's stripes and seams, and each sleeve's, {side: (stripes, seams)}. With the sleeves forms of their own
+    (`sleeves`, {side: tree}), the stripes go on round the body and the arm where the one is inside the other.
+    """
     rng = random.Random(4)
-    stripes, seams = [], []
+    stripes, seams, arms = [], [], {1: ([], []), -1: ([], [])}
+    deep = 0.05     # How far inside the other a stripe must be to be out of sight.
 
     def beyond(q, s):       # How far past the armhole a point is.
         return q.x * s - float(np.interp(q.z, *zip(*ARMHOLE)))
@@ -403,19 +413,21 @@ def shirt_strokes(tree):
         return (a - SLEEVE_AXIS * down).length - 0.40, down
 
     def on_trunk(q):
+        if sleeves and off_sleeve(q)[0] < -deep and -0.2 < off_sleeve(q)[1] < SLEEVE - deep:
+            return True
         side = max(beyond(q, 1), beyond(q, -1))
         return side < -0.03 if q.z > ARMHOLE[0][0] else off_sleeve(q)[0] > 0.03 or off_sleeve(q)[1] > SLEEVE + 0.05
 
     def band(t, drop, radius):      # A point on the neckband, at a bearing round the neck.
         y = 0.04 + 0.51 * math.sin(t)
-        q = Vector((-0.15 + radius * math.cos(t), 0.04 + (radius - 0.07) * math.sin(t), float(collar_line(y)) - drop))
+        q = Vector((NECK_X + radius * math.cos(t), 0.04 + (radius - 0.07) * math.sin(t), float(collar_line(y)) - drop))
         hit, normal, _, _ = tree.find_nearest(q)
         return hit + normal * 0.014
 
     def collar(q):      # How far inside the neckband's lower edge a point is.
-        x, y = q.x + 0.15, q.y - 0.04
+        x, y = q.x - NECK_X, q.y - 0.04
         edge = band(math.atan2(y, x), BAND, 0.68)
-        return min(q.z - edge.z, math.hypot(edge.x + 0.15, edge.y - 0.04) + 0.12 - math.hypot(x, y))
+        return min(q.z - edge.z, math.hypot(edge.x - NECK_X, edge.y - 0.04) + 0.12 - math.hypot(x, y))
 
     z = -0.86
     while z > HEM + 0.14:
@@ -431,7 +443,11 @@ def shirt_strokes(tree):
                 stripes.append(pressed(piece, rng.uniform(0.012, 0.019), rng))
         z -= rng.uniform(0.095, 0.135)
 
+    def in_trunk(q):
+        return sleeves and shirt_form(np.array(q), False) < -deep
+
     for s in (-1, 1):
+        cloth = sleeves[s] if sleeves else tree
         top, end = Vector((s * SHOULDER[0], *SHOULDER[1:])), Vector((s * ELBOW[0], *ELBOW[1:]))
         axis = (end - top).normalized()
         u = Vector((0, -1, 0))
@@ -444,19 +460,19 @@ def shirt_strokes(tree):
             for i in range(121):
                 t = 2 * math.pi * i / 120 + math.pi / 2 * s
                 d = u * math.cos(t) + v * math.sin(t)
-                points.append(inward(tree, top + axis * (k + c * math.sin(2 * t + a) - 0.06 * math.cos(t) ** 2), d, 0.9))
-            for run in runs(points, lambda q: beyond(q, s) > 0.03 and off_sleeve(q)[0] < 0.10):
-                stripes.append(pressed(run, rng.uniform(0.012, 0.018), rng))
+                points.append(inward(cloth, top + axis * (k + c * math.sin(2 * t + a) - 0.06 * math.cos(t) ** 2), d, 0.9))
+            for run in runs(points, lambda q: (beyond(q, s) > 0.03 or in_trunk(q)) and off_sleeve(q)[0] < 0.10):
+                arms[s][0].append(pressed(run, rng.uniform(0.012, 0.018), rng))
             k += rng.uniform(0.09, 0.125)
 
         for way in (1, -1):
             seams += drawn(tree, [(s * x, 0, z) for z, x in ARMHOLE], .019, rng, (0, way, 0), 40)
 
         # The sleeve's hem.
-        points = [inward(tree, top + axis * (SLEEVE - 0.10), Vector((math.cos(t), math.sin(t), 0)), 0.7)
+        points = [inward(cloth, top + axis * (SLEEVE - 0.10), Vector((math.cos(t), math.sin(t), 0)), 0.7)
                   for t in np.linspace(0, 2 * math.pi, 61)]
         for run in runs(points, lambda q: off_sleeve(q)[0] < 0.06):
-            seams.append(pressed(run, 0.014, rng))
+            arms[s][1].append(pressed(run, 0.014, rng))
 
     points = [inward(tree, Vector((0, 0.1, HEM + 0.09)), Vector((math.cos(t), math.sin(t), 0)))
               for t in np.linspace(math.pi / 2, 2.5 * math.pi, 181)]
@@ -465,7 +481,7 @@ def shirt_strokes(tree):
     for drop, radius, w in ((0.0, 0.58, 0.019), (BAND, 0.68, 0.021)):
         points = [band(t, drop, radius) for t in np.linspace(math.pi / 2, 2.5 * math.pi, 141)]
         seams.append(pressed([(Vector(q)) for q in smooth(points, 6)], w, rng))
-    return stripes, seams
+    return stripes, seams, arms
 
 
 def drawn(tree, points, width, rng, toward=(0, 1, 0), steps=14):
@@ -627,7 +643,9 @@ def build():
                     and (strokes is marks['stubble'] or s[0][0].x < -0.6)]
     face = pencil('face marks', marks, ink)
     face.parent = empty
-    stripes, seams = shirt_strokes(surface(shirt))
+    stripes, seams, sleeves = shirt_strokes(surface(shirt))
+    for of_stripes, of_seams in sleeves.values():
+        stripes, seams = stripes + of_stripes, seams + of_seams
     pencil('shirt marks', {'stripes': stripes, 'seams': seams}, ink).matrix_world = BODY
     pencil('body marks', {'jeans': jeans_strokes(surface(jeans)), 'arms': hairs}, ink).matrix_world = BODY
     pencil('laces', {'laces': laces}, ink_material('white ink', (1, 1, 1, 1))).matrix_world = BODY
