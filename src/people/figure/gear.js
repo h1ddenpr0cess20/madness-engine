@@ -266,7 +266,18 @@ function headpiece(body, { gear }) {
   const { joints: J, size: s, head } = body, y0 = mix(J.eye[1], head.top, 0.7), mid = (head.front + head.back) / 2, w = head.wide + 0.021 * s, d = (head.front - head.back) / 2 + 0.017 * s, items = [];
   const ringed = (a, up, out = 0) => [Math.sin(a) * (w + out), y0 + up - 0.05 * s * (1 - Math.cos(a)) * 0.35, mid + Math.cos(a) * (d + out)];
   if (gear.Headpiece === 'Headband') {
-    const p = grid(5, 60, (v, u) => ringed(-Math.PI * 2 * u, (v - 0.5) * 0.024 * s, 0.003 * Math.sin(v * Math.PI)));
+    // Round what her head is there, higher over the forehead than behind, and close: a band is snug, or it is a halo.
+    const { pos } = body.face, turns = 48, level = (a) => mix(J.eye[1], head.top, 0.42 + 0.14 * Math.cos(a));
+    let out = Array(turns).fill(0);
+    for (let i = 0; i < pos.length; i += 3) {
+      const x = pos[i], z = pos[i + 2] - mid, a = Math.atan2(x, z);
+      if (Math.abs(pos[i + 1] - level(a)) < 0.018 * s) { const k = ((Math.round(a / (Math.PI * 2) * turns) % turns) + turns) % turns; out[k] = Math.max(out[k], Math.hypot(x, z)); }
+    }
+    // (A turn nothing was measured at has its neighbors', and the lot is evened out.)
+    for (let n = 0; n < turns && out.some((r) => !r); n++) out = out.map((r, k) => r || Math.max(out[(k + 1) % turns], out[(k + turns - 1) % turns]));
+    for (let n = 0; n < 3; n++) out = out.map((r, k) => Math.max(r, (out[(k + turns - 1) % turns] + r * 2 + out[(k + 1) % turns]) / 4));
+    const radius = (a) => { const f = ((a / (Math.PI * 2) * turns) % turns + turns) % turns, k = Math.floor(f); return mix(out[k % turns], out[(k + 1) % turns], f - k); };
+    const p = grid(5, 60, (v, u) => { const a = -Math.PI * 2 * u, r = radius(a) + 0.0085 * s + 0.003 * Math.sin(v * Math.PI); return [Math.sin(a) * r, level(a) + (v - 0.5) * 0.026 * s, mid + Math.cos(a) * r]; });
     return [{ name: 'headband', piece: dot([p.nor[3 * 30], 0, p.nor[3 * 30 + 2]], [0, 0, 1]) < 0 ? p : flip(p), color: 'Trim', finish: 'satin', bone: 'head' }];
   }
   const span = 1.35, bars = [tube(range(30, -span, span).map((a) => ringed(a, 0)), 0.0022 * s, 7)], stones = [];
