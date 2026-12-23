@@ -160,6 +160,15 @@ function short(s, nape) {
 const CUTS = {
   /** Clipped to the scalp: the cap alone. */
   buzz() {},
+  /** Cropped close at the sides and back, a loose short fringe falling a little to one side: hair that sits well under a cap. */
+  cropped(s) {
+    // Two rows of narrow locks round from ear to ear, lying close and turned in at the nape; a short sideburn before each ear.
+    span(21, 102, 258, (az, i) => { const low = -0.90 + 0.16 * Math.cos((az - 180) * RAD * 2) * -1 - (i % 3) * 0.07; s.lock([[az, 0.25, 1.01, 8, 5], [az, -0.12, 1.055, 10.5, 6], [az, mix(-0.12, low, 0.6), 0.965, 9, 5], [az + (i % 2 ? 2 : -2), low, 0.83, 0.4, 0.4]], { shine: 0 }); });
+    span(18, 98, 262, (az, i) => s.lock([[az + 4, 0.40, 1.03, 9, 5], [az + 4, 0.0, 1.105, 12, 7], [az + 4, -0.26, 1.055, 10, 6], [az + (i % 2 ? 6 : 1), -0.48 - (i % 3) * 0.08, 0.985, 0.4, 0.4]], { shine: i % 3 ? 0 : 0.7 }));
+    for (const m of [-1, 1]) span(6, 58, 98, (az, i) => s.lock([[m * az, 0.35, 1.02, 8, 5], [m * az, 0.05, 1.09, 10, 6], [m * (az - 1), -0.20, 1.065, 8, 4], [m * (az - 2), -0.36 - (i === 3 ? 0.22 : (i % 2) * 0.06), 1.03, 0.4, 0.4]], { shine: 0 }));
+    crown(s, { from: -180, to: 156, n: 15, out: 1.12, w: 22, end: 1.15, down: (az) => (Math.abs(az) < 60 ? 0.42 : 0.10) });
+    span(9, -50, 46, (az, i) => s.lock([[az * 0.7 + 14, 0.80, 1.07, 9, 6], [az * 0.9 + 6, 0.45, 1.19, 16, 9], [az, 0.16, 1.17, 14, 7], [az - 9 - (i % 3) * 3, -0.02 - (i % 2) * 0.07, 1.13, 0.4, 0.4]], { shine: i % 2 ? 0 : 0.9 }));
+  },
   /** Shaved sides, the top combed up off the brow and back. */
   undercut(s) {
     span(7, -36, 36, (az, i) => {

@@ -191,7 +191,7 @@ export function createRod(GFX, options = {}) {
     group.add(reelGroup);
     const parts = [];
     made = REELS[design.reel]((joint, material, part) => parts.push([joint, material, part]));
-    const flip = (design.hand === 'left' ? 1 : -1) * (up > 0 ? -1 : 1);
+    const flip = (design.hand === 'left' ? -1 : 1) * (up > 0 ? -1 : 1);
     for (const [name, { at, axis, ratio = 1, ride = 0 }] of Object.entries(made.joints)) {
       const j = new GFX.Group();
       j.name = `reel ${name}`;
@@ -260,7 +260,7 @@ export function createRod(GFX, options = {}) {
 
   function crank(angle) {
     wound += angle;
-    const way = design.hand === 'left' ? 1 : -1;
+    const way = design.hand === 'left' ? -1 : 1;
     for (const { group: g, axis, ratio, ride, y } of Object.values(joints)) {
       if (ratio) g.rotation[axis] = wound * ratio * (axis === 'x' ? -way : 1);
       if (ride) g.position.y = y + (Math.sin(wound * 0.9) * ride) / 1000;
@@ -316,9 +316,15 @@ export function createRod(GFX, options = {}) {
       h.updateWorldMatrix(true, false);
       return out.set((flipped() * 42) / 1000, 0, made.knob[1] / 1000).applyMatrix4(h.matrixWorld);
     },
+    /** The same, in its own space: { at, along } (the knob turns about `along`), and which way out of the reel it is, 1 to its +x or -1. */
+    knob() {
+      const { group: h } = joints.handle, side = flipped() * (reelGroup.rotation.y ? -1 : 1), v = new GFX.Vector3((flipped() * 42) / 1000, 0, made.knob[1] / 1000), o = h;
+      for (let p = o; p && p !== group; p = p.parent) { p.updateMatrix(); v.applyMatrix4(p.matrix); }
+      return { at: [v.x, v.y, v.z], along: [side, 0, 0], side };
+    },
     dispose() { group.traverse((o) => o.geometry?.dispose()); for (const m of Object.values(materials)) { m.map?.dispose(); m.dispose(); } group.parent?.remove(group); },
   };
-  const flipped = () => (design.hand === 'left' ? 1 : -1) * (reelGroup.rotation.y ? -1 : 1);
+  const flipped = () => (design.hand === 'left' ? -1 : 1) * (reelGroup.rotation.y ? -1 : 1);
   set(options);
   return rod;
 }

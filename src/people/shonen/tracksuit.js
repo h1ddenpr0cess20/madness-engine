@@ -160,9 +160,10 @@ export function carriedBy(sources, position) {
 
 /**
  * The track suit's parts, as rest data (decodePart's), for a figure whose own are `parts` (decoded, by name) and whose
- * joints are at `at(bone)` (`bone(name)` its index).
+ * joints are at `at(bone)` (`bone(name)` its index). With `crew` it is the angler's instead: the jacket a sweatshirt, a ribbed
+ * round neck where the collar was, no zip, stripes or crest, and a fishing vest to go over it (its parts' `gear`: 'vest').
  */
-export function cutTracksuit(parts, at, bone) {
+export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
   const k = at('hips')[1] / 0.925, { body, hands, gi, pants } = parts;
   const armBones = new Set(['L', 'R'].flatMap((S) => ['arm', 'fore', 'hand'].map((n) => bone(n + S)))), headBones = new Set([bone('head')]);
   const share = (data, set) => (v) => { let s = 0; for (let j = 0; j < 4; j++) if (set.has(data.skinIndex[v * 4 + j])) s += data.skinWeight[v * 4 + j]; return s; };
@@ -235,7 +236,14 @@ export function cutTracksuit(parts, at, bone) {
     const w = mix(Math.max(r, NECK + 0.002 * k), r, ease(0.25, 0.7, t));
     return [Math.sin(a) * w, y, neckZ + Math.cos(a) * w];
   }, true, (p) => [p[0], 0, p[2] - neckZ]);
-  bands.push([collar, cloths]);
+  // (The sweatshirt's is a band lying round the root of the neck, lower in front, its edge turned in.)
+  const RIB = [[0, 0.0012, 0], [0.0002, 0.0034, 0], [0.007, 0.0034, 0.004], [0.014, 0.0030, 0.010], [0.0165, 0.0012, 0.0125], [0.016, -0.004, 0.0135], [0.009, -0.010, 0.013]];
+  const rib = () => sheet(RIB.length, COLS, (i, j) => {
+    const a = (j / COLS) * TAU, dip = 0.013 * ease(-0.1, 1, Math.cos(a)), [up, lift, into] = RIB[i], y = y1 - (0.006 + dip - up * 0.75) * k;
+    const e = round(Math.min(y, y1), a, lift * k), r = Math.hypot(e[0], e[2] - neckZ), q = Math.max(0.004, r - into * 0.55 * k);
+    return [(e[0] / r) * q, y + (lift > 0 ? lift * 0.5 : 0) * k, neckZ + ((e[2] - neckZ) / r) * q];
+  }, true, (p, i) => [p[0], i > 1 ? 0.06 : 0, p[2] - neckZ]);
+  bands.push([crew ? rib() : collar, cloths]);
 
   // The zip, up the front, and its pull.
   const zipRows = 40, zip = sheet(zipRows, 3, (i, j) => { const y = mix(y0 + 0.002 * k, y1 - 0.004 * k, i / (zipRows - 1)); return round(y, (j - 1) * 0.026, 0.0012 * k + (j === 1 ? 0.0012 * k : 0)); }, false, () => [0, 0, 1]);
@@ -270,7 +278,7 @@ export function cutTracksuit(parts, at, bone) {
     const away = (p) => sub(p, on(upto(p)));
     sleeves.push([sheet(SLEEVE - CUFF, SC, place, true, away), under]);
     // The cuff: drawn in to the wrist, turned under at its edge.
-    const cuff = [[-0.036, -0.012], [-0.034, -0.003], [-0.026, 0], [-0.012, 0], [-0.001, -0.001], [0.001, -0.006], [-0.004, -0.012]];
+    const cuff = crew ? [[-0.050, -0.012], [-0.049, 0.0005], [-0.040, 0.0025], [-0.016, 0.0025], [0.001, 0.002], [0.003, -0.005], [-0.002, -0.012]] : [[-0.036, -0.012], [-0.034, -0.003], [-0.026, 0], [-0.012, 0], [-0.001, -0.001], [0.001, -0.006], [-0.004, -0.012]];
     bands.push([sheet(cuff.length, SC, (i, j) => { const s = end + cuff[i][0] * k, o = on(s), [u, w] = square(s), g = (j / SC) * TAU, r = wrist(j) + cuff[i][1] * k; return o.map((v, q) => v + (u[q] * Math.cos(g) + w[q] * Math.sin(g)) * r); }, true, away), under]);
     // Two stripes down the outside of it.
     const first = Math.ceil(rowOf(0.008 * k));
@@ -324,6 +332,28 @@ export function cutTracksuit(parts, at, bone) {
   const cloth = { name: 'track pants', material: 'pants', count, position: P, normal: calm(normalsOf(P, T.map((i) => of[i])), T.map((i) => of[i]), 16), index: T, skinIndex: pants.skinIndex, skinWeight: pants.skinWeight, uv: null, shape: undefined, delta: null, eyes: null };
   for (let v = 0; v < count; v++) for (let q = 0; q < 3; q++) cloth.normal[v * 3 + q] = cloth.normal[of[v] * 3 + q];
   out.push(cloth);
+
+  if (crew) {
+    add('track bands', 'belt', bands);
+    // The vest: a shell of the sweatshirt, open down the front, its edges turned in and bound; pockets with flaps on it.
+    const V = 34, W = 57, v0 = y0 + 0.050 * k, v1 = y1 - 0.016 * k, gap = (y) => 0.17 + 0.30 * ease(over - 0.06 * k, y1, y);
+    const hang = (y, a, lift) => { const p = round(y, a, lift); return p; };
+    const vestAt = (i, j) => { const y = mix(v0, v1, clamp((i - 1) / (V - 3), 0, 1)), g = gap(y), edge = i === 0 || i === V - 1 || j === 0 || j === W - 1, a = mix(g, TAU - g, clamp((j - 1) / (W - 3), 0, 1)); return hang(y, a, (edge ? 0.001 : 0.0085) * k); };
+    add('vest cloth', 'vest', [[sheet(V, W, vestAt, false, awayTrunk), trunk]], true);
+    const line = (n, at) => [sheet(n, 6, (i, j) => { const [y, a] = at(i / (n - 1)), [y2, a2] = at(Math.min(1, i / (n - 1) + 0.01)), p = hang(y, a, 0.0092 * k), q = hang(y2, a2, 0.0092 * k), up = Math.abs(q[1] - p[1]) > Math.hypot(q[0] - p[0], q[2] - p[2]), g = (j / 6) * TAU, n1 = [Math.sin(a), 0, Math.cos(a)], w = up ? [Math.cos(a), 0, -Math.sin(a)] : [0, 1, 0]; return p.map((v, c) => v + (n1[c] * Math.cos(g) * 0.0016 + w[c] * Math.sin(g) * 0.0028) * k); }, true, (p, i) => { const [y, a] = at(i / (n - 1)), c = hang(y, a, 0.0092 * k); return p.map((v, q) => v - c[q]); }), trunk];
+    const pocket = (y, a, h, w, flap) => { const n = 9; return [sheet(n, n, (i, j) => { const u = (i / (n - 1)) * 2 - 1, v = (j / (n - 1)) * 2 - 1, up = Math.min(1, 3.2 * (1 - Math.max(Math.abs(u), Math.abs(v)) ** 3)); return hang(y + u * h * k * (flap ? 1 - 0.10 * Math.abs(v) : 1), a + v * w, (0.0088 + (flap ? 0.0085 : 0.0062) * up) * k); }, false, awayTrunk), trunk]; };
+    const chestY = over - 0.030 * k, lowY = y0 + 0.108 * k, pockets = [], flaps = [];
+    for (const m of [1, -1]) {
+      pockets.push(pocket(chestY, m * 0.60, 0.030, 0.24, false), pocket(lowY, m * 0.68, 0.037, 0.36, false));
+      flaps.push(pocket(chestY + 0.024 * k, m * 0.60, 0.0125, 0.255, true), pocket(lowY + 0.031 * k, m * 0.68, 0.0135, 0.38, true));
+    }
+    add('vest pockets', 'vest', [...pockets, ...flaps]);
+    add('vest binding', 'lanyard', [line(30, (t) => { const y = mix(v0, v1, t); return [y, gap(y)]; }), line(30, (t) => { const y = mix(v0, v1, t); return [y, -gap(y)]; }), line(60, (t) => [v0, mix(gap(v0), TAU - gap(v0), t)]), line(50, (t) => [v1, mix(gap(v1), TAU - gap(v1), t)])]);
+    for (const p of out) if (p.name.startsWith('vest')) p.gear = 'vest';
+    // (Where the sweatshirt lies, for what hangs on it.)
+    out.cloth = (y, a, lift) => round(Math.min(y, y1), a, lift);
+    return out;
+  }
 
   // Its stripes, down the outside of each leg, laid on it.
   const top = hip[1] + 0.02 * k, LEG = 48, legs = [];

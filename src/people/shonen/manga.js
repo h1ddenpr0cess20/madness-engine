@@ -23,11 +23,12 @@ const BLACK = 0, TONE = 1, WHITE = 2, EYE = 3;
 const FILL = Object.freeze({
   skin: TONE, tongue: TONE, eye: EYE,
   belt: WHITE, wraps: WHITE, ivory: WHITE, emblem: WHITE, light: WHITE, teeth: WHITE, selvedge: WHITE, gold: WHITE, edge: WHITE,
+  mesh: WHITE, patch: WHITE, bass: TONE, stitch: WHITE, vest: WHITE, lanyard: WHITE, frames: TONE,
 });
 // The pale surfaces broad enough to be shaded (the trim and the crests stay clean).
-const SHADED = new Set(['skin', 'belt', 'wraps']);
+const SHADED = new Set(['skin', 'belt', 'wraps', 'vest']);
 // The dark ones that take no white lines: the cap under the locks, and what is ink already.
-const PLAIN = new Set(['roots', 'glint', 'ink', 'umber']);
+const PLAIN = new Set(['roots', 'glint', 'ink', 'umber', 'letters', 'bassDark', 'flecks']);
 // What is held is filled by its lightness, point by point: under the first of these black, under the second screened, and white over it.
 const DARK = 0.10, PALE = 0.35;
 const fillOf = (l) => (l < DARK ? BLACK : l < PALE ? TONE : WHITE);
