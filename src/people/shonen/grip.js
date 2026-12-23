@@ -172,12 +172,8 @@ export function fistRound(fingers, wrist, radius) {
   return { shape, middle, along, down, curl: s, radius };
 }
 
-/**
- * The hand shape that closes fist `f` (fistRound's) on its grip turned `slant` across the palm (see heldRest): each
- * finger curled as far as it goes before it would press into the grip, a finger's half-thickness off it (the little
- * finger, shorter and set higher, less than the rest; across a slanted grip, each as far as it is from it).
- */
-export function wrapShape(fingers, f, slant = 0) {
+/** How far each finger (but the thumb) curls, closed on fist `f`'s grip turned `slant` across the palm. */
+function fingersRound(fingers, f, slant) {
   const fist = SHONEN_HANDS.fist;
   const along = slant ? apply3(axisTurn([1, 0, 0], slant), f.along) : f.along;
   const off = (p) => { const d = sub(p, f.middle); return len(sub(d, mul(along, dot(d, along)))); };
@@ -192,14 +188,96 @@ export function wrapShape(fingers, f, slant = 0) {
     }
     each[name] = fist.fingers.map((a) => a * best);
   }
+  return each;
+}
+
+/**
+ * The hand shape that closes fist `f` (fistRound's) on its grip turned `slant` across the palm (see heldRest): each
+ * finger curled as far as it goes before it would press into the grip, a finger's half-thickness off it (the little
+ * finger, shorter and set higher, less than the rest; across a slanted grip, each as far as it is from it). The thumb goes
+ * across it as far as clears it, behind a weapon's guard; or, `over` (a rod, a wheel: nothing before the hand to run into), is
+ * closed right over it from the other side, onto the fingers.
+ */
+export function wrapShape(fingers, f, slant = 0, { over = false } = {}) {
+  const each = fingersRound(fingers, f, slant);
+  if (over) return { ...f.shape, ...thumbAt(fingers, f, slant), each };
   // The thumb, which lies along the palm at rest (where the grip now is), turned across the grip only as far as
   // takes its pad clear round it.
+  const along = slant ? apply3(axisTurn([1, 0, 0], slant), f.along) : f.along;
+  const off = (p) => { const d = sub(p, f.middle); return len(sub(d, mul(along, dot(d, along)))); };
   let thumb = 1;
   for (let s = 0; s <= 1.6001; s += 0.02) {
     const J = curled(fingers, 'thumb', GRIP_THUMB.map((a) => a * s));
-    if (Math.min(off(J[2]), off(J[3])) >= clear - 0.0005) { thumb = s; break; }
+    if (Math.min(off(J[2]), off(J[3])) >= f.radius + PAD - 0.0005) { thumb = s; break; }
   }
   return { ...f.shape, thumb: GRIP_THUMB.map((a) => a * thumb), each };
+}
+
+// Half the thumb's thickness.
+const THUMB = 0.0095;
+
+/** The thumb's joints (the left hand's, at rest) with its root turned by `turn` (axis times angle) and its joints curled by `amounts`. */
+function thumbed(fingers, turn, amounts) {
+  const { joints, curl } = fingers.thumb, angle = len(turn), out = [joints[0]];
+  let R = angle > 1e-9 ? axisTurn(mul(turn, 1 / angle), angle) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let j = 0; j < 3; j++) { R = mul3(R, axisTurn(curl, amounts[j])); out.push(add(out[j], apply3(R, sub(joints[j + 1], joints[j])))); }
+  return out;
+}
+
+/** How near segments p1–q1 and p2–q2 come. */
+function apart(p1, q1, p2, q2) {
+  const d1 = sub(q1, p1), d2 = sub(q2, p2), r = sub(p1, p2), a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r), c = dot(d1, r), b = dot(d1, d2), den = a * e - b * b, cl = (v) => Math.max(0, Math.min(1, v));
+  let s = den > 1e-12 ? cl((b * f - c * e) / den) : 0, t = (b * s + f) / e;
+  if (t < 0) { t = 0; s = cl(-c / a); } else if (t > 1) { t = 1; s = cl((b - c) / a); }
+  return len(sub(add(p1, mul(d1, s)), add(p2, mul(d2, t))));
+}
+
+/**
+ * The thumb closed over the grip of fist `f`, turned `slant` across the palm: brought round it from the other side to the fingers,
+ * its pad down on the grip or on the fingers already round it, and through neither. Found by trying, from `from` on.
+ */
+function closeThumb(fingers, f, slant, each, from) {
+  const along = slant ? apply3(axisTurn([1, 0, 0], slant), f.along) : f.along, across = (p) => { const d = sub(p, f.middle); return sub(d, mul(along, dot(d, along))); };
+  const F = FINGER_ROW.slice(0, 3).map((n) => curled(fingers, n, each[n])), palm = unit(across(mul(add(fingers.index.joints[0], fingers.thumb.joints[0]), 0.5)));
+  const clear = f.radius + THUMB;
+  const cost = (x) => {
+    const J = thumbed(fingers, x, x.slice(3)), tip = add(J[2], mul(sub(J[3], J[2]), 0.8)), way = unit(sub(J[3], J[2]));
+    let c = 0;
+    for (const [i, t, w] of [[0, 0.6, 1], [1, 0, 1], [1, 0.5, 1], [2, 0, 1], [2, 0.5, 1], [2, 1, 1]]) { const d = clear - len(across(add(J[i], mul(sub(J[i + 1], J[i]), t)))); if (d > 0) c += w * (d * 1000) ** 2; }
+    let rest = len(across(tip)) - clear;
+    for (const P of F) for (let i = 1; i < 3; i++) for (let j = 1; j < 3; j++) { const d = apart(J[j], J[j + 1], P[i], P[i + 1]) - THUMB - PAD; if (d < 0) c += 0.6 * (d * 1000) ** 2; if (j === 2) rest = Math.min(rest, d); }
+    // The pad down on something; the tip round on the open side of the hand; lying a little forward along the grip.
+    c += 0.5 * (Math.max(0, rest) * 1000) ** 2 + 14 * (1 + dot(unit(across(tip)), palm)) + 12 * (dot(way, along) - 0.45) ** 2;
+    // (No joint bent back, or further than a thumb's goes.)
+    for (const [i, lo, hi] of [[3, -0.2, 0.5], [4, 0.05, 0.85], [5, 0.05, 0.95]]) c += 60 * (Math.max(0, lo - x[i]) ** 2 + Math.max(0, x[i] - hi) ** 2);
+    return c + 3 * dot(x.slice(0, 3), x.slice(0, 3));
+  };
+  let best = null, least = Infinity;
+  for (const x0 of from) {
+    let x = x0.slice(), at = cost(x);
+    for (let step = 0.3; step > 0.002; step *= 0.6) for (let go = 0; go < 8; go++) {
+      let moved = false;
+      for (let i = 0; i < 6; i++) for (const q of [step, -step]) { const y = x.slice(); y[i] += q; const c = cost(y); if (c < at - 1e-6) { at = c; x = y; moved = true; } }
+      if (!moved) break;
+    }
+    if (at < least) { least = at; best = x; }
+  }
+  return best;
+}
+
+const SLANTS = 8, SLANT = 0.1, thumbs = new WeakMap();
+/** Thumb shape { thumb, thumbTurn } round fist `f`'s grip at `slant`: worked out once a fist for a few slants, and read between them. */
+function thumbAt(fingers, f, slant) {
+  let all = thumbs.get(f);
+  if (!all) {
+    all = [];
+    const { thumb, thumbTurn } = SHONEN_HANDS.fist, starts = [[...thumbTurn, ...thumb.map((v) => v * 0.6)], [-0.5, 0, 0, 0.2, 0.5, 0.5], [0, -0.5, 0, 0.2, 0.5, 0.5], [0, 0, 0.5, 0.2, 0.5, 0.5], [0, 0, -0.5, 0.2, 0.5, 0.5]];
+    // (Each from the one before, so that the thumb slides as the grip turns, and never jumps.)
+    for (let i = 0; i < SLANTS; i++) all.push(closeThumb(fingers, f, i * SLANT, fingersRound(fingers, f, i * SLANT), i ? [all[i - 1]] : starts));
+    thumbs.set(f, all);
+  }
+  const at = Math.max(0, Math.min(SLANTS - 1.001, slant / SLANT)), i = Math.floor(at), x = all[i].map((v, n) => v + (all[i + 1][n] - v) * (at - i));
+  return { thumbTurn: x.slice(0, 3), thumb: x.slice(3) };
 }
 
 /**
@@ -227,41 +305,43 @@ export function heldRest(f, S, y, scale = [1, 1, 1], slant = 0) {
 
 // ———————————————————————————————————————————————— the arm that reaches it
 
+/** How arm `S` would have to lie for its hand's matrix to be `target`, its elbow swung `swivel` radians round from where the pose has it. */
+function armTo(skeleton, S, target, swivel = 0) {
+  const ia = skeleton.index.get(`arm${S}`), ifo = skeleton.index.get(`fore${S}`), ih = skeleton.index.get(`hand${S}`);
+  const s0 = skeleton.pivots[ia], e0 = skeleton.pivots[ifo], w0 = skeleton.pivots[ih];
+  const Ma = boneMatrix(skeleton, ia), Mf = boneMatrix(skeleton, ifo), Mp = boneMatrix(skeleton, skeleton.parents[ia]);
+  const s = applyMatrix(Ma, s0), e = applyMatrix(Mf, e0), axis = unit(sub(w0, e0)), a = len(sub(e0, s0)), b = len(sub(w0, e0));
+  const Ra = turnOf(Ma), Rp = turnOf(Mp), carried = mul3(tr3(Ra), turnOf(Mf));
+  return (target_ = target, swing = swivel) => {
+    const wT = applyMatrix(target_, w0), toward = sub(wT, s), u = unit(toward), far = len(toward);
+    const d = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, far));
+    const cosA = (a * a + d * d - b * b) / (2 * a * d), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    // The elbow out the way the pose has it bent (or down and out, if the arm was straight at the target).
+    let pole = sub(e, s);
+    pole = sub(pole, mul(u, dot(pole, u)));
+    if (len(pole) < 1e-4) pole = sub([S === 'L' ? 0.5 : -0.5, -1, -0.2], mul(u, dot([S === 'L' ? 0.5 : -0.5, -1, -0.2], u)));
+    const v = swing ? apply3(axisTurn(u, S === 'L' ? swing : -swing), unit(pole)) : unit(pole);
+    const eT = add(s, mul(add(mul(u, cosA), mul(v, sinA)), a));
+    // The upper arm: the least turn from where it points now to where it must.
+    const Ra2 = mul3(between(unit(sub(e, s)), unit(sub(eT, s))), Ra);
+    // The forearm, carried with it, then the least turn to point at the wrist.
+    let Rf2 = mul3(Ra2, carried);
+    Rf2 = mul3(between(unit(apply3(Rf2, axis)), unit(sub(wT, eT))), Rf2);
+    const Rh = mul3(tr3(Rf2), turnOf(target_));
+    return { ia, ifo, ih, Rp, Ra2, Rf2, Rh, axis, twist: twistAbout(Rh, axis), elbow: eT, hand: wT, shoulder: s, short: Math.max(0, far - (a + b)) };
+  };
+}
+
 /**
  * Turns arm `S` (the upper arm, the forearm and the hand) so that the hand's matrix becomes `target` (3×4, rest
  * points to posed), `amount` of the way from the pose it has: the wrist to where the target has it (the elbow bent
- * as far as that takes, out the way the pose had it), the hand turned to match, the forearm taking half its twist.
- * The skeleton is worked out again after.
+ * as far as that takes, out the way the pose had it, or swung `swivel` radians out and up from there), the hand turned to
+ * match, the forearm taking half its twist. The skeleton is worked out again after.
  */
-export function reachHand(skeleton, S, target, amount = 1) {
-  const ia = skeleton.index.get(`arm${S}`), ifo = skeleton.index.get(`fore${S}`), ih = skeleton.index.get(`hand${S}`);
-  const s0 = skeleton.pivots[ia], e0 = skeleton.pivots[ifo], w0 = skeleton.pivots[ih];
-  const Ma = boneMatrix(skeleton, ia), Mf = boneMatrix(skeleton, ifo);
-  const Mp = boneMatrix(skeleton, skeleton.parents[ia]);
-  const s = applyMatrix(Ma, s0), e = applyMatrix(Mf, e0);
-  const wT = applyMatrix(target, w0);
-  const a = len(sub(e0, s0)), b = len(sub(w0, e0));
-  const toward = sub(wT, s), u = unit(toward);
-  const d = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, len(toward)));
-  const cosA = (a * a + d * d - b * b) / (2 * a * d), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-  // The elbow out the way the pose has it bent (or down and out, if the arm was straight at the target).
-  let pole = sub(e, s);
-  pole = sub(pole, mul(u, dot(pole, u)));
-  if (len(pole) < 1e-4) pole = sub([S === 'L' ? 0.5 : -0.5, -1, -0.2], mul(u, dot([S === 'L' ? 0.5 : -0.5, -1, -0.2], u)));
-  const v = unit(pole);
-  const eT = add(s, mul(add(mul(u, cosA), mul(v, sinA)), a));
-  // The upper arm: the least turn from where it points now to where it must.
-  const Ra = turnOf(Ma), Rp = turnOf(Mp), Rf = turnOf(Mf);
-  const Ra2 = mul3(between(unit(sub(e, s)), unit(sub(eT, s))), Ra);
-  // The forearm, carried with it, then the least turn to point at the wrist.
-  let Rf2 = mul3(Ra2, mul3(tr3(Ra), Rf));
-  Rf2 = mul3(between(unit(apply3(Rf2, sub(w0, e0))), unit(sub(wT, eT))), Rf2);
+export function reachHand(skeleton, S, target, amount = 1, swivel = 0) {
+  const { ia, ifo, ih, Rp, Ra2, Rf2: straight, Rh: whole, axis, twist } = armTo(skeleton, S, target, swivel)();
   // The hand as the target has it; half its twist about the forearm taken by the forearm.
-  let Rh = mul3(tr3(Rf2), turnOf(target));
-  const axis = unit(sub(w0, e0));
-  const half = axisTurn(axis, 0.5 * twistAbout(Rh, axis));
-  Rf2 = mul3(Rf2, half);
-  Rh = mul3(tr3(half), Rh);
+  const half = axisTurn(axis, 0.5 * twist), Rf2 = mul3(straight, half), Rh = mul3(tr3(half), whole);
   const set = (b, R) => {
     const rot = skeleton.pose[b].rot, to = eulerOf(R);
     for (let k = 0; k < 3; k++) {
@@ -275,6 +355,74 @@ export function reachHand(skeleton, S, target, amount = 1) {
   set(ifo, mul3(tr3(Ra2), Rf2));
   set(ih, Rh);
   skeleton.compute();
+}
+
+/** How far a wrist goes before it is uncomfortable (radians): bent toward the palm or the back of the hand, toward the little finger, toward the thumb, and turned over with the forearm. */
+const EASY = Object.freeze({ bend: 0.80, little: 0.50, thumb: 0.30, turn: 1.15 });
+/** How a wrist is bent, by the hand's turn `Rh` in the forearm's space, whose axis is `axis`: { bend, side (+ toward the little finger), turn }. */
+function wristOf(Rh, axis, twist) {
+  // The forearm as the hand sees it.
+  const f = apply3(tr3(Rh), axis);
+  return { bend: Math.atan2(f[0], dot(f, axis)), side: Math.atan2(f[2] - axis[2], dot(f, axis)), turn: twist };
+}
+
+/** How far the arm `r` (armTo's) is inside him: at the elbow, and halfway down the forearm, sleeve and all. */
+const sleeveIn = (inside, { elbow, hand }) => (inside ? inside(elbow, 0.060) + inside(add(mul(elbow, 0.75), mul(hand, 0.25)), 0.058) + inside(mul(add(elbow, hand), 0.5), 0.054) + inside(add(mul(elbow, 0.2), mul(hand, 0.8)), 0.042) : 0);
+
+/**
+ * How a hand takes a grip without putting its wrist out: rolled round it, the grip slanted across the palm, and the elbow swung
+ * out, by whatever leaves the wrist easiest, as near to the way it was asked for as that allows. `make(roll, slant)` gives the
+ * hand's matrix; `inside(p, r)`, if given, how far a ball is in his body. Gives { roll, slant, swivel }.
+ */
+export function easeWrist(skeleton, S, make, { slant = 0.3, inside = null } = {}) {
+  const arm = armTo(skeleton, S, make(0, slant)), m = S === 'L' ? 1 : -1, over = (v, most) => { const q = Math.abs(v) / most; return q * q * (1 + q * q); };
+  const cost = ([roll, sl, swivel]) => {
+    const r = arm(make(roll, sl), swivel), w = wristOf(r.Rh, r.axis, r.twist), out = m * (r.elbow[0] - r.shoulder[0]);
+    return over(w.bend, EASY.bend) + over(w.side, w.side > 0 ? EASY.little : EASY.thumb) + over(w.turn, EASY.turn)
+      // (An elbow neither through his ribs nor up like a wing.)
+      + 150 * sleeveIn(inside, r) + 20 * Math.max(0, 0.005 - out) + 3.5 * Math.max(0, r.elbow[1] - r.shoulder[1] + 0.13) + 0.10 * swivel * swivel
+      + 0.10 * (1 - Math.cos(roll)) + 0.25 * (sl - 0.35) ** 2 + 40 * r.short;
+  };
+  let best = null, least = Infinity;
+  for (const roll of [0, 0.8, -0.8, 1.6, -1.6, 2.6]) for (const swivel of [0.1, 0.8, 1.4]) { const x = [roll, 0.4, swivel], c = cost(x); if (c < least) { least = c; best = x; } }
+  const low = [-Math.PI, 0, -0.5], high = [Math.PI, 0.62, 1.9];
+  for (let step = 0.4; step > 0.004; step *= 0.5) for (let go = 0; go < 3; go++) {
+    let moved = false;
+    for (let i = 0; i < 3; i++) for (const q of [step, -step]) { const x = best.slice(); x[i] = Math.min(high[i], Math.max(low[i], x[i] + q)); const c = cost(x); if (c < least - 1e-7) { least = c; best = x; moved = true; } }
+    if (!moved) break;
+  }
+  return { roll: best[0], slant: best[1], swivel: best[2] };
+}
+
+/**
+ * How a hand takes something small enough to lie any way in its fingers (a reel's knob, pinched): straight on from the forearm,
+ * palm turned down `turn`, whatever way the thing itself points, so that a crank can go round and round in it. `at` is where, `fist`
+ * fistRound's. Gives { target, swivel }, for reachHand.
+ */
+export function pinchWrist(skeleton, S, fist, at, { turn = 0.6, swivel = 0.45, inside = null } = {}) {
+  const c = mirror(fist.middle, S), put = (R) => { const t = sub(at, apply3(R, c)); return [R[0], R[1], R[2], t[0], R[3], R[4], R[5], t[1], R[6], R[7], R[8], t[2]]; };
+  const start = turnOf(boneMatrix(skeleton, skeleton.index.get(`fore${S}`))), arm = armTo(skeleton, S, put(start), swivel);
+  // (Where the wrist is goes by how the hand lies, and that by where the wrist is: gone round till they agree.)
+  const lay = (sw) => { let R = start, r = null; for (let i = 0; i < 12; i++) { r = arm(put(R), sw); R = mul3(r.Rf2, axisTurn(r.axis, S === 'L' ? turn : -turn)); } return { target: put(R), swivel: sw, deep: sleeveIn(inside, r) }; };
+  // The elbow swung out as far as clears him, and no further.
+  let best = lay(swivel);
+  if (best.deep <= 0) return best;
+  let low = swivel;
+  for (let sw = swivel + 0.15; sw < 1.9; sw += 0.15) {
+    const next = lay(sw);
+    if (next.deep < best.deep) best = next;
+    if (next.deep > 0) { low = sw; continue; }
+    let high = sw;
+    for (let i = 0; i < 7; i++) { const mid = (low + high) / 2; if (lay(mid).deep > 0) low = mid; else high = mid; }
+    return lay(high);
+  }
+  return best;
+}
+
+/** How arm `S`'s wrist is bent as the skeleton is posed: { bend, side, turn } (radians; see EASY for what is easy). */
+export function wristBend(skeleton, S) {
+  const f = skeleton.index.get(`fore${S}`), h = skeleton.index.get(`hand${S}`), axis = unit(sub(skeleton.pivots[h], skeleton.pivots[f])), Rh = mul3(tr3(turnOf(boneMatrix(skeleton, f))), turnOf(boneMatrix(skeleton, h)));
+  return wristOf(Rh, axis, twistAbout(Rh, axis));
 }
 
 /**

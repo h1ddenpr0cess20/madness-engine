@@ -121,6 +121,7 @@ export function customFields(material) {
     if (typeof value === 'number') return [name, 'f32'];
     if (value.isColor || value.isVector3) return [name, 'vec3f'];
     if (value.isVector2) return [name, 'vec2f'];
+    if (value.isVector4) return [name, 'vec4f'];
     if (value.isMatrix4) return [name, 'mat4x4f'];
     throw new Error(`gfx: unsupported uniform ${name}`);
   });

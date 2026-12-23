@@ -20,6 +20,7 @@ export function surfaceOf({ name, material }) {
 export const COLORS = Object.freeze({
   skin: 'skin', hair: 'hair', iris: 'eye', gi: 'gi', pants: 'pants', belt: 'belt', gold: 'gold', emblem: 'emblem', wraps: 'wraps', midnight: 'midnight',
   highlights: 'glint', roots: 'roots', brows: 'brow', irisR: 'eyeR', boots: 'boots', piping: 'edge', seams: 'selvedge', ring: 'ivory', pins: 'pins', soles: 'rubber', line: 'line',
+  cap: 'cap', capStripes: 'stripe', capMesh: 'mesh', patch: 'patch', lettering: 'letters', frames: 'frames', flecks: 'flecks', vest: 'vest', cord: 'lanyard',
 });
 
 /**
@@ -33,6 +34,7 @@ export const LINKS = Object.freeze({
   seams: { from: 'gi', mul: [0.56, 0.36, 0.45] },
   boots: { from: 'midnight' },
   piping: { from: 'midnight', to: [0.23, 0.42, 0.95], mix: 0.16 },
+  flecks: { from: 'frames', mul: [0.16, 0.10, 0.10] },
 });
 
 export function linked(link, color) {

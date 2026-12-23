@@ -157,3 +157,13 @@ test('WebGL uniforms are sent only when they change', () => {
   u.set('roughness', 0.75, 'f');
   assert.deepEqual(sent, [['roughness', 0.5], ['diffuse', [1, 0.5, 0.25]], ['diffuse', [1, 0.5, 0]], ['roughness', 0.75]]);
 });
+
+test('a frame is kept in a texture, drawn at its own scale, and the size is put back', () => {
+  const { renderer, passes } = recorder(), calls = [];
+  Object.assign(renderer.backend, { beginCapture: (k) => calls.push(['begin', k]), keepFrame: (t) => calls.push(['keep', t, passes.length]), endCapture: () => calls.push(['end']) });
+  const scene = new GFX.Scene(), picture = new GFX.FrameTexture();
+  scene.add(box(0, 0, 0));
+  assert.equal(renderer.capture(scene, camera(), picture, { scale: 0.5 }), picture);
+  assert.deepEqual(calls, [['begin', 0.5], ['keep', picture, 1], ['end']]);
+  assert.equal(picture.image, null);
+});

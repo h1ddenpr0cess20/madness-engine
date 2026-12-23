@@ -205,11 +205,7 @@ export class WebGLBackend {
       for (const [name, { value }] of Object.entries(call.material.uniforms)) if (value?.isTexture) gpu.set(name, this._texture(value));
       for (const [name, { value }] of Object.entries(call.material.uniforms)) {
         if (value?.isTexture) bindTexture(name, gpu.get(name));
-        else if (typeof value === 'number') u.set(name, value, 'f');
-        else if (value.isColor) u.set(name, [value.r, value.g, value.b], 'v3');
-        else if (value.isVector3) u.set(name, [value.x, value.y, value.z], 'v3');
-        else if (value.isVector2) u.set(name, [value.x, value.y], 'v2');
-        else if (value.isMatrix4) u.set(name, value.elements, 'm4');
+        else { const sent = customUniform(value); if (sent) u.set(name, ...sent); }
       }
     } else {
       for (const [name, value] of Object.entries(call.params)) u.set(name, value, uniformType(value));
@@ -447,6 +443,30 @@ export class WebGLBackend {
       if (attribute.freeAfterUpload) attribute.array = new attribute.array.constructor(0);
     }
     return entry.buffer;
+  }
+
+  /** Draws smaller from here to `endCapture`: for a picture that is kept, not shown. */
+  beginCapture(scale) {
+    this.whole = [this.width, this.height];
+    this.width = Math.max(1, Math.round(this.width * scale));
+    this.height = Math.max(1, Math.round(this.height * scale));
+  }
+
+  endCapture() { [this.width, this.height] = this.whole; }
+
+  /** Copies what was just drawn on the canvas into `texture`. */
+  keepFrame(texture) {
+    const gl = this.gl, handle = this._texture(texture);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, handle);
+    this._touchUnit();
+    const entry = this.textures.get(texture);
+    if (entry.width === this.width && entry.height === this.height) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.width, this.height);
+    else {
+      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 0, 0, this.width, this.height, 0);
+      for (const [key, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+      entry.width = this.width; entry.height = this.height;
+    }
   }
 
   _texture(texture) {
@@ -703,6 +723,17 @@ function uniformType(value) {
     case 16: return 'm4';
     default: throw new Error('gfx: unexpected uniform value');
   }
+}
+
+/** What a hand-written material's uniform is sent as: [its numbers, their type], or null for what cannot be. */
+export function customUniform(value) {
+  if (typeof value === 'number') return [value, 'f'];
+  if (value?.isColor) return [[value.r, value.g, value.b], 'v3'];
+  if (value?.isVector2) return [[value.x, value.y], 'v2'];
+  if (value?.isVector3) return [[value.x, value.y, value.z], 'v3'];
+  if (value?.isVector4) return [[value.x, value.y, value.z, value.w], 'v4'];
+  if (value?.isMatrix4) return [value.elements, 'm4'];
+  return null;
 }
 
 /** Uniform locations, looked up once per program and name; and the value each was last set to, so it is set again only when it changes. */

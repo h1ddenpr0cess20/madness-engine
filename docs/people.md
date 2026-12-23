@@ -1719,6 +1719,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/shonen/face.js` | The face shapes, noses, ears and face sliders, and the nose lines. |
 | `people/shonen/collar.js` | The gi's collar, laid round the back of the neck from lapel to lapel. |
 | `people/shonen/tracksuit.js` | The track suit, cut to a figure from its own parts. |
+| `people/shonen/gear.js` | The angler's cap, glasses, vest and whistle (`SHONEN_GEAR`). |
+| `people/angling.js` | `createAngling`, `atHelm`: fishing with a rod, and driving a boat ([Boats and fishing](fishing.md)). |
 | `people/shonen/pencil.js` | The pencil sketch's materials (`setDrawing`): wash, hatching, contours, lines. |
 | `people/shonen/manga.js` | The manga panel's materials (`setDrawing('manga')`): blacks, screentone, feathering, lines. |
 | `people/shonen/model_xx.js` | Model XX's data (generated). |

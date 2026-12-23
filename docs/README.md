@@ -18,6 +18,7 @@ The guides explain how the systems fit together. The reference pages describe th
 - [People and characters](people.md) — human and robot models, clothing, customization, animation, fighting, and object handling.
 - [Weapons](weapons.md) — weapon categories, dimensions, variants, and construction options.
 - [Instruments](instruments.md) — the Claudecaster guitar, the Claudegear bass, the Claudewig drum kit and the Claudiophone microphone: their measurements, finishes, woods and pickups, and how people play them.
+- [Boats and fishing](fishing.md) — fishing boats and their motors, rods, lures, fish, and the angler.
 - [Venue kit](venue.md) — tile-based rolling-game venues and their simulation and rendering modules.
 
 ## Assets and materials
