@@ -44,6 +44,13 @@ const FINISHES = {
   decal: { print: true, roughness: 0.34, clearcoat: 0.8, clearcoatRoughness: 0.1 },
   print: { print: true, roughness: 0.55 },
   striped: { roughness: 0.66, sheen: 0.2 },
+  velvet: { bump: 'knit', tile: 0.004, depth: 0.0001, roughness: 0.55, sheen: 0.7 },
+  satin: { roughness: 0.3, sheen: 0.4, clearcoat: 0.2, clearcoatRoughness: 0.4 },
+  chiffon: { bump: 'ribs', tile: 0.004, depth: 0.0001, roughness: 0.5, sheen: 0.5 },
+  tights: { bump: 'knit', tile: 0.003, depth: 0.00006, roughness: 0.42, sheen: 0.35 },
+  illusion: { bump: 'holes', tile: 0.0035, depth: 0.00008, roughness: 0.6, sheen: 0.2 },
+  'boot leather': { bump: 'pebbles', tile: 0.008, depth: 0.0001, roughness: 0.34, clearcoat: 0.4, clearcoatRoughness: 0.3 },
+  crystal: { roughness: 0.04, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 0.6 },
   card: { print: true, roughness: 0.25, clearcoat: 0.8 },
 };
 

@@ -25,6 +25,7 @@ by casting rays onto that body.
 - [Zenith heroes](#zenith-heroes)
 - [Football player](#football-player)
 - [Hockey player](#hockey-player)
+- [Figure skater](#figure-skater)
 - [Referee](#referee)
 - [Use](#use)
 - [Dressing](#dressing)
@@ -964,6 +965,57 @@ The puck he was given with `control` flies in and is stopped as the play says. F
 him and use `player.strike`: during a save it is where the puck has to be met. He skates and falls as the others do,
 and fights in his pads: `dropGloves()` takes his mask off too, and `pullGloves()` puts it back.
 
+## Figure skater
+
+A figure skater, in both figures, on the same body as the players: she strokes as the hockey player does, upright, and has
+a program of her own of spins, jumps and spirals, and what the judges do not mark, attacks done with the blades. In the asset viewer they are
+**People → Figure skater** and **Figure skater, male**; pick a rival under **Attacks** to see a blow land.
+
+```js
+import { createFigureSkater, FIGURE_PLAYS } from 'madness-engine/people';
+
+const skater = await createFigureSkater(GFX, { figure: 'female', look: 'Firebird', gear: { Skirt: 'Petals', Headpiece: 'Tiara' } });
+skater.pose({ clip: 'camel', t: 0.5 });
+skater.pose({ clip: 'skate', time });
+skater.pose({ clip: 'bladekick', t: 0.5, side: 'left', foe: rival });   // with the left leg; rival is another player
+skater.strike;                                                          // where the blade is, in the world
+skater.blades();                                                        // { left: [heel, pick], right }, in the world
+```
+
+`look` is one of `FIGURE_SKATER_LOOKS` (`setLook` changes it), and `FIGURE_SKATER_STYLES` are builds and costumes: Singles, Showgirl,
+Powerhouse, Avant and Classic (`setStyle`). She comes in a dress and he in a shirt and trousers unless told otherwise; either can wear either. The
+rest of the design works as the players' does. `FIGURE_SKATER_COLORS` has what each color is on.
+
+| Gear | Choices, the default first |
+| --- | --- |
+| Costume | Dress, Catsuit, Shirt |
+| Skirt | Flared, Petals, Short, None |
+| Neckline | Sweetheart, V-neck, One shoulder, High |
+| Sleeves | Long, Sheer, Cap, None |
+| Crystals | Scattered, Edged, Swirl, None |
+| Sash | None, On |
+| Gloves | None, Short |
+| Headpiece | None, Tiara, Headband |
+| Legs | Tights, Over the boots |
+| Steel | Steel, Black, Gold |
+
+`FIGURE_PLAYS` says what each clip is: its `kind`, its `seconds`, whether it loops, and `how` it looks. An attack also has
+its `contact` (or its `hits`, if it lands more than once), as a share of it, the `reach` it lands best at, in meters, and what
+it is a `strike` with. A turn is made about the ice she stands on, so she spins on the spot, and a clip leaves off facing as it began.
+
+| Kind | Clips |
+| --- | --- |
+| Skating | `ready`, `skate`, `backskate`, `glide`, `stop`, `dodge` |
+| Tricks | `spiral`, `eagle`, `scratch`, `sitspin`, `camel`, `layback`, `biellmann`, `waltz`, `axel`, `lutz`, `splitjump`, `butterfly`, `bow` |
+| Hands and head | `slap`, `backhand`, `headbutt`, `grab`, `whack` |
+| Blades | `pick`, `bladekick`, `camelstorm` (the spinning blade kick), `sweep`, `axelkick`, `splitkick`, `highkick`, `illusion`, `butterflykick`, `guillotine`, `snowplow` |
+| Spins | `twizzle`, `deathspiral` (the other of the pair is `spiraled`) |
+| Hurt | `cover`, `hit`, `hitlow`, `dizzy`, `fall`, `spinout`, `down`, `getup`, `sob` |
+| For the crowd | `win`, `lace`, `blowkiss` |
+
+A play is keys, `[[when, pose], ...]`, in `people/figure/plays.js`; a pose says where the hips are, how the back is bent,
+which foot is on the ice and how high the other is swung, and is mirrored for the left. A new trick is a new row.
+
 ## Referee
 
 A referee for either game, on the same body, who gives the real signals. In the asset viewer they are **People → Football
@@ -1657,6 +1709,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/hockey/plays.js`, `stance.js`, `stick.js` | What he does on the ice, as data; how he stands, skates and fights; how he handles the stick. |
 | `people/hockey/gear.js` | Every piece of his gear. |
 | `people/hockey/goalie.js`, `crease.js` | A goalie's gear; what he does in his crease, as data and as poses. |
+| `people/figure-skater.js` | `createFigureSkater`: her looks and styles, and posing her. |
+| `people/figure/plays.js`, `pose.js`, `gear.js` | Her tricks and attacks, as data; how a pose is put on her; her costume and skates. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |

@@ -1212,6 +1212,40 @@ function refereeItem(sport, figure) {
   });
 }
 
+/** The figure skater, on either figure, and somebody to use it all on. */
+function figureSkaterItem(figure) {
+  const male = figure === 'male';
+  return figureItem({ id: `people/figure-skater${male ? '-male' : ''}`, group: 'people', name: `Figure skater${male ? ', male' : ''}`, source: 'people/figure-skater' }, async () => {
+    const { createFigureSkater, FIGURE_PLAYS: plays, FIGURE_SKATER_LOOKS, FIGURE_SKATER_STYLES } = await import('../../../src/people/figure-skater.js');
+    const hero = await createFigureSkater(GFX, { figure, look: male ? 'Moonlight Sonata' : 'Black Swan' });
+    let side = 'right';
+    // Somebody to use the rest of it on: she stands where a blow lands best, and takes it.
+    let other = 'none', foe = null, coming = null;
+    const motion = [
+      heading('Skating'), { type: 'select', label: 'Free leg', options: [['right', 'Right'], ['left', 'Left']], get: () => side, set: (v) => { side = v; } },
+      { type: 'select', label: 'Attacks', options: [['none', 'Nobody'], ['foe', 'A rival']], get: () => other, async set(value) {
+        other = value;
+        if (value === 'none') { foe?.group.removeFromParent(); return; }
+        coming ??= createFigureSkater(GFX, { look: male ? 'Firebird' : 'Snowdrop' });
+        foe = await coming;
+        if (other === 'none') return;
+        foe.group.rotation.y = Math.PI;
+        hero.group.add(foe.group);
+      } },
+    ];
+    function drive(state) {
+      const play = plays[state.clip], up = Boolean(foe?.group.parent && play?.reach);
+      if (foe) foe.group.visible = up;
+      if (!up) return { ...state, side };
+      const lands = play.contact ?? play.hits.findLast((h) => h <= (state.t ?? 0)) ?? play.hits[0], after = ((state.t ?? 0) - lands) * play.seconds;
+      foe.group.position.z = play.reach / hero.group.scale.z;
+      foe.pose(after > 0 && after < plays.hit.seconds ? { clip: 'hit', t: after / plays.hit.seconds } : { clip: 'ready', time: state.time ?? 0 });
+      return { ...state, side, foe };
+    }
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: FIGURE_SKATER_LOOKS, positions: FIGURE_SKATER_STYLES, sport: 'figure skater' }), motion, drive, tidy: () => foe?.dispose() };
+  });
+}
+
 /** Somebody on the heroes' body: `make` gives { hero, edit }, `carries` what else the hands can take. It may give `motion`, more controls; `drive(state)`, what a pose is changed to; and `tidy()`, for what else it made. */
 function figureItem({ id, group, name, source }, make, carries = []) {
   const [first, ...others] = HUMAN_WEAPONS, [none, ...left] = HUMAN_LEFT;
@@ -1945,6 +1979,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(figureSkaterItem('female'), figureSkaterItem('male'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems());
   items.push(...buildingItems());

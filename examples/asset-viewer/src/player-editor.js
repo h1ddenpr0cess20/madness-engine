@@ -1,6 +1,6 @@
 import './zenith-editor.css';
 
-/** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer or createReferee. */
+/** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer, createFigureSkater or createReferee. */
 
 /** The gear's tabs: what is chosen on each, and the colors that go with it. */
 const PAGES = {
@@ -22,6 +22,11 @@ const PAGES = {
     Hands: { gear: ['Gloves'], colors: ['Leg pads', 'Pad marks', 'Gloves', 'Palms'] },
     Legs: { gear: ['Leg pads', 'Pants', 'Socks', 'Skates', 'Steel'], colors: ['Leg pads', 'Pad marks', 'Pants', 'Socks', 'Skates', 'Holders', 'Laces'] },
   },
+  'figure skater': {
+    Head: { gear: ['Headpiece'], colors: ['Trim', 'Crystals'] },
+    Costume: { gear: ['Costume', 'Skirt', 'Neckline', 'Sleeves', 'Crystals', 'Sash', 'Gloves'], colors: ['Costume', 'Skirt', 'Lining', 'Trim', 'Crystals', 'Mesh', 'Gloves'] },
+    Legs: { gear: ['Legs', 'Steel'], colors: ['Tights', 'Trousers', 'Skates', 'Soles', 'Laces'] },
+  },
   'football referee': {
     Head: { gear: ['Cap'], colors: ['Cap'] },
     Top: { gear: ['Sleeves', 'Whistle'], colors: ['Shirt', 'Stripes', 'Numbers', 'Undershirt', 'Whistle'] },
@@ -34,13 +39,13 @@ const PAGES = {
   },
 };
 /** What of a team's colors its button shows. */
-const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'hockey goalie': ['Jersey', 'Trim', 'Leg pads'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
+const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'hockey goalie': ['Jersey', 'Trim', 'Leg pads'], 'figure skater': ['Costume', 'Skirt', 'Trim'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
 const BODY = ['Height', 'Muscle', 'Mass', 'V taper', 'Waist', 'Hips'];
 const FACE = ['Face shape', 'Jaw', 'Chin', 'Cheekbones', 'Chin dimple', 'Brow slope', 'Brow height', 'Eye size', 'Eye spacing', 'Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile'];
 const IRIS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green' };
 
 export function editPlayer(player, root, { el, focus }, { teams, positions, sport = 'football' }) {
-  const referee = sport.endsWith('referee'), named = referee || sport.endsWith('goalie');
+  const skater = sport === 'figure skater', referee = skater || sport.endsWith('referee'), named = referee || sport.endsWith('goalie');
   const panel = el('div', { className: 'zenith' });
   const tabs = el('div', { className: 'zen-tabs' });
   const fields = el('div', { className: 'zen-fields' });
@@ -87,8 +92,8 @@ export function editPlayer(player, root, { el, focus }, { teams, positions, spor
       const plate = el('input', { type: 'text', value: nameplate, maxLength: 14 });
       plate.onchange = () => { player.customize({ nameplate: plate.value }); plate.value = player.design.nameplate; };
       return [
-        row('Number', digits), ...(referee ? [] : [row('Name on back', plate)]),
-        heading('Position'),
+        ...(skater ? [] : [row('Number', digits)]), ...(referee ? [] : [row('Name on back', plate)]),
+        heading(skater ? 'Style' : 'Position'),
         el('div', { className: 'zen-palettes' }, ...Object.keys(positions).map((name) => button(name, () => { player.setPosition(name); render(); }))),
         heading(referee ? 'Look' : 'Team colors'),
         el('div', { className: 'zen-palettes' }, ...Object.entries(teams).map(([name, values]) => {
@@ -102,7 +107,7 @@ export function editPlayer(player, root, { el, focus }, { teams, positions, spor
     Body: () => [
       ...BODY.map(range), color('Skin'),
       heading('Face'), menu('Iris', player.choices.eyes, player.design.eyes, (v) => player.customize({ eyes: v })), ...FACE.map(range),
-      heading(`Hair (${sport === 'football referee' ? 'cap' : 'helmet'} off)`), menu('Cut', player.choices.hairStyle, player.design.hairStyle, (v) => player.customize({ hairStyle: v })), color('Hair'),
+      heading(skater ? 'Hair' : `Hair (${sport === 'football referee' ? 'cap' : 'helmet'} off)`), menu('Cut', player.choices.hairStyle, player.design.hairStyle, (v) => player.customize({ hairStyle: v })), color('Hair'),
     ],
   };
 

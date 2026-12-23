@@ -20,13 +20,13 @@ const BODY = ['callsign', 'features', 'hairStyle', 'eyes'];
 /**
  * @param {object} sport What sport he plays: `name` ('football'), `who` he is in it (its player, unless said), the `figures` he comes in (both, unless said), its `gear` (each choice's list, the default first), the
  *   `parts` that build it, its `teams` (finished colors) and `positions` (builds, numbers and gear), and `lift`, how far
- *   his shoes stand him off the ground. `settings` are what else his design has, { key: [default, valid(value)] }; `hair(gear)`, whether his shows.
+ *   his shoes stand him off the ground. `settings` are what else his design has, { key: [default, valid(value)] }; `hair(gear)`, whether his shows; `build`, his features where they are not the hero's (broader, unless said).
  * @param {object} options `figure`, `team` and any part of the design.
  * @returns {Promise<object>} `player`, the hero with the design's API; his `outfit`; and `start(changed)`, which puts the
  *   options on him. `changed` is called after every change.
  */
 export async function createAthlete(GFX, sport, options = {}) {
-  const { name: game, who = `${game} player`, figures = ATHLETE_FIGURES, gear: GEAR, parts, teams, positions, lift = 0, settings = {}, hair = (gear) => gear.Helmet === 'None' } = sport;
+  const { name: game, who = `${game} player`, figures = ATHLETE_FIGURES, gear: GEAR, parts, teams, positions, lift = 0, settings = {}, build = { Muscle: 0.12, Mass: 0.1 }, hair = (gear) => gear.Helmet === 'None' } = sport;
   const { figure = 'male', team = Object.keys(teams)[0], ...wanted } = options;
   if (!figures.includes(figure)) throw new RangeError(`${who}: no figure ${figure}; choose ${figures.join(' or ')}`);
   if (!Object.hasOwn(teams, team)) throw new RangeError(`${who}: no team ${team}`);
@@ -55,8 +55,8 @@ export async function createAthlete(GFX, sport, options = {}) {
 
   const initial = {
     figure, callsign: 'Player', number: 12, nameplate: '', ...Object.fromEntries(Object.entries(settings).map(([k, [v]]) => [k, v])),
-    // Built for the game: broader than the hero.
-    features: { ...under.defaults.features, Muscle: 0.12, Mass: 0.1 },
+    // Built for the game.
+    features: { ...under.defaults.features, ...build },
     gear: Object.fromEntries(Object.entries(GEAR).map(([k, v]) => [k, v[0]])),
     colors: { ...under.defaults.colors, ...teams[team] },
     hairStyle: figure === 'male' ? 'crop' : under.defaults.hairStyle, eyes: under.defaults.eyes,

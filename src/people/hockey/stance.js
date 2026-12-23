@@ -56,10 +56,10 @@ export function createStance(limbs, k, ground) {
     feet({ [-m]: more.slice(0, 5), [m]: more.slice(5, 10) }, smooth(-0.3, -1, more[10]));
   }
 
-  /** Skating, `t` of the way through a stride off each foot. Returns how far he is over to his left. */
-  function skate(t) {
+  /** Skating, `t` of the way through a stride off each foot, bent ahead by `lean` and sat down by `low`. Returns how far he is over to his left. */
+  function skate(t, { lean = 0.8, low = 0.17 } = {}) {
     const at = (u) => along(STRIDE, u - Math.floor(u)), sway = Math.sin(t * Math.PI * 2 - 0.5), bob = Math.cos(t * Math.PI * 4 - 1);
-    stand([0, -0.17 + 0.012 * bob, -0.06, 0, 0, 0.8, 0, ...FEET, ...HEAD], 1);
+    stand([0, -low + 0.012 * bob, -0.075 * lean, 0, 0, lean, 0, ...FEET, ...HEAD], 1);
     // Over the leg that glides, turned to the one that pushes. (The left foot comes down first.)
     k.move('hips', 0.055 * s * sway).turn('hips', 0, 0.1 * sway, -0.05 * sway).turn('spine', 0, -0.07 * sway).turn('chest', 0, -0.09 * sway, 0.04 * sway).turn('head', 0, 0.05 * sway);
     k.compute();
