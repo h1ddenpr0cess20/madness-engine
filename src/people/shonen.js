@@ -650,14 +650,14 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   let last = { clip: 'idle', t: 0, time: 0 };
   // How he is drawn, and the pencil's and the manga's materials (each made the first time he is drawn so); `hand` is
   // the one he is drawn with now, if not cel.
-  let pencil = null, manga = null, hand = null, pixelRatio = 1;
+  let pencil = null, manga = null, hand = null, pixelRatio = 1, air = {};
   // (A pencil's line is heavier than the cel's ink.)
   const lineWidth = (p) => p.line.base * ink * (drawn === 'cel' ? 1 : PENCIL_LINE);
   function draw(mode) {
     if (!SHONEN_DRAWINGS.includes(mode)) throw new Error(`shonen: no drawing '${mode}' (${SHONEN_DRAWINGS.join(', ')})`);
     drawn = mode;
     const sketch = mode !== 'cel';
-    hand = !sketch ? null : mode === 'manga' ? (manga ??= mangaMaterials(GFX, mats)) : (pencil ??= pencilMaterials(GFX, mats));
+    hand = !sketch ? null : mode === 'manga' ? (manga ??= mangaMaterials(GFX, mats)) : (pencil ??= pencilMaterials(GFX, mats).set(air));
     manga?.setTones(tones);
     for (const p of parts) {
       const key = p.surface;
@@ -1072,6 +1072,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       pose(last);
       return api;
     },
+    /** The air and light he is drawn in, in pencil, as pencilMaterials' `set` takes them: { haze, hazeColor, tint }. */
+    setAir(next) { air = { ...air, ...next }; pencil?.set(air); return api; },
     setInk(v) { return api.customize({ ink: v }); },
   };
   return api;

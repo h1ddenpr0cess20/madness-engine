@@ -64,7 +64,7 @@ void main() {${HELD_GLSL.vertex(held)}
 function glslSurface(eye, held = null) {
   return `uniform vec3 uColor; uniform vec3 uShade; uniform float uThreshold; uniform float uHatch; uniform float uCross;
 uniform float uLift; uniform float uFlat; uniform float uMono; uniform float uBoil; uniform float uPixel;
-uniform vec3 uHatchColor; uniform vec3 uContour;
+uniform vec3 uHatchColor; uniform vec3 uContour; uniform float uHaze; uniform vec3 uHazeColor; uniform vec3 uTint;
 ${eye ? 'uniform sampler2D uData;' : ''}${HELD_GLSL.uniforms(held)}
 varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
 ${GLSL_COMMON}
@@ -109,7 +109,8 @@ ${HELD_GLSL.surface(held)}  vec2 px = gl_FragCoord.xy / uPixel;
   float ink = hatchSet(drawn, 1.02, 5.0, 1.0, (1.0 - lit) * uHatch);
   ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * uCross));
   color *= mix(vec3(1.0), uHatchColor, ink * 0.85);
-  color = mix(color, uContour, contour * 0.9);
+  color = mix(color, uContour, contour * 0.9) * uTint;
+  color = mix(uHazeColor * paperGrain(px), color, exp(-pow(length(vView) * uHaze, 1.4)));
   gl_FragColor = vec4(OUTPUT_SRGB ? toSRGB(color) : color, ${held?.clear ? 'own.a' : '1.0'});
 }`;
 }
@@ -123,11 +124,11 @@ void main() {
   gl_Position.xy += j * uWobble * gl_Position.w;
 }`;
 
-const GLSL_LINE_FRAGMENT = `uniform float uWobble; uniform float uBoil; uniform vec3 uLine; uniform float uAlpha; uniform float uPixel;
+const GLSL_LINE_FRAGMENT = `uniform float uWobble; uniform float uBoil; uniform vec3 uLine; uniform float uAlpha; uniform float uPixel; uniform float uHaze;
 ${GLSL_COMMON}
 void main() {
   vec2 px = gl_FragCoord.xy / uPixel + uBoil * 17.0;
-  float a = uAlpha * (0.7 + 0.3 * vnoise(px * 0.08)) * (0.55 + 0.45 * smoothstep(0.15, 0.45, vnoise(px * 1.3)));
+  float a = uAlpha * (0.7 + 0.3 * vnoise(px * 0.08)) * (0.55 + 0.45 * smoothstep(0.15, 0.45, vnoise(px * 1.3))) * exp(-pow(uHaze / gl_FragCoord.w, 1.4));
   gl_FragColor = vec4(OUTPUT_SRGB ? toSRGB(uLine) : uLine, a);
 }`;
 
@@ -194,7 +195,8 @@ ${HELD_WGSL.surface(held)}  let px = vec2f(in.position.x, -in.position.y) / m.uP
   var ink = hatchSet(drawn, 1.02, 5.0, 1.0, (1.0 - lit) * m.uHatch);
   ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * m.uCross));
   color *= mix(vec3f(1.0), m.uHatchColor, ink * 0.85);
-  color = mix(color, m.uContour, contour * 0.9);
+  color = mix(color, m.uContour, contour * 0.9) * m.uTint;
+  color = mix(m.uHazeColor * paperGrain(px), color, exp(-pow(length(in.vView) * m.uHaze, 1.4)));
   return vec4f(select(color, toSRGB(color), OUTPUT_SRGB), ${held?.clear ? 'own.a' : '1.0'});
 }`;
 }
@@ -212,7 +214,7 @@ struct Varyings { @builtin(position) position: vec4f };
 }
 @fragment fn fs(in: Varyings) -> @location(0) vec4f {
   let px = vec2f(in.position.x, -in.position.y) / material.uPixel + material.uBoil * 17.0;
-  let a = material.uAlpha * (0.7 + 0.3 * vnoise(px * 0.08)) * (0.55 + 0.45 * smoothstep(0.15, 0.45, vnoise(px * 1.3)));
+  let a = material.uAlpha * (0.7 + 0.3 * vnoise(px * 0.08)) * (0.55 + 0.45 * smoothstep(0.15, 0.45, vnoise(px * 1.3))) * exp(-pow(material.uHaze / in.position.w, 1.4));
   let c = material.uLine;
   return vec4f(select(c, toSRGB(c), OUTPUT_SRGB), a);
 }`;
@@ -232,13 +234,16 @@ const lineKind = (key) => (key === 'skin' || key === 'hair' ? key : 'cloth');
  */
 export function pencilMaterials(GFX, mats) {
   const all = [];
-  const state = { mono: false, boil: 0, pixelRatio: 1 };
+  const state = { mono: false, boil: 0, pixelRatio: 1, haze: 0 };
+  // (Shared by every material, so that setting them sets them all.)
+  const hazeColor = new GFX.Color(...PAPER), tint = new GFX.Color(1, 1, 1);
   const hatch = new GFX.Color(...HATCH);
   const surfaces = {};
   /** Sets `m` as they are all to be drawn now. */
   const tune = (m) => {
     const u = m.uniforms;
     u.uPixel.value = state.pixelRatio;
+    u.uHaze.value = state.haze;
     // (An eye's map is another when the two are colored apart.)
     if (u.uData && m.cel.map) u.uData.value = m.cel.map;
     if (u.uMono) u.uMono.value = state.mono ? 1 : 0;
@@ -262,6 +267,7 @@ export function pencilMaterials(GFX, mats) {
       uPixel: { value: 1 },
       uHatchColor: { value: hatch },
       uContour: { value: colorOf(GFX, LINE[lineKind(key)]) },
+      uHaze: { value: state.haze }, uHazeColor: { value: hazeColor }, uTint: { value: tint },
     };
     if (eye) uniforms.uData = { value: cel.map };
     if (held) Object.assign(uniforms, heldUniforms(GFX, held));
@@ -296,7 +302,7 @@ export function pencilMaterials(GFX, mats) {
         name: `shonen pencil ${kind} line ${i + 1}`,
         uniforms: {
           uWobble: { value: wobble }, uBoil: { value: i * 5 }, uLine: { value: colorOf(GFX, LINE[kind]) },
-          uAlpha: { value: alpha }, uPixel: { value: 1 },
+          uAlpha: { value: alpha }, uPixel: { value: 1 }, uHaze: { value: 0 },
         },
         glsl: { vertex: GLSL_LINE_VERTEX, fragment: GLSL_LINE_FRAGMENT },
         wgsl: WGSL_LINE,
@@ -317,8 +323,11 @@ export function pencilMaterials(GFX, mats) {
     /** The line round something held. */
     heldLine: () => lines.cloth[0],
     get mono() { return state.mono; },
-    set({ mono = state.mono, boil = state.boil, pixelRatio = state.pixelRatio } = {}) {
-      Object.assign(state, { mono, boil, pixelRatio });
+    /** `haze`: how fast what is far off fades to `hazeColor` (one over the meters it takes); `tint`, the light of the hour over all of it (linear colors). */
+    set({ mono = state.mono, boil = state.boil, pixelRatio = state.pixelRatio, haze = state.haze, hazeColor: far = null, tint: light = null } = {}) {
+      Object.assign(state, { mono, boil, pixelRatio, haze });
+      if (far) hazeColor.setRGB(...far);
+      if (light) tint.setRGB(...light);
       hatch.setRGB(...(mono ? HATCH_MONO : HATCH));
       for (const m of all) tune(m);
       return api;
