@@ -724,6 +724,22 @@ He moves, holds things and plays instruments as [the heroes](#zenith-heroes) do:
 | Socks | Striped, Plain, Two-tone |
 | Cleats | Mid, Low, High |
 | Eye black | Strips, Smears, None |
+| Helm | None, Gridiron, Barbute, Great helm |
+| Crest | None, Comb, Plume |
+| Cuirass | None, Breastplate, Full |
+| Pauldrons | None, Plate, Spiked |
+| Arm plate | None, Vambraces, Full |
+| Leg plate | None, Greaves, Full |
+
+The last six are plate armor, forged to go on over the pads. `setArmor` puts on a whole suit of it (`FOOTBALL_ARMORS`: None, Half,
+Full, Knight, Warlord), and says what it is made of: any of `METALS` for the plates, and another for their edges and rivets. A helm
+takes the helmet's place.
+
+```js
+player.setArmor('Half', { metal: 'iron', trim: 'bronze' });
+player.setGear({ Crest: 'Plume' });                   // any piece can be changed by itself
+player.customize({ metal: 'steel' });
+```
 
 | Colors (`FOOTBALL_COLORS`) | On |
 | --- | --- |

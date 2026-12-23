@@ -1,5 +1,6 @@
 import { createBallHandling, FOOTBALL_HOLDS, FOOTBALL_PLAYS, isFootball } from './football/ball.js';
 import { ATHLETE_FIGURES, createAthlete } from './athlete.js';
+import { ARMOR_SETTINGS, FOOTBALL_ARMORS } from './football/armor.js';
 import { GEAR, GEAR_COLORS, PARTS } from './football/gear.js';
 
 /**
@@ -21,7 +22,7 @@ import { GEAR, GEAR_COLORS, PARTS } from './football/gear.js';
 
 export const FOOTBALL_FIGURES = ATHLETE_FIGURES;
 export const FOOTBALL_GEAR = GEAR;
-export { FOOTBALL_HOLDS, FOOTBALL_PLAYS, GEAR_COLORS as FOOTBALL_COLORS };
+export { FOOTBALL_ARMORS, FOOTBALL_HOLDS, FOOTBALL_PLAYS, GEAR_COLORS as FOOTBALL_COLORS };
 
 const kit = (Jersey, Numbers, Trim, Pants, Stripe, Helmet, Facemask, Decal, Socks, extra = {}) => Object.freeze({
   Jersey, Numbers, Trim, Pants, Stripe, Helmet, Facemask, Decal, Socks,
@@ -48,7 +49,7 @@ export const FOOTBALL_POSITIONS = Object.freeze({
 });
 
 export async function createFootballPlayer(GFX, options = {}) {
-  const { player, outfit, body, start } = await createAthlete(GFX, { name: 'football', gear: GEAR, parts: PARTS, teams: FOOTBALL_TEAMS, positions: FOOTBALL_POSITIONS }, options);
+  const { player, outfit, body, start } = await createAthlete(GFX, { name: 'football', gear: GEAR, parts: PARTS, teams: FOOTBALL_TEAMS, positions: FOOTBALL_POSITIONS, settings: ARMOR_SETTINGS, hair: (gear) => gear.Helmet === 'None' && gear.Helm === 'None' }, options);
 
   // The ball goes in his hands over whatever he is doing; the two plays with it are clips of their own.
   const handling = createBallHandling(GFX, { skeleton: player.skeleton, body, girth: outfit.girth, worn: outfit.worn });
@@ -102,6 +103,11 @@ export async function createFootballPlayer(GFX, options = {}) {
   for (const key of ['putOn', 'sitAt', 'singAt']) player[key] = (...args) => { clear(); hero[key](...args); return player; };
 
   Object.defineProperty(player, 'ball', { get: () => handling.ball, enumerable: true });
+  /** Puts him in one of FOOTBALL_ARMORS, in `metal` with its edges in `trim` (any of METALS). */
+  player.setArmor = (key, { metal = player.design.metal, trim = player.design.armorTrim } = {}) => {
+    if (!Object.hasOwn(FOOTBALL_ARMORS, key)) throw new RangeError(`football player: no armor ${key}; choose ${Object.keys(FOOTBALL_ARMORS).join(', ')}`);
+    return player.customize({ gear: FOOTBALL_ARMORS[key], metal, armorTrim: trim });
+  };
   return start(() => {
     handling.refit();
     player.repose();

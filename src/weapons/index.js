@@ -21,3 +21,5 @@ export {
   createBananaDagger, createBananaBroadsword,
   createGraniteSword, createGraniteDagger,
 } from './variants.js';
+export { createSpear, SPEAR_DIMENSIONS, SPEAR_HEADS } from './spear.js';
+export { createShield, SHIELD_SHAPES } from './shield.js';

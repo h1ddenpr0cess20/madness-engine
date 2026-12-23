@@ -4,6 +4,7 @@ import { bytes, surfaceOf } from '../zenith.js';
 import { sculptor } from '../zenith/creator.js';
 import { K, rack, skinOf, weld } from './cloth.js';
 import { measure } from './body.js';
+import { METALS } from '../../props/metalglobe.js';
 
 /**
  * What an athlete wears, on the body: his gear's pieces (`parts`, football/gear.js) made into meshes, posed with his skeleton, refitted when
@@ -46,7 +47,14 @@ const FINISHES = {
   card: { print: true, roughness: 0.25, clearcoat: 0.8 },
 };
 
+// Plate, in any of the engine's metals: beaten out by hand, so its planishing shows; its edges and rivets filed smooth.
+for (const [name, { color, roughness }] of Object.entries(METALS)) {
+  FINISHES[`plate ${name}`] = { color, bump: 'hammered', tile: 0.045, depth: 0.0005, roughness: Math.min(0.62, roughness + 0.08), metalness: 1 };
+  FINISHES[`trim ${name}`] = { color, roughness: Math.min(0.55, roughness + 0.02), metalness: 1 };
+}
+
 const WEAVES = {
+  hammered: (u, v) => { let least = 9; for (let i = 0; i < 9; i++) { const x = (i * 0.381 + 0.13) % 1, y = (i * 0.617 + 0.29) % 1; least = Math.min(least, Math.hypot(((u - x + 1.5) % 1) - 0.5, ((v - y + 1.5) % 1) - 0.5)); } return Math.min(1, (least / 0.24) ** 2); },
   knit: (u, v) => 0.5 + 0.25 * Math.sin(u * 4 * Math.PI * 2) + 0.25 * Math.sin((v * 4 + u * 4) * Math.PI * 2),
   ribs: (u) => 0.5 + 0.5 * Math.cos(u * 3 * Math.PI * 2),
   holes: (u, v) => { const d = (a, b) => Math.hypot(((u - a + 1.5) % 1) - 0.5, ((v - b + 1.5) % 1) - 0.5); return Math.min(1, Math.max(0, (Math.min(d(0, 0), d(0.5, 0.5)) - 0.17) * 9)); },
@@ -176,6 +184,8 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     mesh.receiveShadow = true;
     if (art) mesh.visible = false;
     const surface = { ...rest, index, posed: position.array, version: 0 };
+    // (For whatever bakes him: how it lies at rest, and the bones it goes with.)
+    mesh.userData.surface = surface;
     return {
       mesh, art, surface, worn: (!art || finish === 'striped') && bone === null,
       fit() {
@@ -237,7 +247,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
         if (stale) {
           for (const piece of made.get(name) ?? []) piece.drop();
           made.set(name, build(body, next).filter(({ piece }) => piece.idx.length).map(sew));
-          for (const { mesh } of made.get(name)) parent.add(mesh);
+          for (const { mesh } of made.get(name)) { mesh.userData.part = name; parent.add(mesh); }
         }
         for (const piece of made.get(name)) {
           if (stale || reshaped) { piece.fit(); piece.deform(); }
