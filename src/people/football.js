@@ -4,7 +4,7 @@ import { ARMOR_SETTINGS, FOOTBALL_ARMORS } from './football/armor.js';
 import { GEAR, GEAR_COLORS, PARTS } from './football/gear.js';
 
 /**
- * An American football player: the Zenith heroes' body in a helmet and pads, every piece of which can be changed.
+ * An American football player: the heroes' body in a helmet and pads, every piece of which can be changed.
  *
  *     const player = await createFootballPlayer(GFX, { number: 12, nameplate: 'RIVERA', team: 'Comets' });
  *     stage.scene.add(player.group);
@@ -16,7 +16,7 @@ import { GEAR, GEAR_COLORS, PARTS } from './football/gear.js';
  *     player.hold(createFootball(GFX));                     // tucked under his arm, whatever he does
  *     player.pose({ clip: 'throw', t });                    // and 'catch' (see FOOTBALL_PLAYS)
  *
- * He moves as the heroes do (zenith.js): `pose`, `livePose`, `freeze`, `hold`, `follow` and the rest are theirs. The gear
+ * He moves as the heroes do (hero.js): `pose`, `livePose`, `freeze`, `hold`, `follow` and the rest are theirs. The gear
  * is cut from his own body (football/gear.js), so it bends with him and is refitted when his figure changes. See docs/people.md.
  */
 

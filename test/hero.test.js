@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as GFX from 'madness-engine/gfx';
-import { createZenithHero, FIGURES, ZENITH_HEROES } from 'madness-engine/people';
+import { createFootballPlayer, createHero, FIGURES, HERO_FIGURES } from 'madness-engine/people';
 import { Skeleton } from '../src/models/rig.js';
 import { bones } from '../src/people/human/skeleton.js';
 import { moveHuman } from '../src/people/human/motion.js';
-import { hairDetail } from '../src/people/zenith/hair.js';
+import { surfaceOf, unzip } from '../src/people/hero.js';
+import { hairDetail } from '../src/people/hero/hair.js';
+import { dye } from '../src/people/hero/maps.js';
 
 test('hair cards retain strand contrast and transparency without tinting the dye', () => {
   const pixels = new Uint8ClampedArray([
@@ -22,17 +24,18 @@ test('hair cards retain strand contrast and transparency without tinting the dye
   assert.ok(pixels[8] >= 200);
 });
 
-test('the people entry point offers both Zenith skins and rejects an unknown one', async () => {
-  assert.deepEqual(ZENITH_HEROES, ['solan', 'vesper']);
-  await assert.rejects(createZenithHero(GFX, { name: 'missing' }), RangeError);
+test('the people entry point offers both heroes and rejects an unknown one', async () => {
+  assert.deepEqual(HERO_FIGURES, ['male', 'female']);
+  await assert.rejects(createHero(GFX, { figure: 'missing' }), RangeError);
 });
 
-for (const name of ZENITH_HEROES) {
-  test(name + ' moves through all 32 actions and follows a live human skeleton', async () => {
-    const hero = await createZenithHero(GFX, { name });
+for (const figure of HERO_FIGURES) {
+  test(figure + ' moves through all 32 actions and follows a live human skeleton', async () => {
+    const hero = await createHero(GFX, { figure });
     const source = new Skeleton(bones(hero.sex));
     assert.deepEqual(hero.skeleton.names, [...source.names, 'Mantle']);
-    assert.equal(hero.name.toLowerCase(), name);
+    assert.equal(hero.figure, figure);
+    assert.equal(hero.design.figure, figure);
     assert.equal(hero.bakedClips.length, 32);
     assert.ok(hero.clips.length > hero.bakedClips.length);
     const meshes = [];
@@ -77,7 +80,7 @@ for (const name of ZENITH_HEROES) {
 }
 
 test('customization updates the suit in place and accessories keep up with a paused pose', async () => {
-  const hero = await createZenithHero(GFX, { cape: false, colors: { Suit: '#112233' } });
+  const hero = await createHero(GFX, { cape: false, colors: { Suit: '#112233' } });
   const scene = new GFX.Scene();
   scene.add(hero.group);
   const meshes = hero.group.children[0].children;
@@ -107,9 +110,34 @@ test('customization updates the suit in place and accessories keep up with a pau
   assert.equal(scene.children.length, 0);
 });
 
-for (const name of ZENITH_HEROES) {
-  test(name + ' refits the body, face, costumes and grooms, then restores a saved design', async () => {
-    const hero = await createZenithHero(GFX, { name });
+test('every vertex lists its bones strongest first, as the skinning reads them', async () => {
+  for (const figure of HERO_FIGURES) {
+    const { groups } = await unzip(await import(`../src/people/hero/${figure}.js`));
+    for (const group of groups) {
+      const weights = Buffer.from(group.weights, 'base64');
+      for (let i = 0; i < weights.length; i++) {
+        if (i % 4) assert.ok(weights[i] <= weights[i - 1], `${figure} ${group.name}: vertex ${i >> 2}`);
+      }
+    }
+  }
+});
+
+test('the heroes go by their names and wear their own colors; whoever borrows the body keeps its hair', async () => {
+  const [captain, lovelace, player] = await Promise.all([
+    createHero(GFX), createHero(GFX, { figure: 'female' }), createFootballPlayer(GFX),
+  ]);
+  assert.equal(captain.group.name, 'Captain Claude');
+  assert.equal(captain.colors.Panels, '#d97757');
+  assert.equal(captain.colors.Hair, '#f1efec');
+  assert.equal(lovelace.group.name, 'Lovelace');
+  assert.notEqual(lovelace.colors.Suit, captain.colors.Suit);
+  assert.notEqual(player.colors.Hair, captain.colors.Hair);
+  for (const one of [captain, lovelace, player]) one.dispose();
+});
+
+for (const figure of HERO_FIGURES) {
+  test(figure + ' refits the body, face, costumes and grooms, then restores a saved design', async () => {
+    const hero = await createHero(GFX, { figure });
     const [body] = hero.group.children;
     const meshes = body.children;
     const mesh = (label) => meshes.find((m) => m.material.name.startsWith(label));
@@ -130,8 +158,8 @@ for (const name of ZENITH_HEROES) {
       const a = idx[i], b = idx[i + 1], c = idx[i + 2];
       if (coincident(a, b) || coincident(b, c) || coincident(c, a)) collapsed++;
     }
-    assert.ok(collapsed < idx.length / 3 * 0.01, name + ' strand precision');
-    // The catchlight and iris maps share a projection centred on each eye.
+    assert.ok(collapsed < idx.length / 3 * 0.01, figure + ' strand precision');
+    // The iris maps are projected centred on each eye.
     const eyes = mesh('Iris'), uv = eyes.geometry.attributes.uv.array;
     const pupils = new Set();
     for (let i = 0; i < uv.length; i += 2) {
@@ -139,7 +167,7 @@ for (const name of ZENITH_HEROES) {
     }
     assert.deepEqual(pupils, new Set([-1, 1]));
     const map = suit.material.map;
-    const oldPaint = map.image.data.slice();
+    const { version } = map;
     assert.equal(Object.keys(hero.features).length, 21);
     assert.equal(hero.choices.hairStyle.length, 4);
     assert.equal(hero.choices.pattern.length, 4);
@@ -158,7 +186,7 @@ for (const name of ZENITH_HEROES) {
     assert.equal(hero.height, 1.88);
     assert.equal(hero.group.name, 'Aurora');
     assert.ok(changed(face, skin) && changed(suit, fabric) && changed(belt, waist));
-    assert.ok(map.image.data.some((v, i) => v !== oldPaint[i]));
+    assert.ok(map.version > version);
     const saved = JSON.parse(JSON.stringify(hero.design));
     assert.throws(() => hero.customize({ colors: { Suit: '#abcdfe' }, features: { Jaw: 10 } }), RangeError);
     assert.throws(() => hero.customize({ hairStyle: 'missing' }), RangeError);
@@ -176,5 +204,39 @@ for (const name of ZENITH_HEROES) {
     assert.deepEqual(positions(face), skin);
     assert.deepEqual(positions(belt), waist);
     hero.dispose();
+  });
+}
+
+test('an atlas is dyed by its mask, worn by its tone, and turned the way a DataTexture lies', () => {
+  const palette = [[200, 0, 0], [0, 100, 0], [0, 0, 50], [40, 40, 40]];
+  // Two texels to a row: the first two colors above, the third and what is left over below. A tone of 204 is the color itself.
+  const mask = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 255);
+  const tone = Uint8Array.of(204, 204, 204, 255, 102, 102, 102, 255, 204, 204, 204, 255, 255, 255, 255, 255);
+  assert.deepEqual([...dye(mask, tone, palette, new Uint8Array(16), 2)], [0, 0, 50, 255, 50, 50, 50, 255, 200, 0, 0, 255, 0, 50, 0, 255]);
+  // Across an edge the two meet in proportion; with two colors, the last is what the first is not.
+  const [r] = dye(Uint8Array.of(51, 0, 0, 255), Uint8Array.of(204, 204, 204, 255), [[100, 0, 0], [200, 0, 0]], new Uint8Array(4), 1);
+  assert.equal(r, 180);
+});
+
+for (const figure of HERO_FIGURES) {
+  test(figure + ' is baked: every piece of the costume has its own place on an atlas with a normal and an occlusion, roughness and metalness map', async () => {
+    const data = await unzip(await import(`../src/people/hero/${figure}.js`));
+    assert.deepEqual(Object.keys(data.atlases), ['suit', 'boots', 'gear', 'cape']);
+    assert.deepEqual(Object.keys(data.atlases.suit.patterns), ['classic', 'racer', 'nova', 'eclipse']);
+    for (const { patterns } of Object.values(data.atlases)) {
+      for (const maps of Object.values(patterns)) for (const kind of ['normal', 'orm', 'mask', 'tone']) assert.ok(maps[kind].length > 1000, kind);
+    }
+    for (const key of ['skin-normal', 'skin-orm', 'eyes-orm']) assert.ok(data.textures[key].length > 500, key);
+    assert.deepEqual(new Set(data.groups.map((g) => g.slot)), new Set(['body', 'hair', 'collar', 'belt', 'bracers', 'cuffs', 'crest', 'cape']));
+    for (const group of data.groups.filter((g) => g.atlas)) {
+      const { uv, index, rest } = surfaceOf(group);
+      let flat = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [index[i], index[i + 1], index[i + 2]].map((v) => 2 * v);
+        if (Math.abs((uv[b] - uv[a]) * (uv[c + 1] - uv[a + 1]) - (uv[c] - uv[a]) * (uv[b + 1] - uv[a + 1])) < 1e-10) flat++;
+      }
+      assert.ok(flat < index.length / 3 * 0.01, `${group.name}: ${flat} faces with no place on the atlas`);
+      for (let i = 0; i < rest.normal.length; i += 3) assert.ok(Math.hypot(rest.normal[i], rest.normal[i + 1], rest.normal[i + 2]) > 0.9, group.name);
+    }
   });
 }

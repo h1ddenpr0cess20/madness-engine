@@ -1,8 +1,8 @@
-"""Sample Blender's fitted shape keys and alternate hairstyles for bake-zenith.py.
+"""Sample Blender's fitted shape keys and alternate hairstyles for pack.py.
 
-    blender -b --factory-startup -P scripts/zenith-morphs.py -- KIT SCENES
+    blender -b --factory-startup -P scripts/hero/source/morphs.py -- KIT SCENES
 
-KIT is the extracted Zenith source folder. SCENES contains male.blend,
+KIT is the extracted Blender kit's folder. SCENES contains male.blend,
 female.blend and one build per alternate HAIR setting, e.g. malebob01.blend.
 """
 import base64
@@ -15,8 +15,8 @@ import bpy
 import numpy as np
 from runpy import run_path
 
-paint_waist = run_path(str(Path(__file__).with_name("zenith") / "waist.py"))["paint_waist"]
-portrait = run_path(str(Path(__file__).with_name("zenith") / "portrait.py"))
+paint_waist = run_path(str(Path(__file__).with_name("waist.py")))["paint_waist"]
+portrait = run_path(str(Path(__file__).with_name("portrait.py")))
 
 kit, scenes = map(lambda s: Path(s).resolve(), sys.argv[sys.argv.index("--") + 1:])
 cuts = {"short01": "quiff", "short04": "crop", "bob01": "bob", "ponytail01": "ponytail"}

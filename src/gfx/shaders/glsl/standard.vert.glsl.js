@@ -10,7 +10,7 @@ uniform mat3 normalMatrix;
 
 in vec3 position;
 in vec3 normal;
-#if defined( USE_MAP ) || defined( USE_BUMPMAP )
+#if defined( USE_MAPUV ) || defined( USE_BUMPMAP )
   in vec2 uv;
 #endif
 #ifdef USE_COLOR
@@ -20,7 +20,7 @@ in vec3 normal;
   out vec4 vColor;
 #endif
 #include <instancing>
-#ifdef USE_MAP
+#ifdef USE_MAPUV
   uniform mat3 mapTransform;
   out vec2 vMapUv;
 #endif
@@ -38,7 +38,7 @@ out vec3 vViewPosition;
 #include <shadow_pars_vertex>
 
 void main() {
-  #ifdef USE_MAP
+  #ifdef USE_MAPUV
     vMapUv = ( mapTransform * vec3( uv, 1 ) ).xy;
   #endif
   #ifdef USE_BUMPMAP

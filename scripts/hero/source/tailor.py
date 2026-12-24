@@ -1,4 +1,4 @@
-"""Zenith / wardrobe builder. Open a source scene and run this text once.
+"""Wardrobe builder. Open a source scene and run this text once.
 Batch mode: blender -b --factory-startup --python-exit-code 1 -P tailor.py -- source.blend dressed.blend
 """
 import sys, math, bpy, bmesh
@@ -12,8 +12,8 @@ args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 if args:bpy.ops.wm.open_mainfile(filepath=str(Path(args[0]).resolve()))
 sc=bpy.context.scene
 rig=next(o for o in sc.objects if o.type=='ARMATURE')
-F=rig.name.startswith('Vesper')
-if 'WARDROBE' in sc.objects:raise ValueError('Start with the original Zenith file')
+F=Path(bpy.data.filepath).stem.lower().startswith('female')
+if 'WARDROBE' in sc.objects:raise ValueError('Start with the original hero file')
 U=(1.79 if F else 1.91)/190
 def xyz(p):
     x,h,z=p
@@ -52,7 +52,7 @@ slots={
 slots['Bottom']=['']+slots['Bottom'];slots['Footwear']=['']+slots['Footwear']
 initial=[2,3,2,2,1,0,0] if not F else [3,2,7,3,3,0,0]
 initial+=[1,1] if not F else [2,3]
-keys={};cols={};readme=['ZENITH    /    CIVILIAN WARDROBE','',
+keys={};cols={};readme=['HERO    /    CIVILIAN WARDROBE','',
  'Select WARDROBE in the Outliner. Use Object Properties > Custom Properties.',
  'Set Top to 0 to restore the hero outfit. Hover a control for its list.',
  'Colors are live in Material Preview and Rendered. Change the build and face on the armature.',
@@ -369,7 +369,7 @@ class Piece:
             sk=ob.shape_key_add(name=key,from_mix=False);sk.slider_min=-1;sk.slider_max=1
             sk.data.foreach_set('co',np.ascontiguousarray(np.array([xyz(v) for v in self.v])+change,dtype='f').ravel())
             drive(sk,'value','value',source=rig,props={'value':key})
-        md=ob.modifiers.new('Zenith rig','ARMATURE');md.object=rig;md.use_deform_preserve_volume=True
+        md=ob.modifiers.new('Hero rig','ARMATURE');md.object=rig;md.use_deform_preserve_volume=True
         show(ob,self.cond)
         return ob
 

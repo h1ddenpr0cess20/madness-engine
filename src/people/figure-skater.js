@@ -46,7 +46,7 @@ const STROKE = Object.freeze({ lean: 0.24, low: 0.1 });
 const SIDES = { left: 1, L: 1, right: -1, R: -1 };
 
 /**
- * A figure skater, her or him: a hero (createZenithHero) in costume, on figure skates. She has a hero's clips and
+ * A figure skater, her or him: a hero (createHero) in costume, on figure skates. She has a hero's clips and
  * FIGURE_PLAYS: strokes, spins, jumps, and what the rules have nothing to say about. She strokes as the hockey player does
  * (hockey/stance.js), standing up straight. In a pose, `side` is the leg (or arm) that does the work, the right unless
  * said; `foe`, another player, is whom a blow is aimed at.

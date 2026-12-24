@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as GFX from 'madness-engine/gfx';
-import { createZenithHero, ZENITH_HEROES } from 'madness-engine/people';
+import { createHero, HERO_FIGURES } from 'madness-engine/people';
 
 // A material boundary splits the exported vertices. Both sides of a
 // stitched edge must still coincide, even after posing and changing build.
@@ -16,9 +16,9 @@ function sharedPoints(a, b) {
   return [...left].filter((v) => right.has(v)).length;
 }
 
-for (const name of ZENITH_HEROES) {
-  test(name + ' plays Blender outfits with the same skeleton and clips', async () => {
-    const hero = await createZenithHero(GFX, { name, includeWardrobe: true });
+for (const figure of HERO_FIGURES) {
+  test(figure + ' plays Blender outfits with the same skeleton and clips', async () => {
+    const hero = await createHero(GFX, { figure, includeWardrobe: true });
     const portrait = hero.features;
     assert.deepEqual(hero.defaults.features, portrait);
     const meshes = hero.group.children[0].children;
@@ -114,7 +114,7 @@ for (const name of ZENITH_HEROES) {
       assert.ok(values.length, slot);
       return values;
     }
-    const collar = name === 'solan' ? 165 : 163;
+    const collar = figure === 'male' ? 165 : 163;
     const nape = (x, y, z) => Math.abs(x) < 1.4 && Math.abs(y - collar + 1.8) < 0.85 && z < 0;
     const ribs = (x, y, z) => x > 16 && Math.abs(z - 2.55) < 1.6 && Math.abs(y - 117) < 2;
     for (const features of [{ Mass: -0.15, Waist: -0.18 }, { Mass: 0.23, Waist: 0.19 }]) {

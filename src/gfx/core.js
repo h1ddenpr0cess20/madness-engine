@@ -1183,6 +1183,13 @@ export class MeshStandardMaterial extends Material {
     // Over the map's layout (it needs the map and the bump map): r a relief of its own (scaled by detailScale),
     // g the roughness (0.5 as the material's, to twice it), b how much of the bump map shows.
     this.detailMap = null;
+    // Baked from a sculpt, over the map's layout (with or without the map): a tangent-space normal map (y up, as OpenGL and
+    // glTF have it), and how strongly it tilts; and the surface in one texture, packed as glTF packs it: r the ambient
+    // occlusion, g times the roughness, b times the metalness. `aoMapIntensity` is how much of the occlusion shows.
+    this.normalMap = null;
+    this.normalScale = 1;
+    this.ormMap = null;
+    this.aoMapIntensity = 1;
     /** Whether a big tiled surface hides its repeat (see renderer.js). */
     this.antiTile = false;
     this.detailScale = 1;

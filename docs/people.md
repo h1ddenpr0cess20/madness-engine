@@ -22,7 +22,7 @@ by casting rays onto that body.
 - [The robot](#the-robot)
 - [The shonen fighter](#the-shonen-fighter)
 - [The ink man](#the-ink-man)
-- [Zenith heroes](#zenith-heroes)
+- [Heroes](#heroes)
 - [Football player](#football-player)
 - [Hockey player](#hockey-player)
 - [Figure skater](#figure-skater)
@@ -520,20 +520,23 @@ man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossf
 the Grease Pencil version; `python export.py` stands him square, weights him to the bones and regenerates `src/people/ink/data.js`.
 Both need Python with `bpy`, `numpy`, `scipy` and `scikit-image`.
 
-## Zenith heroes
+## Heroes
 
-Solan (1.91 m) and Vesper (1.79 m) are fully costumed, rigged Blender
-characters. In the [asset viewer](../examples/asset-viewer/), choose **People →
-Zenith**. Use the Body, Face, Hair, Suit and [Style](zenith-wardrobe.md) tabs in the right sidebar.
+Two fully costumed, rigged heroes: Captain Claude (`'male'`, 1.91 m), white-haired, in orange with a sunburst on his chest, and
+Lovelace (`'female'`, 1.79 m), in teal and copper. Every surface is a game mesh with its
+own UVs and maps baked in Cycles from a sculpt: normals, ambient occlusion, roughness and metalness. The
+[football player](#football-player), the [hockey player](#hockey-player), the [referee](#referee) and the
+[figure skater](#figure-skater) are dressed on the same bodies.
+In the [asset viewer](../examples/asset-viewer/), choose **People → Captain Claude** or **Lovelace**. Use the Body, Face, Hair, Suit and [Style](hero-wardrobe.md) tabs in the right sidebar.
 Choose a clip under Animation to check the fit in motion. Face and Hair
 switch to an idle close-up. Double-click a slider to restore its default.
 
 ```js
 import * as GFX from 'madness-engine/gfx';
-import { createZenithHero } from 'madness-engine/people';
+import { createHero } from 'madness-engine/people';
 
-const hero = await createZenithHero(GFX, {
-  name: 'solan',   // or 'vesper'
+const hero = await createHero(GFX, {
+  figure: 'male',   // Captain Claude; 'female' is Lovelace
   colors: { Suit: '#13264a', Alloy: '#e8bc74' },
 });
 stage.scene.add(hero.group);
@@ -544,8 +547,10 @@ stage.run((dt) => {
 });
 ```
 
+`textureSize` caps every texture's width. The largest are 4096 px; pass `{ textureSize: 2048 }` for a phone or a crowd.
+
 Each model loads on demand with 32 original sampled clips and a live motion driver. The loader needs `DecompressionStream` (gzip). Games can also import
-`createZenithHero` and `ZENITH_HEROES` from `madness-engine/people/zenith`.
+`createHero` and `HERO_FIGURES` from `madness-engine/people/hero`.
 The actor faces +z. Move its group to travel through the world.
 
 - **Play a clip.** `hero.clips` lists the names. `hero.duration('jab')` returns
@@ -594,6 +599,8 @@ the world, contact events, hit detection and damage.
   `hero.colors` (Suit, Panels, Leather, Alloy, Core, Cape, Skin, Hair).
   Toggle parts with `hero.setCape(false)`, `hero.setPart('crest', false)`
   or `hero.setPart('hair', false)`. These switches are also factory options.
+  Colors repaint at once. A suit pattern's maps are decoded the first time it is worn: `await hero.painted()`
+  to be sure they are on.
   Use `hero.dispose()` when finished to detach it and release its resources.
 
 ### Character creator
@@ -607,12 +614,12 @@ lashes and hair are updated before the skin is posed.
 | Body | Three build presets, height (1.55–2.15 m), muscle, mass, torso taper, waist, hips and skin tint |
 | Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink, cheek plane, chin dimple, nose tip, half smile and three iris maps |
 | Hair | Quiff, crop, bob, ponytail, fade, coils, sweep, knot, waves, tint and visibility |
-| Suit | Four suit patterns, six palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
-| [Style](zenith-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
+| Suit | Four suit patterns, eight palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
+| [Style](hero-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
 
 **Save design** downloads a small JSON preset. **Load design** applies
 it to the same base hero. A game can pass the saved data directly to
-`createZenithHero(GFX, design)`. Changes are local to each instance.
+`createHero(GFX, design)`. Changes are local to each instance.
 
 ```js
 hero.customize({
@@ -632,16 +639,45 @@ hero.customize(JSON.parse(saved));
 `hero.limits` gives each feature's [minimum, maximum, default] values.
 `hero.choices` lists the available styles. Use `hero.setFeatures({ Blink: 1 })`
 to update a single control. `hero.design` returns a snapshot, including
-the base name. The engine applies height to the inner model, leaving
+the `figure`. The engine applies height to the inner model, leaving
 `hero.group` free for placement. Check the fit of accessories when combining
 extreme sliders and poses. Wind controls a rigged cape shape. Cloth
 simulation remains in Blender.
 
-### Source and bake
+### How they are made
 
-The checked-in modules are ready to use. Rebuilding requires the external
-Zenith Blender kit (the builder, data, and exporter) and Blender.
-Use one Blender version for both the .zen export and shape sampling so
+The checked-in modules are ready to use. `scripts/hero/rebuild.py` makes them, with Blender as a Python module
+(`bpy`) and no other files than this repository:
+
+```
+pip install -r scripts/hero/requirements.txt
+python scripts/hero/rebuild.py                          # both, about 25 minutes on four cores and 13 GB of memory
+python scripts/hero/rebuild.py male --parts gear        # one part again, the rest as last baked
+```
+
+It starts from the Blender export (rig, weights, shape keys, face, hair and motion), which it reads out of the
+repository's history. For each part it makes a game mesh and a sculpt of up to three million points over it, bakes the
+one onto the other, and packs the result into `src/people/hero/`:
+
+| Part | File | What is made |
+| --- | --- | --- |
+| `suit` | `suit.py` | New UVs along the seams of the pattern; muscles, folds, piping, seams and gloves sculpted; the knit, twill, ribs, stitches and wear at the texel |
+| `boots` | `boots.py` | Armored boots lofted over a last: shin plate, instep lames, toe cap, ankle strap, welt and cleats |
+| `gear` | `trappings.py` | Belt, collar, bracers, boot cuffs, the crest (his sunburst, her winged gem) and cape clasps, laid on the body where they sit |
+| `cape` | `cape.py` | The cape on an even grid, clear of the suit, with folds, creases and a hem with a woven ribbon, lined in the suit's panel color |
+| `skin` | `skin.py` | Relief, pores, lips and occlusion for the skin atlas, and the shade in the eye sockets |
+| `hair` | `hair.py` | Strands combed along the painted hair cards: their shade, their broken edges and a normal map |
+
+Each atlas has a normal map, one map of occlusion, roughness and metalness (as glTF packs them), a mask that says
+which color dyes what, and a tone map of wear. `src/people/hero/maps.js` decodes them and paints the colors.
+The normals are baked to the tangent frame the engine derives from the UVs (`Texels.frame` in `maps.py`), so
+nothing but the UVs has to be stored with the mesh. The new pieces take their weights and shape keys from the
+surface under them, so they bend and reshape with the body.
+
+### A new export from Blender
+
+The export itself comes from an external Blender kit (the builder, data, and exporter), with the scripts in
+`scripts/hero/source/`. Use one Blender version for both the .zen export and shape sampling so
 evaluated vertices have the same order. Keep the generated scenes in a
 separate SCENES folder.
 
@@ -651,16 +687,16 @@ separate SCENES folder.
 2. Build the other HAIR settings on each figure. Name the scenes
    `maleshort04.blend`, `malebob01.blend`, `maleponytail01.blend`,
    `femaleshort01.blend`, `femaleshort04.blend` and `femaleponytail01.blend`.
-3. Run `blender -b --factory-startup --python-exit-code 1 -P scripts/zenith-morphs.py -- KIT SCENES`
+3. Run `blender -b --factory-startup --python-exit-code 1 -P scripts/hero/source/morphs.py -- KIT SCENES`
    using those two directory paths. This sculpts the face, samples the shape
    keys and bakes the portrait materials in Cycles. It writes expanded .zen
    files into SCENES, preserving the original exports in KIT.
-4. Run `node scripts/zenith/sample-actions.mjs SCENES` to refresh the 32
+4. Run `node scripts/hero/source/sample-actions.mjs SCENES` to refresh the 32
    standard takes and the wardrobe actions with the current motion solver.
-5. With NumPy and Pillow installed, run `python3 scripts/bake-zenith.py SCENES`.
-   It batches compatible materials, packs sparse shape deltas, encodes the
-   four pattern masks and compresses textures into the lazy modules in
-   `src/people/zenith/`.
+5. With NumPy and Pillow installed, run `python3 scripts/hero/source/pack.py SCENES`.
+   It batches compatible materials, packs sparse shape deltas and compresses the
+   textures into `SCENES/male.js` and `SCENES/female.js`.
+6. Run `python scripts/hero/rebuild.py --source SCENES`.
 
 The base, targets, weights, eyes, shoes and hair use the
 [MakeHuman Community](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data)
@@ -673,7 +709,7 @@ These MakeHuman assets are CC0.
 
 ## Football player
 
-An American football player on the Zenith heroes' body, male or female, in a helmet, pads, jersey, pants, gloves and
+An American football player on the [heroes'](#heroes) body, male or female, in a helmet, pads, jersey, pants, gloves and
 cleats. He is a separate model: the hero's suit, cape and wardrobe are left out, and all of the gear can be changed.
 In the [asset viewer](../examples/asset-viewer/), choose **People → Football player**. The Player, Head, Top, Arms,
 Legs and Body tabs hold the controls. He starts with a football; **Motion → Football** changes how he holds it, and the
@@ -701,7 +737,7 @@ player.hold(createFootball(GFX));                     // from madness-engine/pro
 const saved = JSON.stringify(player.design);          // createFootballPlayer(GFX, JSON.parse(saved)) brings him back
 ```
 
-He moves, holds things and plays instruments as [the heroes](#zenith-heroes) do: `pose`, `livePose`, `freeze`, `hold`,
+He moves, holds things and plays instruments as [the heroes](#heroes) do: `pose`, `livePose`, `freeze`, `hold`,
 `release`, `follow`, `putOn` and `dispose` are the same. `customize(patch)` takes any part of the design at once and
 `reset()` restores the defaults. A patch with anything unknown or out of range throws, and nothing is changed.
 
@@ -811,7 +847,7 @@ him takes a few seconds. Later changes rebuild only the pieces concerned: a colo
 milliseconds, a jersey over half a second, so change the jersey between plays rather than during one.
 
 The bare arms and the portrait come out of the wardrobe. After exporting it again, run
-`node scripts/zenith/athlete-skin.mjs` to refresh `src/people/athlete/solan.js` and `vesper.js`.
+`node scripts/hero/source/athlete-skin.mjs` to refresh `src/people/athlete/male.js` and `female.js`.
 
 ## Hockey player
 
@@ -835,7 +871,7 @@ player.pose({ clip: 'skate', time });
 ```
 
 The design, `customize`, `setGear`, `setColors`, `setFeatures`, `setTeam`, `setPosition` and `reset` work as the football
-player's do (he comes in one figure, the man's), and he moves and holds things as [the heroes](#zenith-heroes) do.
+player's do (he comes in one figure, the man's), and he moves and holds things as [the heroes](#heroes) do.
 
 | Gear (`HOCKEY_GEAR`) | Choices, the default first |
 | --- | --- |
@@ -1539,7 +1575,7 @@ man.pose({ clip: 'play', time });
 man.remove(guitar);
 ```
 
-The robot, the shonen figures and the Zenith heroes have the same `putOn`, `remove` and `instrument`. It hangs on its strap over whatever he has on, his left hand fretting chords and his
+The robot, the shonen figures and the heroes have the same `putOn`, `remove` and `instrument`. It hangs on its strap over whatever he has on, his left hand fretting chords and his
 right strumming with a pick; a `createClaudegear` bass goes on the same way, and `man.sitAt(kit)` and `man.getUp()` are for a `createDrumKit` drum kit, `man.singAt(mic)` and `man.leaveMic()` for a `createMicrophone` microphone. See [Instruments](instruments.md#worn-and-played).
 
 ## Fighting
@@ -1696,12 +1732,12 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/drummer.js`, `people/singer.js`, `people/music.js` | Sitting at a drum kit and playing it; singing into a microphone; whichever of these somebody has. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
-| `people/athlete.js` | What the players and the referee share: the design and what changes it, on the Zenith body. |
+| `people/athlete.js` | What the players and the referee share: the design and what changes it, on the heroes' bodies. |
 | `people/athlete/body.js`, `cloth.js` | The measures the gear is made to, and the kit it is cut with: fields, cutting, linings, skin weights. |
 | `people/athlete/outfit.js` | Finishes and weaves, making the pieces into meshes, and moving them with him. |
 | `people/athlete/limbs.js`, `room.js` | Putting a hand or a foot where a play wants it, and keeping the arms out of what he wears. |
 | `people/athlete/art.js` | Numbers, names and emblems. |
-| `people/athlete/solan.js`, `vesper.js` | Bare arms and the portrait (generated by `scripts/zenith/athlete-skin.mjs`). |
+| `people/athlete/male.js`, `female.js` | Bare arms and the portrait (generated by `scripts/hero/source/athlete-skin.mjs`). |
 | `people/football.js` | `createFootballPlayer`: his teams and positions. |
 | `people/football/ball.js` | How he holds, throws and catches a football. |
 | `people/football/gear.js` | Every piece of the gear: its choices and colors, and how each is cut to the player. |

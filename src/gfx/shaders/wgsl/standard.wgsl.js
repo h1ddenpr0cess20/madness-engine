@@ -22,7 +22,7 @@ struct Varyings {
   #ifndef FLAT_SHADED
   @location(1) normal: vec3f,
   #endif
-  #ifdef USE_MAP
+  #ifdef USE_MAPUV
   @location(2) mapUv: vec2f,
   #endif
   #ifdef USE_BUMPMAP
@@ -42,7 +42,7 @@ struct Varyings {
 struct VertexInput {
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
-  #if defined(USE_MAP) || defined(USE_BUMPMAP)
+  #if defined(USE_MAPUV) || defined(USE_BUMPMAP)
   @location(2) uv: vec2f,
   #endif
   #ifdef USE_COLOR
@@ -57,7 +57,7 @@ struct VertexInput {
 @vertex
 fn vs(in: VertexInput) -> Varyings {
   var out: Varyings;
-  #ifdef USE_MAP
+  #ifdef USE_MAPUV
   out.mapUv = (u_draw.mapTransform * vec3f(in.uv, 1.0)).xy;
   #endif
   #ifdef USE_BUMPMAP
@@ -114,6 +114,25 @@ fn vs(in: VertexInput) -> Varyings {
 #endif
 #ifdef USE_BUMPMAP
 #include <bump>
+#endif
+#ifdef USE_NORMALMAP
+// A baked normal, from the frame the surface and its UVs make across the pixel (scripts/hero/maps.py bakes to this very
+// frame, so nothing is lost between them, and a mirrored half needs no tangents of its own).
+fn bakedNormal(surf_pos: vec3f, N: vec3f, uv: vec2f, side: f32) -> vec3f {
+  let q0 = dpdx(surf_pos);
+  let q1 = dFdy3(surf_pos);
+  let st0 = dpdx(uv);
+  let st1 = dFdy2(uv);
+  let q1perp = cross(q1, N);
+  let q0perp = cross(N, q0);
+  let T = q1perp * st0.x + q0perp * st1.x;
+  let B = q1perp * st0.y + q0perp * st1.y;
+  let det = max(dot(T, T), dot(B, B));
+  let scale = select(inverseSqrt(det), 0.0, det == 0.0);
+  let n = textureSample(t_normal, s_normal, uv).xyz * 2.0 - 1.0;
+  let tilt = n.xy * u_draw.center.x * scale * side;
+  return normalize(T * tilt.x + B * tilt.y + N * n.z);
+}
 #endif
 #ifdef USE_SUBSURFACE
 // Light carried under the surface past where it falls: each color wrapped round the form as far as
@@ -264,7 +283,13 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   // The detail map's g: rougher or glossier than the material, 0.5 as it is.
   roughnessFactor *= textureSample(t_detail, s_detail, in.mapUv).y * 2.0;
   #endif
-  let metalnessFactor = u_draw.metalness;
+  var metalnessFactor = u_draw.metalness;
+  #ifdef USE_ORMMAP
+  let orm = textureSample(t_orm, s_orm, in.mapUv).rgb;
+  let occlusion = mix(1.0, orm.r, u_draw.center.y);
+  roughnessFactor *= orm.g;
+  metalnessFactor *= orm.b;
+  #endif
 
   let faceDirection = select(-1.0, 1.0, frontFacing);
   #ifdef FLAT_SHADED
@@ -278,8 +303,15 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   #endif
   #endif
   let nonPerturbedNormal = normal;
+  #ifdef USE_NORMALMAP
+  #ifdef DOUBLE_SIDED
+  normal = bakedNormal(-in.viewPosition, normal, in.mapUv, faceDirection);
+  #else
+  normal = bakedNormal(-in.viewPosition, normal, in.mapUv, 1.0);
+  #endif
+  #endif
   #ifdef USE_BUMPMAP
-  #ifdef USE_MAP
+  #ifdef USE_MAPUV
   normal = perturbNormalArb(-in.viewPosition, normal, dHdxy_fwd(in.bumpMapUv, in.mapUv), faceDirection);
   #else
   normal = perturbNormalArb(-in.viewPosition, normal, dHdxy_fwd(in.bumpMapUv, in.bumpMapUv), faceDirection);
@@ -468,6 +500,20 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   totalEmissiveRadiance += u_draw.toonRim * smoothstep(0.32, 0.22, saturate1(dot(geometryNormal, geometryViewDir)));
   #else
   RE_IndirectSpecular_Physical(radiance, iblIrradiance, clearcoatRadiance, geometryNormal, geometryViewDir, geometryClearcoatNormal, material);
+  #endif
+
+  #ifdef USE_ORMMAP
+  // What is shut in takes less of the light all round: the diffuse by the occlusion itself, the reflections by how much
+  // of their cone it closes (Lagarde and de Rousiers), a glossy one less than a rough one.
+  indirectDiffuse *= occlusion;
+  let specularOcclusion = saturate1(pow(dotNVms + occlusion, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + occlusion);
+  indirectSpecular *= specularOcclusion;
+  #ifdef USE_CLEARCOAT
+  clearcoatSpecularIndirect *= specularOcclusion;
+  #endif
+  #ifdef USE_SHEEN
+  sheenSpecularIndirect *= occlusion;
+  #endif
   #endif
 
   var totalDiffuse = directDiffuse + indirectDiffuse;

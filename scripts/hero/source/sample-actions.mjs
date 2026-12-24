@@ -4,8 +4,8 @@ import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import * as GFX from 'madness-engine/gfx';
 import { createHuman, STANCES, BOWS, DANCES, MOVES, BLADE_MOVES } from 'madness-engine/people';
-import { boneAt } from '../../src/people/human/carry.js';
-import { DANCE_DATA } from '../../src/people/human/dance.js';
+import { boneAt } from '../../../src/people/human/carry.js';
+import { DANCE_DATA } from '../../../src/people/human/dance.js';
 
 const destination = process.argv[2] ?? '.';
 const rounded = (x) => +x.toFixed(6);

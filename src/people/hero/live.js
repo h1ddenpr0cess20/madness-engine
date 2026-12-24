@@ -41,7 +41,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
     if (sampled.clips.includes(name)) return sampled.duration(name);
     if (attacks.includes(name) || CLIPS.includes(name)) return seconds[name] ?? 1.2;
     if (Object.hasOwn(alias, name)) return duration(alias[name]);
-    throw new RangeError('Unknown Zenith action: ' + key);
+    throw new RangeError('Unknown hero action: ' + key);
   }
   function stateOf(state) {
     if (state === 'frozen') return state;
@@ -49,8 +49,8 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
     const name = alias[key] ?? key;
     const attack = attacks.includes(name) ? name : state.attack ?? style.attack;
     const clip = attacks.includes(name) ? 'attack' : name;
-    if (!CLIPS.includes(clip)) throw new RangeError('Unknown Zenith action: ' + key);
-    if (attack && !attacks.includes(attack)) throw new RangeError('Unknown Zenith attack: ' + attack);
+    if (!CLIPS.includes(clip)) throw new RangeError('Unknown hero action: ' + key);
+    if (attack && !attacks.includes(attack)) throw new RangeError('Unknown hero attack: ' + attack);
     const d = duration(key);
     const time = state.time ?? (state.t ?? 0) * d;
     const phase = state.t ?? (((time * (state.speed ?? 1)) % d + d) % d) / d;

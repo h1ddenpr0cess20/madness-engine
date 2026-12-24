@@ -27,34 +27,35 @@ export function sculptor(rest, shapes, decode) {
 function checked(base, updates, valid) {
   if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw new TypeError('Expected an options object');
   for (const [key, value] of Object.entries(updates)) {
-    if (!Object.hasOwn(base, key) || !valid(value, key)) throw new RangeError('Invalid Zenith setting: ' + key);
+    if (!Object.hasOwn(base, key) || !valid(value, key)) throw new RangeError('Invalid hero setting: ' + key);
   }
   return { ...base, ...updates };
 }
 
 /** A design is plain data. Validate a whole preset before changing anything on screen. */
-export function creator(data, parts, group, body, skeleton, textures, suit, changed = () => {}) {
+export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}) {
   const { height, offset } = data;
   const limits = { Height: [1.55, 2.15, height], ...data.limits };
   const choices = {
     ...data.wardrobe?.choices,
     hairStyle: [...new Set(parts.filter((p) => p.cut).map((p) => p.cut))],
     eyes: ['brown', 'lightblue', 'bluegreen'],
-    pattern: Object.keys(data.suit.patterns),
+    pattern: atlases.suit?.patterns ?? [],
   };
   // The sculpt deltas start at the neutral geometry, while Reset should
   // recover the portrait the artist chose in Blender.
   const neutral = Object.fromEntries(Object.entries(limits).map(([k, range]) => [k, range[2]]));
-  for (const [key, value] of Object.entries(data.wardrobe?.portrait ?? {})) {
+  const portrait = { ...data.portrait, ...data.wardrobe?.portrait };
+  for (const [key, value] of Object.entries(portrait)) {
     limits[key] = [limits[key][0], limits[key][1], value];
   }
   const initial = {
     ...data.wardrobe?.defaults,
-    name: data.name.toLowerCase(), callsign: data.name,
-    features: { ...neutral, ...data.wardrobe?.portrait },
+    figure: data.sex, callsign: data.name,
+    features: { ...neutral, ...portrait },
     colors: Object.fromEntries(Object.entries(data.swatches).map(([k, hex]) => [k, '#' + hex])),
     parts: { cape: true, crest: true, hair: true, collar: true, bracers: true, belt: true, cuffs: true },
-    hairStyle: data.cut, eyes: data.eyes, pattern: 'zenith',
+    hairStyle: data.cut, eyes: data.eyes, pattern: 'classic',
   };
   let current = { ...initial, features: neutral };
   const clone = (design) => ({ ...design, colors: { ...design.colors }, parts: { ...design.parts }, features: { ...design.features } });
@@ -71,9 +72,12 @@ export function creator(data, parts, group, body, skeleton, textures, suit, chan
     return true;
   }
 
+  // Only the suit comes in patterns.
+  const paint = (key, design) => atlases[key].paint(design.colors, key === 'suit' ? design.pattern : undefined);
+
   function customize(patch) {
     const next = checked(current, patch, (v, key) => {
-      if (key === 'name') return v === initial.name;
+      if (key === 'figure') return v === initial.figure;
       if (key === 'callsign') return typeof v === 'string' && v.trim().length && v.length <= 48;
       if (Object.hasOwn(choices, key)) return choices[key].includes(v);
       return true;
@@ -92,8 +96,9 @@ export function creator(data, parts, group, body, skeleton, textures, suit, chan
     const scale = next.features.Height / height;
     body.scale.setScalar(scale);
     body.position.y = offset * scale;
-    if (next.pattern !== current.pattern || suit.fabrics.some((key) => next.colors[key] !== current.colors[key])) {
-      suit.paint(next.colors, next.pattern);
+    for (const [key, atlas] of Object.entries(atlases)) {
+      const recut = key === 'suit' && next.pattern !== current.pattern;
+      if (recut || atlas.swatches.some((name) => next.colors[name] !== current.colors[name])) paint(key, next);
     }
     for (const p of parts) {
       const { mesh, slot, swatch, cut } = p;
@@ -104,6 +109,7 @@ export function creator(data, parts, group, body, skeleton, textures, suit, chan
       if (Object.hasOwn(next.colors, swatch)) {
         mesh.material.color.set(next.colors[swatch]);
         if (p.shade && p.shade !== 1) mesh.material.color.multiplyScalar(p.shade);
+        p.edges?.color.copy(mesh.material.color);
         if (swatch === 'Core') mesh.material.emissive.copy(mesh.material.color);
       }
       // Recompute only affected pieces, and always from the original shape.
@@ -115,7 +121,7 @@ export function creator(data, parts, group, body, skeleton, textures, suit, chan
     changed();
   }
 
-  suit.paint(initial.colors, initial.pattern);
+  for (const key of Object.keys(atlases)) paint(key, initial);
   return {
     get design() { return clone(current); },
     get defaults() { return clone(initial); },
@@ -124,6 +130,8 @@ export function creator(data, parts, group, body, skeleton, textures, suit, chan
     get features() { return { ...current.features }; },
     get height() { return current.features.Height; },
     limits, choices, customize, looks: data.wardrobe?.presets,
+    /** Resolves once the colors and the pattern last asked for are on the figure: a pattern's pictures are decoded when first worn. */
+    painted: () => Promise.all(Object.values(atlases).map((atlas) => atlas.ready)),
     setColors: (colors) => customize({ colors }),
     setFeatures: (features) => customize({ features }),
     setPart: (slot, on) => customize({ parts: { [slot]: on } }),

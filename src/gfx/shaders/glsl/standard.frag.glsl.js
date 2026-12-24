@@ -57,7 +57,31 @@ in vec3 vViewPosition;
 #endif
 #ifdef USE_MAP
   uniform sampler2D map;
+#endif
+#ifdef USE_MAPUV
   in vec2 vMapUv;
+#endif
+#ifdef USE_ORMMAP
+  uniform sampler2D ormMap;
+  uniform float aoMapIntensity;
+#endif
+#ifdef USE_NORMALMAP
+  uniform sampler2D normalMap;
+  uniform float normalScale;
+
+  // A baked normal, from the frame the surface and its UVs make across the pixel (scripts/hero/maps.py bakes to this very
+  // frame, so nothing is lost between them, and a mirrored half needs no tangents of its own).
+  vec3 bakedNormal( vec3 surf_pos, vec3 N, vec2 uv, float side ) {
+    vec3 q0 = dFdx( surf_pos ), q1 = dFdy( surf_pos );
+    vec2 st0 = dFdx( uv ), st1 = dFdy( uv );
+    vec3 q1perp = cross( q1, N ), q0perp = cross( N, q0 );
+    vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;
+    float det = max( dot( T, T ), dot( B, B ) );
+    float scale = det == 0.0 ? 0.0 : inversesqrt( det );
+    vec3 n = texture( normalMap, uv ).xyz * 2.0 - 1.0;
+    n.xy *= normalScale * side;
+    return normalize( T * ( n.x * scale ) + B * ( n.y * scale ) + N * n.z );
+  }
 #endif
 #ifdef USE_EMISSIVEMAP
   uniform sampler2D emissiveMap;
@@ -301,6 +325,12 @@ void main() {
     roughnessFactor *= texture( detailMap, vMapUv ).y * 2.0;
   #endif
   float metalnessFactor = metalness;
+  #ifdef USE_ORMMAP
+    vec3 orm = texture( ormMap, vMapUv ).rgb;
+    float occlusion = mix( 1.0, orm.r, aoMapIntensity );
+    roughnessFactor *= orm.g;
+    metalnessFactor *= orm.b;
+  #endif
 
   float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;
   #ifdef FLAT_SHADED
@@ -314,6 +344,13 @@ void main() {
     #endif
   #endif
   vec3 nonPerturbedNormal = normal;
+  #ifdef USE_NORMALMAP
+    #ifdef DOUBLE_SIDED
+      normal = bakedNormal( - vViewPosition, normal, vMapUv, faceDirection );
+    #else
+      normal = bakedNormal( - vViewPosition, normal, vMapUv, 1.0 );
+    #endif
+  #endif
   #ifdef USE_BUMPMAP
     normal = perturbNormalArb( - vViewPosition, normal, dHdxy_fwd(), faceDirection );
   #endif
@@ -496,6 +533,20 @@ void main() {
     totalEmissiveRadiance += toonRim * smoothstep( 0.32, 0.22, saturate( dot( geometryNormal, geometryViewDir ) ) );
   #else
     RE_IndirectSpecular_Physical( radiance, iblIrradiance, clearcoatRadiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #endif
+
+  #ifdef USE_ORMMAP
+    // What is shut in takes less of the light all round: the diffuse by the occlusion itself, the reflections by how much
+    // of their cone it closes (Lagarde and de Rousiers), a glossy one less than a rough one.
+    reflectedLight.indirectDiffuse *= occlusion;
+    float specularOcclusion = saturate( pow( dotNVms + occlusion, exp2( - 16.0 * material.roughness - 1.0 ) ) - 1.0 + occlusion );
+    reflectedLight.indirectSpecular *= specularOcclusion;
+    #ifdef USE_CLEARCOAT
+      clearcoatSpecularIndirect *= specularOcclusion;
+    #endif
+    #ifdef USE_SHEEN
+      sheenSpecularIndirect *= occlusion;
+    #endif
   #endif
 
   vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
