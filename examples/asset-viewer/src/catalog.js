@@ -1710,7 +1710,7 @@ function inkManItem() {
     name: 'Ink man (pen drawing)',
     source: 'people/ink',
     kind: 'object',
-    async build({ setSky = null } = {}) {
+    async build({ setSky = null, stage = null } = {}) {
       const [{ createInkMan, CLIPS: clips, INK_HANDS, INK_LOOK }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
         import('../../../src/people/ink.js'),
         import('../../../src/people/human/martial.js'),
@@ -1720,16 +1720,19 @@ function inkManItem() {
       const man = createInkMan(GFX), style = { stance: 'boxing', attack: 'punch' };
       setSky?.(pageSky('#fff'));
       man.setStyle(style);
+      man.setPixelRatio(stage?.renderer?.getPixelRatio?.() ?? 1);
       const restyle = (k, v) => { style[k] = v; man.setStyle(style); };
-      let weapon = 'none', arming = 0;
-      const arm = async () => {
-        const mine = ++arming;
-        man.release('R');
-        if (weapon === 'none') return;
-        const { thing } = await humanHeld(weapon, weapons);
-        if (mine !== arming) return;
-        man.hold(thing);
-        if (style.attack === 'punch' || style.attack === 'shove') restyle('attack', 'slash');
+      const has = { R: 'none', L: 'none' }, arming = { R: 0, L: 0 };
+      const arm = async (S) => {
+        const mine = ++arming[S], O = S === 'R' ? 'L' : 'R';
+        man.release(S);
+        if (has[S] === 'none') return;
+        const { thing, how, open = true } = await humanHeld(has[S], weapons);
+        if (mine !== arming[S]) return;
+        man.hold(thing, { hand: S, how, open });
+        // (One that takes both hands has had the other put down what it had.)
+        if (!man.held(O)) has[O] = 'none';
+        if (how === 'grip' && (style.attack === 'punch' || style.attack === 'shove')) restyle('attack', 'slash');
       };
       return {
         object: stageOf(man),
@@ -1741,13 +1744,15 @@ function inkManItem() {
         ],
         motionUi: [
           heading('Held items'),
-          { type: 'select', label: 'Right hand item', options: SHONEN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; arm(); } },
+          { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => has.R, set: (v) => { has.R = v; arm('R'); } },
+          { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => has.L, set: (v) => { has.L = v; arm('L'); } },
           heading('Moves and poses'),
           { type: 'select', label: 'Attack move', clip: 'attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
           { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
           { type: 'select', label: 'Dance', clip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
           { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
           { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...INK_HANDS], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', INK_HANDS.includes(v) ? v : undefined) },
+          ...musicUi(man),
         ],
         info: { Source: 'people/ink', Bones: man.skeleton.names.length, ...countOf(man.group) },
       };

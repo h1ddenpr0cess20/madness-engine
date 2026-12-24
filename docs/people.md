@@ -510,8 +510,14 @@ man.pose({ clip: 'walk', time });                                      // every 
 man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossfading
 ```
 
-- `setStyle({ stance, attack, dance, bow, hands })`, `freeze()`, `point(bone, p)`, `hold(weapon, { hand })`, `release(hand)` and
-  `held(hand)` work as the shonen fighter's do. He holds weapons only: he has no clothes to change and plays no instruments.
+- `setStyle({ stance, attack, dance, bow, hands })`, `freeze()`, `point(bone, p)`, `release(hand)` and `held(hand)` work as the
+  shonen fighter's do.
+- `hold(thing, { hand, how, open })` takes all the human's does: a weapon by its grip, a ball on his `palm`, a coin in a `pinch` (the
+  `flip` clip flips it), a `bowl`ing ball, a `book` open in both hands or (`open: false`) shut in one (`people/carrier.js`).
+- `putOn(guitar)`, `remove(guitar)`, `sitAt(kit)`, `getUp()`, `singAt(mic)` and `leaveMic()` are everybody's: see
+  [instruments](instruments.md#worn-and-played).
+- What he has is drawn as he is while he has it: paper, solid ink or hatching by how light it is, with a line round each part
+  (`people/ink/held.js`). `setPixelRatio(renderer.getPixelRatio())` keeps the hatching the same size on every screen.
 - `setInk(v)` scales the line round him (0 hides it); `setLook({ paper, ink, hair, shoe, lace })` changes his colors.
 - He blinks, and his mouth opens as he talks, sings and yells. He is drawn flat, so lights do not shade him; he casts shadows.
 - `?you=ink` plays him in Human World (`examples/human-world`).

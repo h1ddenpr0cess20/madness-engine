@@ -11,16 +11,23 @@
  *     scene.add(man.group);
  *     man.pose({ clip: 'walk', time });                                      // every frame
  *     man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossfading
+ *     man.putOn(createClaudecaster(GFX));                                    // and { clip: 'play' } plays it
+ *
+ * He holds, carries, wears, sits at and sings into what the human does, and it is drawn as he is while he has it (ink/held.js).
  */
 import { Skeleton, skinDual } from '../models/rig.js';
 import { singing, speech, yelling } from './human.js';
 import { armDepth, clearArms, measure } from './human/clearance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import { CLIPS, moveHuman } from './human/motion.js';
+import { CARRIES, carriedAs, createCarrier } from './carrier.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from './ink/data.js';
+import { penMaterials } from './ink/held.js';
+import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 import { decodePart } from './shonen.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
+import { createDresser } from './shonen/held.js';
 
 export { CLIPS };
 
@@ -38,6 +45,8 @@ const SURFACES = ['face', 'neck', 'shirt', 'jeans', 'sleeve left', 'sleeve right
 const SWINGS = new Set(['slash', 'chop', 'thrust', 'smite', ...BLADE_MOVES]);
 /** How far below the first hand on a grip the second takes it (meters), and how far a wrist bends and a grip slants (as the shonen's). */
 const SECOND_GRIP = 0.09, ULNAR = 0.62, DIAGONAL = 0.5;
+/** How much heavier the line round what he has is than the shonen's (whose shells it is drawn on): nearer his own. */
+const HELD_LINE = 1.7;
 const sideOf = (hand) => (hand === 'L' || hand === 'left' ? 'L' : 'R');
 const unitOf = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 
@@ -52,7 +61,8 @@ function faceOf(state) {
 /**
  * The ink man. `look` changes his colors (INK_LOOK), `outline` scales the line round him (0 for none). Returns
  * { group, skeleton, parts, pose(state), freeze(), point(bone, p), setStyle(style), setLook(look), setInk(v),
- * hold(thing, { hand }), release(hand), held(hand) }, which work as the human's and the shonen fighter's do.
+ * hold(thing, { hand, how, open }), release(hand), held(hand), putOn(guitar), remove(guitar), sitAt(kit), getUp(), singAt(mic),
+ * leaveMic() }, which work as the human's and the shonen fighter's do.
  */
 export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
   const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...INK_LOOK }, mats = {};
@@ -96,8 +106,17 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
   let style = { stance: 'boxing' }, last = {}, ink = outline;
   const size = skeleton.names.length * 9, fromPose = new Float32Array(size), frozen = { pose: new Float32Array(size), state: null };
   const keep = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
-  // What each hand holds: { thing, object, y (where up its grip the fist is), second (where another hand takes it), hands, fist, radius, scale, slant }.
+  const carrier = createCarrier(GFX, { skeleton, parent: group }), pen = penMaterials(GFX), dresser = createDresser(GFX);
+  const music = createMusic(GFX, {
+    skeleton, root: group, parent: group,
+    surfaces: () => parts.filter((p) => p.line && p.mesh.visible).map(({ data, position }) => ({ ...data, posed: position.array, version: 0 })),
+  });
+  // What each hand holds by a grip: { thing, object, y (where up its grip the fist is), second (where another hand takes it), hands, fist, radius, scale, slant }, or what it carries (carrier.js's `take`). Both have a `how`.
   const held = { L: null, R: null };
+  /** What hand `S` holds by its grip, or null. */
+  const gripped = (S) => (held[S]?.how === 'grip' ? held[S] : null);
+  /** Whether hand `S` has something carried in it (an open book is in both). */
+  const carries = (S) => held.R?.how === 'book' || Boolean(held[S] && held[S].how !== 'grip');
   const handOf = { L: skeleton.index.get('handL'), R: skeleton.index.get('handR') };
   const styleOf = (s) => ({ ...style, ...(s.attack ? { attack: s.attack } : {}), ...(s.stance ? { stance: s.stance } : {}) });
   const cameFrom = (s) => (s.from === 'frozen' ? frozen.state : typeof s.from === 'object' ? s.from : null);
@@ -106,7 +125,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
 
   /** The clip `state` names, posed, his face too; `mix` of the way on from what it crossfades from. */
   function move(state) {
-    const armed = held.R && held.L ? 'both' : held.R ? 'R' : held.L ? 'L' : null;
+    const armed = gripped('R') && gripped('L') ? 'both' : gripped('R') ? 'R' : gripped('L') ? 'L' : null;
     const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
     const play = (s) => {
       skeleton.reset();
@@ -158,13 +177,13 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     move(state);
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does.
     for (const S of ['L', 'R']) {
-      if (!held[S]) continue;
+      if (!gripped(S)) continue;
       const { rot } = skeleton.bone(`hand${S}`);
       held[S].slant = Math.min(DIAGONAL, Math.max(0, rot[0] - ULNAR * 0.5));
       rot[0] -= held[S].slant;
     }
     skeleton.compute();
-    const holder = held.R && !held.L ? 'R' : held.L && !held.R ? 'L' : null, mix = mixOf(state);
+    const holder = gripped('R') && !held.L ? 'R' : gripped('L') && !held.R ? 'L' : null, mix = mixOf(state);
     const grip = holder ? twoHanded(state, holder) * mix + (mix < 1 ? twoHanded(cameFrom(state), holder) * (1 - mix) : 0) : 0;
     if (grip > 0) {
       const h = held[holder], O = holder === 'R' ? 'L' : 'R', W = heldMatrix(holder);
@@ -174,7 +193,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     const fighting = state.clip === 'stance' || state.clip === 'attack';
     const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling;
     for (const S of ['L', 'R']) {
-      const h = held[S], other = held[S === 'R' ? 'L' : 'R'];
+      const h = gripped(S), other = gripped(S === 'R' ? 'L' : 'R');
       const shape = h ? wrapShape(FINGERS, h.fist, h.slant) : other && grip > 0.5 ? wrapShape(FINGERS, other.fist)
         : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, FINGERS, shape, S);
@@ -182,9 +201,14 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     skeleton.compute();
     // (Not arms on a grip held in both hands, nor laid on his thighs or the floor: they are where they should be.)
     if (!(grip > 0) && !kneeling) clear(['L', 'R']);
-    for (const h of [held.L, held.R]) {
+    carrier.pose(state, held);
+    // What he plays, laid against him as he stands now, and his hands on it.
+    music.pose({ ...state, dance: state.dance ?? style.dance }, { L: held.L ?? (carries('L') ? held.R : null), R: held.R });
+    carrier.place(state, held);
+    for (const S of ['L', 'R']) {
+      const h = gripped(S);
       if (!h) continue;
-      const M = heldMatrix(h === held.L ? 'L' : 'R');
+      const M = heldMatrix(S);
       h.object.matrix.set(...M, 0, 0, 0, 1);
       h.object.matrixWorldNeedsUpdate = true;
     }
@@ -197,6 +221,8 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       for (let i = 0; i < P.length; i++) L[i] = P[i] + N[i] * w;
       p.line.position.needsUpdate = true;
     }
+    music.lay();
+    dresser.draw([...Object.values(held).filter(Boolean).map((h) => h.object), ...music.objects].map((object) => ({ object, lines: true })), pen, HELD_LINE * ink);
   }
 
   function letGo(S) {
@@ -214,6 +240,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     group, skeleton, parts, pose,
     /** Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`): a move that cuts in on another never snaps. */
     freeze() {
+      music.freeze();
       keep(frozen.pose);
       frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined };
     },
@@ -231,23 +258,39 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
         mats[key].color.set(colors[key]);
         if (key === 'ink') mats.line.color.set(colors.ink);
       }
+      pen.set({ paper: colors.paper, ink: colors.ink });
       return api;
     },
     /** How thick the line round him is, as a share of its own (0 hides it). */
     get ink() { return ink; },
     setInk(v) { ink = Math.max(0, v); show(); pose(last); return api; },
-    /** Takes a weapon (anything with `gripBounds`, as weapons/ builds them) in his fist, 'R' or 'L'; one made for two hands takes the other hand in the moves that call for it. */
-    hold(thing, { hand = 'R' } = {}) {
+    /** The device pixels to a CSS pixel he is drawn at (the renderer's getPixelRatio()): it keeps the hatching on what he has the same size on every screen. */
+    setPixelRatio(ratio) { pen.set({ pixelRatio: ratio }); return api; },
+    /**
+     * Takes a weapon (anything with `gripBounds`, as weapons/ builds them) in his fist, 'R' or 'L'; one made for two hands takes the
+     * other hand in the moves that call for it. Anything else he carries, `how` the human does: on his `palm`, in a `pinch` (a coin, which
+     * the `flip` clip flips), a `book` open in both hands or (`open: false`) shut in one, or a `bowl`ing ball.
+     */
+    hold(thing, { hand = 'R', how = carriedAs(thing), open = true } = {}) {
       const S = sideOf(hand), O = S === 'R' ? 'L' : 'R', object = thing.group ?? thing, bounds = thing.gripBounds;
-      if (!bounds) throw new Error('ink man: hold takes a weapon (something with gripBounds)');
+      if (how !== 'grip' && !CARRIES.includes(how)) throw new Error(`ink man: hold how ${how}? choose grip, ${CARRIES.join(', ')}`);
+      if (!object.isObject3D || (how === 'grip' && !bounds)) throw new Error('ink man: hold takes a weapon (something with gripBounds), or an object to carry');
       letGo(S);
+      if (held.R?.how === 'book') letGo('R');
+      if (how !== 'grip') {
+        if (how === 'book' && open) letGo(O);
+        const side = how === 'book' && open ? 'R' : S;
+        held[side] = carrier.take(thing, how === 'book' && !open ? 'tome' : how, side);
+        pose(last);
+        return api;
+      }
       const hands = thing.handling?.hands ?? 'one-handed';
       if (held[O] && (hands === 'two-handed' || held[O].hands === 'two-handed')) letGo(O);
       const y = Math.max((bounds.bottom + bounds.top) / 2, bounds.top - 0.05), gap = typeof thing.secondGrip === 'number' ? thing.secondGrip : SECOND_GRIP;
       const fist = fistRound(FINGERS, skeleton.pivots[handOf.L], gripRadius(GFX, object, bounds));
       object.matrixAutoUpdate = false;
       group.add(object);
-      held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: object.scale.toArray(), slant: 0 };
+      held[S] = { thing, object, how, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: object.scale.toArray(), slant: 0 };
       pose(last);
       return api;
     },
@@ -258,6 +301,45 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       return api;
     },
     held: (hand = 'R') => held[sideOf(hand)]?.thing ?? null,
+    /** The instrument he wears on a strap, the drum kit he is at and the microphone he sings into, or null for each. */
+    get instrument() { return music.thing; },
+    get kit() { return music.kit; },
+    get microphone() { return music.microphone; },
+    /** Puts on an instrument (from instruments/), on its strap, his hands on it; `remove` takes it off, by its name or itself. */
+    putOn(thing) {
+      if (!isInstrument(thing)) throw new Error('ink man: putOn takes an instrument (from madness-engine/instruments)');
+      music.put(thing);
+      pose(last);
+      return api;
+    },
+    remove(what) {
+      if (!music.is(what)) return api;
+      music.take();
+      pose(last);
+      return api;
+    },
+    /** Sits him down at a drum kit (from instruments/), a stick in each hand, until `getUp`. */
+    sitAt(kit) {
+      if (!isDrumKit(kit)) throw new Error('ink man: sitAt takes a drum kit (from madness-engine/instruments)');
+      music.sit(kit, () => pose(last));
+      pose(last);
+      return api;
+    },
+    getUp() {
+      if (music.kit) { music.up(); pose(last); }
+      return api;
+    },
+    /** Takes a loose microphone (from instruments/) in his `hand`, or steps up to one on a stand, which is set to his mouth; `leaveMic` puts it down. */
+    singAt(mic, { hand: S } = {}) {
+      if (!isMicrophone(mic)) throw new Error('ink man: singAt takes a microphone (from madness-engine/instruments)');
+      music.sing(mic, { hand: S, left: () => pose(last) });
+      pose(last);
+      return api;
+    },
+    leaveMic() {
+      if (music.microphone) { music.hush(); pose(last); }
+      return api;
+    },
   };
   show();
   api.setLook(look);
