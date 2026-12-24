@@ -9,7 +9,8 @@
  *     npm install && npm run dev
  *
  * `?mobs=12` sets how many there are; `?detail=1` builds the crowd smoothed, as you are
- * (slower to pose; the crowd is 0.7, the baked body, by default); `?you=ink` plays the ink man.
+ * (slower to pose; the crowd is 0.7, the baked body, by default); `?you=ink` plays the ink man, `?you=paint`
+ * Paint Guy and `?you=accountant` the Accountant.
  */
 import * as GFX from 'madness-engine/gfx';
 import { createStage } from 'madness-engine/stage';
@@ -18,7 +19,9 @@ import { createInput } from 'madness-engine/input';
 import { toGround } from 'madness-engine/view';
 import horror from 'madness-engine/moods/horror';
 import { createHuman } from 'madness-engine/people/human';
+import { createAccountant } from 'madness-engine/people/accountant';
 import { createInkMan } from 'madness-engine/people/ink';
+import { createPaintGuy } from 'madness-engine/people/paint';
 import * as WEAPONS from 'madness-engine/weapons';
 
 import { buildTown, START, WALLS } from './world/town.js';
@@ -94,16 +97,19 @@ stage.key.intensity = 1.7;
 
 // ———————————————————————————————————————————————— people
 
-/** One person in the world: the human, where he is, and what he is doing. */
-function person({ look, weapon, swing, detail, beard = null, ink = false }) {
-  const man = ink ? createInkMan(GFX) : createHuman(GFX, { detail, look, beard });
+/** The people drawn by hand, whom `?you=` plays. */
+const DRAWN = new Map([['ink', createInkMan], ['paint', createPaintGuy], ['accountant', createAccountant]]);
+
+/** One person in the world: the human (or, with `drawn`, whom that makes), where he is, and what he is doing. */
+function person({ look, weapon, swing, detail, beard = null, drawn = null }) {
+  const man = typeof drawn === 'function' ? drawn(GFX) : createHuman(GFX, { detail, look, beard });
   man.group.scale.setScalar(SCALE);
   man.hold(weapon);
   man.setStyle({ attack: swing });
   const group = new GFX.Group();
   group.add(man.group);
   // (Not the hair's cards: they would cast their whole quads.)
-  man.group.traverse((o) => { if (o.isMesh && !ink && !/hair|beard/.test(o.name)) { o.castShadow = true; o.receiveShadow = true; } });
+  man.group.traverse((o) => { if (o.isMesh && !drawn && !/hair|beard/.test(o.name)) { o.castShadow = true; o.receiveShadow = true; } });
   stage.scene.add(group);
   return {
     man, group, swing,
@@ -192,7 +198,8 @@ function clearSpot(ax = -99, az = -99, away = 10) {
 
 // ———————————————————————————————————————————————— you
 
-const player = person({ look: { skin: '#b98a70', iris: '#5a4632', hair: '#3b2a1f' }, beard: 'full', weapon: WEAPONS.createBananaBroadsword(GFX), swing: 'slash', detail: 1, ink: params.get('you') === 'ink' });
+const player = person({ look: { skin: '#b98a70', iris: '#5a4632', hair: '#3b2a1f' }, beard: 'full', weapon: WEAPONS.createBananaBroadsword(GFX), swing: 'slash', detail: 1, drawn: DRAWN.get(params.get('you')) });
+player.man.setPixelRatio?.(stage.renderer.getPixelRatio());
 player.place(START[0], START[1] - 1.5, Math.PI);
 player.life = PLAYER_LIFE;
 

@@ -764,11 +764,13 @@ const HUMAN_CARRIES = [
 const HUMAN_SPECIALS = [
   ['special:katana', 'Katana'], ['special:bat', 'Baseball Bat'], ['special:putter', 'Putter'], ['special:shovel', 'Snow Shovel'],
 ];
-const HUMAN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_CARRIES];
-/** What the shonen fighter can take in his fist: everything with a grip (no balls, coins or books). */
-const SHONEN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES];
-/** What the left hand can hold besides: a one-handed weapon (dual wielding), a hero or a coin. */
-const HUMAN_LEFT = [['none', 'Nothing'], ...WEAPON_ASSETS.filter((w) => w.hands !== 'two-handed').map((w) => [w.factory, w.name]), ...HUMAN_CARRIES.filter(([v]) => v !== 'book')];
+/** The shields, each shape in wood and in steel, worn on either forearm. */
+const HUMAN_SHIELDS = ['round', 'heater', 'kite', 'tower'].flatMap((shape) => [['wood', 'wooden'], ['steel', 'steel']].map(([material, name]) => [`shield:${shape}:${material}`, `Shield: ${shape}, ${name}`]));
+const HUMAN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_SHIELDS, ...HUMAN_CARRIES];
+/** What the shonen fighter can take in his fist or on his forearm: everything with a grip, and the shields (no balls, coins or books). */
+const SHONEN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_SHIELDS];
+/** What the left hand can hold besides: a one-handed weapon (dual wielding), a shield, a hero or a coin. */
+const HUMAN_LEFT = [['none', 'Nothing'], ...WEAPON_ASSETS.filter((w) => w.hands !== 'two-handed').map((w) => [w.factory, w.name]), ...HUMAN_SHIELDS, ...HUMAN_CARRIES.filter(([v]) => v !== 'book')];
 
 /**
  * Something for the human to carry from a `HUMAN_CARRIES` choice, at the size it is held at: { thing, how, open }.
@@ -839,6 +841,10 @@ async function humanHeld(choice, weapons) {
   if (choice === 'special:bat') return { thing: (await import('../../../src/weapons/bat.js')).createBaseballBat(GFX), how: 'grip' };
   if (choice === 'special:putter') return { thing: (await import('../../../src/props/putter.js')).createPutter(GFX), how: 'grip' };
   if (choice === 'special:shovel') return { thing: (await import('../../../src/props/snow-shovel.js')).createSnowShovel(GFX), how: 'grip' };
+  if (choice.startsWith('shield:')) {
+    const [, shape, material] = choice.split(':');
+    return { thing: (await import('../../../src/weapons/shield.js')).createShield(GFX, { shape, material }), how: 'strap' };
+  }
   if (choice === 'football') return { thing: (await import('../../../src/props/football.js')).createFootball(GFX), how: 'tuck' };
   if (HUMAN_CARRIES.some(([v]) => v === choice)) return humanCarry(choice);
   return { thing: weapons[choice](GFX, {}), how: 'grip' };
@@ -1760,6 +1766,71 @@ function inkManItem() {
   };
 }
 
+/** The people drawn by hand (people/drawn.js): Paint Guy, a watercolor on its own rough paper, and the Accountant, a pen drawing on a white page. */
+const DRAWN_PEOPLE = {
+  paint: { name: 'Paint Guy (watercolor)', page: '#e8e2d8', load: () => import('../../../src/people/paint.js'), make: 'createPaintGuy' },
+  accountant: { name: 'The Accountant (pen drawing)', page: '#fff', load: () => import('../../../src/people/accountant.js'), make: 'createAccountant' },
+};
+
+function drawnItem(key) {
+  const { name, page, load, make } = DRAWN_PEOPLE[key], source = `people/${key}`;
+  return {
+    id: source,
+    category: 'People',
+    group: 'people',
+    name,
+    source,
+    kind: 'object',
+    async build({ setSky = null } = {}) {
+      const [people, { CLIPS: clips, DRAWN_HANDS }, { STANCES, MOVES, BOWS }, { DANCES }, weapons] = await Promise.all([
+        load(),
+        import('../../../src/people/drawn.js'),
+        import('../../../src/people/human/martial.js'),
+        import('../../../src/people/human/dance.js'),
+        import('../../../src/weapons/variants.js'),
+      ]);
+      const man = people[make](GFX), style = { stance: 'boxing', attack: 'punch' };
+      setSky?.(pageSky(page));
+      man.setPixelRatio(globalThis.assetViewer?.renderer?.getPixelRatio?.() ?? 1).setStyle(style);
+      const restyle = (k, v) => { style[k] = v; man.setStyle(style); };
+      const has = { R: 'none', L: 'none' }, arming = { R: 0, L: 0 };
+      const rearm = async (S) => {
+        const mine = ++arming[S], O = S === 'R' ? 'L' : 'R';
+        man.release(S);
+        if (has[S] === 'none') return;
+        const { thing, how, open = true } = await humanHeld(has[S], weapons);
+        if (mine !== arming[S]) return;
+        man.hold(thing, { hand: S, how, open });
+        // (A book open, or a weapon made for two hands, takes both: what the other had was put down.)
+        if (!man.held(O)) has[O] = 'none';
+        if (how === 'grip' && (style.attack === 'punch' || style.attack === 'shove')) restyle('attack', 'slash');
+      };
+      return {
+        object: stageOf(man),
+        pose: (s) => man.pose(s),
+        clips,
+        ui: [
+          { type: 'range', label: 'Pen line', min: 0, max: 2, step: 0.05, get: () => man.ink, set: (v) => man.setInk(v) },
+          ...Object.keys(man.look).map((k) => ({ type: 'color', label: k[0].toUpperCase() + k.slice(1), get: () => man.look[k], set: (v) => man.setLook({ [k]: v }) })),
+        ],
+        motionUi: [
+          heading('Held items'),
+          { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => has.R, set: (v) => { has.R = v; rearm('R'); } },
+          { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => has.L, set: (v) => { has.L = v; if (has.R === 'book') { has.R = 'none'; man.release('R'); } rearm('L'); } },
+          heading('Moves and poses'),
+          { type: 'select', label: 'Attack move', clip: 'attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
+          { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
+          { type: 'select', label: 'Dance', clip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => restyle('dance', v) },
+          { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
+          { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...DRAWN_HANDS], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', DRAWN_HANDS.includes(v) ? v : undefined) },
+          ...musicUi(man),
+        ],
+        info: { Source: source, Bones: man.skeleton.names.length, ...countOf(man.group) },
+      };
+    },
+  };
+}
+
 /**
  * Stands a staff up from the viewer's choices. `wood` is `{ species, finish }` for the wooden staff or `{ metal }` for
  * the metal one, passed on its own: the viewer hands every item all the options, and the other kind's must not leak in.
@@ -2042,7 +2113,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), costumedHeroItem('male'), costumedHeroItem('female'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), costumedHeroItem('male'), costumedHeroItem('female'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...boatItems(), ...fishingItems());

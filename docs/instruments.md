@@ -187,7 +187,8 @@ or null). (The human's `wear` takes one too; a shonen figure's `wear` is what cl
 
 A shonen figure has whatever he plays drawn as he is: the guitar and bass, the drum kit he sits at and the microphone with its
 stand are in flat tones and ink in `cel`, sketched in `pencil`, and black, screened and white in `manga`. They have their own
-materials again when he puts them down (`people/shonen/held.js`). The ink man's is drawn in pen (`people/ink/held.js`).
+materials again when he puts them down (`people/shonen/held.js`). The ink man's and the Accountant's is drawn in pen
+(`people/ink/held.js`), and Paint Guy's is painted (`people/drawn/watercolor.js`).
 
 - **It hangs on whoever wears it.** Each pose, it is laid against the belly of the skin or clothes as they are, so it sits
   as well over a jacket as over a bare chest or a robot's shell. It keeps its real size on someone tall or short, and rides

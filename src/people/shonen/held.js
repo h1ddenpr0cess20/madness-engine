@@ -144,6 +144,8 @@ function shellOf(GFX, geometry) {
   if (width >= LEAST) {
     const g = new GFX.BufferGeometry(), points = new GFX.BufferAttribute(new Float32Array(position.array.length), 3);
     g.setAttribute('position', points);
+    const ways = new GFX.BufferAttribute(new Float32Array(position.array.length), 3);
+    g.setAttribute('normal', ways);
     g.setIndex(index);
     let out = null, laid = null, version = -1;
     shell = {
@@ -155,6 +157,8 @@ function shellOf(GFX, geometry) {
         laid = ink; version = position.version;
         for (let i = 0; i < points.array.length; i++) points.array[i] = position.array[i] + out[i] * width * ink;
         points.needsUpdate = true;
+        ways.array.set(out);
+        ways.needsUpdate = true;
         if (geometry.boundingSphere) g.boundingSphere = geometry.boundingSphere;
       },
     };
