@@ -14,7 +14,7 @@ import { CALIFORNIA_FOOTPRINTS } from '../../../src/buildings/california.js';
 import { NEWYORK_FOOTPRINTS } from '../../../src/buildings/newyork.js';
 import { PACK_FOOTPRINTS, PACK_LABELS, PACK_OF } from '../../../src/buildings/packs/index.js';
 import { editPlayer } from './player-editor.js';
-import { editHero } from './zenith-editor.js';
+import { editHero } from './hero-editor.js';
 import { MOODS } from '../../../src/moods/index.js';
 import { tiled } from '../../../src/textures/painters.js';
 import { DICE_TYPES, createDieProp } from '../../../src/dice.js';
@@ -1139,11 +1139,11 @@ const fishingItems = () => [
   })),
 ];
 
-function zenithItem(name) {
-  const key = name.toLowerCase();
-  return figureItem({ id: `people/${key}`, group: 'zenith', name, source: 'people/zenith' }, async () => {
-    const { createZenithHero } = await import('../../../src/people/zenith.js');
-    const hero = await createZenithHero(GFX, { name: key, includeWardrobe: true });
+function costumedHeroItem(figure) {
+  const female = figure === 'female';
+  return figureItem({ id: `people/hero${female ? '-female' : ''}`, group: 'people', name: female ? 'Lovelace' : 'Captain Claude', source: 'people/hero' }, async () => {
+    const { createHero } = await import('../../../src/people/hero.js');
+    const hero = await createHero(GFX, { figure, includeWardrobe: true });
     return { hero, edit: (root, tools) => editHero(hero, root, tools) };
   });
 }
@@ -2113,7 +2113,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), zenithItem('Solan'), zenithItem('Vesper'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), costumedHeroItem('male'), costumedHeroItem('female'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...boatItems(), ...fishingItems());

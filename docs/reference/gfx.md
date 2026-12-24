@@ -17,6 +17,7 @@ The public `GFX` entry point re-exports the engine's math, core scene types, and
 - Materials: basic, standard, and physical material classes, plus the engine's custom shader material support.
 - Cameras and lighting: perspective and orthographic cameras, directional, point, and hemisphere lights.
 - Math: vectors, matrices, quaternions, colors, and bounding volumes.
+- Baked maps: a standard or physical material's `normalMap` (tangent space, green up; the frame comes from the UVs, so a mesh stores no tangents) with `normalScale`, and `ormMap`, one texture of ambient occlusion in red, roughness in green and metalness in blue, as glTF packs them. Green and blue multiply `roughness` and `metalness`; `aoMapIntensity` sets how far the red darkens ambient light.
 - Textures: texture objects and canvas textures, wrapping modes, mapping modes, and color-space constants. A texture's `mipmaps` (every level from the image down, `{ data, width, height }` as RGBA8) are uploaded in place of generated ones; an alpha-tested material whose map has them trusts them to keep their cover and does not raise its alpha further down the chain.
 
 The stage constructs and manages the renderer. Most games should use `createStage` rather than constructing the renderer and GPU backend directly.

@@ -57,6 +57,31 @@ test('every choice of costume is whole, on either figure', async () => {
   }
 });
 
+test('a skirt is shut behind her, whatever she does', async () => {
+  const it = await createFigureSkater(GFX, { figure: 'female', gear: { Costume: 'Dress' } }), wide = 145;
+  for (const skirt of FIGURE_SKATER_GEAR.Skirt.filter((s) => s !== 'None')) {
+    it.setGear({ Skirt: skirt });
+    for (const [clip, t] of [['idle', 0], ['highkick', 0.44], ['sweep', 0.46]]) {
+      it.pose({ clip, t });
+      for (const { name, geometry } of meshesOf(it).filter((m) => /^skirt( lining)?$/.test(m.name))) {
+        const P = geometry.attributes.position.array;
+        for (let i = 0; i < P.length / 3; i += wide) assert.ok(Math.hypot(...[0, 1, 2].map((c) => P[3 * i + c] - P[3 * (i + wide - 1) + c])) < 1e-6, `${skirt} ${clip}: the ${name} is open`);
+      }
+    }
+  }
+});
+
+test('a sweetheart is held up: by the tops of its sleeves, or by straps, over both shoulders', async () => {
+  const it = await createFigureSkater(GFX, { figure: 'female', gear: { Costume: 'Dress', Neckline: 'Sweetheart' } });
+  for (const sleeves of FIGURE_SKATER_GEAR.Sleeves) {
+    it.setGear({ Sleeves: sleeves });
+    it.pose({ clip: 'idle', t: 0 });
+    const by = sleeves === 'None' || sleeves === 'Sheer' ? 'costume straps' : 'costume', held = meshesOf(it).find((m) => m.name === by);
+    const P = held.geometry.attributes.position.array, top = joint(it, 'armL').y;
+    for (const side of [1, -1]) { let high = -Infinity; for (let i = 0; i < P.length; i += 3) if (P[i] * side > 0.05) high = Math.max(high, P[i + 1]); assert.ok(high > top + 0.02, `${sleeves}: ${by} is ${high - top} over the shoulder's joint`); }
+  }
+});
+
 test('the tricks are what they are called', async () => {
   const it = await createFigureSkater(GFX), y = (n) => joint(it, n).y;
   it.pose({ clip: 'ready', t: 0 });

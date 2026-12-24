@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as GFX from 'madness-engine/gfx';
-import { createZenithHero, ZENITH_HEROES, MOVES, STANCES, DANCES, BOWS, CLIPS } from 'madness-engine/people';
+import { createHero, HERO_FIGURES, MOVES, STANCES, DANCES, BOWS, CLIPS } from 'madness-engine/people';
 
 import { createKatana } from '../src/weapons/katana.js';
 
@@ -9,9 +9,9 @@ const weapon = (hands = 'one-handed') => ({
   group: new GFX.Group(), handling: { hands }, gripBounds: { bottom: -0.21, top: 0.05 },
 });
 
-for (const name of ZENITH_HEROES) {
-  test(name + ' keeps the pelvis stable, loops smoothly and blends from the displayed frame', async () => {
-    const hero = await createZenithHero(GFX, { name });
+for (const figure of HERO_FIGURES) {
+  test(figure + ' keeps the pelvis stable, loops smoothly and blends from the displayed frame', async () => {
+    const hero = await createHero(GFX, { figure });
     const k = hero.skeleton;
     const belt = hero.group.children[0].children.filter((m) => m.name.startsWith('belt /'));
     assert.ok(belt.length);
@@ -53,8 +53,8 @@ for (const name of ZENITH_HEROES) {
     hero.dispose();
   });
 
-  test(name + ' performs the human repertoire and grips items independently and with both hands', async () => {
-    const hero = await createZenithHero(GFX, { name });
+  test(figure + ' performs the human repertoire and grips items independently and with both hands', async () => {
+    const hero = await createHero(GFX, { figure });
     const k = hero.skeleton;
     // The viewer activates live motion even when the hero is empty-handed.
     const visible = () => {

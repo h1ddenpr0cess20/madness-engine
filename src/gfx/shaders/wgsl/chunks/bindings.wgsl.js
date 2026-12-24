@@ -16,4 +16,8 @@ export default `// Group 0 is the pass, group 1 the draw.
 @group(1) @binding(6) var s_detail: sampler;
 @group(1) @binding(7) var t_emissive: texture_2d<f32>;
 @group(1) @binding(8) var s_emissive: sampler;
+@group(1) @binding(9) var t_normal: texture_2d<f32>;
+@group(1) @binding(10) var s_normal: sampler;
+@group(1) @binding(11) var t_orm: texture_2d<f32>;
+@group(1) @binding(12) var s_orm: sampler;
 `;

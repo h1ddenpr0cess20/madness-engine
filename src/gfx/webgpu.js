@@ -163,6 +163,10 @@ export class WebGPUBackend {
         { binding: 6, visibility: F, sampler: { type: 'filtering' } },
         { binding: 7, visibility: F, texture: { sampleType: 'float' } },
         { binding: 8, visibility: F, sampler: { type: 'filtering' } },
+        { binding: 9, visibility: F, texture: { sampleType: 'float' } },
+        { binding: 10, visibility: F, sampler: { type: 'filtering' } },
+        { binding: 11, visibility: F, texture: { sampleType: 'float' } },
+        { binding: 12, visibility: F, sampler: { type: 'filtering' } },
       ],
     });
     this.builtinLayout = d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.drawLayout] });
@@ -455,7 +459,7 @@ export class WebGPUBackend {
     f[o + 97] = p.bumpScale ?? 1;
     f[o + 98] = p.envMapIntensity ?? 1;
     f[o + 99] = p.receiveShadow ?? 0;
-    f.set(p.center ?? [0.5, 0.5], o + 100);
+    f.set(p.center ?? [p.normalScale ?? 1, p.aoMapIntensity ?? 1], o + 100);
     f[o + 102] = p.rotation ?? 0;
     f[o + 103] = finite ? 1 : 0;
     setMat3(f, o + 104, p.envMapRotation ?? IDENTITY3);
@@ -593,7 +597,9 @@ export class WebGPUBackend {
     const bump = textures.bumpMap ? this._texture(textures.bumpMap) : null;
     const detail = textures.detailMap ? this._texture(textures.detailMap) : null;
     const glow = textures.emissiveMap ? this._texture(textures.emissiveMap) : null;
-    const id = `${map?.id ?? '-'}|${bump?.id ?? '-'}|${detail?.id ?? '-'}|${glow?.id ?? '-'}`;
+    const tilt = textures.normalMap ? this._texture(textures.normalMap) : null;
+    const orm = textures.ormMap ? this._texture(textures.ormMap) : null;
+    const id = [map, bump, detail, glow, tilt, orm].map((t) => t?.id ?? '-').join('|');
     let group = this.drawGroups.get(id);
     if (!group) {
       group = this.device.createBindGroup({
@@ -608,6 +614,10 @@ export class WebGPUBackend {
           { binding: 6, resource: detail ? detail.sampler : this.linear },
           { binding: 7, resource: (glow ? glow.texture : this.dummy2D).createView() },
           { binding: 8, resource: glow ? glow.sampler : this.linear },
+          { binding: 9, resource: (tilt ? tilt.texture : this.dummy2D).createView() },
+          { binding: 10, resource: tilt ? tilt.sampler : this.linear },
+          { binding: 11, resource: (orm ? orm.texture : this.dummy2D).createView() },
+          { binding: 12, resource: orm ? orm.sampler : this.linear },
         ],
       });
       this.drawGroups.set(id, group);
@@ -1030,7 +1040,7 @@ function setMat3(f, o, m) {
 /** The vertex streams a program reads, in slot order. */
 function attributesFor(key) {
   switch (key.kind) {
-    case 'standard': return ['position', 'normal', ...(key.map || key.bumpMap ? ['uv'] : []), ...(key.vertexColors ? ['color'] : [])];
+    case 'standard': return ['position', 'normal', ...(key.map || key.bumpMap || key.normalMap || key.ormMap ? ['uv'] : []), ...(key.vertexColors ? ['color'] : [])];
     case 'basic': return ['position', ...(key.map ? ['uv'] : []), ...(key.vertexColors ? ['color'] : [])];
     case 'sprite': return ['position', ...(key.map ? ['uv'] : [])];
     case 'shadow': return ['position', 'normal'];

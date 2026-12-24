@@ -12,7 +12,7 @@ export { createInkMan, INK_HANDS, INK_LOOK } from './ink.js';
 export { createPaintGuy, PAINT_LOOK } from './paint.js';
 export { createAccountant, ACCOUNTANT_LOOK } from './accountant.js';
 export { DRAWN_HANDS } from './drawn.js';
-export { createZenithHero, ZENITH_HEROES } from './zenith.js';
+export { createHero, HERO_FIGURES } from './hero.js';
 export { createHockeyPlayer, HOCKEY_COLORS, HOCKEY_GEAR, HOCKEY_HOLDS, HOCKEY_PLAYS, HOCKEY_POSITIONS, HOCKEY_TEAMS } from './hockey.js';
 export { createFigureSkater, FIGURE_PLAYS, FIGURE_SKATER_COLORS, FIGURE_SKATER_FIGURES, FIGURE_SKATER_GEAR, FIGURE_SKATER_LOOKS, FIGURE_SKATER_STYLES } from './figure-skater.js';
 export { createReferee, REFEREE_COLORS, REFEREE_FIGURES, REFEREE_GEAR, REFEREE_LOOKS, REFEREE_POSITIONS, REFEREE_SIGNALS, REFEREE_SPORTS } from './referee.js';

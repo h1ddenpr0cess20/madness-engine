@@ -1,7 +1,8 @@
 import { skinDual } from '../../models/rig.js';
 import { noise } from '../../models/sdf.js';
-import { bytes, surfaceOf } from '../zenith.js';
-import { sculptor } from '../zenith/creator.js';
+import { skinMaterial, surfaceOf } from '../hero.js';
+import { bytes } from '../hero/maps.js';
+import { sculptor } from '../hero/creator.js';
 import { K, rack, skinOf, weld } from './cloth.js';
 import { measure } from './body.js';
 import { METALS } from '../../props/metalglobe.js';
@@ -71,7 +72,7 @@ const WEAVES = {
 const HEX = /^#[\da-f]{6}$/i;
 
 /**
- * @param {object} data The hero's baked data (zenith.js).
+ * @param {object} data The hero's baked data (hero.js).
  * @param {object} options `parts`: each part of the gear, what builds it and which choices it is built `from`; `lift`: how
  *   far his shoes stand him off the ground (m, at rest) past the hero's own; `arms`: his bare arms' surface.
  */
@@ -141,7 +142,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
   function dyed(finish, color) {
     let m;
     if (finish === 'skin') {
-      m = new GFX.MeshStandardMaterial({ name: 'Arms', map: textures[arms.map] ?? null, roughness: arms.roughness, bumpMap: textures['pores.png'] ?? null, bumpScale: 0.0001 });
+      m = skinMaterial(GFX, 'Arms', textures[arms.map] ?? null, textures);
     } else {
       const { bump, depth, print, opacity, color: own, sheen = 0, ...look } = FINISHES[finish];
       delete look.tile;

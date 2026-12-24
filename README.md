@@ -86,7 +86,7 @@ The README describes the project and its main parts. Practical guides, API refer
 - **[API references](docs/reference/)** — Stage, graphics, physics, input, and module imports.
 - **[Generated library catalog](docs/library.md)** — Extracted game-derived assets and their source projects.
 - **[Adding an existing game to the engine](docs/dropping-in.md)** — Integration and migration process.
-- **[People and characters](docs/people.md)** — Human models, clothing, animation, the [Solan and Vesper action heroes](docs/people.md#zenith-heroes) a [football player](docs/people.md#football-player) and a [figure skater](docs/people.md#figure-skater), a [hockey player](docs/people.md#hockey-player) and [referees](docs/people.md#referee) with customizable gear.
+- **[People and characters](docs/people.md)** — Human models, clothing, animation, the heroes [Captain Claude and Lovelace](docs/people.md#heroes), a [football player](docs/people.md#football-player) and a [figure skater](docs/people.md#figure-skater), a [hockey player](docs/people.md#hockey-player) and [referees](docs/people.md#referee) with customizable gear.
 - **[Weapons](docs/weapons.md)** — Weapon assets and their construction.
 - **[Instruments](docs/instruments.md)** — A guitar, a bass, a drum kit and a microphone, which people can wear, sit at, play and sing into.
 - **[Venue systems](docs/venue.md)** — Venue components and setup.

@@ -123,6 +123,25 @@ test('a material with an emissive map glows only where the map says, over the co
   assert.equal(new gfx.MeshStandardMaterial().emissiveMap, null);
 });
 
+test('a material takes maps baked from a sculpt, with or without a color map, in both languages', async () => {
+  const { programSources } = await import('../src/gfx/shaders/glsl.js');
+  const { moduleSource } = await import('../src/gfx/shaders/wgsl.js');
+  const key = { kind: 'standard', output: 'srgb', opaque: true, hasNormal: true, numDir: 1, numPoint: 0, numHemi: 1, numDirShadows: 0 };
+  for (const map of [false, true]) {
+    const [vs, fs] = programSources({ ...key, map, normalMap: true, ormMap: true });
+    assert.match(vs, /vMapUv = /);
+    assert.match(fs, /normal = bakedNormal\( - vViewPosition, normal, vMapUv/);
+    assert.match(fs, /texture\( ormMap, vMapUv \)/);
+    const wgsl = moduleSource({ ...key, map, normalMap: true, ormMap: true });
+    assert.match(wgsl, /normal = bakedNormal\(-in\.viewPosition, normal, in\.mapUv/);
+    assert.match(wgsl, /textureSample\(t_orm, s_orm, in\.mapUv\)/);
+  }
+  assert.doesNotMatch(programSources(key)[1], /#define USE_(NORMALMAP|ORMMAP)/);
+  assert.doesNotMatch(moduleSource(key), /bakedNormal|textureSample\(t_orm/);
+  const plain = new GFX.MeshStandardMaterial();
+  assert.deepEqual([plain.normalMap, plain.normalScale, plain.ormMap, plain.aoMapIntensity], [null, 1, null, 1]);
+});
+
 test('emissive scatter lights each repeat of the map by its own chance: a share of the windows, in both languages', async () => {
   const { programSources } = await import('../src/gfx/shaders/glsl.js');
   const { moduleSource } = await import('../src/gfx/shaders/wgsl.js');

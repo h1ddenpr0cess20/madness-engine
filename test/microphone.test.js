@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
 import { createClaudegear, createDrumKit, createMicrophone, MICROPHONE_COLORS, MICROPHONE_STANDS } from '../src/instruments/index.js';
-import { createHuman, createInkMan, createRobot, createShonen, createZenithHero, singing } from '../src/people/index.js';
+import { createHero, createHuman, createInkMan, createRobot, createShonen, singing } from '../src/people/index.js';
 import { METALS } from '../src/props/metalglobe.js';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} should be ${b} ± ${by}`);
@@ -53,7 +53,7 @@ test('singing opens the mouth on the notes and shuts it between them', () => {
 });
 
 const FIGURES = {
-  man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), shonen: () => createShonen(GFX), ink: () => createInkMan(GFX), hero: () => createZenithHero(GFX, { name: 'vesper' }),
+  man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), shonen: () => createShonen(GFX), ink: () => createInkMan(GFX), hero: () => createHero(GFX, { figure: 'female' }),
 };
 const within = (group) => (o) => { for (let p = o; p; p = p.parent) if (p === group) return true; return false; };
 /** From the middle of the ball to between the lips, in millimeters. */

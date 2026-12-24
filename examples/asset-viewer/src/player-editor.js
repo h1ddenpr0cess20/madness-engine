@@ -1,4 +1,4 @@
-import './zenith-editor.css';
+import './hero-editor.css';
 
 /** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer, createFigureSkater or createReferee. */
 
@@ -46,7 +46,7 @@ const IRIS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green' };
 
 export function editPlayer(player, root, { el, focus }, { teams, positions, sport = 'football' }) {
   const skater = sport === 'figure skater', referee = skater || sport.endsWith('referee'), named = referee || sport.endsWith('goalie');
-  const panel = el('div', { className: 'zenith' });
+  const panel = el('div', { className: 'hero-editor' });
   const tabs = el('div', { className: 'zen-tabs' });
   const fields = el('div', { className: 'zen-fields' });
   const status = el('output', { className: 'zen-status' });
