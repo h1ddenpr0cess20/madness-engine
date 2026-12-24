@@ -24,10 +24,10 @@ PARTS = ("suit", "boots", "gear", "cape", "skin", "hair")
 BY = "scripts/hero/rebuild.py"
 
 
-def make(sex, part, source):
+def make(figure, part, source):
     """One part of one figure, baked: what `pack` puts together."""
     from figure import Figure
-    fig = Figure(sex, source)
+    fig = Figure(figure, source)
     if part == "suit":
         import suit
         return suit.build(fig)
@@ -59,14 +59,14 @@ def make(sex, part, source):
     return trappings.bake(fig, cape.pieces(fig, over), body, [body, neck], cape.finish, 1536)
 
 
-def pack(sex, source, work):
+def pack(figure, source, work):
     """All of it in the modules the engine loads."""
     import numpy as np
     from figure import Figure
     from module import Mesh, pack64, strongest, unpack64, write
     from skin import under
-    fig = Figure(sex, source)
-    done = {part: pickle.loads((work / f"{sex}-{part}.pkl").read_bytes()) for part in PARTS}
+    fig = Figure(figure, source)
+    done = {part: pickle.loads((work / f"{figure}-{part}.pkl").read_bytes()) for part in PARTS}
     data = fig.data
     old = data["groups"]
     skin = done["skin"]
@@ -101,7 +101,7 @@ def pack(sex, source, work):
     textures |= {skin["map"]: skin["albedo"], "skin-normal": skin["normal"], "skin-orm": skin["orm"], "eyes-orm": skin["eyes"]} | done["hair"]
     metals = ["Leather", "Panels", "Alloy", "Core"]
     data.update(
-        name="Captain Claude" if sex == "male" else "Lovelace", portrait={"Blink": 0.1}, groups=groups, textures=textures,
+        name="Captain Claude" if figure == "male" else "Lovelace", portrait={"Blink": 0.1}, groups=groups, textures=textures,
         atlases={
             "suit": {"swatches": ["Suit", "Panels", "Leather", "Alloy"], "patterns": patterns},
             "boots": {"swatches": metals, "patterns": {"classic": feet_art}},
@@ -109,7 +109,7 @@ def pack(sex, source, work):
             "cape": {"swatches": ["Cape", "Alloy", "Panels"], "patterns": {"classic": cape_art}},
         })
     data.pop("suit", None)
-    print(sex, "hero", write(ROOT / f"src/people/hero/{sex}.js", data, BY) // 1024, "KB")
+    print(figure, "hero", write(ROOT / f"src/people/hero/{figure}.js", data, BY) // 1024, "KB")
 
 
 def main():
@@ -134,17 +134,17 @@ def main():
     heavy = Lock()
 
     def run(job):
-        sex, part = job
-        command = [sys.executable, __file__, sex, "--parts", part, "--one", "--work", of.work, *(["--source", of.source] if of.source else [])]
+        figure, part = job
+        command = [sys.executable, __file__, figure, "--parts", part, "--one", "--work", of.work, *(["--source", of.source] if of.source else [])]
         with heavy if part == "suit" else nullcontext():
             out = subprocess.run(command, env={**os.environ, "HERO_THREADS": str(threads)}, capture_output=True, text=True)
         if out.returncode:
-            raise RuntimeError(f"{sex} {part} failed:\n{out.stderr[-3000:]}")
+            raise RuntimeError(f"{figure} {part} failed:\n{out.stderr[-3000:]}")
         print(out.stdout.strip().splitlines()[-1], flush=True)
     with ThreadPoolExecutor(of.jobs) as pool:
-        list(pool.map(run, [(sex, part) for part in reversed(parts) for sex in of.figures]))
-    for sex in of.figures:
-        pack(sex, of.source, of.work)
+        list(pool.map(run, [(figure, part) for part in reversed(parts) for figure in of.figures]))
+    for figure in of.figures:
+        pack(figure, of.source, of.work)
 
 
 if __name__ == "__main__":

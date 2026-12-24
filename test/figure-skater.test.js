@@ -71,6 +71,17 @@ test('a skirt is shut behind her, whatever she does', async () => {
   }
 });
 
+test('a sweetheart is held up: by the tops of its sleeves, or by straps, over both shoulders', async () => {
+  const it = await createFigureSkater(GFX, { figure: 'female', gear: { Costume: 'Dress', Neckline: 'Sweetheart' } });
+  for (const sleeves of FIGURE_SKATER_GEAR.Sleeves) {
+    it.setGear({ Sleeves: sleeves });
+    it.pose({ clip: 'idle', t: 0 });
+    const by = sleeves === 'None' || sleeves === 'Sheer' ? 'costume straps' : 'costume', held = meshesOf(it).find((m) => m.name === by);
+    const P = held.geometry.attributes.position.array, top = joint(it, 'armL').y;
+    for (const side of [1, -1]) { let high = -Infinity; for (let i = 0; i < P.length; i += 3) if (P[i] * side > 0.05) high = Math.max(high, P[i + 1]); assert.ok(high > top + 0.02, `${sleeves}: ${by} is ${high - top} over the shoulder's joint`); }
+  }
+});
+
 test('the tricks are what they are called', async () => {
   const it = await createFigureSkater(GFX), y = (n) => joint(it, n).y;
   it.pose({ clip: 'ready', t: 0 });

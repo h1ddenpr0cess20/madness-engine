@@ -105,6 +105,8 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
       const shown = (next.parts[slot] ?? true) && (!cut || next.hairStyle === cut) && !!visible(p, next);
       const reveal = shown && !mesh.visible;
       mesh.visible = shown;
+      // (Said of itself too, for whatever goes through his meshes one at a time.)
+      if (p.soft) p.soft.visible = shown;
       if (p.iris) mesh.material.map = textures[next.eyes + '_eye.png'];
       if (Object.hasOwn(next.colors, swatch)) {
         mesh.material.color.set(next.colors[swatch]);

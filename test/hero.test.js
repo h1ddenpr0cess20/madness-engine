@@ -240,3 +240,14 @@ for (const figure of HERO_FIGURES) {
     }
   });
 }
+
+test('only the hair that is worn is shown, its soft edges too, each mesh by its own say', async () => {
+  for (const hero of [await createHero(GFX, { figure: 'female' }), await createFootballPlayer(GFX)]) {
+    const shown = () => { const names = []; hero.group.traverse((o) => { if (o.isMesh && o.visible && o.name.startsWith('hair')) names.push(o.name); }); return names; };
+    for (const hairStyle of ['bob', 'ponytail', 'crop']) {
+      hero.customize({ hairStyle });
+      const names = shown(), cuts = new Set(names.map((n) => n.replace(' edges', '')));
+      assert.ok(cuts.size <= 1 && names.length === 2 * cuts.size, `${hairStyle}: ${names}`);
+    }
+  }
+});

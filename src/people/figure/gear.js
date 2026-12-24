@@ -31,9 +31,12 @@ export const FIGURE_SKATER_COLORS = Object.freeze({
 
 const put = (items) => (name, piece, color, finish, more = {}) => { if (piece.idx.length) items.push({ name, piece, color, finish, ...more }); };
 
+/** Whether it hangs from two straps, for want of sleeves in its own cloth. */
+const strapped = (kind, sleeves) => kind === 'Sweetheart' && (sleeves === 'None' || sleeves === 'Sheer');
+
 /** How far inside the neckline a point is: above nothing, it is the costume's; below, the mesh's (or skin's). */
-function neckline(body, kind) {
-  const { joints: J, size: s } = body, top = J.arm[1];
+function neckline(body, kind, sleeves) {
+  const { joints: J, size: s } = body, top = J.arm[1], strap = strapped(kind, sleeves);
   return (x, y, z) => {
     const ax = Math.abs(x), front = smooth(J.neck[2] - 0.03 * s, J.neck[2] + 0.03 * s, z), back = (top - 0.12 * s + 0.35 * ax ** 1.2) - y;
     if (kind === 'High') return 0.2 * s;
@@ -41,7 +44,9 @@ function neckline(body, kind) {
     // (The heart's two rounds, and up to the straps.)
     const sweet = top - 0.082 * s + 0.028 * s * Math.sin(clamp(ax / (0.115 * s), 0, 1) * Math.PI) + 0.5 * Math.max(0, ax - 0.1 * s) - y;
     const vee = top - 0.17 * s + ax * 1.75 - y;
-    return mix(back, kind === 'V-neck' ? vee : sweet, front);
+    const low = mix(back, kind === 'V-neck' ? vee : sweet, front);
+    // The heart is held up over the shoulders, before and behind, by the tops of its sleeves, unless it has straps for that.
+    return kind === 'V-neck' || strap ? low : both(low, ax - 0.1 * s, 0.02 * s);
   };
 }
 
@@ -67,7 +72,7 @@ function linedOf(body) {
 
 /** The costume over her trunk and arms, what is sheer of it, its edges. */
 function bodice(body, { gear }) {
-  const { joints: J, size: s } = body, suit = linedOf(body), items = [], add2 = put(items), shirt = gear.Costume === 'Shirt', line = neckline(body, shirt ? 'V-neck' : gear.Neckline);
+  const { joints: J, size: s } = body, suit = linedOf(body), items = [], add2 = put(items), shirt = gear.Costume === 'Shirt', line = neckline(body, shirt ? 'V-neck' : gear.Neckline, gear.Sleeves), straps = !shirt && strapped(gear.Neckline, gear.Sleeves);
   const armed = (p, i) => shareOf(body, p, i, body.sets.arm), hips = J.hips[1], crotch = J.thigh[1] - 0.07 * s;
   const ease = shirt ? (x, y, z) => 0.0035 + 0.011 * s * smooth(hips + 0.06 * s, hips + 0.14 * s, y) * smooth(J.arm[1], J.arm[1] - 0.1 * s, y) + 0.003 * noise(x * 14, y * 12, z * 14) * smooth(hips + 0.06 * s, hips + 0.12 * s, y) : () => 0.0024;
   // High on the hip where a leg comes out of it.
@@ -79,6 +84,11 @@ function bodice(body, { gear }) {
   add2('costume mesh', swell(above, 0.0014), shirt ? 'Tights' : 'Mesh', 'illusion');
   const edge = cut(cut(trunk, (...a) => line(...a) + 0.006 * s), (...a) => 0.006 * s - line(...a));
   if (gear.Neckline !== 'High' || shirt) add2('costume edge', swell(edge, (x, y, z) => ease(x, y, z) + 0.0013), 'Trim', 'satin');
+  if (straps) {
+    // (Cut one edge at a time: a strap is narrower than what it is cut from is fine.)
+    const strap = cut(cut(cut(trunk, (x) => Math.abs(x) - 0.1 * s), (x) => 0.12 * s - Math.abs(x)), (...a) => 0.004 * s - line(...a));
+    add2('costume straps', swell(strap, 0.0034), 'Trim', 'satin');
+  }
   // The arms: covered to the wrist, or no further than where the arms' own skin starts, the top of them in cloth as nude as the tights.
   const { bareArms, reach } = body, down = (x, y, z) => armAlong(body, x, y, z), long = shirt || gear.Sleeves === 'Long' || gear.Sleeves === 'Sheer', one = gear.Neckline === 'One shoulder' && !shirt;
   const cover = shirt || gear.Sleeves === 'Long' ? 'Costume' : gear.Sleeves === 'Sheer' ? 'Mesh' : 'Tights', finish = cover === 'Costume' ? (shirt ? 'jersey' : 'velvet') : 'illusion';
@@ -87,8 +97,10 @@ function bodice(body, { gear }) {
   for (const side of SIDES) {
     const L = side > 0 ? 'left' : 'right', nude = one && side < 0, covered = long && !nude, end = covered ? reach - 0.006 * s : body.bare + 0.032 * s;
     const sleeve = cut(arms, (x, y, z) => Math.min(x * side, end - down(x, y, z))), [cap, rest] = split(sleeve, (x, y, z) => (nude ? 0 : capped) - down(x, y, z));
-    add2(`costume cap ${L}`, swell(cap, 0.004), nude ? 'Tights' : 'Costume', nude ? 'illusion' : 'velvet');
-    add2(`sleeve ${L}`, swell(rest, nude ? 0.0014 : loose), nude ? 'Tights' : cover, nude ? 'illusion' : finish);
+    // (Each lies as far out as what it meets, so there is no step where they do. A shoulder with nothing on it but a strap is as sheer as what is above the neckline.)
+    const bare = nude || straps, sheer = gear.Sleeves === 'Sheer' && !nude ? 'Mesh' : 'Tights';
+    add2(`costume cap ${L}`, swell(cap, bare ? 0.0014 : loose), bare ? sheer : 'Costume', bare ? 'illusion' : shirt ? 'jersey' : 'velvet');
+    add2(`sleeve ${L}`, swell(rest, bare ? 0.0014 : loose), nude ? 'Tights' : cover, nude ? 'illusion' : finish);
     if (covered) add2(`cuff ${L}`, swell(cut(sleeve, (x, y, z) => down(x, y, z) - end + 0.014 * s), 0.0046), 'Trim', 'satin');
     add2('arms', cut(bareArms, (x, y, z) => Math.min(x * side, down(x, y, z) - end + 0.03 * s, gloved + 0.02 * s - down(x, y, z))), 'Skin', 'skin');
     if (gloved < 9) add2(`glove ${L}`, swell(cut(arms, (x, y, z) => Math.min(x * side, down(x, y, z) - gloved)), 0.0012), 'Gloves', 'velvet');
@@ -143,7 +155,7 @@ function gem(p, out, r) {
 /** Crystals, on the bodice. */
 function crystals(body, { gear }) {
   if (gear.Crystals === 'None' || gear.Costume === 'Shirt' && gear.Crystals === 'Edged') return [];
-  const { joints: J, size: s, hang } = body, suit = linedOf(body), line = neckline(body, gear.Costume === 'Shirt' ? 'V-neck' : gear.Neckline), gems = [], lift = gear.Costume === 'Shirt' ? 0.012 : 0.0028;
+  const { joints: J, size: s, hang } = body, suit = linedOf(body), line = neckline(body, gear.Costume === 'Shirt' ? 'V-neck' : gear.Neckline, gear.Sleeves), gems = [], lift = gear.Costume === 'Shirt' ? 0.012 : 0.0028;
   const n = suit.pos.length / 3, spots = [];
   for (let i = 0; i < n; i++) {
     const p = [suit.pos[3 * i], suit.pos[3 * i + 1], suit.pos[3 * i + 2]];
@@ -295,7 +307,7 @@ function headpiece(body, { gear }) {
 export const FIGURE_PARTS = Object.freeze({
   bodice: { build: bodice, from: ['Costume', 'Neckline', 'Sleeves', 'Sash', 'Gloves'] },
   skirt: { build: skirt, from: ['Costume', 'Skirt', 'Crystals'] },
-  crystals: { build: crystals, from: ['Costume', 'Neckline', 'Crystals'] },
+  crystals: { build: crystals, from: ['Costume', 'Neckline', 'Sleeves', 'Crystals'] },
   legs: { build: legs, from: ['Costume'] },
   skates: { build: skates, from: ['Legs', 'Steel'] },
   headpiece: { build: headpiece, from: ['Headpiece'] },

@@ -97,11 +97,11 @@ function part(GFX, data, atlases, textures) {
   const mesh = new GFX.Mesh(geometry, material);
   mesh.name = data.name;
   mesh.castShadow = mesh.receiveShadow = true;
-  let edges = null;
+  let edges = null, soft = null;
   if (material.name.startsWith('Groom')) {
     // Hair, in two passes: its strands solid where there is one, then their soft edges blended over.
     edges = materialOf(GFX, data, null, textures, { alphaTest: 0.04, transparent: true, depthWrite: false });
-    const soft = new GFX.Mesh(geometry, edges);
+    soft = new GFX.Mesh(geometry, edges);
     soft.name = data.name + ' edges';
     soft.receiveShadow = true;
     mesh.add(soft);
@@ -115,7 +115,7 @@ function part(GFX, data, atlases, textures) {
   const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
   mesh.userData.surface = surface;
   return {
-    surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges,
+    surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
     cut: data.cut, iris: data.material.startsWith('Iris'),
     keys: Object.keys(data.shapes), sculpt(...shape) { sculpt(...shape); surface.version++; },
   };

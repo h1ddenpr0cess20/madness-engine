@@ -150,4 +150,12 @@ def sockets(fig, eyes, globes, head, size=256):
         total += np.where(t.on, got, 0)
         count += t.on
     ao = np.where(count > 0, total / np.maximum(count, 1), 1)
+    # The iris is behind the cornea, which is clear, and took it for a wall: it is as light as the white to its left and right.
+    middle = [w.mean() for w in np.nonzero(count)]
+    wide = 0.2 * size
+    for r in range(int(middle[0] - wide), int(middle[0] + wide) + 1):
+        half = np.sqrt(max(wide ** 2 - (r - middle[0]) ** 2, 0))
+        a, b = int(middle[1] - half), int(middle[1] + half)
+        ao[r, a:b + 1] = np.linspace(ao[r, a], ao[r, b], b - a + 1)
+    ao = gaussian_filter(ao, 1) ** 0.7                                                 # (what shades an eye is skin, and bright: light comes off it)
     return picture(np.dstack([ao, np.ones_like(ao), np.zeros_like(ao)]), 70)
