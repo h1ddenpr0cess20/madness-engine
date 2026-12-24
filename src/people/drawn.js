@@ -50,14 +50,13 @@ const joined = (all) => {
   return { count: all.reduce((n, d) => n + d.count, 0), position: of('position', 3), skinIndex: of('skinIndex', 4), skinWeight: of('skinWeight', 4) };
 };
 
-/** What a face does in `state`, each 0 to 1: `open` (the jaw), `blink`, `stern` (the brows drawn down) and `lift` (or up). */
+/** What a face does in `state`, each 0 to 1: `open` (the jaw), `stern` (the brows drawn down) and `lift` (or up). */
 function faceOf(state) {
   const { clip, time = 0, t = 0 } = state;
-  const shut = Math.max(0, 1 - Math.abs(((time + 0.78) % 3.7) - 1.85) / 0.095), swing = clip === 'attack' ? Math.sin(Math.PI * clamp(t)) ** 2 : 0;
+  const swing = clip === 'attack' ? Math.sin(Math.PI * clamp(t)) ** 2 : 0;
   const said = clip === 'yell' || state.yell ? yelling(time) : clip === 'sing' ? singing(time) : clip === 'talk' || state.speaking ? speech(time) : null;
   return {
     open: Math.max(clamp(said?.jaw ?? 0), 0.45 * swing, clip === 'hit' ? 0.5 * Math.sin(Math.PI * clamp(t)) : 0, clip === 'win' ? 0.45 : 0),
-    blink: clip === 'ko' ? clamp(t * 2) : shut * shut * (3 - 2 * shut),
     stern: clip === 'attack' || clip === 'stance' ? 1 : clip === 'yell' || state.yell ? 0.8 : clip === 'read' ? 0.3 : 0,
     lift: clip === 'win' || clip === 'wave' ? 0.8 : clip === 'hit' || clip === 'leap' ? 1 : clip === 'sing' ? 0.5 + 0.4 * Math.sin(time * 3.1) : clip === 'talk' ? 0.35 + 0.35 * Math.sin(time * 2.3) : 0,
   };
@@ -68,7 +67,7 @@ function faceOf(state) {
  * `solid` the forms his arms are kept out of, the first his face, and `hat` those on his head. `drawing(GFX, colors)` gives how he is drawn: `surface(part)` its
  * material, `line(part)` the material of the line round it and `stroke(part)` the one its pen strokes are drawn with (or null; drawn/line.js), `rest`
  * whether its shaders want each point's place at rest (as `color`), `held` the materials of what he has (shonen/held.js), and
- * `set({ color: [key, value], ink, boil, pixelRatio })`. `face(skeleton, { open, blink, stern, lift })` moves his face.
+ * `set({ color: [key, value], ink, boil, pixelRatio })`. `face(skeleton, { open, stern, lift })` moves his face.
  */
 export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS }, palette, look = {}, outline = 1, solid, hat = [], drawing, face }) {
   const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors);

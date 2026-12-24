@@ -23,13 +23,12 @@ export const PAINT_LOOK = Object.freeze({
 /** What the arms are kept out of, and measured off (the face first: the head is measured off it). */
 const SOLID = ['face', 'neck', 'shirt', 'trousers', 'arm left', 'arm right'];
 
-/** His eyes are his brows too: they squash as he blinks, come down at the middle, and go up. */
-function face(skeleton, { open, blink, stern, lift }) {
+/** The two strokes over his face are his brows (on the eye bones): they come down at the middle, and go up. He has no eyes to blink. */
+function face(skeleton, { open, stern, lift }) {
   skeleton.turn('jaw', 0.30 * open, 0, 0);
   for (const [S, m] of [['L', 1], ['R', -1]]) {
     skeleton.turn(`eye${S}`, 0, 0, m * (0.24 * stern - 0.10 * lift));
-    skeleton.move(`eye${S}`, 0, 0.011 * lift - 0.006 * stern - 0.004 * blink, 0);
-    skeleton.scale(`eye${S}`, 1, 1 - 0.5 * blink, 1);
+    skeleton.move(`eye${S}`, 0, 0.011 * lift - 0.006 * stern, 0);
   }
 }
 

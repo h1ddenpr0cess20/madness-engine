@@ -20,12 +20,12 @@ export const ACCOUNTANT_LOOK = Object.freeze({ paper: '#ffffff', ink: '#000000',
 /** What the arms are kept out of, and measured off (the face first: the head is measured off it). */
 const SOLID = ['face', 'neck', 'shirt', 'trousers', 'arm left', 'arm right'];
 
-/** His eyes are not drawn, so his brows do it all; they dip a little as he would blink. */
-function face(skeleton, { open, blink, stern, lift }) {
+/** His eyes are not drawn, so his brows do it all. */
+function face(skeleton, { open, stern, lift }) {
   skeleton.turn('jaw', 0.20 * open, 0, 0);
   for (const [S, m] of [['L', 1], ['R', -1]]) {
     skeleton.turn(`brow${S}`, 0, 0, m * (0.20 * stern - 0.08 * lift));
-    skeleton.move(`brow${S}`, 0, 0.009 * lift - 0.007 * stern - 0.002 * blink, 0);
+    skeleton.move(`brow${S}`, 0, 0.009 * lift - 0.007 * stern, 0);
   }
 }
 
