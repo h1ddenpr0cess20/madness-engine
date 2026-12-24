@@ -53,6 +53,11 @@ const FINISHES = {
   'boot leather': { bump: 'pebbles', tile: 0.008, depth: 0.0001, roughness: 0.34, clearcoat: 0.4, clearcoatRoughness: 0.3 },
   crystal: { roughness: 0.04, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 0.6 },
   card: { print: true, roughness: 0.25, clearcoat: 0.8 },
+  pressure: { bump: 'knit', tile: 0.005, depth: 0.0002, roughness: 0.7, sheen: 0.3 },
+  bellows: { bump: 'ribs', tile: 0.006, depth: 0.0004, roughness: 0.8, sheen: 0.15 },
+  polished: { roughness: 0.2, metalness: 1 },
+  // Lit from inside, in its own color.
+  glow: { glow: 1.6, roughness: 0.4 },
 };
 
 // Plate, in any of the engine's metals: beaten out by hand, so its planishing shows; its edges and rivets filed smooth.
@@ -144,12 +149,13 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     if (finish === 'skin') {
       m = skinMaterial(GFX, 'Arms', textures[arms.map] ?? null, textures);
     } else {
-      const { bump, depth, print, opacity, color: own, sheen = 0, ...look } = FINISHES[finish];
+      const { bump, depth, print, opacity, glow, color: own, sheen = 0, ...look } = FINISHES[finish];
       delete look.tile;
       m = new GFX.MeshPhysicalMaterial({ name: `${finish} ${color ?? ''}`, side: GFX.DoubleSide, metalness: 0, ...look });
       if (sheen) { m.sheen = sheen; m.sheenRoughness = 0.5; }
       if (bump) { m.bumpMap = weave(bump); m.bumpScale = depth; }
       if (own) m.color.set(own);
+      if (glow) m.emissiveIntensity = glow;
       if (opacity) Object.assign(m, { transparent: true, opacity, depthWrite: false });
       if (print) Object.assign(m, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       m.userData.fixed = Boolean(own || print || finish === 'striped');
@@ -267,6 +273,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
         if (m.userData.fixed) continue;
         if (color === 'Skin') m.color.set(next.colors.Skin);
         else m.color.set(HEX.test(color) ? color : next.colors[color]);
+        if (key.startsWith('glow|')) m.emissive.copy(m.color);
       }
       design = { ...next, gear: { ...next.gear }, colors: { ...next.colors }, features: { ...next.features } };
     },

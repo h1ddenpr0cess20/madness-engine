@@ -28,6 +28,7 @@ by casting rays onto that body.
 - [Hockey player](#hockey-player)
 - [Figure skater](#figure-skater)
 - [Referee](#referee)
+- [Spaceman](#spaceman)
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
@@ -1170,6 +1171,30 @@ which also says what it `means`.
 | `interference` | Interference |
 | `misconduct` | Misconduct |
 | `penalty shot` | Penalty shot |
+
+## Spaceman
+
+A ballplayer in a pressure suit: Captain Claude on his own build, white hair and all, or Lovelace (`figure: 'female'`).
+He wears a batting helmet with a visor, a bill and an ear flap, pinstripes with bellows at the elbows, knees and waist,
+a life-support pack with his number on it, gauntlets and Moon boots. The lamps, the pack's light bar and the line round
+the soles are lit. In the [asset viewer](../examples/asset-viewer/), choose **People → Spaceman**.
+
+```js
+import * as GFX from 'madness-engine/gfx';
+import { createSpaceman } from 'madness-engine/people';
+import { createBaseballBat } from 'madness-engine/weapons';
+
+const batter = await createSpaceman(GFX, { team: 'Captains', number: 42 });
+stage.scene.add(batter.group);
+batter.hold(createBaseballBat(GFX));
+batter.pose({ clip: 'attack', attack: 'swing', t: 0.396 });   // square to the pitch
+batter.setGear({ Visor: 'Gold' });
+batter.setTeam('Eclipse');
+```
+
+- `SPACEMAN_TEAMS`: Captains, Nebulas, Eclipse, Pulsars. `SPACEMAN_POSITIONS`: Bats right, Bats left, Fielder.
+- `SPACEMAN_GEAR` lists what can be chosen and `SPACEMAN_COLORS` what each color is on.
+- `design`, `customize`, `setColors`, `setNumber` and the rest are as the other athletes have them.
 
 ## Use
 

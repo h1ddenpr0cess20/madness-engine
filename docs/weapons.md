@@ -411,6 +411,14 @@ A human holds it by the tape in both hands, the right above the left, and the
 batter's stance and moves (`batter`, `swing`, `bunt`; see
 [people](people.md#fighting)) are written for it.
 
+### Metal bats
+
+`createMetalBat(GFX, { alloy, label })` is the same bat as a hollow shell of metal, with a ridged rubber grip, a collar
+and an end cap. It has the wooden bat's length, sweet spot and grip, so it is held and swung the same. `BAT_ALLOYS` has
+the metals: `titanium` (light), `maraging` steel (the default), `inconel`, `tungsten` (three times what the wood weighs)
+and `reactor`, a dark shell with slots down the barrel and a green core, which `bat.setPower(p)` turns up and down.
+`bat.mass` follows the metal's density. The viewer has it as `weapons/metal-bat`.
+
 ## Katana
 
 `createKatana(GFX, options)` builds a katana at real size: a 70 cm blade (2.3 shaku) in a 27 cm hilt, 1.02 m

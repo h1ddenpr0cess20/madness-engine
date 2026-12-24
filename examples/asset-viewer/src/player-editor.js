@@ -1,6 +1,6 @@
 import './hero-editor.css';
 
-/** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer, createFigureSkater or createReferee. */
+/** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer, createFigureSkater, createReferee or createSpaceman. */
 
 /** The gear's tabs: what is chosen on each, and the colors that go with it. */
 const PAGES = {
@@ -27,6 +27,11 @@ const PAGES = {
     Costume: { gear: ['Costume', 'Skirt', 'Neckline', 'Sleeves', 'Crystals', 'Sash', 'Gloves'], colors: ['Costume', 'Skirt', 'Lining', 'Trim', 'Crystals', 'Mesh', 'Gloves'] },
     Legs: { gear: ['Legs', 'Steel'], colors: ['Tights', 'Trousers', 'Skates', 'Soles', 'Laces'] },
   },
+  spaceman: {
+    Head: { gear: ['Helmet', 'Visor', 'Bill', 'Ear flap'], colors: ['Helmet', 'Panels', 'Crest', 'Metal', 'Glow'] },
+    Suit: { gear: ['Pinstripes', 'Script', 'Pack', 'Chest box'], colors: ['Suit', 'Pinstripes', 'Panels', 'Joints', 'Numbers', 'Trim', 'Pack'] },
+    'Gloves and boots': { gear: [], colors: ['Gloves', 'Palms', 'Boots', 'Soles'] },
+  },
   'football referee': {
     Head: { gear: ['Cap'], colors: ['Cap'] },
     Top: { gear: ['Sleeves', 'Whistle'], colors: ['Shirt', 'Stripes', 'Numbers', 'Undershirt', 'Whistle'] },
@@ -39,7 +44,7 @@ const PAGES = {
   },
 };
 /** What of a team's colors its button shows. */
-const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'hockey goalie': ['Jersey', 'Trim', 'Leg pads'], 'figure skater': ['Costume', 'Skirt', 'Trim'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
+const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'hockey goalie': ['Jersey', 'Trim', 'Leg pads'], 'figure skater': ['Costume', 'Skirt', 'Trim'], spaceman: ['Suit', 'Panels', 'Glow'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
 const BODY = ['Height', 'Muscle', 'Mass', 'V taper', 'Waist', 'Hips'];
 const FACE = ['Face shape', 'Jaw', 'Chin', 'Cheekbones', 'Chin dimple', 'Brow slope', 'Brow height', 'Eye size', 'Eye spacing', 'Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile'];
 const IRIS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green' };
