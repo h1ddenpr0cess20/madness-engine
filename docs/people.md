@@ -400,6 +400,10 @@ as the gray a pencil gives it by its lightness:
   eye: an arm before his body, a fold of the gi.
 - Six times a second the whole drawing is redrawn a little differently, so it boils as a hand-drawn film does.
 - The light comes from the drawer's side, high on the left, however he is turned, as a drawing's does.
+- The paper is the screen's, as in a film drawn frame by frame. In a game whose view goes about, that reads as a film of grain
+  stuck to the glass: `createShonen(GFX, { drawing: 'pencil', anchored: true })` lays the grain and the hatching on him instead,
+  and `createSketch(GFX, { anchored: true })` on a whole scene. A shader of the game's own can do the same with `PAGE_GLSL`
+  (`PAGE_WGSL`) from `madness-engine/sketch`.
 - What he holds is sketched with him, in its own colors, and gets its own materials back when he puts it down or
   returns to cel.
 
