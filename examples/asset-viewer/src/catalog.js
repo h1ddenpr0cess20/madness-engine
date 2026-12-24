@@ -1276,6 +1276,16 @@ function refereeItem(sport, figure) {
   });
 }
 
+/** The spaceman, a ballplayer in a pressure suit, on either figure. */
+function spacemanItem(figure) {
+  const female = figure === 'female';
+  return figureItem({ id: `people/spaceman${female ? '-female' : ''}`, group: 'people', name: `Spaceman${female ? ', female' : ''}`, source: 'people/spaceman' }, async () => {
+    const { createSpaceman, SPACEMAN_POSITIONS, SPACEMAN_TEAMS } = await import('../../../src/people/spaceman.js');
+    const hero = await createSpaceman(GFX, { figure });
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: SPACEMAN_TEAMS, positions: SPACEMAN_POSITIONS, sport: 'spaceman' }) };
+  });
+}
+
 /** The figure skater, on either figure, and somebody to use it all on. */
 function figureSkaterItem(figure) {
   const male = figure === 'male';
@@ -2009,6 +2019,24 @@ function batItem() {
   };
 }
 
+/** The metal bat, in any of its alloys. */
+function metalBatItem() {
+  return {
+    id: 'weapons/metal-bat',
+    category: 'Weapons',
+    group: weaponShelf({ hands: HANDS.TWO }),
+    name: 'Metal Bat',
+    source: 'weapons/metal-bat',
+    kind: 'object',
+    options: { alloy: ['maraging', 'titanium', 'inconel', 'tungsten', 'reactor'] },
+    async build({ alloy = 'maraging' } = {}) {
+      const [{ createMetalBat }, metals] = await Promise.all([import('../../../src/weapons/metal-bat.js'), import('../../../src/props/metalglobe.js')]);
+      const made = createMetalBat(GFX, { alloy });
+      return { object: made.group, environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null), info: { Source: 'weapons/metal-bat#createMetalBat', Set: 'Baseball', ...made.info, ...countOf(made.group) } };
+    },
+  };
+}
+
 /** The katana: the metals of its blade, fittings and tsuba and the line of its temper from the option menus, the cord and the ray skin from the color pickers. */
 function katanaItem() {
   return {
@@ -2111,10 +2139,10 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...HEROES.map(heroItem), ...MOVING.map(movingItem));
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
-  items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), katanaItem());
+  items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), costumedHeroItem('male'), costumedHeroItem('female'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
-  items.push(figureSkaterItem('female'), figureSkaterItem('male'));
+  items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...boatItems(), ...fishingItems());
   items.push(...buildingItems());
