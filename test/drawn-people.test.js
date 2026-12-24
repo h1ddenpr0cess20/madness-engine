@@ -120,13 +120,22 @@ for (const [who, { make, look, tall, marks }] of Object.entries(PEOPLE)) describ
     }
   });
 
-  test('his mouth opens as he yells, his brows go up and down, and he blinks', () => {
+  test('his mouth opens as he yells, and his brows go up and down', () => {
     const man = make(GFX), low = () => Math.min(...part(man, 'mouth').position.array.filter((_, i) => i % 3 === 1));
     man.pose({ clip: 'idle', time: 0.5 });
     const shut = low(), brow = man.skeleton.names.find((n) => n === (who === 'Paint Guy' ? 'eyeL' : 'browL')), rest = man.skeleton.bone(brow).rot[2];
     man.pose({ clip: 'yell', time: 0.5 });
     assert.ok(low() < shut - 0.004, `${low()} under ${shut}`);
     assert.ok(man.skeleton.bone(brow).rot[2] > rest + 0.05);
+  });
+
+  test('he has no eyes to blink, so his brows are still while he idles and when he is down', () => {
+    const man = make(GFX), brows = man.skeleton.names.filter((n) => /^(eye|brow)[LR]$/.test(n)), at = () => brows.map((n) => { const { rot, move, scale } = man.skeleton.bone(n); return [...rot, ...move, ...scale]; });
+    man.pose({ clip: 'idle', time: 0 });
+    const still = at();
+    for (let time = 0; time < 4; time += 0.05) { man.pose({ clip: 'idle', time }); assert.deepEqual(at(), still, `at ${time.toFixed(2)}`); }
+    man.pose({ clip: 'ko', t: 1 });
+    assert.deepEqual(at(), still);
   });
 
   test('a crossfade starts at the one pose and ends at the other, and from a frozen one it never snaps', () => {
