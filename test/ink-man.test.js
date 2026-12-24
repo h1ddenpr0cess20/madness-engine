@@ -5,6 +5,8 @@ import * as GFX from '../src/gfx/index.js';
 import { BLADE_MOVES, BOWS, CLIPS, DANCES, MOVES, STANCES, createInkMan } from '../src/people/index.js';
 import { bones } from '../src/people/human/skeleton.js';
 import { armDepth, measure } from '../src/people/human/clearance.js';
+import { createBook } from '../src/props/book.js';
+import { createClaudecaster } from '../src/instruments/index.js';
 import { createBananaBroadsword, createMadnessGiantSword } from '../src/weapons/index.js';
 
 const part = (man, name) => man.parts.find((p) => p.name === name);
@@ -155,4 +157,46 @@ test('his colors and line can be changed, and unknown ones are refused', () => {
   assert.throws(() => man.setLook({ gi: '#fff' }), /no color gi/);
   man.setInk(0);
   assert.ok(man.parts.every((p) => !p.line || !p.line.mesh.visible));
+});
+
+test('he carries what has no grip: a ball on his palm, a coin he flips, a book in both hands or shut in one', () => {
+  const man = createInkMan(GFX), ball = (r) => new GFX.Mesh(new GFX.SphereGeometry(r, 16, 12), new GFX.MeshStandardMaterial());
+  const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const middle = (o) => o.matrix.elements.slice(12, 15), tip = (f, S) => { const k = man.skeleton; return man.point(`${f}3${S}`, k.pivots[k.index.get(`${f}3${S}`)]); };
+  const globe = ball(0.045);
+  man.hold(globe, { hand: 'L' });
+  for (const s of [{ clip: 'idle' }, { clip: 'walk', time: 0.3 }, { clip: 'sit', t: 1 }]) {
+    man.pose(s);
+    const at = middle(globe), under = man.point('middle1L', man.skeleton.pivots[man.skeleton.index.get('middle1L')]);
+    assert.ok(at[1] > under[1] && apart(at, under) < 0.1, `${s.clip}: on his palm, ${apart(at, under)} from it`);
+  }
+  const coin = new GFX.Mesh(new GFX.CylinderGeometry(0.0125, 0.0125, 0.002, 24).rotateX(Math.PI / 2), new GFX.MeshStandardMaterial());
+  man.hold(coin, { how: 'pinch' });
+  assert.equal(man.held('L'), globe, 'one in each hand');
+  man.pose({ clip: 'idle' });
+  assert.ok(apart(middle(coin), tip('index', 'R')) < 0.04 && apart(middle(coin), tip('thumb', 'R')) < 0.05, 'between finger and thumb');
+  man.pose({ clip: 'flip', t: 0.44 });
+  assert.ok(middle(coin)[1] - tip('index', 'R')[1] > 0.35, 'in the air');
+  const book = createBook(GFX, { size: 0.45, pageCount: 20 });
+  man.hold(book);
+  assert.equal(man.held('L'), null, 'a book takes both hands');
+  man.pose({ clip: 'read', t: 1, time: 1 });
+  for (const S of ['L', 'R']) assert.ok(apart(tip('middle', S), middle(book.group)) < 0.24, `his ${S} hand under it`);
+  man.hold(book, { open: false, hand: 'L' });
+  man.pose({ clip: 'walk', time: 0.2 });
+  assert.equal(man.held('R'), null);
+  assert.ok(apart(tip('middle', 'L'), middle(book.group)) < 0.2, 'shut, in the one');
+  assert.throws(() => man.hold(globe, { how: 'teeth' }), /choose grip, palm/);
+});
+
+test('what he has is drawn in pen while he has it, and is itself again after', () => {
+  const man = createInkMan(GFX), guitar = createClaudecaster(GFX), meshes = [];
+  guitar.group.traverse((o) => { if (o.isMesh) meshes.push([o, o.material]); });
+  man.putOn(guitar);
+  assert.ok(meshes.some(([o, was]) => o.material !== was && o.children.some((c) => c.material?.name === 'pen line')));
+  man.setInk(0);
+  assert.ok(meshes.every(([o]) => o.children.every((c) => c.material?.name !== 'pen line' || !c.visible)));
+  man.remove(guitar);
+  assert.equal(man.instrument, null);
+  assert.ok(meshes.every(([o, was]) => o.material === was && o.children.every((c) => c.material?.name !== 'pen line')));
 });
