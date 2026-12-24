@@ -19,12 +19,14 @@ import { Skeleton, skinDual } from '../models/rig.js';
 import { singing, speech, yelling } from './human.js';
 import { armDepth, clearArms, measure } from './human/clearance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
+import { createKeeper, pointsOf } from './human/keep.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { CARRIES, carriedAs, createCarrier } from './carrier.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from './ink/data.js';
 import { penMaterials } from './ink/held.js';
 import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 import { decodePart } from './shonen.js';
+import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { createDresser } from './shonen/held.js';
@@ -102,26 +104,31 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     return p;
   });
   const body = measure(SURFACES.map((n) => parts.find((p) => p.name === n).data), skeleton.names, skeleton.pivots, 1, { fingers: true, shins: true });
+  // (And with his shoulders to the root of his neck, for what is in his hands: his own arms are where they belong there.)
+  const whole = measure(SURFACES.map((n) => parts.find((p) => p.name === n).data), skeleton.names, skeleton.pivots, 1, { fingers: true, shins: true, toNeck: true });
 
   let style = { stance: 'boxing' }, last = {}, ink = outline;
   const size = skeleton.names.length * 9, fromPose = new Float32Array(size), frozen = { pose: new Float32Array(size), state: null };
-  const keep = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
+  const store = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
   const carrier = createCarrier(GFX, { skeleton, parent: group }), pen = penMaterials(GFX), dresser = createDresser(GFX);
   const music = createMusic(GFX, {
     skeleton, root: group, parent: group,
     surfaces: () => parts.filter((p) => p.line && p.mesh.visible).map(({ data, position }) => ({ ...data, posed: position.array, version: 0 })),
   });
-  // What each hand holds by a grip: { thing, object, y (where up its grip the fist is), second (where another hand takes it), hands, fist, radius, scale, slant }, or what it carries (carrier.js's `take`). Both have a `how`.
+  // What each hand holds by a grip: { thing, object, y (where up its grip the fist is), second (where another hand takes it), hands, fist, radius, scale, slant }, or a shield on that forearm (`how` 'strap'), or what it carries (carrier.js's `take`). All have a `how`.
   const held = { L: null, R: null };
   /** What hand `S` holds by its grip, or null. */
   const gripped = (S) => (held[S]?.how === 'grip' ? held[S] : null);
   /** Whether hand `S` has something carried in it (an open book is in both). */
-  const carries = (S) => held.R?.how === 'book' || Boolean(held[S] && held[S].how !== 'grip');
+  const carries = (S) => held.R?.how === 'book' || Boolean(held[S] && !placed(S));
+  /** What hand `S` holds by its grip, or has on that forearm: what goes just where the hand has it. */
+  const placed = (S) => (held[S]?.how === 'grip' || held[S]?.how === 'strap' ? held[S] : null);
   const handOf = { L: skeleton.index.get('handL'), R: skeleton.index.get('handR') };
   const styleOf = (s) => ({ ...style, ...(s.attack ? { attack: s.attack } : {}), ...(s.stance ? { stance: s.stance } : {}) });
   const cameFrom = (s) => (s.from === 'frozen' ? frozen.state : typeof s.from === 'object' ? s.from : null);
   const mixOf = (s) => (cameFrom(s) ? Math.min(1, Math.max(0, s.mix ?? 1)) : 1);
-  const heldMatrix = (S) => compose(boneMatrix(skeleton, handOf[S]), heldRest(held[S].fist, S, held[S].y, held[S].scale, held[S].slant));
+  const keep = createKeeper(skeleton, whole);
+  const heldMatrix = (S) => { const h = held[S], M = compose(boneMatrix(skeleton, handOf[S]), heldRest(h.fist, S, h.y, h.scale, h.slant)); return h.turned ? compose(M, h.turned) : M; };
 
   /** The clip `state` names, posed, his face too; `mix` of the way on from what it crossfades from. */
   function move(state) {
@@ -136,7 +143,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     };
     const from = cameFrom(state), mix = mixOf(state);
     if (mix < 1 && state.from === 'frozen') fromPose.set(frozen.pose);
-    else if (mix < 1) { play(from); keep(fromPose); }
+    else if (mix < 1) { play(from); store(fromPose); }
     play(state);
     if (mix >= 1) return;
     skeleton.pose.forEach((p, b) => {
@@ -183,17 +190,19 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       rot[0] -= held[S].slant;
     }
     skeleton.compute();
+    keep.next();
     const holder = gripped('R') && !held.L ? 'R' : gripped('L') && !held.R ? 'L' : null, mix = mixOf(state);
     const grip = holder ? twoHanded(state, holder) * mix + (mix < 1 ? twoHanded(cameFrom(state), holder) * (1 - mix) : 0) : 0;
     if (grip > 0) {
       const h = held[holder], O = holder === 'R' ? 'L' : 'R', W = heldMatrix(holder);
       centerOn(skeleton, holder, applyMatrix(W, [0, (h.y + h.second) / 2, 0]), state.clip === 'stance' ? unitOf([W[1], W[5], W[9]]) : null, grip);
+      keep.both(holder, { points: h.points, at: [0, h.second, 0], middle: [0, (h.y + h.second) / 2, 0], room: 0.045, matrix: () => heldMatrix(holder), amount: grip });
       reachHand(skeleton, O, compose(heldMatrix(holder), invert(heldRest(h.fist, O, h.second, h.scale))), grip);
     }
     const fighting = state.clip === 'stance' || state.clip === 'attack';
     const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling;
     for (const S of ['L', 'R']) {
-      const h = gripped(S), other = gripped(S === 'R' ? 'L' : 'R');
+      const h = placed(S), other = gripped(S === 'R' ? 'L' : 'R');
       const shape = h ? wrapShape(FINGERS, h.fist, h.slant) : other && grip > 0.5 ? wrapShape(FINGERS, other.fist)
         : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, FINGERS, shape, S);
@@ -201,12 +210,18 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     skeleton.compute();
     // (Not arms on a grip held in both hands, nor laid on his thighs or the floor: they are where they should be.)
     if (!(grip > 0) && !kneeling) clear(['L', 'R']);
+    for (const S of ['L', 'R']) if (held[S]?.how === 'strap') guardArm(skeleton, FINGERS, S, shieldUp(state, cameFrom(state), mix));
+    if (grip > 0) {
+      const O = holder === 'R' ? 'L' : 'R';
+      if (grip < 0.98 && keep.handDepth(O) > 0) { keep.hand(O); skeleton.compute(); }
+      for (const S of ['L', 'R']) keep.elbow(S);
+    } else keep.clear(kneeling ? [] : ['L', 'R'].filter((S) => !carries(S) && held[S]?.how !== 'strap'), Object.fromEntries(['L', 'R'].filter((S) => placed(S)).map((S) => [S, { points: held[S].points, strapped: held[S].how === 'strap', matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
     carrier.pose(state, held);
     // What he plays, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, { L: held.L ?? (carries('L') ? held.R : null), R: held.R });
     carrier.place(state, held);
     for (const S of ['L', 'R']) {
-      const h = gripped(S);
+      const h = placed(S);
       if (!h) continue;
       const M = heldMatrix(S);
       h.object.matrix.set(...M, 0, 0, 0, 1);
@@ -241,7 +256,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     /** Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`): a move that cuts in on another never snaps. */
     freeze() {
       music.freeze();
-      keep(frozen.pose);
+      store(frozen.pose);
       frozen.state = last.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : { ...last, from: undefined };
     },
     /** Where point `p` of bone `bone` (at rest) is as he is posed, in his group's space. */
@@ -269,14 +284,22 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     /**
      * Takes a weapon (anything with `gripBounds`, as weapons/ builds them) in his fist, 'R' or 'L'; one made for two hands takes the
      * other hand in the moves that call for it. Anything else he carries, `how` the human does: on his `palm`, in a `pinch` (a coin, which
-     * the `flip` clip flips), a `book` open in both hands or (`open: false`) shut in one, or a `bowl`ing ball.
+     * the `flip` clip flips), a `book` open in both hands or (`open: false`) shut in one, or a `bowl`ing ball. A shield goes on that forearm, by its straps (`strap`).
      */
-    hold(thing, { hand = 'R', how = carriedAs(thing), open = true } = {}) {
+    hold(thing, { hand = 'R', how = !thing.holdAs && hasStraps(thing) ? 'strap' : carriedAs(thing), open = true } = {}) {
       const S = sideOf(hand), O = S === 'R' ? 'L' : 'R', object = thing.group ?? thing, bounds = thing.gripBounds;
-      if (how !== 'grip' && !CARRIES.includes(how)) throw new Error(`ink man: hold how ${how}? choose grip, ${CARRIES.join(', ')}`);
+      if (how !== 'grip' && how !== 'strap' && !CARRIES.includes(how)) throw new Error(`ink man: hold how ${how}? choose grip, ${CARRIES.join(', ')} or strap`);
       if (!object.isObject3D || (how === 'grip' && !bounds)) throw new Error('ink man: hold takes a weapon (something with gripBounds), or an object to carry');
       letGo(S);
       if (held.R?.how === 'book') letGo('R');
+      if (how === 'strap') {
+        if (!hasStraps(thing)) throw new Error('ink man: to be worn on the forearm a thing needs a strap with loops');
+        object.matrixAutoUpdate = false;
+        group.add(object);
+        held[S] = { thing, object, how, y: 0, second: 0, hands: 'one-handed', fist: fistRound(FINGERS, skeleton.pivots[handOf.L], STRAP), scale: object.scale.toArray(), slant: 0, turned: strapPlace(thing, S), points: shieldPoints(GFX, object) };
+        pose(last);
+        return api;
+      }
       if (how !== 'grip') {
         if (how === 'book' && open) letGo(O);
         const side = how === 'book' && open ? 'R' : S;
@@ -290,7 +313,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       const fist = fistRound(FINGERS, skeleton.pivots[handOf.L], gripRadius(GFX, object, bounds));
       object.matrixAutoUpdate = false;
       group.add(object);
-      held[S] = { thing, object, how, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: object.scale.toArray(), slant: 0 };
+      held[S] = { thing, object, how, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: object.scale.toArray(), slant: 0, points: pointsOf(GFX, object, { skip: (p) => Math.hypot(p[0], p[1] - y, p[2]) < 0.08 }) };
       pose(last);
       return api;
     },

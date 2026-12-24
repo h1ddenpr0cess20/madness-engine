@@ -23,6 +23,8 @@ import {
 } from './shonen/customize.js';
 import { SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, bendBy, bendOf, eyeScale, headFrame, keepsMarks, noseLines, slidersOf } from './shonen/face.js';
 import * as HERO from './shonen/data.js';
+import { createKeeper, pointsOf } from './human/keep.js';
+import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { HAIR_BOX, SHONEN_HAIRSTYLES, growCut } from './shonen/hairstyles.js';
@@ -693,6 +695,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   // it), hands, fist (fistRound's), scale, slant }.
   const held = { L: null, R: null };
   const handOf = { L: skeleton.index.get('handL'), R: skeleton.index.get('handR') };
+  /** Whether hand `S` has something to fight with in it (a shield leaves him as he fights without one). */
+  const wields = (S) => Boolean(held[S] && !held[S].strapped);
+  let keeper = null;
   const wrist = () => skeleton.pivots[handOf.L];
   const styleOf = (s) => ({ ...style, ...(s.attack ? { attack: s.attack } : {}), ...(s.stance ? { stance: s.stance } : {}) });
 
@@ -700,7 +705,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   function move(state) {
     const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
     // Only a weapon in his hand puts him in a fighting stance with it; one made for two hands is swung with both.
-    const armed = held.R && held.L ? 'both' : held.R ? 'R' : held.L ? 'L' : null;
+    const armed = wields('R') && wields('L') ? 'both' : wields('R') ? 'R' : wields('L') ? 'L' : null;
     const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
     const { lap, thigh } = laid ??= lapOf(wornParts(), skeleton);
     const styled = (s) => ({ ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, lap, thigh });
@@ -729,7 +734,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
    */
   function twoHanded(state, side) {
     const other = side === 'R' ? 'L' : 'R';
-    if (!held[side] || held[other]) return 0;
+    if (!wields(side) || held[other]) return 0;
     const o = styleOf(state);
     if ((state.clip === 'stance' || state.clip === 'attack') && stanceTakesBoth(state, o)) return 1;
     if (state.clip !== 'attack') return 0;
@@ -740,7 +745,12 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   }
 
   /** Where the thing in hand `S` is (3×4, its own frame to his), the hand as it is posed now. */
-  const heldMatrix = (S) => held[S].place ?? compose(boneMatrix(skeleton, handOf[S]), heldRest(held[S].fist, S, held[S].y, held[S].scale, held[S].slant));
+  const heldMatrix = (S) => {
+    const h = held[S];
+    if (h.place) return h.place;
+    const M = compose(boneMatrix(skeleton, handOf[S]), heldRest(h.fist, S, h.y, h.scale, h.slant));
+    return h.turned ? compose(M, h.turned) : M;
+  };
 
   /**
    * Hand `S` closed round a grip at `at` (in his group's space) running `along`, its knuckles leading `out`; `radius` thick,
@@ -785,16 +795,19 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does (as the human's).
     for (const S of ['L', 'R']) {
       const h = held[S];
-      if (!h) continue;
+      if (!h || h.strapped) continue;
       const rot = skeleton.bone(`hand${S}`).rot;
       h.slant = Math.min(WRIST.diagonal, Math.max(0, rot[0] - WRIST.ulnar * 0.5));
       rot[0] -= h.slant;
     }
     // The other hand on the grip of a weapon made for two (part way, crossfading in or out of a move that takes it).
-    const holder = held.R && !held.L ? 'R' : held.L && !held.R ? 'L' : null;
+    const holder = wields('R') && !held.L ? 'R' : wields('L') && !held.R ? 'L' : null;
     const mix = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
     const grip = !holder ? 0 : twoHanded(state, holder) * mix + (mix < 1 && cameFrom(state) ? twoHanded(cameFrom(state), holder) * (1 - mix) : 0);
     skeleton.compute();
+    measureHim();
+    if (keeper?.body !== clearance) keeper = createKeeper(skeleton, clearance);
+    keeper.next();
     if (grip > 0) {
       const h = held[holder], O = holder === 'R' ? 'L' : 'R';
       // The holding hand brought in front of him first, the grip's middle (between the fists) over his breastbone.
@@ -802,6 +815,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       const W = heldMatrix(holder), mid = applyMatrix(W, [0, (h.y + h.second) / 2, 0]);
       const heading = state.clip === 'stance' ? unitOf([W[1], W[5], W[9]]) : null;
       centerOn(skeleton, holder, mid, heading, grip);
+      // (Clear of him, and in the other's reach.)
+      keeper.both(holder, { points: h.points, at: [0, h.second, 0], middle: [0, (h.y + h.second) / 2, 0], room: 0.045, matrix: () => heldMatrix(holder), amount: grip });
       // The second hand's matrix that puts its fist round the grip at `second`: the weapon where the first has it.
       const target = compose(heldMatrix(holder), invert(heldRest(h.fist, O, h.second, h.scale)));
       reachHand(skeleton, O, target, grip);
@@ -847,6 +862,13 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       });
       if (back) skeleton.compute();
     }
+    // A shield on his forearm is held up or at his side; that, his hands and whatever is in them are kept out of him.
+    for (const S of ['L', 'R']) if (held[S]?.strapped && !closed[S]) guardArm(skeleton, joints, S, shieldUp(state, cameFrom(state), mix));
+    if (grip > 0) {
+      const O = holder === 'R' ? 'L' : 'R';
+      if (grip < 0.98 && keeper.handDepth(O) > 0) { keeper.hand(O); skeleton.compute(); }
+      for (const S of ['L', 'R']) keeper.elbow(S);
+    } else keeper.clear(clearing.filter((S) => !held[S]?.strapped), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S]).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, held);
     for (const S of ['L', 'R']) {
@@ -942,14 +964,22 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   /**
    * Takes weapon `thing` (anything weapons/ builds: its `gripBounds` say where its grip is) in hand `hand` ('R' or
    * 'L'), by its grip just under its guard, his fingers closed round it as thick as it is. One made for two hands
-   * (its `handling`) takes the other hand too, in the moves that call for it: what that hand held is put down.
+   * (its `handling`) takes the other hand too, in the moves that call for it: what that hand held is put down. A shield
+   * (weapons/shield.js) goes on that forearm, by its straps.
    */
   function hold(thing, { hand = 'R' } = {}) {
     const S = hand === 'L' || hand === 'left' ? 'L' : 'R', O = S === 'R' ? 'L' : 'R';
     const object = thing.group ?? thing;
     const bounds = thing.gripBounds;
-    if (!bounds) throw new Error('shonen: hold takes a weapon (something with gripBounds)');
+    if (!bounds && !hasStraps(thing)) throw new Error('shonen: hold takes a weapon (something with gripBounds) or a shield');
     letGo(S);
+    if (!bounds) {
+      object.matrixAutoUpdate = false;
+      group.add(object);
+      held[S] = { thing, object, y: 0, second: 0, hands: 'one-handed', fist: fistRound(joints, wrist(), STRAP), radius: STRAP, scale: object.scale.toArray(), slant: 0, strapped: true, turned: strapPlace(thing, S), points: shieldPoints(GFX, object) };
+      pose(last);
+      return api;
+    }
     const hands = thing.handling?.hands ?? 'one-handed';
     if (held[O] && (hands === 'two-handed' || held[O].hands === 'two-handed')) letGo(O);
     const y = Math.max((bounds.bottom + bounds.top) / 2, bounds.top - 0.05);
@@ -957,7 +987,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const radius = gripRadius(GFX, object, bounds), fist = fistRound(joints, wrist(), radius);
     object.matrixAutoUpdate = false;
     group.add(object);
-    held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, radius, scale: [object.scale.x, object.scale.y, object.scale.z], slant: 0 };
+    held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, radius, scale: [object.scale.x, object.scale.y, object.scale.z], slant: 0, points: pointsOf(GFX, object, { skip: (p) => Math.hypot(p[0], p[1] - y, p[2]) < 0.08 }) };
     pose(last);
     return api;
   }

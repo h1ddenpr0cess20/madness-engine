@@ -22,6 +22,7 @@ by casting rays onto that body.
 - [The robot](#the-robot)
 - [The shonen fighter](#the-shonen-fighter)
 - [The ink man](#the-ink-man)
+- [Paint Guy and the Accountant](#paint-guy-and-the-accountant)
 - [Zenith heroes](#zenith-heroes)
 - [Football player](#football-player)
 - [Hockey player](#hockey-player)
@@ -513,7 +514,7 @@ man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossf
 - `setStyle({ stance, attack, dance, bow, hands })`, `freeze()`, `point(bone, p)`, `release(hand)` and `held(hand)` work as the
   shonen fighter's do.
 - `hold(thing, { hand, how, open })` takes all the human's does: a weapon by its grip, a ball on his `palm`, a coin in a `pinch` (the
-  `flip` clip flips it), a `bowl`ing ball, a `book` open in both hands or (`open: false`) shut in one (`people/carrier.js`).
+  `flip` clip flips it), a `bowl`ing ball, a `book` open in both hands or (`open: false`) shut in one (`people/carrier.js`). A shield goes on that forearm (`strap`).
 - `putOn(guitar)`, `remove(guitar)`, `sitAt(kit)`, `getUp()`, `singAt(mic)` and `leaveMic()` are everybody's: see
   [instruments](instruments.md#worn-and-played).
 - What he has is drawn as he is while he has it: paper, solid ink or hatching by how light it is, with a line round each part
@@ -525,6 +526,34 @@ man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossf
 `scripts/ink-portrait` builds him in Blender from the drawing, his face's lines traced off it. `python build.py out.blend` makes
 the Grease Pencil version; `python export.py` stands him square, weights him to the bones and regenerates `src/people/ink/data.js`.
 Both need Python with `bpy`, `numpy`, `scipy` and `scikit-image`.
+
+## Paint Guy and the Accountant
+
+Two more men out of pictures, stood up in three dimensions. Paint Guy is a watercolor: a bald head in blotched orange washes, a big
+black beard, a grin, a blue t-shirt. His head has the painting's own paint laid round it, and the rest of him is painted in the
+shaders, the blotches staying on him as he moves. The Accountant is a pen drawing, traced line for line: a cap with a bent bill, round
+wire glasses, stubble, a sweatshirt. The pictures show only their heads; the bodies are made to match. Both have the human's bones
+by name, so they play every clip, stance, move, dance and bow he does.
+
+```js
+import { createAccountant, createPaintGuy } from 'madness-engine/people';
+
+const man = createPaintGuy(GFX);          // or createAccountant(GFX)
+scene.add(man.group);
+man.hold(sword);
+man.pose({ clip: 'attack', attack: 'slash', t });
+```
+
+- They hold, carry, wear, play and sing into all the ink man does, by the same calls, and it is drawn as they are: painted, or in pen.
+- `setLook({ ... })` changes their colors (`PAINT_LOOK`, `ACCOUNTANT_LOOK`), and `setInk(v)` scales the line round them (0 hides it).
+  `setPixelRatio(renderer.getPixelRatio())` keeps the paper's grain the same size on every screen.
+- Lights do not shade them: Paint Guy's light is the painter's, high on the left. Both cast shadows.
+- `?you=paint` and `?you=accountant` play them in Human World (`examples/human-world`).
+
+`scripts/drawn-people` builds them in Python with `bpy`, `numpy`, `scipy` and `scikit-image`. `python export.py paint_guy` (or
+`accountant`) regenerates `src/people/{paint,accountant}/data.js`. For a Blender file to animate, his strokes and outline live Grease
+Pencil on the engine's skeleton and an action for every move, run `node moves.mjs paint work/paint.json` and then
+`python blend.py paint_guy work/paint.json work/paint_guy.blend`.
 
 ## Zenith heroes
 
@@ -1506,6 +1535,8 @@ A hand holding something takes the grip shape.
   about 35° of fold between its forearm and its hand the reach is eased (the
   arm kept clear of him first), so the left wrist does not fold back on itself
   whatever the clip asks of the right.
+- `'strap'`: a shield ([Shield](weapons.md#shield)), or anything whose `strap` has `loops`, worn on that forearm. It is carried at his
+  side and brought up before him in a stance or an attack, whatever the clip does with that arm (`people/shield.js`).
 - `'palm'`: a ball (a hero, say) on the upturned palm, out in front, the
   fingers cupped under it.
 - `'pinch'`: a coin between the thumb and forefinger, held up to be looked
@@ -1719,6 +1750,10 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/figure/plays.js`, `pose.js`, `gear.js` | Her tricks and attacks, as data; how a pose is put on her; her costume and skates. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
+| `people/paint.js`, `people/accountant.js` | `createPaintGuy`, `createAccountant`: their colors and how their faces move. |
+| `people/drawn.js`, `people/drawn/` | What those two share: posing, holding and carrying; the watercolor, the pen, and their lines. |
+| `people/shield.js` | A shield on the forearm, for every figure: where it goes, at his side and up before him. |
+| `people/human/keep.js` | Keeping what is held, and the arms that hold it, out of him, with the least turn from where the move has them. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
 | `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |
 | `people/shonen/customize.js` | What can be changed of a figure: colors, proportions, builds, outfits, pieces, and refitting the mesh to them. |

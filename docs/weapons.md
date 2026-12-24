@@ -644,8 +644,9 @@ player.hold(createSpear(GFX, { head: 'scrap' }));
 
 ## Shield
 
-`createShield(GFX, options)` builds a shield facing +z with its top toward +y. The forearm lies behind it, along x, at `strap`. It is not held as a
-weapon is: a game hangs its `group` on the forearm.
+`createShield(GFX, options)` builds a shield facing +z with its top toward +y. The forearm lies behind it, along x, at `strap`:
+`man.hold(shield, { hand: 'L' })` puts it on that arm of the human, a shonen figure, the ink man, Paint Guy or the Accountant, through one
+strap and the fist closed on the other. `strap.loops` is where the fist goes, for his right hand and his left.
 
 | Option | Choices |
 |---|---|

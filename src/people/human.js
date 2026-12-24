@@ -15,6 +15,9 @@ import { BLADE_MOVES, fightHands, MOVES, stanceTakesBoth } from './human/martial
 import { BUILDS, checkFeatures, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES } from './human/features.js';
 import { BEARDS, BROWS, buildBeard, buildBrows, buildHair, hairTexture, HAIRSTYLES } from './human/hair.js';
 import { armDepth, bladeDepth, clearArms, measure } from './human/clearance.js';
+import { createKeeper } from './human/keep.js';
+import { compose } from './shonen/grip.js';
+import { guardArm, hasStraps, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, handFrame, norm as normV, reach, sub as subV, turn as turnBy } from './human/carry.js';
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
@@ -1103,7 +1106,7 @@ export function createHuman(GFX, options = {}) {
   const held = { L: null, R: null };
   let last = null;
   // What his arms must keep out of (clearance.js), measured when first needed after he is shaped or dressed.
-  let clearance = null;
+  let clearance = null, keeper = null;
   /** How many times he has been posed, and where the last search for the second hand's grip ended (see bothHands). */
   let poses = 0;
   const gripWarm = { at: -2, side: null, rots: null, target: null, swing: [0, 0] };
@@ -1128,7 +1131,7 @@ export function createHuman(GFX, options = {}) {
   function placeHeld() {
     for (const S of ['L', 'R']) {
       const h = held[S];
-      if (!h || h.how !== 'grip') continue;
+      if (!h || (h.how !== 'grip' && h.how !== 'strap')) continue;
       const o = skeleton.index.get(`hand${S}`) * 12, B = skeleton.matrices;
       M4.set(B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], B[o + 10], B[o + 11], 0, 0, 0, 1);
       h.object.matrix.multiplyMatrices(M4, restOf(h, S));
@@ -1445,8 +1448,8 @@ export function createHuman(GFX, options = {}) {
   });
 
   /** The pose as it was shown when `freeze` was last called (and how far the second hand was on the grip then). */
-  const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0 };
-  let lastGrip = 0;
+  const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0, up: 0 };
+  let lastGrip = 0, lastUp = 0;
   /**
    * Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`): from what was
    * on the screen, however it came to be there (half way through another crossfade, the second hand on a grip, an
@@ -1455,6 +1458,7 @@ export function createHuman(GFX, options = {}) {
   function freeze() {
     skeleton.pose.forEach((p, b) => { frozen.pose.set(p.rot, b * 9); frozen.pose.set(p.move, b * 9 + 3); frozen.pose.set(p.scale, b * 9 + 6); });
     frozen.grip = lastGrip;
+    frozen.up = lastUp;
     music.freeze();
   }
 
@@ -1843,7 +1847,7 @@ export function createHuman(GFX, options = {}) {
       const want = hands[S].shape;
       const how = held.R?.how === 'book' ? 'book' : held[S]?.how;
       const shape = how === 'tome' ? { ...HAND_POSES.tome, out: held[S].out }
-        : how && how !== 'grip' ? HAND_POSES[{ palm: 'cup', pinch: 'pinch', book: 'book', tome: 'tome', bowl: 'bowl' }[how]]
+        : how && how !== 'grip' && how !== 'strap' ? HAND_POSES[{ palm: 'cup', pinch: 'pinch', book: 'book', tome: 'tome', bowl: 'bowl' }[how]]
         // A grip: the fingers closed round it, as thick as it is (the second hand on the holder's grip, unslanted).
         : held[S] ? gripShape(sex, held[S].radius ?? GRIP_RADIUS, held[S].slant ?? 0)
         : S === (holder === 'R' ? 'L' : 'R') && grip > 0.5 ? gripShape(sex, held[holder].radius ?? GRIP_RADIUS, 0)
@@ -1891,6 +1895,18 @@ export function createHuman(GFX, options = {}) {
     }
     // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
     for (const S of ['L', 'R']) if (held[S]?.how === 'grip' && !(grip && S === holder)) clearBlade(S);
+    // A shield on his forearm, held up or at his side, and kept out of him.
+    lastUp = shieldUp(state) * mix + (mix < 1 ? (state.from === 'frozen' ? frozen.up : shieldUp(state.from)) * (1 - mix) : 0);
+    if (keeper && keeper.body !== clearance) keeper = null;
+    keeper?.next();
+    for (const S of ['L', 'R']) {
+      if (held[S]?.how !== 'strap') continue;
+      keeper ??= createKeeper(skeleton, clearance);
+      guardArm(skeleton, figure.fingers, S, lastUp);
+      const e = restOf(held[S], S).elements, rest = [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]];
+      keeper.held(S, () => keeper.pointsIn(held[S].points, compose(boneAt(skeleton, `hand${S}`), rest), S, true), { strapped: true });
+      skeleton.compute();
+    }
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     if (!options.motionOnly) music.pose({ ...state, dance: state.dance ?? style.dance }, held);
     // Retargeting clients need the solved skeleton and held transforms only.
@@ -1948,11 +1964,13 @@ export function createHuman(GFX, options = {}) {
     const object = thing.group ?? thing;
     // How it is held: by its grip (a weapon), on the palm (a ball), between thumb and forefinger (a coin), or
     // open in both hands (a book). Said, or told by what it is.
-    const kind = how ?? thing.holdAs ?? (typeof thing.turnTo === 'function' ? 'book' : thing.handling || thing.gripBounds ? 'grip' : 'palm');
-    if (!['grip', 'palm', 'pinch', 'book', 'bowl'].includes(kind)) throw new Error(`human: hold how ${kind}? choose grip, palm, pinch, book or bowl`);
+    const kind = how ?? thing.holdAs ?? (typeof thing.turnTo === 'function' ? 'book' : thing.handling || thing.gripBounds ? 'grip' : hasStraps(thing) ? 'strap' : 'palm');
+    if (!['grip', 'strap', 'palm', 'pinch', 'book', 'bowl'].includes(kind)) throw new Error(`human: hold how ${kind}? choose grip, strap, palm, pinch, book or bowl`);
+    if (kind === 'strap' && !hasStraps(thing)) throw new Error('human: to be worn on the forearm a thing needs a strap with loops');
     // A book shut is carried in one hand at his side; open, it is read in both.
     if (kind === 'book' && !open) return carry(thing, object, 'tome', S);
-    if (kind !== 'grip') return carry(thing, object, kind, S);
+    const strapped = kind === 'strap';
+    if (kind !== 'grip' && !strapped) return carry(thing, object, kind, S);
     release(S);
     const bounds = thing.gripBounds;
     const y = grip ?? (bounds ? Math.max((bounds.bottom + bounds.top) / 2, bounds.top - 0.05) : 0);
@@ -1967,13 +1985,19 @@ export function createHuman(GFX, options = {}) {
     const width = new GFX.Vector3().crossVectors(side, along).normalize();
     const rest = new GFX.Matrix4().makeBasis(width, along, side.negate());
     rest.setPosition(center);
-    rest.multiply(new GFX.Matrix4().makeTranslation(0, -y, 0));
+    if (strapped) rest.multiply(new GFX.Matrix4().set(...strapPlace(thing, S), 0, 0, 0, 1));
+    else rest.multiply(new GFX.Matrix4().makeTranslation(0, -y, 0));
     // At its own size (a weapon is made at real size; anything else may have been scaled to be held).
     rest.multiply(new GFX.Matrix4().makeScale(object.scale.x, object.scale.y, object.scale.z));
     // How thick its grip is, for the fingers to close round, and where its blade is (measured before it is put in the hand).
     const radius = gripRadiusOf(GFX, object, bounds), blade = bladeOf(GFX, object, bounds);
     object.matrixAutoUpdate = false;
     group.add(object);
+    if (strapped) {
+      held[S] = { thing, object, rest, hands: 'none', how: 'strap', radius: STRAP, slant: 0, points: shieldPoints(GFX, object) };
+      if (last) pose(last);
+      return api;
+    }
     // Where a second hand takes it, below the first (toward the pommel), as far down the grip as there is.
     // (A tool says where its second hand goes as its `secondGrip`: a number, how far down the grip, or `{ at, axis }`, the point
     // and the way the fist closes about it, in the tool's own frame: a shovel's is the crossbar of its D-handle.)
@@ -2077,7 +2101,7 @@ export function createHuman(GFX, options = {}) {
   const flipping = (state) => (state?.clip === 'flip' ? ['R', 'L'].find((S) => held[S]?.how === 'pinch') ?? null : null);
 
   /** Whether hand `S` is carrying something, not holding it by a grip (a book takes both). */
-  const carrying = (S) => (held[S] && held[S].how !== 'grip') || held.R?.how === 'book';
+  const carrying = (S) => (held[S] && !['grip', 'strap'].includes(held[S].how)) || held.R?.how === 'book';
 
   /** Where a book is held, this frame: { middle, across, face, up }, or null. */
   let bookAt = null;
@@ -2172,7 +2196,7 @@ export function createHuman(GFX, options = {}) {
   function placeCarried() {
     for (const S of ['L', 'R']) {
       const h = held[S];
-      if (!h || h.how === 'grip') continue;
+      if (!h || h.how === 'grip' || h.how === 'strap') continue;
       const m = S === 'L' ? 1 : -1;
       const M = h.object.matrix;
       const scale = new GFX.Matrix4().makeScale(h.scale.x, h.scale.y, h.scale.z);

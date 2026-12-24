@@ -7,7 +7,8 @@ import { createPile, random } from './sheets.js';
 
 /**
  * Shields, in wood or in any of the engine's METALS. A shield faces +z with its top toward +y, and the forearm lies behind it across the
- * origin, along x: `strap` says where, for a game to hang it there. All in meters.
+ * origin, along x: `strap` says where, for a game to hang it there, and where the middle of each strap is that a hand can close on (`loops`).
+ * All in meters.
  *
  *     const first = createShield(GFX, { shape: 'round', material: 'wood', emblem: 'Bolt', paint: '#14284f' });
  *     const later = createShield(GFX, { shape: 'heater', material: 'steel', trim: 'brass', emblem: 'Bolt' });
@@ -47,13 +48,16 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
   };
   const along = (points, step) => { const spots = []; let left = step / 2; for (let i = 1; i < points.length - 1; i++) { const [a, b] = [points[i - 1], points[i]]; let l = Math.hypot(b[0] - a[0], b[1] - a[1]); while (l > left) { const t = left / Math.hypot(b[0] - a[0], b[1] - a[1]); spots.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); left += step; } left -= l; } return spots; };
 
+  const across = (x0, x1, v) => { const a = Math.acos(clamp(-x0 / W, -1, 1)), b = Math.acos(clamp(-x1 / W, -1, 1)); return -W * Math.cos(a + (b - a) * v); };
+
   if (wooden) {
     const count = Math.round(2 * W / 0.095), wide = 2 * W / count;
     for (let i = 0; i < count; i++) {
-      const x0 = -W + i * wide + 0.0012, x1 = x0 + wide - 0.0024, shift = rnd() * 7, tone = 0.62 + 0.3 * rnd() - 0.12 * wear, warm = 0.9 + 0.08 * rnd(), lift = (rnd() - 0.5) * 0.004;
+      const x0 = -W + i * wide, x1 = x0 + wide, shift = rnd() * 7, tone = 0.62 + 0.3 * rnd() - 0.12 * wear, warm = 0.9 + 0.08 * rnd(), lift = (rnd() - 0.5) * 0.004;
       const ragged = shape === 'round' ? 0 : wear * 0.02, up = ragged * (rnd() - 0.5), low = ragged * (rnd() - 0.3), split = rnd() < wear * 0.5 ? x0 + wide * (0.3 + 0.4 * rnd()) : null, chips = Array.from({ length: Math.round(wear * 4 * rnd()) }, () => [x0 + rnd() * wide, span((x0 + x1) / 2)[0] + rnd() * (span((x0 + x1) / 2)[1] - span((x0 + x1) / 2)[0]), 0.008 + 0.014 * rnd()]);
       const uv = ([x, y]) => [y + shift, x + shift], cols = 8, rows = 34;
-      const cut = (u, v) => { const x = x0 + (x1 - x0) * v, [a, b] = span(clamp(x, -W * 0.996, W * 0.996)); return [x, a + low + (b + up - a - low) * u]; };
+      // (Closer together toward the sides, where the outline of a round one turns down.)
+      const cut = (u, v) => { const x = across(x0, x1, v), [a, b] = span(clamp(x, -W * 0.9995, W * 0.9995)); return [x, a + low + (b + up - a - low) * u]; };
       const deep = (x, y) => {
         let d = lift - 0.002 * Math.max(0, 1 - Math.min(x - x0, x1 - x) / 0.004);
         for (const [cx, cy, r] of chips) d -= 0.005 * Math.max(0, 1 - Math.hypot((x - cx) * 1.5, (y - cy) * 0.5) / r);
@@ -62,7 +66,7 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
       };
       const color = ([x, y]) => { const dirt = 1 - 0.35 * wear * Math.max(0, 1 - Math.min(x - x0, x1 - x) / 0.012), gouge = deep(x, y) - lift < -0.0022 ? 0.72 : 1; return [tone * dirt * gouge, tone * dirt * gouge * warm, tone * dirt * gouge * warm * 0.92]; };
       pile.sheet('wood', rows, cols, (u, v) => { const [x, y] = cut(u, 1 - v); return at(x, y, T / 2 + deep(x, y)); }, { uv, tint: color });
-      pile.sheet('wood', 12, 2, (u, v) => { const [x, y] = cut(u, v); return at(x, y, -T / 2); }, { uv, tint: [tone * 0.7, tone * 0.66, tone * 0.6] });
+      pile.sheet('wood', 12, cols, (u, v) => { const [x, y] = cut(u, v); return at(x, y, -T / 2); }, { uv, tint: [tone * 0.7, tone * 0.66, tone * 0.6] });
       for (const [side, s] of [[0, 1], [1, -1]]) pile.sheet('wood', 12, 1, (u, v) => { const [x, y] = cut(u, side); return at(x, y, (v - 0.5) * T * s); }, { uv: ([, y, z]) => [y, z], tint: [tone * 0.55, tone * 0.5, tone * 0.44] });
       for (const [side, s] of [[0, -1], [1, 1]]) pile.sheet('wood', cols, 1, (u, v) => { const [x, y] = cut(side, u); return at(x, y, (v - 0.5) * T * s * -1); }, { uv: ([x, , z]) => [z * 0.5, x], tint: [tone * 0.8, tone * 0.72, tone * 0.6] });
     }
@@ -71,8 +75,13 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
     for (const y of battens) {
       let most = 0;
       for (let x = 0; x < W; x += 0.005) { const [a, b] = span(x); if (y > a + 0.03 && y < b - 0.02) most = x; }
-      const flat = face(most, y) - T / 2 - 0.012;
-      pile.box('wood', [0, y, flat], [most, 0.027, 0.012], { uv: ([x, v]) => [x + 3, v], tint: [0.55, 0.5, 0.43] });
+      // (Each bent to the boards, and short of the rim.)
+      const end = most - 0.018, spot = (x, up, deep) => at(x, y + up * 0.027, -T / 2 - deep * 0.02), look = { uv: ([x, v, z]) => [x + 3, v + z], tint: [0.55, 0.5, 0.43] }, x = (k) => (2 * k - 1) * end;
+      pile.sheet('wood', 1, 20, (u, v) => spot(x(v), 2 * u - 1, 1), look);
+      for (const s of [1, -1]) {
+        pile.sheet('wood', 1, 20, (u, v) => spot(x(v), s, s > 0 ? 1 - u : u), look);
+        pile.sheet('wood', 1, 1, (u, v) => spot(s * end, (2 * u - 1) * s, 1 - v), look);
+      }
       for (let i = 0; i < count; i++) { const x = -W + (i + 0.5) * wide; if (Math.abs(x) < most) for (const dy of [-0.012, 0.012]) { const nx = x + (rnd() - 0.5) * 0.02, ny = y + dy + (rnd() - 0.5) * 0.006; pile.dome('iron', at(nx, ny, T / 2 + 0.001), out(nx, ny), 0.0062, 0.0036, { sides: 8, rings: 2, tint: [0.6, 0.5, 0.42] }); } }
     }
     if (shape === 'round') {
@@ -89,7 +98,7 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
       for (const [x, y] of along(edge(60, 0.012), 0.09)) pile.dome('iron', at(x, y, T / 2 + 0.003), out(x, y), 0.005);
     }
   } else {
-    const N = 72, R = 26, ring = edge(N / 2).slice(0, N + 2);
+    const N = 72, R = 26, ring = edge(N / 2).slice(0, N + 3);      // (Closed: the last point is the first.)
     const spot = (u, v) => { const i = Math.min(ring.length - 1, Math.round(v * (ring.length - 1))), [x, y] = ring[i], cy = shape === 'kite' ? 0.1 : 0; return [x * u, cy + (y - cy) * u]; };
     // (Turned back at the very edge, where it is rolled.)
     const cupped = (u) => -0.006 * clamp((u - 0.93) / 0.07, 0, 1);
@@ -106,6 +115,11 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
   for (const [x, w, h] of [[-0.075, 0.02, 0.062], [0.105, 0.012, 0.05]]) {
     pile.sheet('leather', 14, 3, (u, v) => { const a = Math.PI * u; return [x + (v - 0.5) * 2 * w, Math.cos(a) * h, face(x, 0) - T / 2 - 0.004 - Math.sin(a) * 0.088]; });
     pile.sheet('leather', 14, 3, (u, v) => { const a = Math.PI * u; return [x - (v - 0.5) * 2 * w, Math.cos(a) * (h - 0.003), face(x, 0) - T / 2 - 0.004 - Math.sin(a) * 0.085]; });
+  }
+
+  for (const [x, h] of [[-0.075, 0.062], [0.105, 0.05]]) for (const s of [1, -1]) {
+    pile.sheet('leather', 1, 1, (u, v) => at(x + (v - 0.5) * 0.034, s * h + (u - 0.5) * 0.026 + s * 0.008, -T / 2 - 0.0045), { tint: [0.8, 0.8, 0.8] });
+    pile.dome(wooden ? 'iron' : 'trim', at(x, s * (h + 0.008), -T / 2 - 0.0045), [0, 0, -1], 0.0055);
   }
 
   const materials = {
@@ -146,7 +160,7 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
     group.add(picture);
   }
   return {
-    name: 'shield', group, shape, material, materials, picture, strap: Object.freeze({ at: [0, 0, 0], along: [1, 0, 0], out: [0, 0, 1] }),
+    name: 'shield', group, shape, material, materials, picture, strap: Object.freeze({ at: [0, 0, 0], along: [1, 0, 0], out: [0, 0, 1], loops: [0.105, -0.075].map((x) => [x, 0, face(x, 0) - T / 2 - 0.004 - 0.082]) }),
     dimensions: Object.freeze({ width: 2 * W, height: span(0)[1] - span(0)[0], thickness: T, unit: 'm' }),
     get info() { return { Shape: shape, Material: wooden ? species : material, Width: `${(2 * W).toFixed(2)} m`, Height: `${(span(0)[1] - span(0)[0]).toFixed(2)} m` }; },
   };

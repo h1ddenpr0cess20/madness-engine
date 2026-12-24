@@ -226,7 +226,19 @@ export function measure(meshes, names, pivots, scale = 1, { fingers = false, fin
     rs.sort((x, y) => x - y);
     if (rs.length) rods.push({ bone, a, b, r: rs[Math.floor(rs.length * 0.7)] });
   }
-  const body = { trunk, thighs, arms, head, rods, bin, pad, gap: GAP * scale };
+  // How thick each upper arm is, sleeve and all, over its length (for what the other hand holds, and for a hand folded up against it).
+  const sleeves = {};
+  for (const S of sides) {
+    const bone = names.indexOf(`arm${S}`), a = at(`arm${S}`), b = at(`fore${S}`), ab = b.map((v, i) => v - a[i]), L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2, rs = [];
+    for (const data of meshes) for (let v = 0; v < data.count; v++) {
+      if (topBone(data, v) !== bone) continue;
+      const e = [0, 1, 2].map((k) => data.position[v * 3 + k] - a[k]), t = (e[0] * ab[0] + e[1] * ab[1] + e[2] * ab[2]) / L2;
+      if (t > 0.3 && t < 1) rs.push(Math.hypot(e[0] - ab[0] * t, e[1] - ab[1] * t, e[2] - ab[2] * t));
+    }
+    rs.sort((x, y) => x - y);
+    sleeves[S] = rs.length ? rs[Math.floor(rs.length * 0.96)] : 0;
+  }
+  const body = { trunk, thighs, arms, sleeves, head, rods, bin, pad, gap: GAP * scale };
   // As he stands at rest (the pose he is modeled in) the upper arm already lies against his side, under
   // the arm: there only what a pose takes it further in than that counts. The forearm and hand have no such
   // allowance: a heavier body is cleared of them however it stands.
