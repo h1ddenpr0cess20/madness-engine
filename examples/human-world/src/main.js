@@ -98,11 +98,11 @@ stage.key.intensity = 1.7;
 // ———————————————————————————————————————————————— people
 
 /** The people drawn by hand, whom `?you=` plays. */
-const DRAWN = { ink: createInkMan, paint: createPaintGuy, accountant: createAccountant };
+const DRAWN = new Map([['ink', createInkMan], ['paint', createPaintGuy], ['accountant', createAccountant]]);
 
-/** One person in the world: the human (or, with `drawn`, one of DRAWN), where he is, and what he is doing. */
+/** One person in the world: the human (or, with `drawn`, whom that makes), where he is, and what he is doing. */
 function person({ look, weapon, swing, detail, beard = null, drawn = null }) {
-  const man = drawn ? DRAWN[drawn](GFX) : createHuman(GFX, { detail, look, beard });
+  const man = typeof drawn === 'function' ? drawn(GFX) : createHuman(GFX, { detail, look, beard });
   man.group.scale.setScalar(SCALE);
   man.hold(weapon);
   man.setStyle({ attack: swing });
@@ -198,7 +198,7 @@ function clearSpot(ax = -99, az = -99, away = 10) {
 
 // ———————————————————————————————————————————————— you
 
-const player = person({ look: { skin: '#b98a70', iris: '#5a4632', hair: '#3b2a1f' }, beard: 'full', weapon: WEAPONS.createBananaBroadsword(GFX), swing: 'slash', detail: 1, drawn: Object.hasOwn(DRAWN, params.get('you') ?? '') ? params.get('you') : null });
+const player = person({ look: { skin: '#b98a70', iris: '#5a4632', hair: '#3b2a1f' }, beard: 'full', weapon: WEAPONS.createBananaBroadsword(GFX), swing: 'slash', detail: 1, drawn: DRAWN.get(params.get('you')) });
 player.man.setPixelRatio?.(stage.renderer.getPixelRatio());
 player.place(START[0], START[1] - 1.5, Math.PI);
 player.life = PLAYER_LIFE;
