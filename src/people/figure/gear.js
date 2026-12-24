@@ -1,6 +1,6 @@
 import { noise } from '../../models/sdf.js';
 import { add, armAlong, block, cross, dot, mix, neckUp, range, shareOf, SIDES, sub, unit } from '../athlete/body.js';
-import { both, clamp, cut, even, flip, grid, join, lining, melt, nets, shade, smooth, split, swell, tube } from '../athlete/cloth.js';
+import { both, clamp, cut, even, flip, grid, join, lining, melt, nets, sewn, shade, smooth, split, swell, tube } from '../athlete/cloth.js';
 import { boneWeights, legOf, LIFT, other } from '../hockey/gear.js';
 
 /**
@@ -125,8 +125,8 @@ function skirt(body, { gear }) {
     v[hipsAt] = 1 - low; v[L] = low * left; v[R] = low * (1 - left);
   });
   const outside = sheet(0, 0), face = (p) => { const i = 3 * 80, m = [p.pos[i], 0, p.pos[i + 2]]; return dot([p.nor[i], 0, p.nor[i + 2]], m) > 0 ? p : flip(p); };
-  add2('skirt', swing(face(outside)), 'Skirt', 'chiffon');
-  add2('skirt lining', swing(face(sheet(-0.007 * s, 0.028 * s))), 'Lining', 'chiffon');
+  add2('skirt', sewn(swing(face(outside)), N), 'Skirt', 'chiffon');
+  add2('skirt lining', sewn(swing(face(sheet(-0.007 * s, 0.028 * s))), N), 'Lining', 'chiffon');
   // (A row of crystals along the hem goes with the crystals.)
   if (gear.Crystals !== 'None') add2('skirt hem', swing(join(...range(47, 0, 1).map((u) => gem(at(outside, 16, N, Math.round(u * N)), [0, 0, 1], 0.0032 * s)))), 'Crystals', 'crystal');
   return items;
