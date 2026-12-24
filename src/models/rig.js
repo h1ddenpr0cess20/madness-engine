@@ -146,7 +146,7 @@ export function skin(rest, M, position, normal) {
       m8 = M[o + 8] * w0; m9 = M[o + 9] * w0; m10 = M[o + 10] * w0; m11 = M[o + 11] * w0;
       for (let k = 1; k < 4; k++) {
         const w = W[i4 + k];
-        if (w <= 0) break;
+        if (w <= 0) continue;
         o = I[i4 + k] * 12;
         m0 += M[o] * w; m1 += M[o + 1] * w; m2 += M[o + 2] * w; m3 += M[o + 3] * w;
         m4 += M[o + 4] * w; m5 += M[o + 5] * w; m6 += M[o + 6] * w; m7 += M[o + 7] * w;
@@ -232,6 +232,9 @@ function dualsOf(skeleton) {
   return cache;
 }
 
+/** Which of a vertex's four weights is the first that is one: they come in any order, with zeros anywhere among them. */
+const firstBone = (W, i4) => (W[i4] > 0 ? 0 : W[i4 + 1] > 0 ? 1 : W[i4 + 2] > 0 ? 2 : 3);
+
 /**
  * Moves the skin as `skin` does, but blends each vertex's bones as dual
  * quaternions (their turns and moves, not their matrices), so a joint bent
@@ -267,10 +270,10 @@ export function skinDual(rest, skeleton, position, normal, only = null) {
     let x0 = 0, y0 = 0, z0 = 0, w0 = 0, x1 = 0, y1 = 0, z1 = 0, w1 = 0;
     // The squashes, each about its own bone's pivot.
     let ex = 0, ey = 0, ez = 0;
-    const f = I[i4] * DUAL, sx = Q[f], sy = Q[f + 1], sz = Q[f + 2], sw = Q[f + 3];
+    const f = I[i4 + firstBone(W, i4)] * DUAL, sx = Q[f], sy = Q[f + 1], sz = Q[f + 2], sw = Q[f + 3];
     for (let k = 0; k < 4; k++) {
       let w = W[i4 + k];
-      if (w <= 0) break;
+      if (w <= 0) continue;
       const s = I[i4 + k], b = s * DUAL;
       if (scaled[s]) {
         const qx = px - Q[b + 17], qy = py - Q[b + 18], qz = pz - Q[b + 19];
@@ -278,7 +281,7 @@ export function skinDual(rest, skeleton, position, normal, only = null) {
         ey += w * (Q[b + 11] * qx + Q[b + 12] * qy + Q[b + 13] * qz);
         ez += w * (Q[b + 14] * qx + Q[b + 15] * qy + Q[b + 16] * qz);
       }
-      // The shorter way round, as the first bone turns.
+      // The shorter way round, as the first bone with any weight turns.
       if (Q[b] * sx + Q[b + 1] * sy + Q[b + 2] * sz + Q[b + 3] * sw < 0) w = -w;
       x0 += Q[b] * w; y0 += Q[b + 1] * w; z0 += Q[b + 2] * w; w0 += Q[b + 3] * w;
       x1 += Q[b + 4] * w; y1 += Q[b + 5] * w; z1 += Q[b + 6] * w; w1 += Q[b + 7] * w;
@@ -341,10 +344,10 @@ function skinSets(rest, sets, Q, scaled, M, position, normal, only) {
     let x0 = 0, y0 = 0, z0 = 0, w0 = 0, x1 = 0, y1 = 0, z1 = 0, w1 = 0;
     // The squashes, as a matrix E and an offset e (Σ w·S·(p − c) = E·p − e).
     let e00 = 0, e01 = 0, e02 = 0, e10 = 0, e11 = 0, e12 = 0, e20 = 0, e21 = 0, e22 = 0, ex = 0, ey = 0, ez = 0;
-    const f = I[i4] * DUAL, sx = Q[f], sy = Q[f + 1], sz = Q[f + 2], sw = Q[f + 3];
+    const f = I[i4 + firstBone(W, i4)] * DUAL, sx = Q[f], sy = Q[f + 1], sz = Q[f + 2], sw = Q[f + 3];
     for (let j = 0; j < 4; j++) {
       let w = W[i4 + j];
-      if (w <= 0) break;
+      if (w <= 0) continue;
       const s = I[i4 + j], b = s * DUAL;
       if (scaled[s]) {
         const cx = Q[b + 17], cy = Q[b + 18], cz = Q[b + 19];

@@ -329,9 +329,9 @@ function materials(GFX, palette, bright) {
  *
  * `drawing` is how the figure is drawn (one of SHONEN_DRAWINGS; `setDrawing` changes it). A figure's data may name
  * itself (NAME), say how it is drawn unless asked (DRAWING: Model XX, shonen/model_xx.js, is drawn as manga) and give
- * colors of its own (PALETTE, over SHONEN_PALETTE's, and IRIS).
+ * colors of its own (PALETTE, over SHONEN_PALETTE's, and IRIS). `anchored` lays a pencil drawing's paper on him, not on the screen.
  */
-export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairstyles = {}, figure = HERO, drawing = figure.DRAWING ?? 'cel' } = {}) {
+export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairstyles = {}, figure = HERO, drawing = figure.DRAWING ?? 'cel', anchored = false } = {}) {
   const { BONES, BOUNDS, FINGERS, IRIS_HEIGHT, PARTS } = figure;
   const palette = { ...SHONEN_PALETTE, ...figure.PALETTE };
   // (The surfaces colored apart from those they were modeled in, the same till they are.)
@@ -407,6 +407,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     geometry.setAttribute('position', position);
     geometry.setAttribute('normal', normal);
     if (data.uv) geometry.setAttribute('uv', new GFX.BufferAttribute(data.uv.slice(), 2));
+    // (Where it is at rest, for a pencil that draws on him and not on the screen.)
+    if (anchored) geometry.setAttribute('color', new GFX.BufferAttribute(data.position.slice(), 3));
     geometry.setIndex(new GFX.BufferAttribute(data.index, 1));
     const surface = surfaceOf(data);
     const mesh = new GFX.Mesh(geometry, mats[surface] ?? mats.gi);
@@ -657,7 +659,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     if (!SHONEN_DRAWINGS.includes(mode)) throw new Error(`shonen: no drawing '${mode}' (${SHONEN_DRAWINGS.join(', ')})`);
     drawn = mode;
     const sketch = mode !== 'cel';
-    hand = !sketch ? null : mode === 'manga' ? (manga ??= mangaMaterials(GFX, mats)) : (pencil ??= pencilMaterials(GFX, mats).set(air));
+    hand = !sketch ? null : mode === 'manga' ? (manga ??= mangaMaterials(GFX, mats)) : (pencil ??= pencilMaterials(GFX, mats, { anchored }).set(air));
     manga?.setTones(tones);
     for (const p of parts) {
       const key = p.surface;

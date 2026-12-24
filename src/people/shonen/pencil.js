@@ -12,11 +12,15 @@
  * The light comes from the drawer's side (high on the left, toward the page), however the figure is turned: the
  * shading is of the view, as a drawing's is.
  *
+ * The paper is the screen's, as it is in a film drawn frame by frame. Where the view goes about in a place (a game), `anchored`
+ * lays it on what is drawn instead (page.js), so that grain and strokes keep to their surface and are not looked at through.
+ *
  *     const look = pencilMaterials(GFX, mats);   // mats: the figure's cel materials, whose colors it shares
  *     mesh.material = look.surface('gi');         // look.lines('skin') is a line's two passes
  *     look.set({ mono: true, boil: Math.floor(time * 6), pixelRatio: 2 });
  */
 import { baseSurface } from './customize.js';
+import { PAGE_GLSL, PAGE_WGSL } from './page.js';
 import { HELD_GLSL, HELD_WGSL, flatColor, heldUniforms, kindOf, lay } from './held.js';
 
 // The paper (linear), and the graphite of the lines and the hatching: in color and in black and white (pencil.py's).
@@ -52,8 +56,9 @@ float vnoise(vec2 p) {
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 `;
 
-const glslSurfaceVertex = (held) => `varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
-void main() {${HELD_GLSL.vertex(held)}
+// (`page`: the paper is laid on the surface, by where each point of it is: `position`, or at rest, given as its `color`.)
+const glslSurfaceVertex = (held, page) => `varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}${page ? ' varying vec3 vAt; varying vec3 vOut;' : ''}
+void main() {${HELD_GLSL.vertex(held)}${page ? `\n  vAt = ${page === 'rest' ? 'color' : 'position'}; vOut = normal;` : ''}
   vN = normalize(normalMatrix * normal);
   vUv = uv;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -61,13 +66,13 @@ void main() {${HELD_GLSL.vertex(held)}
   gl_Position = projectionMatrix * mv;
 }`;
 
-function glslSurface(eye, held = null) {
+function glslSurface(eye, held = null, page = null) {
   return `uniform vec3 uColor; uniform vec3 uShade; uniform float uThreshold; uniform float uHatch; uniform float uCross;
 uniform float uLift; uniform float uFlat; uniform float uMono; uniform float uBoil; uniform float uPixel;
 uniform vec3 uHatchColor; uniform vec3 uContour; uniform float uHaze; uniform vec3 uHazeColor; uniform vec3 uTint;
 ${eye ? 'uniform sampler2D uData;' : ''}${HELD_GLSL.uniforms(held)}
-varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
-${GLSL_COMMON}
+varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}${page ? ' varying vec3 vAt; varying vec3 vOut;' : ''}
+${GLSL_COMMON}${page ? PAGE_GLSL : ''}
 vec3 graphite(vec3 c) { float l = pow(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0), 1.0 / 2.2); return PAPER * (pow(l, 1.5) * 0.82 + 0.16); }
 float paperGrain(vec2 px) { return (vnoise(px * 0.75) * 0.22 + 0.85) * (vnoise(px / 110.0) * 0.14 + 0.93); }
 // Short parallel strokes at \`angle\`, \`spacing\` px apart, laid where \`amount\` asks (a stroke drawn or not by its own
@@ -90,7 +95,8 @@ float hatchSet(vec2 px, float angle, float spacing, float seed, float amount) {
 }
 void main() {
 ${HELD_GLSL.surface(held)}  vec2 px = gl_FragCoord.xy / uPixel;
-  vec2 drawn = px + vec2(hash12(vec2(uBoil, 1.7)), hash12(vec2(uBoil, 4.3))) * 64.0;
+  vec2 again = vec2(hash12(vec2(uBoil, 1.7)), hash12(vec2(uBoil, 4.3))) * 64.0;${page ? '\n  Page page = pageOn(vAt, vOut); px = page.at;' : ''}
+  vec2 drawn = px + again;
   vec3 N = normalize(vN);${HELD_GLSL.facing(held)}
   // Where a form turns from the eye, inside the outline (an arm before the body, a fold): a line drawn along it,
   // a couple of pixels wide whatever the form's size (by how fast it turns, pixel to pixel), broken by the grain.
@@ -105,12 +111,14 @@ ${HELD_GLSL.surface(held)}  vec2 px = gl_FragCoord.xy / uPixel;
   if (uMono > 0.5) { litC = graphite(litC); shadeC = graphite(shadeC); }
   vec3 light = mix(litC, PAPER, uLift);
   vec3 dark = mix(shadeC, litC, uLift * 2.5);
-  vec3 color = mix(dark, light, lit) * paperGrain(px);
+  vec3 color = mix(dark, light, lit) * ${page ? 'pageGrain(page)' : 'paperGrain(px)'};
   float ink = hatchSet(drawn, 1.02, 5.0, 1.0, (1.0 - lit) * uHatch);
-  ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * uCross));
+  ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * uCross));${page ? `
+  float over = hatchSet(page.next + again, 1.02, 5.0, 1.0, (1.0 - lit) * uHatch);
+  ink = pageMix(ink, max(over, 0.9 * hatchSet(page.next + again, -0.5, 5.5, 2.0, deep * uCross)), page);` : ''}
   color *= mix(vec3(1.0), uHatchColor, ink * 0.85);
   color = mix(color, uContour, contour * 0.9) * uTint;
-  color = mix(uHazeColor * paperGrain(px), color, exp(-pow(length(vView) * uHaze, 1.4)));
+  color = mix(uHazeColor * ${page ? 'pageGrain(page)' : 'paperGrain(px)'}, color, exp(-pow(length(vView) * uHaze, 1.4)));
   gl_FragColor = vec4(OUTPUT_SRGB ? toSRGB(color) : color, ${held?.clear ? 'own.a' : '1.0'});
 }`;
 }
@@ -145,11 +153,11 @@ fn vnoise(p: vec2f) -> f32 {
 fn toSRGB(c: vec3f) -> vec3f { return select(1.055 * pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
 `;
 
-function wgslSurface(eye, held = null) {
-  return `${WGSL_COMMON}
-struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @location(1) vUv: vec2f, @location(2) vView: vec3f${HELD_WGSL.varying(held)} };
-@vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f${HELD_WGSL.input(held)}) -> Varyings {
-  var out: Varyings;${HELD_WGSL.vertex(held)}
+function wgslSurface(eye, held = null, page = null) {
+  return `${WGSL_COMMON}${page ? PAGE_WGSL : ''}
+struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @location(1) vUv: vec2f, @location(2) vView: vec3f${HELD_WGSL.varying(held)}${page ? ', @location(4) vAt: vec3f, @location(5) vOut: vec3f' : ''} };
+@vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f${HELD_WGSL.input(held)}${page === 'rest' ? ', @location(3) color: vec3f' : ''}) -> Varyings {
+  var out: Varyings;${HELD_WGSL.vertex(held)}${page ? `\n  out.vAt = ${page === 'rest' ? 'color' : 'position'}; out.vOut = normal;` : ''}
   out.vN = normalize(object.normalMatrix * normal);
   out.vUv = uv;
   let mv = object.modelViewMatrix * vec4f(position, 1.0);
@@ -177,8 +185,8 @@ fn hatchSet(px: vec2f, angle: f32, spacing: f32, seed: f32, amount: f32) -> f32 
 }
 @fragment fn fs(in: Varyings) -> @location(0) vec4f {
   let m = material;
-${HELD_WGSL.surface(held)}  let px = vec2f(in.position.x, -in.position.y) / m.uPixel;
-  let drawn = px + vec2f(hash12(vec2f(m.uBoil, 1.7)), hash12(vec2f(m.uBoil, 4.3))) * 64.0;
+${page ? '  let dx = dpdx(in.vAt); let dy = dpdy(in.vAt);\n' : ''}${HELD_WGSL.surface(held)}${page ? '  let page = pageOn(in.vAt, in.vOut, dx, dy, m.uPixel); let px = page.at;' : '  let px = vec2f(in.position.x, -in.position.y) / m.uPixel;'}
+  let again = vec2f(hash12(vec2f(m.uBoil, 1.7)), hash12(vec2f(m.uBoil, 4.3))) * 64.0; let drawn = px + again;
   ${held ? 'var' : 'let'} N = normalize(in.vN);${HELD_WGSL.facing(held)}
   let facing = dot(N, normalize(-in.vView));
   var contour = (1.0 - smoothstep(1.2, 2.6 + 1.4 * vnoise(drawn * 0.05), facing / max(fwidth(facing), 1e-4) / m.uPixel)) * (1.0 - m.uFlat);
@@ -191,12 +199,14 @@ ${HELD_WGSL.surface(held)}  let px = vec2f(in.position.x, -in.position.y) / m.uP
   if (m.uMono > 0.5) { litC = graphite(litC); shadeC = graphite(shadeC); }
   let light = mix(litC, PAPER, m.uLift);
   let dark = mix(shadeC, litC, m.uLift * 2.5);
-  var color = mix(dark, light, lit) * paperGrain(px);
+  var color = mix(dark, light, lit) * ${page ? 'pageGrain(page)' : 'paperGrain(px)'};
   var ink = hatchSet(drawn, 1.02, 5.0, 1.0, (1.0 - lit) * m.uHatch);
-  ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * m.uCross));
+  ink = max(ink, 0.9 * hatchSet(drawn, -0.5, 5.5, 2.0, deep * m.uCross));${page ? `
+  let over = hatchSet(page.next + again, 1.02, 5.0, 1.0, (1.0 - lit) * m.uHatch);
+  ink = mix(ink, max(over, 0.9 * hatchSet(page.next + again, -0.5, 5.5, 2.0, deep * m.uCross)), page.blend);` : ''}
   color *= mix(vec3f(1.0), m.uHatchColor, ink * 0.85);
   color = mix(color, m.uContour, contour * 0.9) * m.uTint;
-  color = mix(m.uHazeColor * paperGrain(px), color, exp(-pow(length(in.vView) * m.uHaze, 1.4)));
+  color = mix(m.uHazeColor * ${page ? 'pageGrain(page)' : 'paperGrain(px)'}, color, exp(-pow(length(in.vView) * m.uHaze, 1.4)));
   return vec4f(select(color, toSRGB(color), OUTPUT_SRGB), ${held?.clear ? 'own.a' : '1.0'});
 }`;
 }
@@ -230,9 +240,10 @@ const lineKind = (key) => (key === 'skin' || key === 'hair' ? key : 'cloth');
  * surface's shares its cel material's color and shadow tone, so a recolor shows in both. `surface(key)` is a
  * surface's (the gi's for one it does not know), `lines(key)` the two passes of its ink shell ('skin', 'hair' or the
  * cloth's), `sketch(material)` one for any other material (what he holds), and `set({ mono, boil, pixelRatio })` draws them all in black and white or color, redrawn for frame
- * `boil`, with lines and strokes sized to CSS pixels.
+ * `boil`, with lines and strokes sized to CSS pixels. `anchored` lays the paper on the surfaces: the figure's own (`mats`) by where they
+ * are at rest, which their geometry gives as its `color`, and other things by where they are, unless `sketch` is told they too have a `rest`.
  */
-export function pencilMaterials(GFX, mats) {
+export function pencilMaterials(GFX, mats, { anchored = false } = {}) {
   const all = [];
   const state = { mono: false, boil: 0, pixelRatio: 1, haze: 0 };
   // (Shared by every material, so that setting them sets them all.)
@@ -251,9 +262,9 @@ export function pencilMaterials(GFX, mats) {
     u.uBoil.value = state.boil + (m.pass ?? 0) * 5;
   };
   const plainShade = new GFX.Color(0.55, 0.5, 0.62);
-  const make = (key, cel, shading, held = null) => {
+  const make = (key, cel, shading, held = null, rest = !held) => {
     const base = baseSurface(key), ink = base === 'ink';
-    const eye = base === 'eye' && !!cel.map;
+    const eye = base === 'eye' && !!cel.map, page = !anchored ? null : rest ? 'rest' : 'here';
     const uniforms = {
       uColor: { value: key === 'ink' ? colorOf(GFX, INK) : cel.color },
       uShade: { value: cel.toonShade ?? new GFX.Color(1, 1, 1) },
@@ -273,8 +284,8 @@ export function pencilMaterials(GFX, mats) {
     if (held) Object.assign(uniforms, heldUniforms(GFX, held));
     const m = new GFX.ShaderMaterial({
       name: `shonen pencil ${key}`, uniforms,
-      glsl: { vertex: glslSurfaceVertex(held), fragment: glslSurface(eye, held) },
-      wgsl: wgslSurface(eye, held),
+      glsl: { vertex: glslSurfaceVertex(held, page), fragment: glslSurface(eye, held, page) },
+      wgsl: wgslSurface(eye, held, page), vertexColors: page === 'rest',
     });
     m.ink = ink;
     m.cel = cel;
@@ -285,15 +296,17 @@ export function pencilMaterials(GFX, mats) {
   for (const [key, cel] of Object.entries(mats)) if (key !== 'line') surfaces[key] = make(key, cel, SHADING[baseSurface(key)] ?? {});
   // Anything else drawn with him (what he holds): its color and its map washed and hatched as his cloth is, a shadow of its own.
   const others = new WeakMap();
-  const sketch = (material) => {
-    const kind = kindOf(material), was = others.get(material);
-    if (was?.kind === kind.name) { flatColor(was.m.cel.color, material); return lay(was.m, material); }
+  const sketch = (material, { rest: asked = false } = {}) => {
+    // (Its vertex colors are its colors, if it has any: then where it is at rest is not there to be had.)
+    const kind = kindOf(material), rest = anchored && asked && !kind.tint, was = others.get(material);
+    const laid = (m) => { lay(m, material); if (rest) m.vertexColors = true; return m; };
+    if (was?.kind === kind.name && was.rest === rest) { flatColor(was.m.cel.color, material); return laid(was.m); }
     if (was) all.splice(all.indexOf(was.m), 1);
     const cel = { color: flatColor(new GFX.Color(1, 1, 1), material), toonShade: material.toonShade ?? plainShade };
-    const m = make(`for ${material.name || material.type}`, cel, {}, kind);
-    others.set(material, { kind: kind.name, m });
+    const m = make(`for ${material.name || material.type}`, cel, {}, kind, rest);
+    others.set(material, { kind: kind.name, rest, m });
     tune(m);
-    return lay(m, material);
+    return laid(m);
   };
   const lines = {};
   for (const kind of Object.keys(LINE)) {

@@ -12,12 +12,14 @@ import { PAPER, pencilMaterials } from './people/shonen/pencil.js';
 import { createDresser } from './people/shonen/held.js';
 
 export { PAPER };
+export { PAGE_GLSL, PAGE_WGSL } from './people/shonen/page.js';
 /** How many times a second it is drawn again. */
 const BOIL = 6;
 
-/** `ink` is how thick the lines are, of their own; `haze`, `hazeColor` and `tint` are as pencilMaterials' `set` takes them. */
-export function createSketch(GFX, { ink = 1.4, pixelRatio = 1, boil = BOIL, ...air } = {}) {
-  const look = pencilMaterials(GFX, {}).set({ pixelRatio, ...air }), groups = new Map();
+/** `ink` is how thick the lines are, of their own; `haze`, `hazeColor` and `tint` are as pencilMaterials' `set` takes them. `anchored` lays the
+ * paper's grain and the hatching on the things themselves, not on the screen: for a view that goes about among them. */
+export function createSketch(GFX, { ink = 1.4, pixelRatio = 1, boil = BOIL, anchored = false, ...air } = {}) {
+  const look = pencilMaterials(GFX, {}, { anchored }).set({ pixelRatio, ...air }), groups = new Map();
   let frame = -1;
   const api = {
     look,
