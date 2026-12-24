@@ -1,15 +1,15 @@
 import { createOutfit } from './athlete/outfit.js';
-import { createFigure, unzip } from './zenith.js';
+import { createFigure, unzip } from './hero.js';
 
 /**
- * What the football player (football.js), the hockey player (hockey.js), and the referee (referee.js) share: a Zenith hero's body in a uniform cut to
+ * What the football player (football.js), the hockey player (hockey.js), and the referee (referee.js) share: a hero's body (hero.js) in a uniform cut to
  * it, and the design, plain data, that says what of it he wears, in which colors, on what build.
  */
 
-/** The two figures, and the hero each is made from. */
+/** The two figures, the hero's own, and what each shows of itself that the hero's suit covers. */
 const FIGURES = Object.freeze({
-  male: { hero: 'solan', skin: () => import('./athlete/solan.js') },
-  female: { hero: 'vesper', skin: () => import('./athlete/vesper.js') },
+  male: { skin: () => import('./athlete/male.js') },
+  female: { skin: () => import('./athlete/female.js') },
 });
 export const ATHLETE_FIGURES = Object.freeze(Object.keys(FIGURES));
 
@@ -36,9 +36,9 @@ export async function createAthlete(GFX, sport, options = {}) {
     return { ...base, ...patch };
   }
 
-  const { hero: name, skin } = FIGURES[figure];
+  const { skin } = FIGURES[figure];
   let outfit, offset;
-  const player = await createFigure(GFX, { name }, async (data) => {
+  const player = await createFigure(GFX, { figure }, async (data) => {
     const { arms, extraLimits, portrait, suitShapes } = await unzip(await skin());
     offset = data.offset + lift;
     // The portrait's shapes, and the body's sliders less those of the cape he does not wear.

@@ -1,87 +1,32 @@
-import { liveMotion } from './zenith/live.js';
+import { liveMotion } from './hero/live.js';
 import { Skeleton, skinDual } from '../models/rig.js';
-import { creator, sculptor } from './zenith/creator.js';
-import { hairDetail, prepareHair } from './zenith/hair.js';
+import { creator, sculptor } from './hero/creator.js';
+import { prepareHair } from './hero/hair.js';
+import { bytes, createAtlas, picture } from './hero/maps.js';
 import { FIGURES } from './human/skeleton.js';
 import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
 const loaders = {
-  solan: () => import('./zenith/solan.js'),
-  vesper: () => import('./zenith/vesper.js'),
+  male: () => import('./hero/male.js'),
+  female: () => import('./hero/female.js'),
 };
-export const ZENITH_HEROES = Object.freeze(Object.keys(loaders));
-
-export function bytes(text) {
-  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
-  const binary = atob(text), result = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) result[i] = binary.charCodeAt(i);
-  return result;
-}
+export const HERO_FIGURES = Object.freeze(Object.keys(loaders));
 
 const wardrobes = {
-  solan: () => import('./zenith/solan-wardrobe.js'),
-  vesper: () => import('./zenith/vesper-wardrobe.js'),
+  male: () => import('./hero/male-wardrobe.js'),
+  female: () => import('./hero/female-wardrobe.js'),
 };
 
-async function load(name, source = loaders) {
-  if (!Object.hasOwn(loaders, name)) throw new RangeError('Unknown Zenith hero: ' + name);
-  return unzip(await source[name]());
+async function load(figure, source = loaders) {
+  if (!Object.hasOwn(loaders, figure)) throw new RangeError('Unknown hero figure: ' + figure);
+  return unzip(await source[figure]());
 }
 
 /** What is packed in a baked module. */
 export async function unzip({ default: encoded }) {
   const stream = new Blob([bytes(encoded)]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).json();
-}
-
-async function imageMap(GFX, encoded, hair, linear) {
-  // The pose and geometry also work in a headless simulation without DOM images.
-  if (typeof Image === 'undefined') return null;
-  const image = new Image();
-  image.src = 'data:image/webp;base64,' + encoded;
-  await image.decode();
-  let source = image;
-  if (hair) {
-    source = document.createElement('canvas');
-    source.width = image.width;
-    source.height = image.height;
-    const ctx = source.getContext('2d');
-    ctx.drawImage(image, 0, 0);
-    const pixels = ctx.getImageData(0, 0, image.width, image.height);
-    hairDetail(pixels.data);
-    ctx.putImageData(pixels, 0, 0);
-  }
-  const map = new GFX.Texture(source);
-  if (!linear) map.colorSpace = GFX.SRGBColorSpace;
-  map.needsUpdate = true;
-  return map;
-}
-
-const fabrics = ['Suit', 'Panels', 'Leather', 'Alloy'];
-
-/** Repaint the four fabrics in the same texture. The mask follows the suit's rest UVs. */
-function knit(GFX, { width, height, patterns }) {
-  const masks = new Map();
-  const pixels = new Uint8Array(width * height * 4);
-  const map = new GFX.DataTexture(pixels, width, height);
-  map.colorSpace = GFX.SRGBColorSpace;
-  map.generateMipmaps = true;
-  map.minFilter = GFX.LinearMipmapLinearFilter;
-  function paint(colors, pattern) {
-    if (!masks.has(pattern)) masks.set(pattern, bytes(patterns[pattern]));
-    const index = masks.get(pattern);
-    const palette = fabrics.map((name) => parseInt(colors[name].slice(1), 16));
-    for (let i = 0; i < index.length; i++) {
-      const color = palette[index[i]];
-      pixels[4 * i] = color >> 16;
-      pixels[4 * i + 1] = color >> 8;
-      pixels[4 * i + 2] = color;
-      pixels[4 * i + 3] = 255;
-    }
-    map.needsUpdate = true;
-  }
-  return { map, paint, fabrics };
 }
 
 const unpack = (data, Type, scale) => Float32Array.from(new Type(bytes(data).buffer), (x) => x / scale);
@@ -101,9 +46,44 @@ export function surfaceOf(data) {
   return { rest, uv: unpack(data.uv, Uint16Array, 65535), index: new Uint16Array(bytes(data.index).buffer) };
 }
 
-function part(GFX, data, suit, textures) {
+/** The surface of one group of the figure's: what it is made of, from its atlas or its pictures. */
+function materialOf(GFX, data, atlas, textures, more = {}) {
+  const { material: name, swatch, roughness } = data;
+  const look = { name, color: parseInt(data.color, 16), side: GFX.DoubleSide, map: textures[data.map] ?? null };
+  if (swatch === 'Core') {
+    // Cut stone, lit from within.
+    return new GFX.MeshPhysicalMaterial({ ...look, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, emissiveIntensity: 0.12, iridescence: 0.35, normalMap: atlas.normal });
+  }
+  if (atlas) {
+    const cloth = atlas.swatches[0] === 'Cape' ? { sheen: 0.12, sheenColor: new GFX.Color('#ffd0c0'), sheenRoughness: 0.6 } : {};
+    return new GFX.MeshPhysicalMaterial({ ...look, map: atlas.map, normalMap: atlas.normal, ormMap: atlas.orm, roughness: 1, metalness: atlas.orm ? 1 : 0, ...cloth });
+  }
+  if (swatch === 'Skin' && data.map) return skinMaterial(GFX, name, look.map, textures, look);
+  if (name.startsWith('Iris')) {
+    return new GFX.MeshPhysicalMaterial({
+      ...look, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, ormMap: textures['eyes-orm'] ?? null,
+      subsurface: 0.6, subsurfaceColor: new GFX.Color().setRGB(0.4, 0.3, 0.26),
+    });
+  }
+  if (name.startsWith('Groom')) {
+    return new GFX.MeshPhysicalMaterial({ ...look, normalMap: textures[data.map?.replace('_diffuse.png', '-normal')] ?? null, roughness: 0.46, alphaTest: 0.5, specularIntensity: 0.6, ...more });
+  }
+  return new GFX.MeshStandardMaterial({ ...look, metalness: Math.min(data.metalness, 0.57), roughness });
+}
+
+/** Skin, with the pores and creases of its sculpt, light carried under it and a little oil over it. */
+export function skinMaterial(GFX, name, map, textures, more = {}) {
+  const orm = textures['skin-orm'] ?? null;
+  return new GFX.MeshPhysicalMaterial({
+    name, map, normalMap: textures['skin-normal'] ?? null, ormMap: orm, roughness: orm ? 1 : 0.49,
+    subsurface: 0.8, subsurfaceColor: new GFX.Color().setRGB(0.42, 0.16, 0.09),
+    sheen: 0.15, sheenColor: new GFX.Color('#e8a090'), sheenRoughness: 0.4, specularIntensity: 0.8, ...more,
+  });
+}
+
+function part(GFX, data, atlases, textures) {
   const geometry = new GFX.BufferGeometry();
-  const { rest, uv, index } = surfaceOf(data);
+  const { rest, uv, index } = surfaceOf(data.under ? { ...data, index: data.under } : data);
   const position = new GFX.BufferAttribute(rest.position.slice(), 3);
   const normal = new GFX.BufferAttribute(rest.normal.slice(), 3);
   geometry.setAttribute('position', position);
@@ -113,25 +93,19 @@ function part(GFX, data, suit, textures) {
   // The rest bounds of a small part, such as a cuff, do not include its full reach.
   geometry.computeBoundingSphere();
   geometry.boundingSphere.radius += 2;
-  const pattern = data.swatch === 'Suit';
-  const material = new GFX.MeshStandardMaterial({
-    name: data.material, color: pattern ? 0xffffff : parseInt(data.color, 16),
-    metalness: Math.min(data.metalness, 0.57), roughness: data.roughness,
-    side: GFX.DoubleSide, alphaTest: data.material.startsWith('Groom') ? 0.38 : 0,
-    map: pattern ? suit.map : textures[data.map] ?? null,
-  });
-  if (data.swatch === 'Skin' && data.map) {
-    material.bumpMap = textures['pores.png'];
-    material.bumpScale = 0.0001;
-  }
-  if (data.material.startsWith('Iris') && textures['gleam.png']) {
-    material.emissiveMap = textures['gleam.png'];
-    material.emissive.set(0xf4f8ff);
-    material.emissiveIntensity = 1.4;
-  }
+  const material = materialOf(GFX, data, atlases[data.atlas], textures);
   const mesh = new GFX.Mesh(geometry, material);
   mesh.name = data.name;
   mesh.castShadow = mesh.receiveShadow = true;
+  let edges = null, soft = null;
+  if (material.name.startsWith('Groom')) {
+    // Hair, in two passes: its strands solid where there is one, then their soft edges blended over.
+    edges = materialOf(GFX, data, null, textures, { alphaTest: 0.04, transparent: true, depthWrite: false });
+    soft = new GFX.Mesh(geometry, edges);
+    soft.name = data.name + ' edges';
+    soft.receiveShadow = true;
+    mesh.add(soft);
+  }
   function deform(skeleton) {
     skinDual(rest, skeleton, position.array, normal.array);
     position.needsUpdate = normal.needsUpdate = true;
@@ -141,7 +115,7 @@ function part(GFX, data, suit, textures) {
   const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
   mesh.userData.surface = surface;
   return {
-    surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: pattern ? null : data.swatch,
+    surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
     cut: data.cut, iris: data.material.startsWith('Iris'),
     keys: Object.keys(data.shapes), sculpt(...shape) { sculpt(...shape); surface.version++; },
   };
@@ -163,7 +137,7 @@ function motion(skeleton, clips, ratio, skin) {
   function frames(clip, attack = 'cross') {
     const key = slug(clip === 'attack' ? attack : clip);
     const list = actions.get(aliases[key] ?? key);
-    if (!list) throw new RangeError('Unknown Zenith action: ' + key);
+    if (!list) throw new RangeError('Unknown hero action: ' + key);
     return list;
   }
   const duration = (clip) => (frames(clip).length - 1) / 30;
@@ -221,36 +195,41 @@ function motion(skeleton, clips, ratio, skin) {
   return { clips: [...actions.keys()], pose, follow, duration };
 }
 
+/** What each hero is dressed in, and the color of their hair. (Whoever else borrows the body keeps the hair it came with.) */
+const LIVERY = {
+  male: { Hair: 'f1efec', Suit: 'c96442', Panels: 'd97757', Leather: '262523', Alloy: 'f0eee6', Core: 'ffd9c4', Cape: 'faf9f5' },
+  female: { Hair: '7a2f1b', Suit: '0f3f45', Panels: '1d7a78', Leather: '15191d', Alloy: 'd99a6c', Core: 'b6fff0', Cape: '0c2a35' },
+};
+
 /**
- * A real-size, rigged comic-book hero. See docs/people.md.
+ * A real-size, rigged comic-book hero: Captain Claude or, if `figure` is 'female', Lovelace. See docs/people.md.
  *
- *     const hero = await createZenithHero(GFX, { name: 'vesper' });
+ *     const hero = await createHero(GFX, { figure: 'female' });
  *     scene.add(hero.group);
  *     hero.pose({ clip: 'attack', attack: 'roundhouse', t: 0.45 });
  *     hero.setColors({ Suit: '#13264a' });
  */
-export const createZenithHero = (GFX, options = {}) => createFigure(GFX, options);
+export const createHero = (GFX, options = {}) => createFigure(GFX, options);
 
 /**
  * The hero, or somebody else on his body: `dress(data)` (football.js) takes the baked data before anything is made of it,
  * to leave out what is not worn, and returns what is worn instead: { wear({ body, skeleton, textures }), deform(), surfaces(), dispose() }.
  */
 export async function createFigure(GFX, options = {}, dress = null) {
-  const { name = 'solan', cape = true, crest = true, hair = true, includeWardrobe = false, ...settings } = options;
-  const data = await load(name);
+  const { figure = 'male', textureSize, cape = true, crest = true, hair = true, includeWardrobe = false, ...settings } = options;
+  const data = await load(figure);
   const outfit = await dress?.(data);
-  if (outfit) {
-    settings.features = { ...data.wardrobe.portrait, ...settings.features };
-  } else if (includeWardrobe || settings.Top !== undefined || ['fade','coils','sweep','knot','waves'].includes(settings.hairStyle)) {
+  if (!outfit && (includeWardrobe || settings.Top !== undefined || ['fade','coils','sweep','knot','waves'].includes(settings.hairStyle))) {
     // The Blender export owns the meshes, shapes, palettes and visibility rules.
-    const { groups, colors, ...catalog } = await load(name, wardrobes);
+    const { groups, colors, ...catalog } = await load(figure, wardrobes);
     data.wardrobe = catalog;
     Object.assign(data.limits, catalog.extraLimits);
     Object.assign(data.groups.find((p) => p.swatch === 'Skin').shapes, catalog.suitShapes);
-    settings.features = { ...catalog.portrait, ...settings.features };
     data.groups.push(...groups);
     Object.assign(data.swatches, colors);
   }
+  if (!outfit) Object.assign(data.swatches, LIVERY[figure]);
+  settings.features = { ...data.portrait, ...data.wardrobe?.portrait, ...settings.features };
   const group = new GFX.Group(), body = new GFX.Group();
   group.name = data.name;
   body.position.y = data.offset;
@@ -259,10 +238,10 @@ export async function createFigure(GFX, options = {}, dress = null) {
   const textures = {};
   const hairMaps = prepareHair(data.groups);
   await Promise.all(Object.entries(data.textures).map(async ([key, encoded]) => {
-    textures[key] = await imageMap(GFX, encoded, hairMaps.has(key), key === 'pores.png' || key === 'gleam.png');
+    textures[key] = await picture(GFX, encoded, { hair: hairMaps.has(key), color: !/-(normal|orm)$/.test(key), most: textureSize });
   }));
-  const suit = outfit ? { map: null, fabrics: [], paint() {} } : knit(GFX, data.suit);
-  const parts = data.groups.map((p) => part(GFX, p, suit, textures));
+  const atlases = outfit ? {} : Object.fromEntries(Object.entries(data.atlases).map(([key, atlas]) => [key, createAtlas(GFX, atlas, textureSize)]));
+  const parts = data.groups.map((p) => part(GFX, p, atlases, textures));
   for (const p of parts) body.add(p.mesh);
   outfit?.wear({ body, skeleton, textures });
 
@@ -296,20 +275,22 @@ export async function createFigure(GFX, options = {}, dress = null) {
     live.disposeDriver();
     music.dispose();
     group.parent?.remove(group);
-    for (const { mesh } of parts) {
+    for (const { mesh, edges } of parts) {
       mesh.geometry.dispose();
       mesh.material.dispose();
+      edges?.dispose();
     }
     for (const map of Object.values(textures)) map?.dispose();
-    suit.map?.dispose();
+    for (const atlas of Object.values(atlases)) atlas.dispose();
     outfit?.dispose();
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  const hero = creator(data, parts, group, body, skeleton, textures, suit, () => { if (music.active) deform(); });
+  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); });
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
+  await hero.painted();
   animation.pose();
-  Object.assign(hero, { name: data.name, sex: data.sex, group, skeleton, dispose, steady: () => music.freeze() });
+  Object.assign(hero, { name: data.name, figure, sex: data.sex, group, skeleton, dispose, steady: () => music.freeze() });
   const live = liveMotion(GFX, hero, body, animation, data.height / FIGURES[data.sex].height);
   Object.defineProperty(hero, 'instrument', { get: () => music.thing, enumerable: true });
   Object.defineProperty(hero, 'kit', { get: () => music.kit, enumerable: true });
@@ -317,13 +298,13 @@ export async function createFigure(GFX, options = {}, dress = null) {
   return Object.assign(hero, live.api, {
     /** Puts on an instrument (from instruments/), on its strap, the hands on it. */
     putOn(thing) {
-      if (!isInstrument(thing)) throw new TypeError('Zenith: putOn takes an instrument (from madness-engine/instruments)');
+      if (!isInstrument(thing)) throw new TypeError('Hero: putOn takes an instrument (from madness-engine/instruments)');
       music.put(thing);
       return hero.repose();
     },
     /** Sits down at a drum kit (from instruments/), a stick in each hand, until `getUp`. */
     sitAt(kit) {
-      if (!isDrumKit(kit)) throw new TypeError('Zenith: sitAt takes a drum kit (from madness-engine/instruments)');
+      if (!isDrumKit(kit)) throw new TypeError('Hero: sitAt takes a drum kit (from madness-engine/instruments)');
       music.sit(kit, () => hero.repose());
       return hero.repose();
     },
@@ -333,7 +314,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
     },
     /** Takes a loose microphone (from instruments/) in the `hand`, or steps up to one on a stand, which is set to the hero's mouth. */
     singAt(mic, { hand } = {}) {
-      if (!isMicrophone(mic)) throw new TypeError('Zenith: singAt takes a microphone (from madness-engine/instruments)');
+      if (!isMicrophone(mic)) throw new TypeError('Hero: singAt takes a microphone (from madness-engine/instruments)');
       music.sing(mic, { hand, left: () => hero.repose() });
       return hero.repose();
     },

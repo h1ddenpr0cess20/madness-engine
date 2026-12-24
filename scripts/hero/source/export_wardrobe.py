@@ -1,5 +1,5 @@
-"""Export evaluated Zenith wardrobe parts, fit keys and visibility tables.
-blender -b -P export_wardrobe.py -- Solan-Wardrobe.blend /path/to/madness-engine/src/people/zenith
+"""Export evaluated wardrobe parts, fit keys and visibility tables.
+blender -b -P export_wardrobe.py -- male-studio.blend /path/to/madness-engine/src/people/hero
 """
 import sys, base64, gzip, json, itertools, ast
 from pathlib import Path
@@ -13,7 +13,7 @@ rig = next(o for o in s.objects if o.type=='ARMATURE')
 rig.data.pose_position='REST'
 ctrl=s.objects['WARDROBE']
 root=ctrl.users_collection[0]
-title=rig.name.split()[0].lower()
+title='female' if source.stem.lower().startswith('female') else 'male'
 original=(dest/(title+'.js')).read_text()
 base=json.loads(gzip.decompress(base64.b64decode(original.split("'")[1])))
 bones=[r[0] for r in base['rig']]

@@ -27,6 +27,7 @@ struct Draw {
   bumpScale: f32,
   envMapIntensity: f32,
   receiveShadow: f32,
+  // A sprite's center; for a standard material its normal map's scale and how much of its occlusion shows.
   center: vec2f,
   rotation: f32,
   attenuationFinite: f32,

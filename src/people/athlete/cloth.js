@@ -194,6 +194,18 @@ export function grid(rows, cols, at) {
   return loose(shade(out));
 }
 
+/** A `grid` that goes all the way round, `cols` of them, sewn shut: its last column hangs, faces and moves as its first does. */
+export function sewn(p, cols) {
+  const wide = cols + 1, out = { ...p, pos: p.pos.slice(), nor: p.nor.slice(), src: p.src.slice(), share: p.share.slice(), ...(p.w && { w: p.w.slice() }) };
+  for (let a = 0; a < p.pos.length / 3; a += wide) {
+    const b = a + cols, n = [0, 1, 2].map((c) => p.nor[3 * a + c] + p.nor[3 * b + c]), l = Math.hypot(...n) || 1;
+    for (let c = 0; c < 3; c++) { out.pos[3 * b + c] = p.pos[3 * a + c]; out.nor[3 * a + c] = out.nor[3 * b + c] = n[c] / l; }
+    for (let k = 0; k < K; k++) { out.src[K * b + k] = p.src[K * a + k]; out.share[K * b + k] = p.share[K * a + k]; }
+    if (p.w) out.w[b] = p.w[a].slice();
+  }
+  return out;
+}
+
 /** Hung on nothing yet. */
 function loose(p) {
   const n = p.pos.length / 3 * K;

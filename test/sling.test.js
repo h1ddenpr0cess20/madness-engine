@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
 import { createClaudecaster } from '../src/instruments/index.js';
-import { createHuman, createRobot, createShonen, createZenithHero } from '../src/people/index.js';
+import { createHuman, createRobot, createShonen, createHero } from '../src/people/index.js';
 import * as heroine from '../src/people/shonen/heroine.js';
 
 const FIGURES = {
@@ -125,8 +125,8 @@ test('a pose is the same however it is come to', () => {
   assert.deepEqual(a.skeleton.pose, b.skeleton.pose);
 });
 
-test('a Zenith hero wears it too, at its real size however tall the hero is made', async () => {
-  const hero = await createZenithHero(GFX, { name: 'vesper' }), guitar = createClaudecaster(GFX);
+test('a hero wears it too, at its real size however tall the hero is made', async () => {
+  const hero = await createHero(GFX, { figure: 'female' }), guitar = createClaudecaster(GFX);
   hero.putOn(guitar);
   assert.equal(hero.instrument, guitar);
   for (const Height of [1.6, 2.1]) {

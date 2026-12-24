@@ -47,7 +47,7 @@ const SKATING = Object.freeze({ skate: 1.25, glide: 3 });
 const THICK = [0.05, 0.036, 0.034];
 
 /**
- * A referee, for a football or a hockey game: a hero (createZenithHero) in the stripes, who gives the signals of his game
+ * A referee, for a football or a hockey game: a hero (createHero) in the stripes, who gives the signals of his game
  * as clips (REFEREE_SIGNALS). `side`, in a pose, is the arm that gives one, his right unless said.
  * @param {object} options `sport`: 'football' or 'hockey'; `figure`; `look`, one of REFEREE_LOOKS; and any part of the design.
  */

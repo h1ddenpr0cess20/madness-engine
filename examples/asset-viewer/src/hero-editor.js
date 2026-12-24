@@ -1,12 +1,14 @@
-import './zenith-editor.css';
+import './hero-editor.css';
 
-/** The viewer edits the same serializable design a game can give createZenithHero. */
+/** The viewer edits the same serializable design a game can give createHero. */
 const builds = {
   Lean: [-0.32, -0.13, 0.12, -0.24, -0.12],
   Athletic: [0.15, 0.05, 0.29, -0.14, 0.02],
   Power: [0.23, 0.23, 0.26, 0.19, 0.15],
 };
 const palettes = {
+  'Captain': ['#c96442', '#d97757', '#262523', '#f0eee6', '#ffd9c4', '#faf9f5'],
+  'Lovelace': ['#0f3f45', '#1d7a78', '#15191d', '#d99a6c', '#b6fff0', '#0c2a35'],
   'Solar': ['#10233e', '#29557a', '#111628', '#e9b654', '#ffeca4', '#961d27'],
   'Frost': ['#c5dae0', '#497998', '#1c263d', '#dfecff', '#6bfdff', '#264869'],
   'Orchid': ['#251346', '#6f3683', '#141025', '#fcac96', '#ff74c4', '#4d1650'],
@@ -21,7 +23,7 @@ const keyed = (names, values) => Object.fromEntries(names.map((k, i) => [k, valu
 const label = (key) => ({ bluegreen: 'Sea green', lightblue: 'Ice blue', cuffs: 'Boot cuffs', Wind: 'Cape wind' })[key] ?? key[0].toUpperCase() + key.slice(1);
 
 export function editHero(hero, root, { el, focus }) {
-  const panel = el('div', { className: 'zenith' });
+  const panel = el('div', { className: 'hero-editor' });
   const tabs = el('div', { className: 'zen-tabs' });
   const fields = el('div', { className: 'zen-fields' });
   const status = el('output', { className: 'zen-status' });
@@ -93,7 +95,7 @@ export function editHero(hero, root, { el, focus }) {
     ],
     Hair: () => [
       toggle('hair'), choose('hairStyle', 'Cut'), color('Hair'),
-      buttons(...['#271815', '#6d3824', '#b76534', '#e7c892', '#eae3dc', '#376592', '#981554'].map((hex) => {
+      buttons(...['#f1efec', '#271815', '#6d3824', '#b76534', '#e7c892', '#eae3dc', '#376592', '#981554'].map((hex) => {
         const b = button('', () => { set({ colors: { Hair: hex } }); render(); });
         b.className = 'zen-dye';
         b.style.background = hex;
@@ -153,10 +155,10 @@ export function editHero(hero, root, { el, focus }) {
     if (!selected) return;
     file.value = '';
     try {
-      if (selected.size > 65536) throw new Error('Choose a Zenith JSON design under 64 KB.');
+      if (selected.size > 65536) throw new Error('Choose a hero design (JSON) under 64 KB.');
       const data = JSON.parse(await selected.text());
       if (!panel.isConnected) return;
-      if (data.name !== hero.defaults.name) throw new Error('Select the matching base hero first.');
+      if (data.figure !== hero.figure) throw new Error('Select the matching hero first.');
       set(data);
       callsign.value = hero.design.callsign;
       render();

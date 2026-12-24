@@ -613,6 +613,9 @@ function describe(object, geometry, material, side, context, frame) {
       kind: 'standard', physical, output, opaque, hasNormal, instanced,
       map: !!material.map,
       bumpMap: !!material.bumpMap,
+      // Baked maps, over the color map's layout: the sculpt's normals; and its occlusion, roughness and metalness.
+      normalMap: !!material.normalMap,
+      ormMap: !!material.ormMap,
       // Fragments under this alpha are not drawn: hair cards, leaves. 0 for none.
       alphaTest: material.alphaTest > 0 ? material.alphaTest : 0,
       // Its map's own mip levels already keep what passes the test (as the leaves of a tree do): the lookup is not
@@ -655,7 +658,9 @@ function describe(object, geometry, material, side, context, frame) {
       envMapIntensity: context.scene.environmentIntensity ?? 1,
       envMapRotation: Array.from(context.envRotation ?? IDENTITY3),
       receiveShadow: object.receiveShadow ? 1 : 0,
-      mapTransform: transformOf(material.map),
+      mapTransform: transformOf(material.map ?? material.normalMap ?? material.ormMap),
+      normalScale: material.normalScale,
+      aoMapIntensity: material.aoMapIntensity,
       bumpMapTransform: transformOf(material.bumpMap),
       bumpScale: material.bumpMap ? (side === BackSide ? -material.bumpScale : material.bumpScale) : 1,
       ior: 1.5, specularIntensity: 1, specularColor: [1, 1, 1],
@@ -698,7 +703,7 @@ function describe(object, geometry, material, side, context, frame) {
         params.attenuationColor = colorArray(material.attenuationColor);
       }
     }
-    return { key, params, textures: { map: material.map, bumpMap: material.bumpMap, detailMap: material.detailMap, emissiveMap: material.map ? material.emissiveMap : null } };
+    return { key, params, textures: { map: material.map, bumpMap: material.bumpMap, detailMap: material.detailMap, emissiveMap: material.map ? material.emissiveMap : null, normalMap: material.normalMap, ormMap: material.ormMap } };
   }
 
   if (material.isMeshBasicMaterial || material.isLineBasicMaterial) {

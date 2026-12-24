@@ -1,5 +1,5 @@
-"""Optional Zenith controls for Blender. Run in the Text Editor to show the Wardrobe sidebar."""
-bl_info = {"name": "Zenith Wardrobe", "author": "Zenith", "version": (1, 0, 0),
+"""Optional hero controls for Blender. Run in the Text Editor to show the Wardrobe sidebar."""
+bl_info = {"name": "Hero Wardrobe", "author": "madness-engine", "version": (1, 0, 0),
            "location": "3D View > Sidebar > Wardrobe", "category": "3D View"}
 
 import bpy
@@ -45,8 +45,8 @@ def apply(ctrl, name):
             ctrl[key][:] = [((int(rgb[j:j+2], 16)/255 + .055)/1.055)**2.4 for j in (0, 2, 4)]
     ctrl.update_tag()
 
-class ZENITH_OT_choose(bpy.types.Operator):
-    bl_idname = "zenith.choose"
+class HERO_OT_choose(bpy.types.Operator):
+    bl_idname = "hero.choose"
     bl_label = "Choose style"
     bl_description = "Choose this garment or apply a coordinated outfit and palette"
     bl_options = {'UNDO', 'REGISTER'}
@@ -69,7 +69,7 @@ class ZENITH_OT_choose(bpy.types.Operator):
         context.view_layer.update()
         return {'FINISHED'}
 
-class ZenithPanel:
+class HeroPanel:
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = 'Wardrobe'
@@ -82,11 +82,11 @@ def buttons(layout, owner, key, names):
     grid = layout.grid_flow(columns=2, align=True, even_columns=True)
     for i, label in enumerate(names):
         if label:
-            b = grid.operator('zenith.choose', text=label, depress=owner[key] == i)
+            b = grid.operator('hero.choose', text=label, depress=owner[key] == i)
             b.slot = key
             b.number = i
 
-class ZENITH_PT_outfits(ZenithPanel, bpy.types.Panel):
+class HERO_PT_outfits(HeroPanel, bpy.types.Panel):
     bl_label = 'Looks'
     def draw(self, context):
         layout = self.layout
@@ -94,11 +94,11 @@ class ZENITH_PT_outfits(ZenithPanel, bpy.types.Panel):
         layout.label(text=rig.name.split()[0], icon='ARMATURE_DATA')
         grid = layout.grid_flow(columns=2, align=True, even_columns=True)
         for name in LOOKS:
-            op = grid.operator('zenith.choose', text=name)
+            op = grid.operator('hero.choose', text=name)
             op.look = name
-        layout.operator('zenith.choose', text='Hero suit', depress=ctrl['01  Top'] == 0).look = 'Hero suit'
+        layout.operator('hero.choose', text='Hero suit', depress=ctrl['01  Top'] == 0).look = 'Hero suit'
 
-class ZENITH_PT_items(ZenithPanel, bpy.types.Panel):
+class HERO_PT_items(HeroPanel, bpy.types.Panel):
     bl_label = "Garments"
     bl_options = {'DEFAULT_CLOSED'}
     def draw(self, context):
@@ -115,7 +115,7 @@ def fields(layout, ob, keys, labels=None):
         if key in ob:
             layout.prop(ob, '["' + key + '"]', text=(labels or {}).get(key,key), slider=isinstance(ob[key], float))
 
-class ZENITH_PT_palette(ZenithPanel, bpy.types.Panel):
+class HERO_PT_palette(HeroPanel, bpy.types.Panel):
     bl_label = "Colors"
     bl_options = {'DEFAULT_CLOSED'}
     def draw(self, context):
@@ -126,7 +126,7 @@ class ZENITH_PT_palette(ZenithPanel, bpy.types.Panel):
         else:
             fields(self.layout, rig, ('Suit','Panels','Leather','Alloy','Core','Cape','Wear cape','Wear crest','Wind'))
 
-class ZENITH_PT_body(ZenithPanel, bpy.types.Panel):
+class HERO_PT_body(HeroPanel, bpy.types.Panel):
     bl_label = 'Body and hair'
     bl_options = {'DEFAULT_CLOSED'}
     def draw(self, context):
@@ -134,7 +134,7 @@ class ZENITH_PT_body(ZenithPanel, bpy.types.Panel):
         fields(self.layout,rig,('Muscle', 'Mass', 'V taper', 'Waist', 'Hips', 'Skin','Hair','Show hair'))
         buttons(self.layout, rig, 'Haircut', ('Quiff','Crop','Bob','Ponytail','Fade','Coils','Sweep','Knot','Waves'))
 
-class ZENITH_PT_face(ZenithPanel, bpy.types.Panel):
+class HERO_PT_face(HeroPanel, bpy.types.Panel):
     bl_label = 'Features and expression'
     bl_options = {'DEFAULT_CLOSED'}
     def draw(self, context):
@@ -143,8 +143,8 @@ class ZENITH_PT_face(ZenithPanel, bpy.types.Panel):
             'Cheek plane','Nose tip','Chin dimple','Half smile','Freckles','Stubble','Lid depth',
             'Skin grain','Eye gleam','Iris pigment','Lip stain','Lip pigment'))
 
-class ZENITH_OT_take(bpy.types.Operator):
-    bl_idname = 'zenith.take'
+class HERO_OT_take(bpy.types.Operator):
+    bl_idname = 'hero.take'
     bl_label = 'Load action and grip'
     bl_options = {'REGISTER', 'UNDO'}
     take: bpy.props.StringProperty()
@@ -169,7 +169,7 @@ class ZENITH_OT_take(bpy.types.Operator):
         scene.frame_set(1)
         return {'FINISHED'}
 
-class ZENITH_PT_motion(ZenithPanel, bpy.types.Panel):
+class HERO_PT_motion(HeroPanel, bpy.types.Panel):
     bl_label = 'Motion and equipment'
     def draw(self, context):
         ctrl, rig = objects(context)
@@ -190,14 +190,14 @@ class ZENITH_PT_motion(ZenithPanel, bpy.types.Panel):
         for g in ['Reel and rest','Original moves','Weapon','Paired','Left','Armed','Strike','Stance','Dance','Bow','Gesture']:
             if g not in groups:
                 continue
-            head, body = layout.panel('zenith_' + g.replace(' ', '_'), default_closed=True)
+            head, body = layout.panel('hero_' + g.replace(' ', '_'), default_closed=True)
             head.label(text=g + '  (' + str(len(groups[g])) + ')')
             if body:
                 grid = body.grid_flow(columns=2, align=True, even_columns=True)
                 for action, label in groups[g]:
-                    grid.operator('zenith.take', text=label.replace('-', ' ').title(), depress=action == current).take = action.name
+                    grid.operator('hero.take', text=label.replace('-', ' ').title(), depress=action == current).take = action.name
 
-classes = (ZENITH_OT_choose, ZENITH_OT_take, ZENITH_PT_motion, ZENITH_PT_outfits, ZENITH_PT_items, ZENITH_PT_palette, ZENITH_PT_body, ZENITH_PT_face)
+classes = (HERO_OT_choose, HERO_OT_take, HERO_PT_motion, HERO_PT_outfits, HERO_PT_items, HERO_PT_palette, HERO_PT_body, HERO_PT_face)
 def register():
     for cls in classes:
         previous = getattr(bpy.types, cls.__name__, None)
