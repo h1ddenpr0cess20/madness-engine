@@ -201,14 +201,10 @@ export function createRider(GFX, { skeleton, root, parent, surfaces, drawn = fal
       if (!at) return null;
       const { saddle, machine } = at.bike, F = sitting.frame(machine), high = saddle.over(), fast = clamp(Math.abs(saddle.speed) / 22), under = saddle.ground(0, -1), road = { at: F.point(under.at), up: F.dir(under.up) };
       return {
-        amount: 0.05 + 0.5 * Math.sqrt(fast), gale: 0.25 + 3.4 * fast,
+        amount: 0.05 + 0.5 * Math.sqrt(fast), gale: 1.5 + 2.15 * fast,
         over(x, z) {
-          // (A little beyond its edges, for the cloth between its knots.)
           const p = F.back([x, 0, z]), lay = road.at[1] - (road.up[0] * (x - road.at[0]) + road.up[2] * (z - road.at[2])) / road.up[1];
-          if (p[2] > saddle.seat[2] - 0.10) return lay;
-          let y = -Infinity;
-          for (const [a, b] of [[0, 0], [0.024, 0], [-0.024, 0], [0, 0.024], [0, -0.024]]) y = Math.max(y, high(p[0] + a, p[2] + b));
-          return y > -1 ? Math.max(lay, F.point([p[0], y, p[2]])[1]) : lay;
+          return Math.max(lay, F.point([p[0], high(p[0], p[2]), p[2]])[1]);
         },
       };
     },

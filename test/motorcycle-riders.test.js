@@ -110,3 +110,52 @@ test('it is drawn as its rider is, and has its own materials again after', () =>
     him.group.removeFromParent();
   }
 });
+
+test('where a cape lies on the bike its lining stays under it, not in it', async () => {
+  const hero = await People.createHero(GFX, { figure: 'male' }), mantles = [];
+  hero.group.traverse((o) => { if (o.isMesh && o.name.endsWith('Mantle')) mantles.push(o); });
+  const P = mantles[0].geometry.attributes.position, N = mantles[0].geometry.attributes.normal, normal = new GFX.Vector3(), other = new GFX.Vector3();
+  hero.pose({ clip: 'stance', time: 0 });
+  // Each point of one side, with the nearest that faces the other way.
+  const pairs = [];
+  for (let i = 0; i < P.count; i += 5) {
+    V.fromBufferAttribute(P, i); normal.fromBufferAttribute(N, i);
+    let near = 0.02, at = -1;
+    for (let j = 0; j < P.count; j++) { const d = Math.hypot(P.getX(j) - V.x, P.getY(j) - V.y, P.getZ(j) - V.z); if (d < near && d > 1e-5 && other.fromBufferAttribute(N, j).dot(normal) < -0.8) { near = d; at = j; } }
+    if (at >= 0) pairs.push([i, at, near]);
+  }
+  assert.ok(pairs.length > 100, `${pairs.length} pairs`);
+  const { cruiser } = bikes;
+  hero.ride(cruiser);
+  cruiser.place(0, 0, 0);
+  for (let t = 0; t < 3; t += 1 / 60) cruiser.update(1 / 60, { throttle: 0.5 });
+  for (const time of [0, 0.7, 1.4]) {
+    hero.pose({ clip: 'idle', time });
+    const thin = pairs.filter(([i, j, was]) => Math.hypot(P.getX(i) - P.getX(j), P.getY(i) - P.getY(j), P.getZ(i) - P.getZ(j)) < was * 0.3).length;
+    assert.ok(thin === 0, `at ${time} s, ${thin} of ${pairs.length} points are pressed into the lining`);
+  }
+});
+
+test('a cape does not jump about on the bike from one moment to the next', async () => {
+  const hero = await People.createHero(GFX, { figure: 'female' }), { chopper } = bikes;
+  let P;
+  hero.group.traverse((o) => { if (o.isMesh && o.name.endsWith('Mantle')) P ??= o.geometry.attributes.position; });
+  hero.ride(chopper);
+  for (const speed of [0, 1, 3, 20]) {
+    chopper.place(0, 0, 0);
+    let was = null, most = 0;
+    for (let i = 0; i < 30; i++) {
+      chopper.state.speed = speed;
+      chopper.update(1 / 60, { throttle: speed ? 0.2 : 0 });
+      hero.pose({ clip: 'idle', time: 1 + i / 60 });
+      const now = P.array.slice();
+      if (i > 5) for (let k = 0; k < now.length; k += 3) most = Math.max(most, Math.hypot(now[k] - was[k], now[k + 1] - was[k + 1], now[k + 2] - was[k + 2]));
+      was = now;
+    }
+    assert.ok(most < 0.04, `at ${speed} m/s it moves ${(most * 100).toFixed(1)} cm in a sixtieth of a second`);
+    // The same moment again, the same cape.
+    const again = P.array.slice();
+    hero.pose({ clip: 'idle', time: 1 + 29 / 60 });
+    assert.ok(again.every((v, k) => Math.abs(v - P.array[k]) < 1e-3));
+  }
+});

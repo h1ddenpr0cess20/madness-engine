@@ -16,7 +16,7 @@ import { createChain } from './motorcycles/chain.js';
 import { attachHandling } from './motorcycles/handling.js';
 import { clockFace, needleAt, paintwork } from './motorcycles/paint.js';
 import {
-  ENGINE_FINISHES, METALWORK, MOTORCYCLE_FINISHES, MOTORCYCLE_PALETTES, MOTORCYCLE_SCHEMES, MOTORCYCLE_SURFACES, hexOf, material, oneOf, unpack,
+  ENGINE_FINISHES, METALWORK, MOTORCYCLE_FINISHES, MOTORCYCLE_PALETTES, MOTORCYCLE_SCHEMES, MOTORCYCLE_SURFACES, hexOf, letteringOf, material, oneOf, unpack,
 } from './motorcycles/finish.js';
 import { LETTER_FACES, lettersOn, otherSide } from './boats/finish.js';
 
@@ -148,8 +148,7 @@ export async function createMotorcycle(GFX, kind = 'cruiser', options = {}) {
   /** Colors, metals, paint and lettering, as `design` has them now. */
   function dress() {
     const own = { ...MOTORCYCLE_PALETTES[design.palette], ...design.colors }, given = (key) => own[key] ?? MOTORCYCLE_SURFACES[key][0];
-    // (Lettering that is on the second color is in the third, if it has not been given one.)
-    const lettering = design.colors.lettering ?? (design.scheme === 'two-tone' ? own.stripe : own.lettering);
+    const lettering = design.colors.lettering ?? letteringOf(design.scheme, own);
     const [rough, metal, coat] = MOTORCYCLE_FINISHES[design.finish];
     for (const [key, m] of Object.entries(materials)) {
       const surface = key.replace(/^(body|whitewall) .*/, '$1'), is = MOTORCYCLE_SURFACES[surface];
@@ -259,7 +258,30 @@ export async function createMotorcycle(GFX, kind = 'cruiser', options = {}) {
       }
     }
     const look = (U, V_) => { const i = Math.round((U - u0) / STEP), j = Math.round((V_ - v0) / STEP); return i < 0 || j < 0 || i >= w || j >= h ? -Infinity : far[j * w + i]; };
+    Object.assign(look, { far, w, h, u0, v0, STEP });
     if (outlines.size > 12) outlines.clear();
+    outlines.set(said, look);
+    return look;
+  }
+  /**
+   * How high cloth lies over what there is of it behind `front`, as a function of (x, z): a hand's breadth clear of its edges and down from there
+   * no steeper than cloth goes, with no drop anywhere for it to catch on and slip off.
+   */
+  function draped(front) {
+    const { far, w, h, u0, v0, STEP } = outline('over', (name) => !/^(boards|pegs|pedals|guard)/.test(name), 1, 1, 0, 2), said = `draped ${front} ${JSON.stringify(chosen())}`;
+    if (outlines.has(said)) return outlines.get(said);
+    const EDGE = 0.03, STEEP = 1.3, PAD = 44, W = w + PAD, H = h + PAD, T = new Float32Array(W * H).fill(-9), n = Math.ceil(EDGE / STEP);
+    for (let j = 0; j < h && v0 + j * STEP <= front; j++) for (let i = 0; i < w; i++) {
+      const y = far[j * w + i];
+      if (y > -1) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) if (a * a + b * b <= n * n) { const k = (j + b + PAD / 2) * W + i + a + PAD / 2; if (T[k] < y) T[k] = y; }
+    }
+    const near = STEEP * STEP, slant = near * Math.SQRT2;
+    for (let j = 1; j < H; j++) { for (let i = 1; i < W - 1; i++) { const k = j * W + i; T[k] = Math.max(T[k], T[k - 1] - near, T[k - W] - near, T[k - W - 1] - slant, T[k - W + 1] - slant); } }
+    for (let j = H - 2; j >= 0; j--) { for (let i = W - 2; i > 0; i--) { const k = j * W + i; T[k] = Math.max(T[k], T[k + 1] - near, T[k + W] - near, T[k + W + 1] - slant, T[k + W - 1] - slant); } }
+    const look = (x, z) => {
+      const i = (x - u0) / STEP + PAD / 2, j = (z - v0) / STEP + PAD / 2, p = Math.min(W - 2.001, Math.max(1, i)), q = Math.min(H - 2.001, Math.max(1, j)), a = Math.floor(p), b = Math.floor(q), f = p - a, g = q - b, k = b * W + a;
+      return (T[k] * (1 - f) + T[k + 1] * f) * (1 - g) + (T[k + W] * (1 - f) + T[k + W + 1] * f) * g - STEEP * STEP * Math.hypot(i - p, j - q);
+    };
     outlines.set(said, look);
     return look;
   }
@@ -283,9 +305,9 @@ export async function createMotorcycle(GFX, kind = 'cruiser', options = {}) {
       ahead: 0.02,
       /** How far back the hips are tipped (radians), which way the knees go round the tank (out, ahead), and where a foot comes down (out, ahead). */
       recline: kind === 'cruiser' ? 0.10 : 0.26, knee: kind === 'cruiser' ? [0.55, 0.45] : [0.42, 0.3], stance: kind === 'cruiser' ? [0.39, -0.08] : [0.35, -0.27],
-      /** How high its seat is, how high all of it is, and its tank, as functions of (x, z), and how far out it is on side `S`, of (y, z); -Infinity where there is nothing. */
+      /** How high its seat is, how cloth lies over all of it behind `front`, and its tank, as functions of (x, z), and how far out it is on side `S`, of (y, z); -Infinity where there is nothing. */
       top: () => outline('top', (name) => name.startsWith('seat '), 1, 1, 0, 2),
-      over: () => outline('over', (name) => !/^(boards|pegs|pedals|guard)/.test(name), 1, 1, 0, 2),
+      over: () => draped(info.seat[design.seat][2] - 0.10),
       tank: () => outline('tank', (name) => name.startsWith('tank'), 1, 1, 0, 2),
       side: (S) => outline(`side ${S}`, (name) => !APART.test(name), 0, S === 'L' ? 1 : -1, 1, 2),
       /** How long a foot there is room for (m). */

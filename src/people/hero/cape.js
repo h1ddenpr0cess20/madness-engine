@@ -8,6 +8,10 @@
 const ACROSS = 13, DOWN = 19, KNOTS = ACROSS * DOWN;
 /** Rows of the net that go where the shoulders take them, and how clear of him the deepest of its folds stays (m). */
 const HELD = 3, GAP = 0.014, FLOOR = 0.016;
+/** How quickly it changes how it lies on what he rides (1/s). */
+const EASE = 8;
+/** How much thicker each side of it is there (m). */
+const THICKER = 0.003;
 const CELL = 0.02;
 const TRUNK = ['hips', 'spine', 'chest', 'clavicleL', 'clavicleR'];
 const LEGS = [['thighL', 'shinL'], ['shinL', 'footL'], ['thighR', 'shinR'], ['shinR', 'footR']];
@@ -196,13 +200,14 @@ function framesOf(X, F = new Float64Array(9 * KNOTS)) {
  * changes when his build does. Returns `hang({ position, normal, skeleton, amount, time, stream, ground, floor })`, which moves
  * the cape the skeleton has carried (`position`, `normal`) to where it would hang: `amount` is the wind in it, `stream` how
  * far it is laid out along him (0 to 1), `floor` the height of the ground and `ground` how far that is there. `gale`, if it is more than `amount`, is how
- * hard it is blown back without more of a flap in it; `over(x, z)`, if given, how high what he is on is there, for it to lie on that.
+ * hard it is blown back without more of a flap in it; `over(x, z)`, if given, how high what he is on is there, for it to lie on that; it then
+ * eases from how it lay at the `time` before, if that is not long past.
  */
 export function drape(rest, index, clasps, body, version) {
   let made = -1, net, back;
   const straps = strapsOf(rest, index);
-  let fast = false;
-  const X = new Float64Array(3 * KNOTS), goal = new Float64Array(3 * KNOTS), move = new Float64Array(3 * KNOTS), push = new Float64Array(3 * KNOTS), F = new Float64Array(9 * KNOTS), T = new Float64Array(12 * KNOTS);
+  let fast = false, when = Infinity;
+  const X = new Float64Array(3 * KNOTS), goal = new Float64Array(3 * KNOTS), move = new Float64Array(3 * KNOTS), push = new Float64Array(3 * KNOTS), F = new Float64Array(9 * KNOTS), T = new Float64Array(12 * KNOTS), lift = new Float64Array(KNOTS), was = new Float64Array(3 * KNOTS);
 
   /** Keeps the net off him: whatever part of it is in front of the back of a bone goes round behind it. */
   function clear(M, from) {
@@ -299,7 +304,21 @@ export function drape(rest, index, clasps, body, version) {
     }
     clear(M, 2);
     if (ground > 0) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] += ground * Math.max(0, floor + FLOOR - X[k + 1]);
-    if (over) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] = Math.max(X[k + 1], over(X[k], X[k + 2]) + FLOOR);
+    if (over) {
+      // On something that jolts about under him a cape has more than one way to lie: it goes from one to another in its own time.
+      const past = Math.abs(time - when), ease = past < 0.25 ? 1 - Math.exp(-EASE * past) : 1;
+      for (let k = 0; k < 3 * KNOTS; k++) X[k] = was[k] += ease * (X[k] - was[k]);
+      when = time;
+      // And a cloth as thick as this folds over an edge, not at it.
+      for (let pass = 0; pass < 4; pass++) {
+        push.set(X);
+        for (let j = HELD; j < DOWN; j++) for (let i = 0; i < ACROSS; i++) {
+          const k = 3 * (i + ACROSS * j), sides = i > 0 && i < ACROSS - 1, ends = j < DOWN - 1;
+          for (let c = k; c < k + 3; c++) X[c] += 0.25 * (sides ? (push[c - 3] + push[c + 3]) / 2 - push[c] : 0) + 0.25 * (ends ? (push[c - 3 * ACROSS] + push[c + 3 * ACROSS]) / 2 - push[c] : 0);
+        }
+        for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] = Math.max(X[k + 1], over(X[k], X[k + 2]) + FLOOR);
+      }
+    } else when = Infinity;
 
     // Each knot's turn and move, from the net at rest to the net as it hangs.
     framesOf(X, F);
@@ -321,11 +340,24 @@ export function drape(rest, index, clasps, body, version) {
         position[i + r] = keep * position[i + r] + (1 - keep) * (m[4 * r] * x + m[4 * r + 1] * y + m[4 * r + 2] * z + m[4 * r + 3]);
         normal[i + r] = keep * normal[i + r] + (1 - keep) * (m[4 * r] * a + m[4 * r + 1] * b + m[4 * r + 2] * c);
       }
-      if (ground > 0 && position[i + 1] < lowest) position[i + 1] += ground * (lowest - position[i + 1]);
-      if (over) position[i + 1] = Math.max(position[i + 1], over(position[i], position[i + 2]) + 0.004);
       const l = 1 / (Math.hypot(normal[i], normal[i + 1], normal[i + 2]) || 1);
       normal[i] *= l; normal[i + 1] *= l; normal[i + 2] *= l;
+      // (Bunched up on what he rides it is that much thicker, which keeps its lining from coming through where it is folded tight.)
+      if (over) for (let r = 0; r < 3; r++) position[i + r] += (1 - keep) * THICKER * normal[i + r];
     }
+    // What is still in what it lies on between the knots comes up, its cloth and its lining as one: by what the most of it near there has to.
+    if (!(ground > 0 || over)) return;
+    lift.fill(0);
+    for (let v = 0; v < held.length; v++) {
+      if (held[v] >= 1) continue;
+      const i = 3 * v, y = position[i + 1], up = Math.max(ground * (lowest - y), over ? over(position[i], position[i + 2]) + 0.004 - y : 0);
+      if (up <= 0) continue;
+      let most = 9 * v;
+      for (let q = 9 * v + 1; q < 9 * v + 9; q++) if (pull[q] > pull[most]) most = q;
+      const k = knots[most], r = Math.floor(k / ACROSS), c = k % ACROSS;
+      for (let j = Math.max(0, r - 1); j <= Math.min(DOWN - 1, r + 1); j++) for (let e = Math.max(0, c - 1); e <= Math.min(ACROSS - 1, c + 1); e++) lift[e + ACROSS * j] = Math.max(lift[e + ACROSS * j], up);
+    }
+    for (let v = 0; v < held.length; v++) if (held[v] < 1) for (let q = 9 * v; q < 9 * v + 9; q++) position[3 * v + 1] += pull[q] * lift[knots[q]];
   }
   return hang;
 }

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
 import { ENGINE_FINISHES, METALWORK, MOTORCYCLES, MOTORCYCLE_FINISHES, MOTORCYCLE_PALETTES, MOTORCYCLE_SCHEMES, createMotorcycle, isMotorcycle } from '../src/vehicles/index.js';
+import { contrast, letteringOf } from '../src/vehicles/motorcycles/finish.js';
 import { fights } from './helpers/surfaces.js';
 
 const KINDS = Object.keys(MOTORCYCLES), ENGINE = ['heads', 'air', 'primary'];
@@ -102,4 +103,16 @@ test('the wheels, bars and chain turn as one, and the chain keeps its length', a
   assert.ok(box.min.x < Math.min(...xs) && box.min.x > Math.min(...xs) - 0.02 && box.max.x > Math.max(...xs) && box.max.x < Math.max(...xs) + 0.02);
   bike.drawn(false);
   assert.ok(!whole.visible && outer.visible);
+});
+
+test('the name on a tank reads against all of the paint it is on, in every palette', async () => {
+  for (const [palette, own] of Object.entries(MOTORCYCLE_PALETTES)) for (const scheme of ['flames', 'scallops', 'sunburst']) {
+    const color = letteringOf(scheme, own);
+    for (const under of ['body', 'panel']) assert.ok(contrast(color, own[under]) > 1.8, `${palette}, ${scheme}: ${color} on its ${under}`);
+  }
+  // On the bike, and as a design says where one does.
+  const bike = await createMotorcycle(GFX, 'cruiser', { scheme: 'flames' }), name = () => `#${meshesOf(bike).find((m) => m.name === 'tank name').material.color.getHexString()}`;
+  assert.equal(name(), letteringOf('flames', MOTORCYCLE_PALETTES.terracotta));
+  bike.set({ colors: { lettering: '#2f7d78' } });
+  assert.equal(name(), '#2f7d78');
 });

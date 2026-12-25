@@ -36,7 +36,7 @@ bike.set({ colors: { body: '#0b5d5a' }, finish: 'flake', wheels: 'starburst' });
 | `exhaust` | cruiser: fishtail, slash, drag. Chopper: drag, shotgun, turnout |
 | `seat`, `tank` | solo, two-up, king and queen; for the chopper, a stretched, peanut or coffin tank |
 | `gear` | cruiser: windshield, saddlebags, backrest, lightbar, guard, mirrors, plate. Chopper: sissybar, frontfender, mirrors, plate |
-| `name`, `face`, `plateText` | the lettering on the tank, in one of `LETTER_FACES`, and on the plate |
+| `name`, `face`, `plateText` | the lettering on the tank, in one of `LETTER_FACES`, and on the plate; unless `colors.lettering` says, it is in a color that reads against all of the paint it is on |
 
 ## Riding
 

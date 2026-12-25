@@ -84,3 +84,14 @@ export function unpack(GFX, part) {
   g.computeBoundingSphere();
   return g;
 }
+
+const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+/** How well two colors tell apart: 1 (the same) to 21 (black on white). */
+export const contrast = (a, b) => { const [p, q] = [light(a), light(b)]; return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05); };
+/** What a tank's name is painted in over `scheme` in `own` colors, unless a design says: what reads against all of the paint it is on. */
+export function letteringOf(scheme, own) {
+  if (scheme === 'two-tone') return own.stripe;
+  if (scheme === 'plain' || scheme === 'pinstripe') return own.lettering;
+  const worst = (c) => Math.min(contrast(c, own.body), contrast(c, own.panel));
+  return [own.lettering, own.stripe, '#1a1513', '#fbf4e6'].reduce((best, c) => (worst(c) > worst(best) * 1.05 ? c : best));
+}
