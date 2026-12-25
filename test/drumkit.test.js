@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
 import {
-  createClaudecaster, createDrumKit, CYMBAL_FINISHES, DRUM_COLORS, DRUM_FINISHES, DRUMS, FRONT_HEADS, HEADS, KIT_SIZES, SHELL_WOODS, SNARE_METALS, STICKS,
+  createClaudecaster, createDrumKit, createGroove, CYMBAL_FINISHES, DRUM_COLORS, DRUM_FINISHES, DRUMS, FRONT_HEADS, HEADS, KIT_SIZES, SHELL_WOODS, SNARE_METALS, STICKS,
 } from '../src/instruments/index.js';
 import { HITS, kickDown } from '../src/instruments/drumkit/groove.js';
 import { createHero, createHuman, createInkMan, createRobot, createShonen } from '../src/people/index.js';
@@ -124,4 +124,41 @@ test('a crossfade at the kit moves the hands without a jump, and a pose is the s
   }
   man.pose(to);
   assert.ok(apart(end, hand()) < 1e-6);
+});
+
+test('any groove can be played: every hit lands, and a limb with nothing to do waits', () => {
+  const man = createShonen(GFX), kit = createDrumKit(GFX), scene = new GFX.Group();
+  scene.add(man.group, kit.group);
+  man.sitAt(kit);
+  const on = ['ride', 'floor', 'tom2', 'tom1', 'snare', 'hihat', 'crash'];
+  const groove = createGroove({ round: 7, hits: [...on.map((k, i) => ({ limb: 'R', on: k, beat: i })), { limb: 'kick', on: 'kick', beat: 2 }, { limb: 'hihat', on: 'hihat', beat: 6 }] });
+  // (Far round the loop too.)
+  for (const h of groove.limbs.R) for (const lap of [0, 7 * 40]) {
+    man.pose({ clip: 'play', time: (h.beat + lap) / 2, groove });
+    scene.updateMatrixWorld(true);
+    const miss = placeOf(kit.station.sticks.R).distanceTo(new GFX.Vector3(...kit.station.struck[h.on].at));
+    assert.ok(miss < 0.025, `the ${h.on}: ${(miss * 1000).toFixed(0)} mm`);
+  }
+  const still = [0.5, 3.5].map((beat) => { man.pose({ clip: 'play', time: beat / 2, groove }); return placeOf(kit.station.sticks.L); });
+  assert.ok(still[0].distanceTo(still[1]) < 0.02, 'the left hand waits');
+  near(groove.kickDown(2), 1, 1e-6, 'the kick is down');
+  // From one groove to another, the hands go over without a jump.
+  const empty = createGroove({ round: 4 }), at = (mix) => { man.pose({ clip: 'play', time: 1.5, groove, leaving: { groove: empty, mix } }); return placeOf(kit.station.sticks.R); };
+  let was = at(0);
+  for (let i = 1; i <= 20; i++) { const now = at(i / 20); assert.ok(was.distanceTo(now) < 0.15, `a jump of ${was.distanceTo(now).toFixed(2)} m`); was = now; }
+});
+
+test('the hats open for an open hit, across the end of the round, and shut on the next', () => {
+  const groove = createGroove({ round: 4, hits: [{ limb: 'R', on: 'hihat', beat: 3.5, open: true }, { limb: 'R', on: 'hihat', beat: 0 }] });
+  assert.ok(groove.hatOpen(3.5) > 0.9 && groove.hatOpen(3.75) > 0.9);
+  assert.equal(groove.hatOpen(0), 0);
+  assert.equal(groove.hatOpen(2), 0);
+  const over = createGroove({ round: 4, hits: [{ limb: 'R', on: 'hihat', beat: 0, open: true }] });
+  assert.ok(over.hatOpen(3.95) > 0.4, 'the foot is up before the one');
+});
+
+test('a groove nobody could play is refused', () => {
+  assert.throws(() => createGroove({ round: 4, hits: [{ limb: 'L', on: 'kick', beat: 0 }] }), /cannot play kick/);
+  assert.throws(() => createGroove({ round: 4, hits: [{ limb: 'L', on: 'snare', beat: 4 }] }), /round of 4/);
+  assert.throws(() => createGroove({ round: 0 }), /round/);
 });
