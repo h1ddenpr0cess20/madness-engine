@@ -567,7 +567,7 @@ Lovelace (`'female'`, 1.79 m), in teal and copper. Every surface is a game mesh 
 own UVs and maps baked in Cycles from a sculpt: normals, ambient occlusion, roughness and metalness. The
 [football player](#football-player), the [hockey player](#hockey-player), the [referee](#referee) and the
 [figure skater](#figure-skater) are dressed on the same bodies.
-In the [asset viewer](../examples/asset-viewer/), choose **People → Captain Claude** or **Lovelace**. Use the Body, Face, Hair, Suit and [Style](hero-wardrobe.md) tabs in the right sidebar.
+In the [asset viewer](../examples/asset-viewer/), choose **People → Captain Claude** or **Lovelace**. Use the Body, Face, Hair, Mask, Suit and [Style](hero-wardrobe.md) tabs in the right sidebar.
 Choose a clip under Animation to check the fit in motion. Face and Hair
 switch to an idle close-up. Double-click a slider to restore its default.
 
@@ -609,7 +609,7 @@ The actor faces +z. Move its group to travel through the world.
   `hero.freeze()` once when switching actions, then use
   `hero.livePose({ clip: 'run', time, from: 'frozen', mix })`. This starts
   from the displayed pose even when a previous transition is in progress.
-- **Use the human moves.** `hero.actions` lists attacks, stances, hand poses, dances and bows.
+- **Use the human moves.** `hero.actions` lists attacks, stances, hand poses, dances, flights and bows.
   The 32 original tracks are in `hero.bakedClips`. The live driver starts automatically
   when holding a prop, applying a style or using an additional move. Use
   `hero.livePose(state)` to force the live solver, or `hero.follow(human.skeleton)`
@@ -636,12 +636,57 @@ remain owned by the caller. A game is responsible for locomotion through
 the world, contact events, hit detection and damage.
 
 - **Customize.** `hero.setColors({ Cape: '#702043' })` accepts any subset of
-  `hero.colors` (Suit, Panels, Leather, Alloy, Core, Cape, Skin, Hair).
+  `hero.colors` (Suit, Panels, Leather, Alloy, Core, Cape, Skin, Hair, Mask, Mask trim, Mask accent, Lens, Emblem).
   Toggle parts with `hero.setCape(false)`, `hero.setPart('crest', false)`
   or `hero.setPart('hair', false)`. These switches are also factory options.
   Colors repaint at once. A suit pattern's maps are decoded the first time it is worn: `await hero.painted()`
   to be sure they are on.
   Use `hero.dispose()` when finished to detach it and release its resources.
+
+### Masks
+
+`mask` is `'none'` (the default), `'domino'`, `'wing'` or `'cowl'`, and `lens` is `'open'`, showing his own eyes, or `'lit'`.
+
+```js
+const hero = await createHero(GFX, { figure: 'female', mask: 'wing', lens: 'lit', colors: { Mask: '#0c2a35', 'Mask trim': '#d99a6c', Lens: '#b6fff0' } });
+hero.customize({ mask: 'cowl' });
+```
+
+A mask is cut from the hero's own head, so it fits either figure and follows the face sliders and every pose. It is leather,
+grained and stitched, bound in metal at its edges; the cowl covers the ears, with an earpiece over each, and goes in under
+the collar. The brows under a mask are put away, as the hair is under a cowl and the irises are behind lit lenses. The
+leather's maps are worked out when a mask is first put on (about a second, a few for the cowl), so do it while loading.
+`emblem: 'knot'` puts a raised knot on the chest in place of the baked crest.
+
+### Flight
+
+The `fly` clip has a flight for each part of being in the air (`FLIGHTS`, or `hero.actions.flights`):
+
+```js
+hero.pose({ clip: 'fly', flight: 'cruise', time });                  // held for as long as it is wanted
+hero.pose({ clip: 'fly', flight: 'land', t });                       // made once, t from 0 to 1
+hero.pose({ clip: 'attack', attack: 'hook', t, aloft: true });       // a blow struck in the air, the legs left to hang
+```
+
+`hover`, `cruise`, `charge`, `dive` and `brake` are held; `launch`, `land` and `tumble` (struck out of the air) are made
+once. The pose lays him out along +z over his own spot: carrying him through the air, and pitching him up or down, is the
+game's, about his hips rather than his feet. `bank` leans him into a turn, in radians. The cape streams out behind and
+ripples with `time`; `gust` (0 to about 1) blows it in any other clip too.
+
+### Ram Stealin' Sam
+
+Captain Claude's nemesis, who means to have every stick of memory there is: black and white with green trim, a knot on his
+chest, and a cowl with lit lenses. A parody. He is a hero in every way but the one, and takes whatever one does.
+
+```js
+import { createRamStealinSam } from 'madness-engine/people';
+
+const sam = await createRamStealinSam(GFX);
+sam.pose({ clip: 'fly', flight: 'charge', time });
+```
+
+`RAM_STEALIN_SAM` is his design, as data. What he steals is `createRam` in `madness-engine/props/ram`. The two of them fight
+it out in [Showdown](../examples/showdown/).
 
 ### Character creator
 
@@ -654,6 +699,7 @@ lashes and hair are updated before the skin is posed.
 | Body | Three build presets, height (1.55–2.15 m), muscle, mass, torso taper, waist, hips and skin tint |
 | Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink, cheek plane, chin dimple, nose tip, half smile and three iris maps |
 | Hair | Quiff, crop, bob, ponytail, fade, coils, sweep, knot, waves, tint and visibility |
+| Mask | A domino, a winged mask or a full cowl, open eyes or lit lenses, the emblem on the chest, and their colors |
 | Suit | Four suit patterns, eight palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
 | [Style](hero-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
 

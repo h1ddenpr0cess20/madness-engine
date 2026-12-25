@@ -52,6 +52,7 @@ export { GOALIE_STICK_DIMENSIONS, HOCKEY_STICK_CURVES, HOCKEY_STICK_DIMENSIONS, 
 export { BOUNCY_BALL_DESIGNS, BOUNCY_BALL_RADIUS, createBouncyBall } from './bouncy-ball.js';
 export { PODIUM_ACCENT, PODIUM_SIZE, PODIUM_TILT, PODIUM_TOP, podiumOf } from './podium.js';
 export { BOWLING_PIN_DESIGNS, BOWLING_PIN_HEIGHT, BOWLING_PIN_RADIUS, createBowlingPin } from './bowling-pin.js';
+export { createRam } from './ram.js';
 export { createBitcoinCoin } from './bitcoin-coin.js';
 export { createPoliticalCoin } from './political-coin.js';
 export { SNOW_SHOVEL_DIMENSIONS, SNOW_SHOVEL_SPEC, createSnowShovel } from './snow-shovel.js';

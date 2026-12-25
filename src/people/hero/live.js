@@ -1,12 +1,13 @@
 import { createHuman, CLIPS, HAND_POSES } from '../human.js';
 import { MOVES, STANCES, BOWS } from '../human/martial.js';
 import { DANCES } from '../human/dance.js';
+import { FLIGHTS } from '../human/flight.js';
 import { boneAt } from '../human/carry.js';
 
 const attacks = [...new Set(['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES])];
 const alias = { guard: 'stance', knockdown: 'ko', kick: 'front-kick', block: 'high-block', dodge: 'slip' };
 const slug = (s) => s.toLowerCase().replaceAll(' ', '-');
-const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yell: 2.2, flip: 1.6, bow: 1.6, play: 8, sing: 8 };
+const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yell: 2.2, flip: 1.6, bow: 1.6, play: 8, sing: 8, fly: 4 };
 
 // One-shot actions finish in a different pose. Only automatic replays
 // include a recovery. Explicit t still reaches and holds the authored end.
@@ -22,7 +23,7 @@ function replay(clip, t) {
 // engine's motion solver, hand articulation, grip sizing and two-handed IK.
 export function liveMotion(GFX, hero, body, sampled, ratio) {
   const clips = [...new Set([...sampled.clips, ...CLIPS, ...attacks])];
-  const actions = { attacks, stances: STANCES, dances: DANCES, bows: Object.keys(BOWS), hands: Object.keys(HAND_POSES) };
+  const actions = { attacks, stances: STANCES, dances: DANCES, flights: FLIGHTS, bows: Object.keys(BOWS), hands: Object.keys(HAND_POSES) };
   let guide, current = { clip: 'idle' }, style = {}, custom = false, frozen;
   function driver() {
     if (!guide) {
@@ -152,7 +153,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
   function pose(state = {}) {
     const baked = (s) => {
       if (!s) return true;
-      if (s === 'frozen' || s.stance || s.dance || s.bow || s.speaking) return false;
+      if (s === 'frozen' || s.stance || s.dance || s.bow || s.speaking || s.aloft) return false;
       const key = slug(s.clip ?? 'idle');
       if ((s.loop ?? s.t == null) && (recovery[alias[key] ?? key] || ['talk', 'win', 'wave', 'yell'].includes(key))) return false;
       return sampled.clips.includes(key === 'attack' ? s.attack : key);
