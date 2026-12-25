@@ -1,17 +1,18 @@
 """
 Traces a pen drawing: every line of it as the path down its middle and half its width along that, in the drawing's own pixels.
 
-    python trace.py <drawing> <out.json>       (needs scikit-image, scipy and Pillow)
+    python trace.py <drawing> <out.json> [--sorted]       (needs scikit-image, scipy and Pillow)
 
-Writes [[[x, y, half width], ...], ...]. figure modules lay these on the forms from where the drawing was seen (kit.Viewpoint).
+Writes [[[x, y, half width], ...], ...]; or `--sorted`, { ink, hair, solid }: the black lines, those of hair drawn in a dark brown, and
+the edges ([[x, y], ...]) of what is filled in black. Its other colors are left out, as if it had never been colored in. figure modules lay these on the forms from where the drawing was seen (kit.Viewpoint).
 """
 import json
 import sys
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, gaussian_filter1d, zoom
-from skimage.measure import label
+from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, zoom
+from skimage.measure import approximate_polygon, find_contours, label
 from skimage.morphology import skeletonize
 
 FINE = 3        # How many times finer than its pixels it is traced.
@@ -19,7 +20,30 @@ AROUND = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)]
 
 
 def trace(path):
-    ink = zoom(np.array(Image.open(path).convert('L')).astype(float), FINE, order=3) < 128
+    return lines_of(zoom(np.array(Image.open(path).convert('L')).astype(float), FINE, order=3) < 128)
+
+
+def trace_sorted(path, dark=110, brown=11, solid=16):
+    """The black lines, the hair's and the solid blacks (what a disk `solid` pixels in radius fits in), each apart."""
+    # (By its brightest channel: a color is paper then, and the brown still dark.)
+    light = np.array(Image.open(path).convert('RGB')).max(2).astype(float)
+    ink = zoom(light, FINE, order=1) < dark
+    # (Each spot of ink is the hair's if most of it round there is: the edge of a black line is as light as the brown.)
+    inked = light < dark
+    share = gaussian_filter((inked & (light > brown)).astype(float), 3) / np.maximum(gaussian_filter(inked.astype(float), 3), 1e-6)
+    hair = ink & (zoom(share, FINE, order=1) > .62)
+    lab = label(hair, connectivity=2)
+    hair &= np.bincount(lab.ravel())[lab] >= 4000 * FINE
+    black = ink & ~hair
+    core = distance_transform_edt(black) > solid * FINE
+    blob = distance_transform_edt(~core) <= solid * FINE
+    # (What is filled keeps a line's width of itself all round, to be traced as the line it was filled up to.)
+    inner = distance_transform_edt(blob) > 11 * FINE
+    fills = [approximate_polygon(q[:, ::-1] / FINE, .4) for q in find_contours(gaussian_filter(blob.astype(float), FINE), .5)]
+    return {'ink': lines_of(black & ~inner), 'hair': lines_of(hair), 'solid': [np.round(q, 1).tolist() for q in fills]}
+
+
+def lines_of(ink):
     lab = label(ink, connectivity=2)
     ink &= np.bincount(lab.ravel())[lab] >= 14 * FINE
     thick, points = distance_transform_edt(ink), set(map(tuple, np.argwhere(skeletonize(ink))))
@@ -34,7 +58,7 @@ def trace(path):
 
     def walk(start, then):
         path = [start, then]
-        while path[-1] not in forks and path[-1] not in ends:
+        while path[-1] not in forks and path[-1] not in ends and (path[-1] != start or len(path) < 3):
             on = [q for q in near(path[-1]) if q not in path[-8:] and (q in forks or q not in used)]
             if not on:
                 break
@@ -62,7 +86,7 @@ def trace(path):
 
 
 if __name__ == '__main__':
-    made = trace(sys.argv[1])
+    made = (trace_sorted if '--sorted' in sys.argv else trace)(sys.argv[1])
     with open(sys.argv[2], 'w') as f:
         json.dump(made, f, separators=(',', ':'))
-    print(len(made), 'lines')
+    print(*(f'{len(q)} {k}' for k, q in made.items()) if isinstance(made, dict) else (len(made), 'lines'))

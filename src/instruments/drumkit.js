@@ -4,7 +4,7 @@ import { tiled } from '../textures/painters.js';
 import {
   badge, coatedMaps, CYMBAL_FINISHES, cymbalMaps, DRUM_COLORS, DRUM_FINISHES, FRONT_HEADS, frontHead, HEADS, SNARE_METALS, STICKS, wrap,
 } from './drumkit/finish.js';
-import { hatOpen, kickDown, rocking } from './drumkit/groove.js';
+import { createGroove, GROOVE } from './drumkit/groove.js';
 import { CYMBALS, cymbalShape, DRUMS, hatsApart, INCH, KIT_SIZES, layoutOf, ORIGIN, pedalsOf, STICK, THRONE } from './drumkit/layout.js';
 import { buildDrums } from './drumkit/shells.js';
 import { buildBeater, buildClutch, buildCymbal, buildFootboard, buildHeel, buildLink, buildSeat, buildStands, buildStick, LINK } from './drumkit/stands.js';
@@ -32,7 +32,7 @@ export const DRUM_KIT_DIMENSIONS = Object.freeze({
 });
 /** The woods the shells are laid up from, and how heavy each is (kg per cubic meter). */
 export const SHELL_WOODS = Object.freeze({ maple: 700, birch: 670, mahogany: 560, walnut: 610, bubinga: 890, 'flame maple': 680 });
-export { CYMBAL_FINISHES, DRUM_COLORS, DRUM_FINISHES, DRUMS, FRONT_HEADS, HEADS, KIT_SIZES, SNARE_METALS, STICKS };
+export { createGroove, CYMBAL_FINISHES, DRUM_COLORS, DRUM_FINISHES, DRUMS, FRONT_HEADS, HEADS, KIT_SIZES, SNARE_METALS, STICKS };
 
 /** Millimeters of the layout to meters in the kit's own frame. */
 const local = (p) => p.map((v, i) => (v - ORIGIN[i]) / 1000);
@@ -364,10 +364,10 @@ export function createDrumKit(GFX, options = {}) {
     },
     /**
      * The moving parts at a moment of `play`: the pedals, the beater, the hats and the swing of the cymbals. A drummer sitting at it
-     * does this for it. `amount` (0 to 1) is how much of it: easing in and out of playing.
+     * does this for it. `amount` (0 to 1) is how much of it: easing in and out of playing. `groove` is what is played (`createGroove`).
      */
-    pose({ clip = 'play', time = 0, amount = 1 } = {}) {
-      const k = clip === 'play' ? amount : 0, beat = time * TEMPO;
+    pose({ clip = 'play', time = 0, amount = 1, groove = GROOVE } = {}) {
+      const k = clip === 'play' ? amount : 0, beat = time * TEMPO, { kickDown, hatOpen, rocking } = groove;
       setMoving(k ? {
         kick: kickDown(beat) * k, open: hatOpen(beat) * k + REST * (1 - k),
         rock: { crash: rocking('crash', beat, 0.16) * k, ride: rocking('ride', beat, 0.022) * k, hihat: rocking('hihat', beat, 0.014) * hatOpen(beat) * k },

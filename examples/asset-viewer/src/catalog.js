@@ -1796,10 +1796,11 @@ function inkManItem() {
   };
 }
 
-/** The people drawn by hand (people/drawn.js): Paint Guy, a watercolor on its own rough paper, and the Accountant, a pen drawing on a white page. */
+/** The people drawn by hand (people/drawn.js): Paint Guy, a watercolor on its own rough paper, and the Accountant and Senator Banhammer, line drawings on a white page. */
 const DRAWN_PEOPLE = {
   paint: { name: 'Paint Guy (watercolor)', page: '#e8e2d8', load: () => import('../../../src/people/paint.js'), make: 'createPaintGuy' },
   accountant: { name: 'The Accountant (pen drawing)', page: '#fff', load: () => import('../../../src/people/accountant.js'), make: 'createAccountant' },
+  senator: { name: 'Senator Banhammer (ink drawing)', page: '#fff', load: () => import('../../../src/people/senator.js'), make: 'createSenatorBanhammer' },
 };
 
 function drawnItem(key) {
@@ -2161,7 +2162,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), drawnItem('senator'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...boatItems(), ...fishingItems());

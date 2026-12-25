@@ -1,4 +1,4 @@
-import { around, LIMBS } from '../instruments/drumkit/groove.js';
+import { GROOVE } from '../instruments/drumkit/groove.js';
 import { TEMPO } from './human/motion.js';
 import { handsOn, playing } from './sling.js';
 import { add, applied, basis, clamp, cross, dot, gripRound, handOf, mat, mul, scaled, sub, transpose, unit } from './sling/hand.js';
@@ -7,7 +7,7 @@ import { ARM, LEG, legOf, reachLimb } from './sling/reach.js';
 /**
  * Somebody at a drum kit: what `man.sitAt(kit)` does. Like the sling, it works from a figure's skeleton and the surfaces of its skin
  * and clothes alone. He is put on the kit's throne, which is set to the length of his legs, his feet on the pedals and a stick in
- * each hand; `play` plays the groove of instruments/drumkit/groove.js. The kit is worked by him: its pedals go down under his feet.
+ * each hand; `play` plays `state.groove` (instruments/drumkit/groove.js's `createGroove`, or its own GROOVE if none is given). The kit is worked by him: its pedals go down under his feet.
  */
 const PEDAL = { L: 'hihat', R: 'kick' }, SIDES = ['L', 'R'], sideways = { L: 1, R: -1 };
 /** How a stick lies in the hand: turned this far from the fingers toward the thumb, and how far off the forearm's line it points inward. */
@@ -17,8 +17,13 @@ const WAIT = { L: [0.34, 0.1], R: [-0.34, 0.1] };
 
 const round = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-/** How far up a stick is between two hits, 0 to 1: thrown up off the first, and whipped down into the next. */
-const flight = (x) => round(x / 0.5) * (x > 0.62 ? 1 - ((x - 0.62) / 0.38) ** 2 : 1);
+/** The longest a stick is on its way up off a hit, and down into the next (beats): with longer between them than that, it waits up there. */
+const RISE = 1, WHIP = 0.76;
+/** How far up a stick is between two hits, 0 to 1, `since` one and `until` the next: thrown up off the first, and whipped down into the next. */
+const flight = (since, until) => {
+  const whole = since + until, whip = Math.min(WHIP, whole * 0.38);
+  return round(since / Math.min(RISE, whole * 0.5)) * (until < whip ? 1 - (1 - until / whip) ** 2 : 1);
+};
 
 export function createDrummer(GFX, { skeleton, root, parent, surfaces }) {
   let at = null, fit = null, limbs = null, seen = null, lastOn = null, frozenOn = null, lastPlay = 0, frozenPlay = 0;
@@ -141,7 +146,7 @@ export function createDrummer(GFX, { skeleton, root, parent, surfaces }) {
     return { tip: spot.at, yaw: way, up: spot.up };
   }
   /** What side `S` is doing at `beat`: { grip (where the stick is held), dir (its way, butt to tip) }, `play` of the way from waiting to playing. */
-  function stroke(S, beat, play, time) {
+  function stroke(S, beat, play, time, groove) {
     const { station } = at.kit, { struck, stick } = station, snare = struck.snare, waiting = WAIT[S];
     const stand = (tip, yaw, pitch, up, lift) => {
       const dir = [Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
@@ -149,9 +154,11 @@ export function createDrummer(GFX, { skeleton, root, parent, surfaces }) {
     };
     const still = landing(S, { at: [snare.at[0] + waiting[0] * snare.r, snare.at[1], snare.at[2] - waiting[1] * snare.r], up: snare.up }, 1.25);
     const wait = stand(still.tip, still.yaw, 0.2, still.up, 0.0055 + 0.0012 * Math.sin(time * 1.7 + (S === 'L' ? 1 : 0)));
-    if (play <= 0) return wait;
-    const { last, next, since, until } = around(LIMBS[S], beat), whole = since + until, x = since / whole;
-    const a = landing(S, struck[last.on], 1), b = landing(S, struck[next.on], 1), over = round((x - 0.12) / 0.74), h = flight(x);
+    const near = play > 0 ? groove.around(groove.limbs[S], beat) : null;
+    // (A hand with nothing to play waits through it.)
+    if (!near) return wait;
+    const { last, next, since, until } = near, whole = since + until, x = since / whole;
+    const a = landing(S, struck[last.on], 1), b = landing(S, struck[next.on], 1), over = round((x - 0.12) / 0.74), h = flight(since, until);
     const wide = clamp(whole / 0.9), throw_ = (0.3 + 0.7 * next.force) * (0.35 + 0.65 * wide), far = Math.hypot(...sub(b.tip, a.tip));
     // The hand rises a little and the wrist does the rest; going from one to another it goes over whatever is between.
     const lift = h * (0.03 + 0.075 * throw_ + 0.16 * far), pitch = 0.17 - h * (0.32 + 0.62 * throw_);
@@ -161,19 +168,27 @@ export function createDrummer(GFX, { skeleton, root, parent, surfaces }) {
     return play >= 1 ? hit : { grip: blend(wait.grip, hit.grip, play), dir: unit(blend(wait.dir, hit.dir, play)) };
   }
 
+  /** `stroke`, on the way from what was played before: `leaving` is { groove, mix, beat }, `mix` of the way over to this one, and where in it he is if not `beat`. */
+  function going(S, beat, play, time, groove, leaving) {
+    const to = stroke(S, beat, play, time, groove), mix = leaving ? round(leaving.mix) : 1;
+    if (mix >= 1) return to;
+    const from = stroke(S, leaving.beat ?? beat, play, time, leaving.groove);
+    return { grip: blend(from.grip, to.grip, mix), dir: unit(blend(from.dir, to.dir, mix)) };
+  }
+
   /** Sits him at the kit as `state` has it: his skeleton posed by the clip, and worked out. */
   function pose(state = {}, held = {}) {
     if (!at) return;
     measure();
     place();
-    const F = frame(), { kit } = at, time = (state.time ?? 0) + (state.seed ?? 0), beat = time * TEMPO;
+    const F = frame(), { kit } = at, time = (state.time ?? 0) + (state.seed ?? 0), beat = time * TEMPO, groove = state.groove ?? GROOVE;
     const on = handsOn(state, held, frozenOn), mix = state.from ? clamp(state.mix ?? 1) : 1;
     const was = state.from === 'frozen' ? frozenPlay : playing(state.from) ? 1 : 0, play = (playing(state) ? 1 : 0) * mix + was * (1 - mix);
     lastOn = on; lastPlay = play;
-    kit.pose({ clip: play > 0 ? 'play' : 'idle', time, amount: play });
+    kit.pose({ clip: play > 0 ? 'play' : 'idle', time, amount: play, groove });
     settle(F);
 
-    const strokes = Object.fromEntries(SIDES.map((S) => [S, stroke(S, beat, play, time)])), busy = Math.max(on.L, on.R);
+    const strokes = Object.fromEntries(SIDES.map((S) => [S, going(S, beat, play, time, groove, state.leaving)])), busy = Math.max(on.L, on.R);
     // What the clip does with his trunk he does less of, sitting; and he leans and turns to what he is playing.
     const trunk = ['spine', 'chest', 'neck', 'head'].map((n) => skeleton.bone(n).rot), nod = play * 0.05 * Math.cos(beat * 2 * Math.PI);
     for (const r of trunk) for (let i = 0; i < 3; i++) r[i] *= 1 - 0.6 * busy;
