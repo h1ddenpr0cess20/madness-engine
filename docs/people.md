@@ -23,6 +23,7 @@ by casting rays onto that body.
 - [The shonen fighter](#the-shonen-fighter)
 - [The ink man](#the-ink-man)
 - [Paint Guy and the Accountant](#paint-guy-and-the-accountant)
+- [Senator Banhammer](#senator-banhammer)
 - [Heroes](#heroes)
 - [Football player](#football-player)
 - [Hockey player](#hockey-player)
@@ -559,6 +560,30 @@ man.pose({ clip: 'attack', attack: 'slash', t });
 `accountant`) regenerates `src/people/{paint,accountant}/data.js`. For a Blender file to animate, his strokes and outline live Grease
 Pencil on the engine's skeleton and an action for every move, run `node moves.mjs paint work/paint.json` and then
 `python blend.py paint_guy work/paint.json work/paint_guy.blend`.
+
+## Senator Banhammer
+
+`createSenatorBanhammer(GFX)` is a paint-program drawing of a shouting man in a suit, stood up in three dimensions. Every line of the
+drawing was traced, wobbles and all, and laid on him from where it was drawn: his face, scribbled hair, collar, tie, lapels and
+pin. The back of his hair and the suit below the lapels are made to match. He is black on white; the drawing's colors are left out.
+
+```js
+import { createSenatorBanhammer, SENATOR_DRAWN } from 'madness-engine/people';
+
+const senator = createSenatorBanhammer(GFX);
+scene.add(senator.group);
+senator.hold(sword);
+senator.pose({ clip: 'yell', time });
+senator.pose({ clip: 'idle', time, turns: SENATOR_DRAWN });   // seen from in front, the drawing itself
+```
+
+- He works as [the Accountant](#paint-guy-and-the-accountant) does: every clip, stance, move, dance and bow, everything they hold,
+  wear and play, and `setLook` (`SENATOR_LOOK`), `setInk` and `setPixelRatio`.
+- His mouth is open at rest, as he was drawn. It shuts between words as he talks or sings, and opens wider as he yells. He blinks.
+- `?you=senator` plays him in Human World.
+
+To rebuild him, run `python export.py senator` in `scripts/drawn-people`. For his Blender file, run `node moves.mjs senator work/senator.json`
+and then `python blend.py senator work/senator.json work/senator.blend`. `python trace.py <drawing> senator_trace.json --sorted` traced him.
 
 ## Heroes
 
@@ -1815,7 +1840,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/figure/plays.js`, `pose.js`, `gear.js` | Her tricks and attacks, as data; how a pose is put on her; her costume and skates. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
-| `people/paint.js`, `people/accountant.js` | `createPaintGuy`, `createAccountant`: their colors and how their faces move. |
+| `people/paint.js`, `people/accountant.js`, `people/senator.js` | `createPaintGuy`, `createAccountant`, `createSenatorBanhammer`: their colors and how their faces move. |
 | `people/drawn.js`, `people/drawn/` | What those two share: posing, holding and carrying; the watercolor, the pen, and their lines. |
 | `people/shield.js` | A shield on the forearm, for every figure: where it goes, at his side and up before him. |
 | `people/human/keep.js` | Keeping what is held, and the arms that hold it, out of him, with the least turn from where the move has them. |

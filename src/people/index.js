@@ -11,6 +11,7 @@ export { createShonen, SHONEN_DRAWINGS, SHONEN_PALETTE, SHONEN_HANDS, SHONEN_SHA
 export { createInkMan, INK_HANDS, INK_LOOK } from './ink.js';
 export { createPaintGuy, PAINT_LOOK } from './paint.js';
 export { createAccountant, ACCOUNTANT_LOOK } from './accountant.js';
+export { createSenatorBanhammer, SENATOR_DRAWN, SENATOR_LOOK } from './senator.js';
 export { DRAWN_HANDS } from './drawn.js';
 export { createHero, HERO_FIGURES } from './hero.js';
 export { createHockeyPlayer, HOCKEY_COLORS, HOCKEY_GEAR, HOCKEY_HOLDS, HOCKEY_PLAYS, HOCKEY_POSITIONS, HOCKEY_TEAMS } from './hockey.js';

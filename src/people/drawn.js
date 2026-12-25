@@ -1,6 +1,6 @@
 /**
- * What the people drawn in Blender's Grease Pencil and stood up in three dimensions share (Paint Guy, paint.js, and the
- * Accountant, accountant.js; scripts/drawn-people builds them): how one is put together from his data, posed, and given things.
+ * What the people drawn in Blender's Grease Pencil and stood up in three dimensions share (Paint Guy, paint.js, the
+ * Accountant, accountant.js, and Senator Banhammer, senator.js; scripts/drawn-people builds them): how one is put together from his data, posed, and given things.
  *
  * Each has the human's skeleton (the same bones, by name, at his own joints), so every clip the human plays poses him
  * (human/motion.js), and his strokes move with the skin, hair and cloth they are drawn on. He can use whatever the library
@@ -50,12 +50,15 @@ const joined = (all) => {
   return { count: all.reduce((n, d) => n + d.count, 0), position: of('position', 3), skinIndex: of('skinIndex', 4), skinWeight: of('skinWeight', 4) };
 };
 
-/** What a face does in `state`, each 0 to 1: `open` (the jaw), `stern` (the brows drawn down) and `lift` (or up). */
+/** What a face does in `state`, each 0 to 1: `open` (the jaw), `stern` (the brows drawn down), `lift` (or up) and `blink` (his eyes shut, if he has any); and whether he is `speaking`. */
 function faceOf(state) {
   const { clip, time = 0, t = 0 } = state;
   const swing = clip === 'attack' ? Math.sin(Math.PI * clamp(t)) ** 2 : 0;
   const said = clip === 'yell' || state.yell ? yelling(time) : clip === 'sing' ? singing(time) : clip === 'talk' || state.speaking ? speech(time) : null;
+  const shut = Math.max(0, 1 - Math.abs(((time + 0.78) % 3.7) - 1.85) / 0.095);
   return {
+    speaking: Boolean(said),
+    blink: clip === 'ko' ? clamp(t * 2) : ease01(shut),
     open: Math.max(clamp(said?.jaw ?? 0), 0.45 * swing, clip === 'hit' ? 0.5 * Math.sin(Math.PI * clamp(t)) : 0, clip === 'win' ? 0.45 : 0),
     stern: clip === 'attack' || clip === 'stance' ? 1 : clip === 'yell' || state.yell ? 0.8 : clip === 'read' ? 0.3 : 0,
     lift: clip === 'win' || clip === 'wave' ? 0.8 : clip === 'hit' || clip === 'leap' ? 1 : clip === 'sing' ? 0.5 + 0.4 * Math.sin(time * 3.1) : clip === 'talk' ? 0.35 + 0.35 * Math.sin(time * 2.3) : 0,
@@ -67,7 +70,7 @@ function faceOf(state) {
  * `solid` the forms his arms are kept out of, the first his face, and `hat` those on his head. `drawing(GFX, colors)` gives how he is drawn: `surface(part)` its
  * material, `line(part)` the material of the line round it and `stroke(part)` the one its pen strokes are drawn with (or null; drawn/line.js), `rest`
  * whether its shaders want each point's place at rest (as `color`), `held` the materials of what he has (shonen/held.js), and
- * `set({ color: [key, value], ink, boil, pixelRatio })`. `face(skeleton, { open, stern, lift })` moves his face.
+ * `set({ color: [key, value], ink, boil, pixelRatio })`. `face(skeleton, { open, stern, lift, speaking, blink })` moves his face.
  */
 export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS }, palette, look = {}, outline = 1, solid, hat = [], drawing, face }) {
   const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors);

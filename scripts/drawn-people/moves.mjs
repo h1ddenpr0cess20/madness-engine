@@ -1,17 +1,17 @@
 // Every move a drawn person has, as the engine itself poses him, for blend.py to key his Blender rig with.
 //
-//   node scripts/drawn-people/moves.mjs paint|accountant <out.json>
+//   node scripts/drawn-people/moves.mjs paint|accountant|senator <out.json>
 //
 // Writes { rate, names, grips: { L, R }, moves: [{ name, loop, frames }] }: each frame is every bone's matrix (3×4, row-major, rest → posed, in the
 // engine's space), `rate` of them a second, and `grips` where a grip lies in each closed hand, at rest.
 import { writeFileSync } from 'node:fs';
 import * as GFX from '../../src/gfx/index.js';
-import { BOWS, CLIPS, DANCES, MOVES, STANCES, createAccountant, createPaintGuy } from '../../src/people/index.js';
+import { BOWS, CLIPS, DANCES, MOVES, STANCES, createAccountant, createPaintGuy, createSenatorBanhammer } from '../../src/people/index.js';
 import { fistRound, heldRest } from '../../src/people/shonen/grip.js';
 
 const [who, out] = process.argv.slice(2), RATE = 12;
 const { FINGERS } = await import(`../../src/people/${who}/data.js`);
-const man = (who === 'paint' ? createPaintGuy : createAccountant)(GFX), k = man.skeleton;
+const man = { paint: createPaintGuy, accountant: createAccountant, senator: createSenatorBanhammer }[who](GFX), k = man.skeleton;
 
 /** Clips that go round, and how long once round is (seconds). */
 const LOOPS = { idle: 4, walk: (2 * Math.PI) / 9, run: (2 * Math.PI) / 15, talk: 4, sing: 4, play: 4, read: 4, yell: 2 };
