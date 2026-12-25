@@ -236,7 +236,8 @@ function cleats(M, J, G) {
     const studs = [[-0.03, -0.02], [0.03, -0.02], [-0.03, 0.06], [0.03, 0.06], [-0.032, 0.13], [0.032, 0.13], [0, 0.17]];
     for (const [x, z] of studs) {
       const p = [an[0] + x * FT, 0.008, (z < 0.1 ? an[2] + 0.04 : ball[2] - 0.13) + z * (1 + (FT - 1) * 0.6)];
-      M.cylinder('metal', `foot${S}`, p, [p[0], -0.004, p[2]], 0.0075 * FT, { r1: 0.005 * FT, ch: 0.001, segs: 8 });
+      // (Those ahead of the ball are on the toes, and bend with them.)
+      M.cylinder('metal', `${p[2] > ball[2] ? 'toes' : 'foot'}${S}`, p, [p[0], -0.004, p[2]], 0.0075 * FT, { r1: 0.005 * FT, ch: 0.001, segs: 8 });
     }
   }
 }
@@ -252,11 +253,12 @@ export function footballGear(M, J, G, { head, num = 0 }) {
   const dz = D / 0.62;
   const rings = angular
     ? [
-      { y: 1.2, w: 0.15 * T, d: 0.112 * T * dz, cz: -0.01, n: 3 },
-      { y: 1.3, w: 0.205 * T, d: 0.118 * T * dz, cz: -0.01, n: 5, number: true },
-      { y: 1.4, w: 0.248 * T, d: 0.122 * T * dz, cz: -0.01, n: 5 },
-      { y: 1.47, w: 0.252 * T, d: 0.112 * T * dz, cz: -0.012, n: 5 },
-      { y: 1.515, w: 0.17 * T, d: 0.085 * T * dz, cz: -0.015, n: 4 },
+      // (Out past the chest, but not out over the arms, which swing beside it under the caps.)
+      { y: 1.2, w: 0.135 * T, d: 0.106 * T * dz, cz: -0.01, n: 3 },
+      { y: 1.3, w: 0.158 * T, d: 0.112 * T * dz, cz: -0.01, n: 3.6, number: true },
+      { y: 1.4, w: 0.172 * T, d: 0.116 * T * dz, cz: -0.01, n: 3.8 },
+      { y: 1.47, w: 0.172 * T, d: 0.108 * T * dz, cz: -0.012, n: 3.8 },
+      { y: 1.515, w: 0.13 * T, d: 0.085 * T * dz, cz: -0.015, n: 3.4 },
     ]
     : [
       { y: 1.24, w: 0.168 * T, d: 0.112 * T * dz, cz: -0.02, n: 3.4 },
@@ -313,7 +315,7 @@ export function refereeGear(M, J, G, { head, torso }) {
   for (const m of [1, -1]) {
     const S = m > 0 ? 'L' : 'R', bone = `arm${S}`, sh = mirror(J.shoulder, m), el = mirror(J.elbow, m);
     const ax = norm(sub(el, sh)), u = norm(sub([0, 0, 1], scale(ax, ax[2]))), v = cross(ax, u);
-    const R = 0.07 * SH, len = Math.hypot(...sub(el, sh)) * 0.5, rEnd = 0.052 * L;
+    const R = 0.063 * SH, len = Math.hypot(...sub(el, sh)) * 0.5, rEnd = 0.052 * L;
     // The profile from the top of the dome (s = −R) down the arm: [s along the arm, radius].
     const prof = [];
     for (let i = 0; i <= 8; i++) { const t = -Math.PI / 2 + (i / 8) * (Math.PI / 2); prof.push([R * Math.sin(t), R * Math.cos(t)]); }
