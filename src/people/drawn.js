@@ -17,7 +17,7 @@ import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import { createKeeper, pointsOf, ROOM } from './human/keep.js';
 import { CLIPS, moveHuman } from './human/motion.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
+import { createMusic, isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './music.js';
 import { decodePart } from './shonen.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
@@ -132,8 +132,8 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   };
   const insideHim = (p, r = 0) => inBody(skeleton, body, p, r);
   const music = createMusic(GFX, {
-    skeleton, root: group, parent: group,
-    surfaces: () => parts.filter((p) => solid.includes(p.name)).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.data.index, posed: p.position.array })),
+    skeleton, root: group, parent: group, drawn: true,
+    surfaces: () => parts.filter((p) => solid.includes(p.name) || /^(sole|shoe)/.test(p.name)).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.data.index, posed: p.position.array })),
   });
   const dresser = createDresser(GFX);
 
@@ -305,9 +305,26 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     return api;
   }
 
+  /** A top as it lies on somebody sitting: the front of its hem let down between the thighs, not held up over the lap by the two of them. */
+  function tucked(p) {
+    if (!/^(coat|jacket|shirt)/.test(p.name)) return p.data;
+    if (!p.tucked) {
+      const position = p.data.position.slice(), [, hip, back] = skeleton.pivots[skeleton.index.get('hips')];
+      for (let i = 0; i < position.length; i += 3) {
+        const ahead = position[i + 2] - back;
+        if (ahead <= 0) continue;
+        const low = ease01((hip + 0.045 - position[i + 1]) / 0.10), middle = 1 - ease01((Math.abs(position[i]) - 0.02) / 0.075);
+        position[i + 2] = back + ahead * (1 - low * (0.12 + 0.95 * middle));
+      }
+      p.tucked = { ...p.data, position };
+    }
+    return p.tucked;
+  }
+
   function skin() {
+    const sat = Boolean(music.bike || music.kit);
     for (const p of parts) {
-      skinDual(p.data, skeleton, p.position.array, p.normal.array);
+      skinDual(sat ? tucked(p) : p.data, skeleton, p.position.array, p.normal.array);
       p.position.needsUpdate = p.normal.needsUpdate = true;
       p.strokes?.lay(p.position.array);
     }
@@ -426,6 +443,21 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     },
     /** The drum kit he is at, or null. */
     get kit() { return music.kit; },
+    /** Puts him on a motorcycle (from vehicles/motorcycles.js), his hands on its bars and his feet up (what they held put down), until he gets off. */
+    ride(bike) {
+      check(isMotorcycle(bike), 'ride takes a motorcycle (from madness-engine/vehicles/motorcycles)');
+      api.remove(music.thing).getUp().leaveMic();
+      SIDES.forEach(letGo);
+      music.ride(bike, () => pose(last));
+      return pose(last);
+    },
+    getOff() {
+      if (!music.bike) return api;
+      music.off();
+      return pose(last);
+    },
+    /** The motorcycle he is on, or null. */
+    get riding() { return music.bike; },
     /** Takes a loose microphone in his `hand`, or steps up to one on a stand, which is set to his mouth. */
     singAt(mic, { hand } = {}) {
       check(isMicrophone(mic), 'singAt takes a microphone (from madness-engine/instruments)');

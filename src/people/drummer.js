@@ -1,8 +1,9 @@
 import { GROOVE } from '../instruments/drumkit/groove.js';
 import { TEMPO } from './human/motion.js';
 import { handsOn, playing } from './sling.js';
-import { add, applied, basis, clamp, cross, dot, gripRound, handOf, mat, mul, scaled, sub, transpose, unit } from './sling/hand.js';
-import { ARM, LEG, legOf, reachLimb } from './sling/reach.js';
+import { add, applied, basis, clamp, cross, dot, gripRound, mat, mul, scaled, sub, transpose, unit } from './sling/hand.js';
+import { ARM, LEG, reachLimb } from './sling/reach.js';
+import { createSitting } from './sitting.js';
 
 /**
  * Somebody at a drum kit: what `man.sitAt(kit)` does. Like the sling, it works from a figure's skeleton and the surfaces of its skin
@@ -26,84 +27,27 @@ const flight = (since, until) => {
 };
 
 export function createDrummer(GFX, { skeleton, root, parent, surfaces }) {
-  let at = null, fit = null, limbs = null, seen = null, lastOn = null, frozenOn = null, lastPlay = 0, frozenPlay = 0;
-  const pivot = (n) => skeleton.pivots[skeleton.index.get(n)];
-  const M = new GFX.Matrix4(), N = new GFX.Matrix4(), one = new GFX.Vector3(1, 1, 1);
-
-  /** Puts him on the throne wherever the kit is now. */
-  function place() {
-    const { kit } = at, [x, , z] = kit.station.seat;
-    kit.group.updateWorldMatrix(true, false);
-    N.makeTranslation(x, 0, z);
-    M.multiplyMatrices(kit.group.matrixWorld, N);
-    if (root.parent) { root.parent.updateWorldMatrix(true, false); M.premultiply(N.copy(root.parent.matrixWorld).invert()); }
-    M.decompose(root.position, root.quaternion, one);
-    root.updateMatrix();
-    root.updateWorldMatrix(true, false);
-    if (parent !== root) { parent.updateMatrix(); parent.updateWorldMatrix(false, false); }
-  }
-  /** The kit's frame as the skeleton has it: { point, dir, k (how many of the skeleton's units to one of the kit's) }. */
-  function frame() {
-    const e = M.copy(parent.matrixWorld).invert().multiply(at.kit.group.matrixWorld).elements, k = Math.hypot(e[0], e[1], e[2]);
-    const point = ([x, y, z]) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]];
-    const dir = ([x, y, z]) => unit([e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z]);
-    return { k, point, dir };
-  }
-
-  /** The points of him that the seat and the pedals bear: his seat (posed with the skeleton) and his soles (at rest). */
+  let at = null, fit = null, limbs = null, lastOn = null, frozenOn = null, lastPlay = 0, frozenPlay = 0;
+  const sitting = createSitting(GFX, { skeleton, root, parent, surfaces }), { pivot } = sitting;
+  const place = () => { const [x, , z] = at.kit.station.seat; sitting.place(at.kit.group, x, z); };
+  const frame = () => sitting.frame(at.kit.group);
   function measure() {
-    const now = surfaces().filter((s) => s?.position);
-    if (seen && now.length === seen.length && now.every((s, i) => s.version === seen[i].version && s.position === seen[i].position && s.index === seen[i].index)) return;
-    seen = now;
-    const names = skeleton.names, SEAT = new Set(['hips', 'thighL', 'thighR']), hip = pivot('thighL')[1], knee = pivot('shinL')[1], tall = pivot('neck')[1];
-    const soles = Object.fromEntries(SIDES.map((S) => [S, { low: Infinity, back: Infinity }])), rest = [], bones = [], weights = [];
-    for (const { position: P, skinIndex: I, skinWeight: W, index } of now) {
-      for (const v of new Set(index)) {
-        let seat = 0;
-        const foot = { L: 0, R: 0 };
-        for (let k = 0; k < 4; k++) {
-          const n = names[I[v * 4 + k]], w = W[v * 4 + k];
-          if (SEAT.has(n)) seat += w;
-          if (n.startsWith('foot') || n.startsWith('toes')) foot[n.slice(-1)] += w;
-        }
-        const y = P[v * 3 + 1];
-        for (const S of SIDES) if (foot[S] > 0.6) { soles[S].low = Math.min(soles[S].low, y); soles[S].back = Math.min(soles[S].back, P[v * 3 + 2]); }
-        if (seat < 0.8 || y > hip + 0.05 * tall || y < (hip + knee) / 2) continue;
-        rest.push(P[v * 3], y, P[v * 3 + 2]);
-        for (let k = 0; k < 4; k++) { bones.push(I[v * 4 + k]); weights.push(W[v * 4 + k]); }
-      }
-    }
-    limbs = { hands: { L: handOf(skeleton, 'L'), R: handOf(skeleton, 'R') }, legs: { L: legOf(skeleton, 'L'), R: legOf(skeleton, 'R') } };
-    for (const S of SIDES) {
-      const s = soles[S], ankle = pivot(`foot${S}`);
-      if (!Number.isFinite(s.low)) Object.assign(s, { low: ankle[1] - 0.05 * tall, back: ankle[2] - 0.03 * tall });
-      const toe = skeleton.index.has(`toes${S}`) ? pivot(`toes${S}`) : add(ankle, [0, 0, 0.1]), way = unit([toe[0] - ankle[0], 0, toe[2] - ankle[2]]);
-      Object.assign(s, { heel: [ankle[0] - way[0] * (ankle[2] - s.back), s.low, s.back], axes: basis(cross([0, 1, 0], way), [0, 1, 0], way) });
-    }
-    fit = { soles, rest, bones, weights, seat: null };
+    if (!sitting.measure()) return;
+    ({ limbs } = sitting);
+    fit = { soles: sitting.soles, seat: null };
   }
   /** How low he comes, over the seat (`radius` across), as the skeleton is now. */
   function lowest(radius) {
-    const { rest: P, bones, weights } = fit, B = skeleton.matrices;
     let low = Infinity;
-    for (let v = 0; v < P.length / 3; v++) {
-      let x = 0, y = 0, z = 0;
-      for (let k = 0; k < 4; k++) {
-        const w = weights[v * 4 + k], o = bones[v * 4 + k] * 12, a = P[v * 3], b = P[v * 3 + 1], c = P[v * 3 + 2];
-        if (w <= 0) continue;
-        x += w * (B[o] * a + B[o + 1] * b + B[o + 2] * c + B[o + 3]); y += w * (B[o + 4] * a + B[o + 5] * b + B[o + 6] * c + B[o + 7]); z += w * (B[o + 8] * a + B[o + 9] * b + B[o + 10] * c + B[o + 11]);
-      }
-      if (y < low && Math.hypot(x, z) < radius) low = y;
-    }
+    sitting.under((x, y, z) => { if (y < low && Math.hypot(x, z) < radius) low = y; });
     return low;
   }
 
   /** His hips `height` up over the throne, and each foot on its pedal. */
   function seated(F, height) {
     const hips = pivot('hips'), pose_ = skeleton.bone('hips'), base = F.point([at.kit.station.seat[0], 0, at.kit.station.seat[2]]);
-    const set = (n, x, y, z) => { const r = skeleton.bone(n).rot; r[0] = x; r[1] = y; r[2] = z; };
-    set('root', 0, 0, 0); skeleton.bone('root').move.fill?.(0);
-    set('hips', 0.04, 0, 0);
+    sitting.turn('root', 0, 0, 0); skeleton.bone('root').move.fill?.(0);
+    sitting.turn('hips', 0.04, 0, 0);
     // (His hip joints a little forward of the middle of the seat.)
     [base[0] - hips[0], height - hips[1], base[2] + 0.02 * F.k - pivot('thighL')[2]].forEach((v, i) => { pose_.move[i] = v; });
     skeleton.compute();

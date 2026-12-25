@@ -24,7 +24,7 @@ import { CLIPS, moveHuman } from './human/motion.js';
 import { CARRIES, carriedAs, createCarrier } from './carrier.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from './ink/data.js';
 import { penMaterials } from './ink/held.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
+import { createMusic, isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './music.js';
 import { decodePart } from './shonen.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
@@ -63,7 +63,7 @@ function faceOf(state) {
 /**
  * The ink man. `look` changes his colors (INK_LOOK), `outline` scales the line round him (0 for none). Returns
  * { group, skeleton, parts, pose(state), freeze(), point(bone, p), setStyle(style), setLook(look), setInk(v),
- * hold(thing, { hand, how, open }), release(hand), held(hand), putOn(guitar), remove(guitar), sitAt(kit), getUp(), singAt(mic),
+ * hold(thing, { hand, how, open }), release(hand), held(hand), putOn(guitar), remove(guitar), sitAt(kit), getUp(), ride(bike), getOff(), singAt(mic),
  * leaveMic() }, which work as the human's and the shonen fighter's do.
  */
 export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
@@ -112,7 +112,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
   const store = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
   const carrier = createCarrier(GFX, { skeleton, parent: group }), pen = penMaterials(GFX), dresser = createDresser(GFX);
   const music = createMusic(GFX, {
-    skeleton, root: group, parent: group,
+    skeleton, root: group, parent: group, drawn: true,
     surfaces: () => parts.filter((p) => p.line && p.mesh.visible).map(({ data, position }) => ({ ...data, posed: position.array, version: 0 })),
   });
   // What each hand holds by a grip: { thing, object, y (where up its grip the fist is), second (where another hand takes it), hands, fist, radius, scale, slant }, or a shield on that forearm (`how` 'strap'), or what it carries (carrier.js's `take`). All have a `how`.
@@ -352,6 +352,19 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       if (music.kit) { music.up(); pose(last); }
       return api;
     },
+    /** Puts him on a motorcycle (from vehicles/motorcycles.js), his hands on its bars and his feet up, until `getOff`. */
+    ride(bike) {
+      if (!isMotorcycle(bike)) throw new Error('ink man: ride takes a motorcycle (from madness-engine/vehicles/motorcycles)');
+      music.ride(bike, () => pose(last));
+      pose(last);
+      return api;
+    },
+    getOff() {
+      if (music.bike) { music.off(); pose(last); }
+      return api;
+    },
+    /** The motorcycle he is on, or null. */
+    get riding() { return music.bike; },
     /** Takes a loose microphone (from instruments/) in his `hand`, or steps up to one on a stand, which is set to his mouth; `leaveMic` puts it down. */
     singAt(mic, { hand: S } = {}) {
       if (!isMicrophone(mic)) throw new Error('ink man: singAt takes a microphone (from madness-engine/instruments)');

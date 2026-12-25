@@ -30,6 +30,7 @@ import { GRANITE_CHOICES } from '../../../src/heroes/rock-granite.js';
 import { JEWEL_CHOICES } from '../../../src/heroes/rock-jewel.js';
 import { dress, extraItems } from './extras.js';
 import { claudecasterItem, claudegearItem, drumKitItem, fold, heading, microphoneItem, musicUi, stageOf } from './instruments.js';
+import { motorcycleItems, rideUi } from './motorcycles.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
 import { HANDS, RANGE } from '../../../src/weapons/categories.js';
 import { createFreighter, FREIGHTER, FREIGHTER_DRIVE } from '../../../src/vehicles/freighter.js';
@@ -1018,6 +1019,7 @@ function humanItem(sex) {
           { type: 'range', label: 'Look', min: -0.6, max: 0.6, step: 0.01, get: () => man.faceState.look[0], set: (v) => man.face({ look: [v, man.faceState.look[1]] }) },
         ] },
         ...musicUi(man),
+        ...rideUi(man),
       ];
       // The weapon's ready stance and swing come from the style the human is posed with.
       const pose = (s) => man.pose(s);
@@ -1409,6 +1411,7 @@ function figureItem({ id, group, name, source }, make, carries = []) {
         ...(flights.length ? [select('Flight', 'flight', flights)] : []),
         select('Bow', 'bow', bows), handPose('R'), handPose('L'),
         ...musicUi(hero),
+        ...rideUi(hero),
       ];
       const ui = [{ type: 'editor', mount: edit }];
       let previous, changed = false, start = -Infinity;
@@ -1501,6 +1504,7 @@ function robotItem() {
         { type: 'select', label: 'Dance', clip: 'dance', options: DANCES, get: () => style.dance ?? DANCES[0], set: (v) => { style.dance = v; } },
         { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => { style.bow = v; } },
         ...musicUi(bot),
+        ...rideUi(bot),
       ];
       bot.setStyle(style);
       return {
@@ -1715,6 +1719,7 @@ function shonenItem(who = 'hero') {
         { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...Object.keys(SHONEN_HANDS)], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', SHONEN_HANDS[v] ? v : undefined) },
         { type: 'select', label: 'Expression', options: ['auto', 'smirk', 'focused', 'shout', 'closed'], get: () => style.expression ?? 'auto', set: (v) => restyle('expression', v) },
         ...musicUi(hero),
+        ...rideUi(hero),
       ];
       const ui = [
         {
@@ -1789,6 +1794,7 @@ function inkManItem() {
           { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
           { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...INK_HANDS], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', INK_HANDS.includes(v) ? v : undefined) },
           ...musicUi(man),
+          ...rideUi(man),
         ],
         info: { Source: 'people/ink', Bones: man.skeleton.names.length, ...countOf(man.group) },
       };
@@ -1856,6 +1862,7 @@ function drawnItem(key) {
           { type: 'select', label: 'Bow', clip: 'bow', options: Object.keys(BOWS), get: () => style.bow ?? 'rei', set: (v) => restyle('bow', v) },
           { type: 'select', label: 'Hands', options: ['(the move\'s own)', ...DRAWN_HANDS], get: () => style.hands ?? '(the move\'s own)', set: (v) => restyle('hands', DRAWN_HANDS.includes(v) ? v : undefined) },
           ...musicUi(man),
+          ...rideUi(man),
         ],
         info: { Source: source, Bones: man.skeleton.names.length, ...countOf(man.group) },
       };
@@ -2166,7 +2173,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
-  items.push(...vehicleItems(), ...boatItems(), ...fishingItems());
+  items.push(...vehicleItems(), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
   items.push(...buildingItems());
 
   // A painter re-exported from another file (venue.js passes the floors and walls of painters.js on) is listed once.

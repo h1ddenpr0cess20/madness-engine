@@ -1,5 +1,5 @@
 /**
- * What the ink man has with him (what he holds, carries, plays, sits at or sings into) drawn by the pen that draws him: each
+ * What the ink man has with him (what he holds, carries, plays, sits at, rides or sings into) drawn by the pen that draws him: each
  * surface flat paper or solid ink by how light it is, hatched if it is between the two, and a line round every part
  * (the shells of shonen/held.js). It has its own materials again when he puts it down.
  *

@@ -195,7 +195,8 @@ function framesOf(X, F = new Float64Array(9 * KNOTS)) {
  * Hangs a cape. `rest` is its mesh at rest, `index` its triangles, `clasps` what its straps are held by; `body()` gives the surfaces it lies over, at rest, and `version()` a number that
  * changes when his build does. Returns `hang({ position, normal, skeleton, amount, time, stream, ground, floor })`, which moves
  * the cape the skeleton has carried (`position`, `normal`) to where it would hang: `amount` is the wind in it, `stream` how
- * far it is laid out along him (0 to 1), `floor` the height of the ground and `ground` how far that is there.
+ * far it is laid out along him (0 to 1), `floor` the height of the ground and `ground` how far that is there. `gale`, if it is more than `amount`, is how
+ * hard it is blown back without more of a flap in it; `over(x, z)`, if given, how high what he is on is there, for it to lie on that.
  */
 export function drape(rest, index, clasps, body, version) {
   let made = -1, net, back;
@@ -247,7 +248,7 @@ export function drape(rest, index, clasps, body, version) {
 
   /** Before it is first skinned. */
   hang.fasten = (skeleton) => { if (!fast) { fasten(rest, straps, body()[0], clasps, skeleton.index.get('chest')); fast = true; } };
-  function hang({ position, normal, skeleton, amount = 0, time = 0, stream = 0, ground = 1, floor = 0 }) {
+  function hang({ position, normal, skeleton, amount = 0, time = 0, stream = 0, ground = 1, floor = 0, gale = amount, over = null }) {
     if (made !== version()) { net = netOf(rest, straps); back = backOf(body(), skeleton); made = version(); }
     const { X: R, gather, knots, pull, held, frames } = net, M = skeleton.matrices;
     // Where the shoulders have carried it.
@@ -259,7 +260,7 @@ export function drape(rest, index, clasps, body, version) {
     const loose = 1 - stream;
     // Down it row by row: a cloth's length on from the last, the way it leans there.
     for (let j = HELD; j < DOWN; j++) {
-      const d = (j - HELD + 1) / (DOWN - HELD), sag = 0.92 * loose * smooth(0, 0.4, d), blown = amount * loose * (0.12 + 0.62 * d);
+      const d = (j - HELD + 1) / (DOWN - HELD), sag = 0.92 * loose * smooth(0, 0.4, d), blown = gale * loose * (0.12 + 0.62 * d);
       for (let i = 0; i < ACROSS; i++) {
         const k = 3 * (i + ACROSS * j), a = k - 3 * ACROSS, long = Math.hypot(R[k] - R[a], R[k + 1] - R[a + 1], R[k + 2] - R[a + 2]);
         let x = goal[k] - goal[a], y = goal[k + 1] - goal[a + 1], z = goal[k + 2] - goal[a + 2];
@@ -281,6 +282,7 @@ export function drape(rest, index, clasps, body, version) {
       }
       clear(M, 2);
       if (ground > 0) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] += ground * Math.max(0, floor + FLOOR + 0.012 * Math.abs(Math.sin(k * 0.7)) - X[k + 1]);
+      if (over) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] = Math.max(X[k + 1], over(X[k], X[k + 2]) + FLOOR);
       // Across: no wider than it is cut, nor bunched to nothing, and no knot far out of line with those beside it.
       for (let j = HELD; j < DOWN; j++) {
         for (let pass = 0; pass < 2; pass++) for (let i = 0; i + 1 < ACROSS; i++) {
@@ -297,6 +299,7 @@ export function drape(rest, index, clasps, body, version) {
     }
     clear(M, 2);
     if (ground > 0) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] += ground * Math.max(0, floor + FLOOR - X[k + 1]);
+    if (over) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] = Math.max(X[k + 1], over(X[k], X[k + 2]) + FLOOR);
 
     // Each knot's turn and move, from the net at rest to the net as it hangs.
     framesOf(X, F);
@@ -319,6 +322,7 @@ export function drape(rest, index, clasps, body, version) {
         normal[i + r] = keep * normal[i + r] + (1 - keep) * (m[4 * r] * a + m[4 * r + 1] * b + m[4 * r + 2] * c);
       }
       if (ground > 0 && position[i + 1] < lowest) position[i + 1] += ground * (lowest - position[i + 1]);
+      if (over) position[i + 1] = Math.max(position[i + 1], over(position[i], position[i + 2]) + 0.004);
       const l = 1 / (Math.hypot(normal[i], normal[i + 1], normal[i + 2]) || 1);
       normal[i] *= l; normal[i + 1] *= l; normal[i + 2] *= l;
     }

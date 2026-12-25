@@ -1,7 +1,7 @@
 /**
  * Looks for z-fighting in a model: places where two of its surfaces, in different materials, face the same way over one another with
  * less than `gap` meters between them, so that which is in front is a matter of rounding. Meshes that are hidden, or that write no
- * depth, are left out. Returns [{ a, b, area (m²), at, apart }], the largest first: the names of the two parts and how much of them fights.
+ * depth, are left out. Returns [{ parts, area (m²), at, apart }], the largest first: the names of the two parts and their materials, and how much of them fights.
  */
 const CELL = 0.04, ALIKE = 0.996;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -18,6 +18,7 @@ export function trianglesIn(group, wanted = () => true) {
     if (!o.isMesh || !shown(o) || o.material.depthWrite === false || !wanted(o)) return;
     const P = o.geometry.attributes.position, I = o.geometry.index?.array, e = o.matrixWorld.elements;
     const at = (i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]; };
+    if (o.isInstancedMesh || o.type === 'InstancedMesh') return;
     const points = Array.from({ length: P.count }, (_, i) => at(i)), n = I ? I.length : P.count;
     for (let k = 0; k < n; k += 3) {
       const p = [0, 1, 2].map((j) => points[I ? I[k + j] : k + j]), c = cross(sub(p[1], p[0]), sub(p[2], p[0])), l = Math.hypot(...c);

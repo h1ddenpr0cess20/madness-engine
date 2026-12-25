@@ -31,7 +31,7 @@ import { HAIR_BOX, SHONEN_HAIRSTYLES, growCut } from './shonen/hairstyles.js';
 import { celMaterials, createDresser } from './shonen/held.js';
 import { mangaMaterials } from './shonen/manga.js';
 import { pencilMaterials } from './shonen/pencil.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
+import { createMusic, isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './music.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
 import { GI_PARTS, cutTracksuit } from './shonen/tracksuit.js';
 import { PATCH_TEXT, SHONEN_GEAR, grindGlasses, hangWhistle, sewCap, tucked } from './shonen/gear.js';
@@ -686,7 +686,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   }
   const fromPose = new Float32Array(skeleton.names.length * 9);
   const music = createMusic(GFX, {
-    skeleton, root: group, parent: group,
+    skeleton, root: group, parent: group, drawn: true,
     // (His hair lies over a strap, not under it.)
     surfaces: () => parts.filter((p) => p.mesh.visible && !p.hair).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.mesh.geometry.index.array, posed: p.position.array, version: shaped })),
   });
@@ -938,6 +938,24 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     return api;
   }
 
+  /** Puts him on a motorcycle (from vehicles/motorcycles.js), his hands on its bars and his feet up, until he gets off. */
+  function ride(bike) {
+    if (!isMotorcycle(bike)) throw new Error('shonen: ride takes a motorcycle (from madness-engine/vehicles/motorcycles)');
+    remove(music.thing);
+    getUp();
+    leaveMic();
+    music.ride(bike, () => pose(last));
+    pose(last);
+    return api;
+  }
+  /** Gets him off it, back to where he was. */
+  function getOff() {
+    if (!music.bike) return api;
+    music.off();
+    pose(last);
+    return api;
+  }
+
   /** Takes a loose microphone (from instruments/) in his `hand`, or steps up to one on a stand, which is set to his mouth. */
   function singAt(mic, { hand: S } = {}) {
     if (!isMicrophone(mic)) throw new Error('shonen: singAt takes a microphone (from madness-engine/instruments)');
@@ -1019,7 +1037,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     /** The instrument he wears on a strap, or null. */
     get instrument() { return music.thing; },
     /** Sits down at a drum kit (from instruments/) and gets up again; `kit` is the one he is at, or null. */
-    sitAt, getUp,
+    sitAt, getUp, ride, getOff,
+    get riding() { return music.bike; },
     get kit() { return music.kit; },
     /** The microphone he sings into, or null. */
     get microphone() { return music.microphone; },

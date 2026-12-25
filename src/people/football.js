@@ -81,7 +81,7 @@ export async function createFootballPlayer(GFX, options = {}) {
       const { how = 'tuck' } = options;
       if (!FOOTBALL_HOLDS.includes(how)) throw new RangeError(`football player: no way to hold a ball called ${how}; choose ${FOOTBALL_HOLDS.join(', ')}`);
       if (handling.ball !== thing) clear();
-      player.leaveMic(); player.getUp();
+      player.leaveMic(); player.getUp(); player.getOff();
       if (player.instrument) hero.remove(player.instrument);
       for (const S of how === 'ready' ? ['L', 'R'] : [hand]) hero.release(S);
       handling.take(thing, hand, how);
@@ -100,7 +100,7 @@ export async function createFootballPlayer(GFX, options = {}) {
     },
     dispose() { clear(); hero.dispose(); },
   });
-  for (const key of ['putOn', 'sitAt', 'singAt']) player[key] = (...args) => { clear(); hero[key](...args); return player; };
+  for (const key of ['putOn', 'sitAt', 'ride', 'singAt']) player[key] = (...args) => { clear(); hero[key](...args); return player; };
 
   Object.defineProperty(player, 'ball', { get: () => handling.ball, enumerable: true });
   /** Puts him in one of FOOTBALL_ARMORS, in `metal` with its edges in `trim` (any of METALS). */
