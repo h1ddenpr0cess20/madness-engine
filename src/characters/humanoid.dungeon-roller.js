@@ -1,3 +1,4 @@
+import { ease, RUN_PITCH, walkLegs, WALK_PITCH, jolt } from '../motion.js';
 import { noise, rgb, rotation } from '../models/sdf.js';
 import { coat, mix } from '../models/skins.js';
 
@@ -259,10 +260,11 @@ export function hair(s, { color, locks = [], cap = [0.108, 0.1, 0.108], at = [0,
 
 // ——————————————————————————————————————————————— moving
 
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const window_ = (t, a, b) => ease((t - a) / (b - a));
-/** How far the hips are raised for a run (the planted foot just reaches the floor as they bob). */
-const RUN_LIFT = 0.02;
+/** A person's feet: how far behind and ahead of the ankle they roll on, as built (the foot is as long whatever the legs). */
+const FOOT = { heel: 0.025, ball: 0.078 };
+const WALK = { ahead: 0.365, behind: 0.51, duty: 0.61, lift: 0.115, early: 0.3, pitch: WALK_PITCH, ride: 0.985, bob: 0.014, ...FOOT };
+const RUN = { ahead: 0.29, behind: 0.58, duty: 0.37, lift: 0.205, early: 0.5, pitch: RUN_PITCH, ride: 0.937, bob: 0.022, ...FOOT };
 /** The length of the thigh and the shin, and the size of the body for what it does up and down (1 for the sculpt as drawn), as built. */
 const legsOf = (k) => {
   const y = (name) => k.pivots[k.index.get(name)]?.[1] ?? 0;
@@ -324,21 +326,13 @@ export function jump(k, t, { leap = false, weapon = false } = {}) {
  * lowest as the planted leg passes under it and highest in the air. `weapon` leaves the right arm ready for one
  * (swinging a little, as in a walk) and pumps only the left.
  */
-export function runCycle(k, T, { speed = 1, heavy = 0, weapon = false } = {}) {
-  const ph = T * (15 - heavy * 3) * Math.max(0.5, speed), g = Math.sin(ph), c = Math.cos(ph);
-  k.move('hips', 0, (RUN_LIFT - Math.abs(c) * 0.016) * legsOf(k).size, 0);
+export function runCycle(k, T, { speed = 1, drift = 0, heavy = 0, weapon = false } = {}) {
+  const ph = (T * Math.max(0.5, speed) + drift) * (15 - heavy * 3), g = Math.sin(ph);
   k.turn('hips', 0, g * 0.14, 0);
   k.turn('spine', 0.14, 0, 0);
   k.turn('chest', 0.1, -g * 0.22, 0);
   k.turn('head', -0.16, -g * 0.06, 0);
-  for (const [S, m] of [['L', 1], ['R', -1]]) {
-    // Where this leg is in its stride (1 forward, -1 back) and whether it is swinging forward (c > 0) or driving back.
-    const a = m * g, swing = Math.max(0, m * c);
-    k.turn(`thigh${S}`, -a * 0.95, 0, 0);
-    k.turn(`shin${S}`, 0.25 + swing * 1.65, 0, 0);
-    // (The foot's pitch is less on short legs: the foot is as long as ever, and its toe or heel would go through the floor.)
-    k.turn(`foot${S}`, (-a * 0.16 + swing * 0.15) * Math.min(1, legsOf(k).size), 0, 0);
-  }
+  walkLegs(k, ph, { ...RUN, yaw: g * 0.14 });
   // The arms against the legs: elbows at a right angle, hands swinging from the hip to the chest.
   k.turn('armL', g * 0.95, 0, 0.1);
   k.turn('foreL', -1.2 + g * 0.2, 0, 0);
@@ -358,7 +352,7 @@ export function runCycle(k, T, { speed = 1, heavy = 0, weapon = false } = {}) {
  * mace or staff brought down); `style.heavy` slows and deepens it all.
  * Clips: idle, walk, run, jump, leap, attack, cast, hit, ko, win, sit.
  */
-export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }, style = {}) {
+export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }, style = {}) {
   const T = time + seed;
   const heavy = style.heavy ?? 0;
   const breathe = Math.sin(T * (2.4 - heavy * 0.6));
@@ -381,17 +375,15 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     // Twisted so a blade shows its face, not its edge.
     k.turn('handR', 0, 0, style.twist ?? -0.9);
   } else if (clip === 'walk') {
-    const ph = T * (9 - heavy * 2) * Math.max(0.5, speed), g = Math.sin(ph);
-    k.move('hips', 0, Math.abs(Math.cos(ph)) * 0.012 - 0.004, 0);
+    const ph = (T * Math.max(0.5, speed) + drift) * (9 - heavy * 2), g = Math.sin(ph);
     k.turn('hips', 0, g * 0.12, 0);
     k.turn('chest', 0.06, -g * 0.16, 0);
-    k.turn('thighL', -g * 0.55, 0, 0); k.turn('shinL', Math.max(0, g) * 0.8, 0, 0); k.turn('footL', -g * 0.2, 0, 0);
-    k.turn('thighR', g * 0.55, 0, 0); k.turn('shinR', Math.max(0, -g) * 0.8, 0, 0); k.turn('footR', g * 0.2, 0, 0);
+    walkLegs(k, ph, { ...WALK, yaw: g * 0.12 });
     k.turn('armL', g * 0.45, 0, 0);
     k.turn('armR', -0.35 - g * 0.2, 0, -0.1);
     k.turn('foreR', -0.6, 0, 0);
   } else if (clip === 'run') {
-    runCycle(k, T, { speed, heavy, weapon: true });
+    runCycle(k, T, { speed, drift, heavy, weapon: true });
   } else if (clip === 'jump' || clip === 'leap') {
     jump(k, t, { leap: clip === 'leap', weapon: true });
   } else if (clip === 'attack') {
@@ -408,7 +400,7 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     k.turn('foreL', -0.5 * lift, 0, 0);
     k.move('hips', 0, 0.01 * lift, 0);
   } else if (clip === 'hit') {
-    const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+    const h = jolt(t / 0.4);
     k.move('root', 0, 0, -0.05 * h);
     k.turn('spine', -0.25 * h, 0, 0.1 * h);
     k.turn('head', -0.3 * h, 0.2 * h, 0);

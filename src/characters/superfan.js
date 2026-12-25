@@ -1,5 +1,6 @@
 import { coat } from '../models/skins.js';
 import { axisRot, bag, cloth, hold, onBody, person, plate, shell, strap } from './person.js';
+import { mag } from '../motion.js';
 
 /**
  * The Superfan: has been to every show of the tour, front row, and is
@@ -37,7 +38,7 @@ export default person({
     attack: 'smite', heavy: 1, twist: 0,
     after(k, { clip, time, seed }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, beat = Math.abs(Math.sin(T * Math.PI * 2.2)) ** 2;
+      const T = time + seed, beat = mag(Math.sin(T * Math.PI * 2.2)) ** 2;
       // Head-banging on the beat, the foam finger up and pumping, the other fist with it.
       k.turn('head', 0.35 * beat - 0.1, 0, 0);
       k.turn('chest', 0.12 * beat, 0, 0);

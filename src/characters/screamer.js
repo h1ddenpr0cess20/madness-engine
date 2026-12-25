@@ -1,6 +1,7 @@
 import { rgb } from '../models/sdf.js';
 import { cloth, cord, hold, person } from './person.js';
 import { longHair } from './metalwear.js';
+import { pos } from '../motion.js';
 
 /**
  * The Screamer: no shirt, a rib cage you could use for a xylophone, tattoos
@@ -28,7 +29,7 @@ export default person({
     after(k, { clip, time, seed, reach, aim }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
-      const b = Math.max(0, Math.sin(T * 5));
+      const b = pos(Math.sin(T * 5));
       // The mic up under the chin, the other fist straight up in the air, the whole body leaning back on every line.
       hold(k, 'armR', -1.2, 0, -0.35); hold(k, 'foreR', -1.6, 0, 0);
       reach?.(k, 'R', 'head', [-0.01, 0.545, 0.12]);

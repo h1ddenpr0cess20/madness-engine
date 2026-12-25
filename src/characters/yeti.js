@@ -1,5 +1,6 @@
 import { bands, pelt } from '../models/skins.js';
 import { hold, person, shell, strap } from './person.js';
+import { pos } from '../motion.js';
 
 /**
  * The Yeti: on holiday from the Himalaya and found its way up the Alps, a
@@ -29,7 +30,7 @@ export default person({
     attack: 'smite', heavy: 1, twist: 0,
     after(k, { clip, time, seed }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, beat = Math.max(0, Math.sin(T * 1.6)) ** 3;
+      const T = time + seed, beat = pos(Math.sin(T * 1.6)) ** 3;
       // Hunched, the arms hanging long, swinging; now and then up on its toes, beating its chest.
       k.turn('spine', 0.18, 0, 0);
       k.turn('chest', 0.1 - beat * 0.15, 0, 0);

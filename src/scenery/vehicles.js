@@ -30,6 +30,8 @@ const MATERIALS = {
 const WHITE = '#f4f4f4', GLASS = '#141b26', CHROME = '#d8dce2', TRIM = '#202125', SHUT = '#3c3d42', BLACKOUT = '#121316';
 
 const TREAD = rgb('#1a1a1d'), WALL = rgb('#26262a'), BEAD = rgb('#121214');
+/** How far a car goes as its front wheels come most of the way (all but e⁻¹) round to where they are turned. */
+const STEER = 0.2;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
 // ——————————————————————————————————————— shapes
@@ -234,7 +236,8 @@ export function mountWheels(GFX, def, { geometry, material }) {
       if (distance) {
         // The angle the front wheels would need to make that turn, eased toward.
         const want = clamp(Math.atan2(turned * base, Math.abs(distance)), -0.55, 0.55);
-        steer += (want - steer) * 0.25;
+        // By how far it has gone, not by how many frames that took.
+        steer += (want - steer) * (1 - Math.exp(-Math.abs(distance) / STEER));
       }
       for (const q of wheels) {
         q.spin.rotation.x += (distance / q.r) * q.face;

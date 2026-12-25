@@ -41,8 +41,11 @@ export default person({
       // The dohyō-iri: the left hand at the side, the right arm out; one leg up high, held, and stamped down.
       const ph = (T * 0.45) % 2, side = ph < 1 ? 'L' : 'R', up = Math.sin((ph % 1) * Math.PI) ** 2, m = side === 'L' ? 1 : -1;
       k.move('hips', 0, -0.03, 0);
-      hold(k, `thigh${side}`, 0, 0, m * 1.15 * up);
-      hold(k, `shin${side}`, 0, 0, -m * 0.4 * up);
+      for (const [S, mm] of [['L', 1], ['R', -1]]) {
+        const u = S === side ? up : 0;
+        hold(k, `thigh${S}`, 0.04 * (1 - u), 0, mm * (0.02 + 1.13 * u));
+        hold(k, `shin${S}`, 0.08 * (1 - u), 0, -mm * 0.4 * u);
+      }
       k.turn('hips', 0, 0, -m * 0.15 * up);
       hold(k, 'armL', 0, 0, 0.5);
       hold(k, 'foreL', -0.4, 0.6, 0);

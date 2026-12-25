@@ -1,6 +1,7 @@
 import { axisRot, bag, cloth, onBody, person, plate, strap } from './person.js';
 import { baseballCap } from './metalwear.js';
 import { headphones } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Production Assistant: cargo shorts whatever the weather, a crew
@@ -24,7 +25,7 @@ export default person({
     attack: 'thrust', twist: 0,
     after(k, { clip, time, seed }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, talk = Math.max(0, Math.sin(T * 0.9));
+      const T = time + seed, talk = pos(Math.sin(T * 0.9));
       // The clipboard up in front, being checked; the walkie up to the mouth now and then: copy that.
       k.turn('armL', -0.75, 0, 0.15);
       k.turn('foreL', -1.3, 0, 0);

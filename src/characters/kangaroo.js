@@ -1,4 +1,5 @@
 import { bands, coat } from '../models/skins.js';
+import { ease, hump, jolt, pos } from '../motion.js';
 
 /**
  * The Kangaroo: a big red, up on its haunches on the tail, the thighs like
@@ -130,7 +131,7 @@ export default {
     // A catch-light in each.
     for (const m of [1, -1]) s.paint((p) => Math.hypot(p[0] - m * 0.029, p[1] - 0.602, p[2] - 0.1) - 0.0018, '#ffffff', 0.0006);
   },
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
     const guard = (bob) => {
       // Guard up: both gloves at the chin, bouncing.
@@ -141,7 +142,7 @@ export default {
     };
     if (clip === 'ko') {
       // Over backwards onto the tail and down, the feet up, the gloves out.
-      const f = Math.min(1, t / 0.6);
+      const f = ease(t / 0.6);
       k.turn('root', -1.35 * f, 0, 0);
       k.move('root', 0, 0.07 * f, 0.02 * f);
       k.turn('tail', 1.0 * f, 0, 0);
@@ -151,7 +152,7 @@ export default {
       return;
     }
     if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.turn('chest', -0.3 * h, 0.2 * h, 0);
       k.turn('head', -0.4 * h, 0, 0);
       guard(0);
@@ -161,15 +162,15 @@ export default {
       const a = Math.min(1, t / 0.9);
       if (a < 0.45) {
         // A left, a right.
-        const jab = (a / 0.45) * 2, side = jab < 1 ? 'L' : 'R', p = Math.sin((jab % 1) * Math.PI);
+        const jab = (a / 0.45) * 2, side = jab < 1 ? 'L' : 'R', p = hump(jab % 1);
         guard(0);
         k.turn(`arm${side}`, -0.9 * p, 0, 0);
         k.turn(`fore${side}`, 0.6 * p, 0, 0);
         k.turn('chest', 0, (side === 'L' ? -0.3 : 0.3) * p, 0);
-        k.move('root', 0, Math.abs(Math.sin(T * 10)) * 0.01, 0);
+        k.move('root', 0, p * 0.01, 0);
       } else {
         // Back on the tail, and both feet.
-        const p = Math.sin(((a - 0.45) / 0.55) * Math.PI);
+        const p = hump((a - 0.45) / 0.55);
         k.turn('hips', -0.55 * p, 0, 0);
         k.move('hips', 0, 0.05 * p, -0.04 * p);
         k.turn('chest', 0.3 * p, 0, 0);
@@ -185,7 +186,7 @@ export default {
     }
     if (clip === 'walk') {
       // Hopping: both feet together, up and forward, the tail swinging to balance.
-      const ph = T * 7 * Math.max(0.6, speed), up = Math.max(0, Math.sin(ph));
+      const ph = (T * Math.max(0.6, speed) + drift) * 7, up = pos(Math.sin(ph));
       k.move('root', 0, up * 0.06, 0);
       k.turn('hips', 0.35, 0, 0);
       k.turn('chest', 0.1, 0, 0);
@@ -200,7 +201,7 @@ export default {
     }
     // Bouncing on the spot, guard up, head bobbing, the ears going round.
     const bob = Math.sin(T * 6);
-    k.move('root', 0, Math.max(0, bob) * 0.012, 0);
+    k.move('root', 0, pos(bob) * 0.012, 0);
     guard(bob);
     k.turn('head', Math.sin(T * 1.1) * 0.08, Math.sin(T * 0.6) * 0.25, 0);
     k.turn('tail', Math.sin(T * 6 + 1) * 0.04, 0, 0);

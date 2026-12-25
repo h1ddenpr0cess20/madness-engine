@@ -1,5 +1,6 @@
 import { cloth, person, strap, tube } from './person.js';
 import { glasses, suitFront } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Mogul: owns the studio, the lot, and the rights to your face. A
@@ -31,7 +32,7 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // Jabbing the cigar at you to make the point; the statuette held up, upright, in the other fist.
-      const jab = Math.max(0, Math.sin(T * 2.2)) ** 3;
+      const jab = pos(Math.sin(T * 2.2)) ** 3;
       k.turn('armR', -0.7 - jab * 0.45, 0.1, -0.25);
       k.turn('foreR', -1.2 + jab * 0.6, 0, 0);
       k.turn('armL', -0.8, 0, 0.35);

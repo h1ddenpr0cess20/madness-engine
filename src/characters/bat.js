@@ -1,5 +1,6 @@
 import { rgb, shingles } from '../models/sdf.js';
 import { coat, grainy, mix, pelt } from '../models/skins.js';
+import { jolt } from '../motion.js';
 
 /**
  * The cave bat: a furry little body, a pug face with a squashed nose, huge
@@ -142,7 +143,7 @@ export default {
       k.turn('body', -0.4 * w + 0.6 * d, 0, 0);
       k.turn('head', 0.3 * d, 0, 0);
     } else if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.move('root', 0, 0.02 * h, -0.08 * h);
       k.turn('body', -0.5 * h, 0, Math.sin(t * 30) * 0.4 * h);
     } else if (clip === 'ko') {

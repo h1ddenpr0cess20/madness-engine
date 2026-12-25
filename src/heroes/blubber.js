@@ -15,6 +15,7 @@
  */
 
 import { radial } from '../textures/blubber.js';
+import { share } from '../motion.js';
 
 const PALETTE = ['#4a56c8', '#5b4fd2', '#3b3a9e', '#6a4fd0', '#4361d6'];
 
@@ -310,7 +311,7 @@ export function createBlubber(GFX, { size = 0.62 } = {}) {
     get halo() { return m.halo; },
     update(dtIn) {
       const dt = Math.min(dtIn, 0.05);
-      for (const k in m) m[k] += (mode[k] - m[k]) * Math.min(1, dt * 3.2);
+      for (const k in m) m[k] += (mode[k] - m[k]) * share(3.2, dt);
       phase += dt * m.speed;
       hue += dt * m.hue;
 

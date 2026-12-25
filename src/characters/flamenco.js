@@ -39,7 +39,7 @@ export default person({
       hold(k, 'foreR', 0, 0, -0.9);
       hold(k, 'handR', 0, -Math.sin(T * 4) * 0.8, 0);
       if (clip === 'idle') {
-        const stamp = Math.max(0, Math.sin(T * 8));
+        const stamp = Math.max(0, Math.sin(T * 8)) ** 1.5;
         k.turn(Math.sin(T * 2) > 0 ? 'thighL' : 'thighR', -0.3 * stamp, 0, 0);
         k.turn('head', -0.1, Math.sin(T * 0.5) * 0.3, 0);
       }

@@ -1,3 +1,4 @@
+import { ease, pos, RUN_PITCH, walkLegs, WALK_PITCH, jolt, pointTurn } from '../motion.js';
 import { noise, rgb, rotation, Sculpt } from '../models/sdf.js';
 import { coat, mix } from '../models/skins.js';
 
@@ -1368,10 +1369,11 @@ export function cover(s, { core = CORE, skip = ['eyes', 'irises', 'pupils', 'bro
 
 // ——————————————————————————————————————————————— moving
 
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const window_ = (t, a, b) => ease((t - a) / (b - a));
-/** How far the hips are raised for a run (the planted foot just reaches the floor as they bob). */
-const RUN_LIFT = 0.02;
+/** A person's feet: how far behind and ahead of the ankle they roll on, as built (the foot is as long whatever the legs). */
+const FOOT = { heel: 0.025, ball: 0.078 };
+const WALK = { ahead: 0.365, behind: 0.51, duty: 0.61, lift: 0.115, early: 0.3, pitch: WALK_PITCH, ride: 0.985, bob: 0.014, ...FOOT };
+const RUN = { ahead: 0.29, behind: 0.58, duty: 0.37, lift: 0.205, early: 0.5, pitch: RUN_PITCH, ride: 0.937, bob: 0.022, ...FOOT };
 /** The length of the thigh and the shin, and the size of the body for what it does up and down (1 for the sculpt as drawn), as built. */
 const legsOf = (k) => {
   const y = (name) => k.pivots[k.index.get(name)]?.[1] ?? 0;
@@ -1433,21 +1435,13 @@ export function jump(k, t, { leap = false, weapon = false } = {}) {
  * lowest as the planted leg passes under it and highest in the air. `weapon` leaves the right arm ready for one
  * (swinging a little, as in a walk) and pumps only the left.
  */
-export function runCycle(k, T, { speed = 1, heavy = 0, weapon = false } = {}) {
-  const ph = T * (15 - heavy * 3) * Math.max(0.5, speed), g = Math.sin(ph), c = Math.cos(ph);
-  k.move('hips', 0, (RUN_LIFT - Math.abs(c) * 0.016) * legsOf(k).size, 0);
+export function runCycle(k, T, { speed = 1, drift = 0, heavy = 0, weapon = false } = {}) {
+  const ph = (T * Math.max(0.5, speed) + drift) * (15 - heavy * 3), g = Math.sin(ph);
   k.turn('hips', 0, g * 0.14, 0);
   k.turn('spine', 0.14, 0, 0);
   k.turn('chest', 0.1, -g * 0.22, 0);
   k.turn('head', -0.16, -g * 0.06, 0);
-  for (const [S, m] of [['L', 1], ['R', -1]]) {
-    // Where this leg is in its stride (1 forward, -1 back) and whether it is swinging forward (c > 0) or driving back.
-    const a = m * g, swing = Math.max(0, m * c);
-    k.turn(`thigh${S}`, -a * 0.95, 0, 0);
-    k.turn(`shin${S}`, 0.25 + swing * 1.65, 0, 0);
-    // (The foot's pitch is less on short legs: the foot is as long as ever, and its toe or heel would go through the floor.)
-    k.turn(`foot${S}`, (-a * 0.16 + swing * 0.15) * Math.min(1, legsOf(k).size), 0, 0);
-  }
+  walkLegs(k, ph, { ...RUN, yaw: g * 0.14 });
   // The arms against the legs: elbows at a right angle, hands swinging from the hip to the chest.
   k.turn('armL', g * 0.95, 0, 0.1);
   k.turn('foreL', -1.2 + g * 0.2, 0, 0);
@@ -1532,7 +1526,7 @@ export function talking(k, { time = 0, seed = 0, talk = 1, think = 0, listen = 0
  * Clips: idle, walk, run, jump, leap, attack, cast, hit, ko, win, sit, talk (see `talking`: the free hand
  * gestures and the weapon stays ready).
  */
-export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, talk, think, listen, beat }, style = {}) {
+export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0, talk, think, listen, beat }, style = {}) {
   const T = time + seed;
   const heavy = style.heavy ?? 0;
   const breathe = Math.sin(T * (2.4 - heavy * 0.6));
@@ -1557,17 +1551,15 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     // Talking with the free hand: the weapon stays where it is.
     if (clip === 'talk') talking(k, { time, seed, talk, think, listen, beat }, { armed: true });
   } else if (clip === 'walk') {
-    const ph = T * (9 - heavy * 2) * Math.max(0.5, speed), g = Math.sin(ph);
-    k.move('hips', 0, Math.abs(Math.cos(ph)) * 0.012 - 0.004, 0);
+    const ph = (T * Math.max(0.5, speed) + drift) * (9 - heavy * 2), g = Math.sin(ph);
     k.turn('hips', 0, g * 0.12, 0);
     k.turn('chest', 0.06, -g * 0.16, 0);
-    k.turn('thighL', -g * 0.55, 0, 0); k.turn('shinL', Math.max(0, g) * 0.8, 0, 0); k.turn('footL', -g * 0.2, 0, 0);
-    k.turn('thighR', g * 0.55, 0, 0); k.turn('shinR', Math.max(0, -g) * 0.8, 0, 0); k.turn('footR', g * 0.2, 0, 0);
+    walkLegs(k, ph, { ...WALK, yaw: g * 0.12 });
     k.turn('armL', g * 0.45, 0, 0);
     k.turn('armR', -0.35 - g * 0.2, 0, -0.1);
     k.turn('foreR', -0.6, 0, 0);
   } else if (clip === 'run') {
-    runCycle(k, T, { speed, heavy, weapon: true });
+    runCycle(k, T, { speed, drift, heavy, weapon: true });
   } else if (clip === 'jump' || clip === 'leap') {
     jump(k, t, { leap: clip === 'leap', weapon: true });
   } else if (clip === 'attack') {
@@ -1584,7 +1576,7 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     k.turn('foreL', -0.5 * lift, 0, 0);
     k.move('hips', 0, 0.01 * lift, 0);
   } else if (clip === 'hit') {
-    const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+    const h = jolt(t / 0.4);
     k.move('root', 0, 0, -0.05 * h);
     k.turn('spine', -0.25 * h, 0, 0.1 * h);
     k.turn('head', -0.3 * h, 0.2 * h, 0);
@@ -1622,7 +1614,7 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     k.turn('head', -0.2 * up, 0, 0);
   }
   // Whatever is particular to this one, on top of all that (a sitter just sits: no hands full of cup or wrench).
-  if (clip !== 'sit') style.after?.(k, { clip, t, time, seed, speed }, T);
+  if (clip !== 'sit') style.after?.(k, { clip, t, time, seed, speed, drift }, T);
 }
 
 /** Where a posed point `q` was in the rest pose, as bone `name` carries it (the inverse of `Skeleton.point`). */
@@ -1756,7 +1748,7 @@ export function clearance({ warp = null, b = 1, belly = 0, head = [[0, 0.668, 0.
         const gl = Math.hypot(...grad);
         if (gl < 1e-9) break;
         // A step that would take it clear, were the arm straight, but never more than a tenth of a turn.
-        const stepBy = Math.min(0.12, (now / gl) * 1.5 + 0.01);
+        const stepBy = Math.min(0.12, (now / gl) * 1.5);
         knobs.forEach(([r, i], j) => {
           let dv = (-grad[j] / gl) * stepBy;
           // Out from the body rather than across it.
@@ -1770,71 +1762,46 @@ export function clearance({ warp = null, b = 1, belly = 0, head = [[0, 0.668, 0.
   };
 }
 
+/** `v` turned as a bone's `rot` turns it. */
+function turned([x, y, z], v) {
+  const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
+  const b = v[1] * cx - v[2] * sx, c = v[1] * sx + v[2] * cx, a = v[0] * cy + c * sy;
+  return [a * cz - b * sz, a * sz + b * cz, c * cy - v[0] * sy];
+}
+const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], plus = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+
 /**
  * Turns hand `S`'s wrist so that the way through its fist (out past the
  * thumb) points at `target` (posed, in the space it is built in): a
  * microphone at the mouth, a phone at the ear, a torch at the floor. `grip`
- * is the middle of the fist at rest (built space). A few small steps,
- * cheap enough to make every frame.
+ * is the middle of the fist at rest (built space). Cheap enough to make
+ * every frame.
  */
-export function aimHand(k, S, grip, target, steps = 10) {
-  const bone = `hand${S}`, r = k.bone(bone).rot;
-  const tip = [grip[0], grip[1], grip[2] + 0.05];
-  const miss = () => {
-    k.compute();
-    const c = k.point(bone, grip), a = k.point(bone, tip);
-    const d = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], w = [target[0] - c[0], target[1] - c[1], target[2] - c[2]];
-    return 1 - (d[0] * w[0] + d[1] * w[1] + d[2] * w[2]) / ((Math.hypot(...d) * Math.hypot(...w)) || 1);
-  };
-  let now = miss();
-  for (let it = 0; it < steps && now > 2e-4; it++) {
-    const g = [0, 1, 2].map((i) => {
-      const was = r[i];
-      r[i] = was + 0.01;
-      const v = (miss() - now) / 0.01;
-      r[i] = was;
-      return v;
-    });
-    const gl = Math.hypot(...g) || 1;
-    const by = Math.min(0.3, now / gl * 1.2);
-    for (let i = 0; i < 3; i++) r[i] -= (g[i] / gl) * by;
-    // A wrist turns only so far.
-    r[0] = Math.max(-1.4, Math.min(1.4, r[0])); r[2] = Math.max(-1.2, Math.min(1.2, r[2]));
-    now = miss();
+export function aimHand(k, S, grip, target) {
+  const bone = `hand${S}`, r = k.bone(bone).rot, was = [...r];
+  // A wrist turns only so far: all the way to what is within reach of it, less and less of the way to what is further
+  // round, and not at all to what is right behind (where which way round to go would flick from one side to the other).
+  const held = (a) => (a < 0.9 ? a : 0.9 + 0.55 * Math.tanh((a - 0.9) / 0.55)) * (1 - ease((a - 1.9) / 1.1));
+  k.compute();
+  const to = minus(unpose(k, `fore${S}`, target), k.pivots[k.index.get(bone)]), at = minus(grip, k.pivots[k.index.get(bone)]);
+  // Turning it moves the fist a little, so again from where that puts it.
+  for (let i = 0; i < 3; i++) {
+    const c = turned(r, at);
+    r[0] = was[0]; r[1] = was[1]; r[2] = was[2];
+    pointTurn(r, turned(was, [0, 0, 1]), minus(to, c), held);
   }
+  k.compute();
 }
 
 /**
  * Puts hand `S`'s fist (its middle, `grip`, at rest in built space) at
  * `target` (posed, built space), or as near as the arm reaches, by turning
  * the shoulder and the elbow from where the clip had them: a hand on a
- * handlebar, on a hip, on the strings. A few small steps, cheap enough to
- * make every frame.
+ * handlebar, on a hip, on the strings. Cheap enough to make every frame.
  */
-export function reachHand(k, S, grip, target, steps = 16) {
-  const A = k.bone(`arm${S}`).rot, F = k.bone(`fore${S}`).rot, bone = `hand${S}`;
-  const knobs = [[A, 0], [A, 1], [A, 2], [F, 0]];
-  const far = () => {
-    k.compute();
-    const c = k.point(bone, grip);
-    return Math.hypot(c[0] - target[0], c[1] - target[1], c[2] - target[2]);
-  };
-  let now = far();
-  for (let it = 0; it < steps && now > 0.002; it++) {
-    const g = knobs.map(([r, i]) => {
-      const was = r[i];
-      r[i] = was + 0.01;
-      const v = (far() - now) / 0.01;
-      r[i] = was;
-      return v;
-    });
-    const gl = Math.hypot(...g) || 1;
-    const by = Math.min(0.25, (now / gl) * 1.1);
-    knobs.forEach(([r, i], j) => { r[i] -= (g[j] / gl) * by; });
-    // An elbow bends one way only.
-    F[0] = Math.max(-2.5, Math.min(0, F[0]));
-    now = far();
-  }
+export function reachHand(k, S, grip, target) {
+  // An elbow bends one way only.
+  reachLimb(k, `arm${S}`, `fore${S}`, `hand${S}`, grip, target, -1, 2.5);
 }
 
 /**
@@ -1843,30 +1810,39 @@ export function reachHand(k, S, grip, target, steps = 16) {
  * and the knee from where the clip had them, the foot kept as it was: a
  * foot on a pedal, on a step, on a skateboard.
  */
-export function reachFoot(k, S, sole, target, steps = 16) {
-  const T = k.bone(`thigh${S}`).rot, N = k.bone(`shin${S}`).rot, bone = `foot${S}`;
-  const knobs = [[T, 0], [T, 2], [N, 0]];
-  const far = () => {
-    k.compute();
-    const c = k.point(bone, sole);
-    return Math.hypot(c[0] - target[0], c[1] - target[1], c[2] - target[2]);
-  };
-  let now = far();
-  for (let it = 0; it < steps && now > 0.002; it++) {
-    const g = knobs.map(([r, i]) => {
-      const was = r[i];
-      r[i] = was + 0.01;
-      const v = (far() - now) / 0.01;
-      r[i] = was;
-      return v;
-    });
-    const gl = Math.hypot(...g) || 1;
-    const by = Math.min(0.25, (now / gl) * 1.1);
-    knobs.forEach(([r, i], j) => { r[i] -= (g[j] / gl) * by; });
-    // A knee bends one way only.
-    N[0] = Math.max(0, Math.min(2.6, N[0]));
-    now = far();
-  }
+export function reachFoot(k, S, sole, target) {
+  // A knee bends one way only.
+  reachLimb(k, `thigh${S}`, `shin${S}`, `foot${S}`, sole, target, 1, 2.6);
+}
+
+/**
+ * Puts point `p` of bone `end` at `target` with the two bones above it. The lower is bent (toward `way` about x, `most`
+ * at the most) until the point is as far from the top joint as the target is, and the upper is then swung the shortest
+ * way to put it there: worked out rather than searched for, so it goes smoothly with the pose it starts from and with
+ * the target.
+ */
+function reachLimb(k, upper, lower, end, p, target, way, most) {
+  k.compute();
+  const pivot = (b) => k.pivots[k.index.get(b)];
+  const U = k.bone(upper), N = k.bone(lower), E = k.bone(end), top = plus(pivot(upper), U.move);
+  const goal = minus(unpose(k, k.names[k.parents[k.index.get(upper)]], target), top);
+  // From the top joint to the middle one, and from that to the point, both as they lie at rest (the end turned as it is).
+  const a = minus(plus(pivot(lower), N.move), pivot(upper)), b = minus(plus(plus(pivot(end), E.move), turned(E.rot, minus(p, pivot(end)))), pivot(lower));
+  // How far the point is from the top goes as the cosine of the bend, from where the two are in line.
+  const [, y, z] = N.rot, ax = turned([0, 0, -z], a), ay = turned([0, -y, 0], ax);
+  const c1 = ay[1] * b[1] + ay[2] * b[2], c2 = ay[2] * b[1] - ay[1] * b[2], size = Math.hypot(c1, c2) || 1;
+  const cos = (goal[0] ** 2 + goal[1] ** 2 + goal[2] ** 2 - a[0] ** 2 - a[1] ** 2 - a[2] ** 2 - b[0] ** 2 - b[1] ** 2 - b[2] ** 2 - 2 * ay[0] * b[0]) / (2 * size);
+  // (Closing on straight, and not slamming into it.)
+  const room = 0.9998 - cos, bend = Math.acos(Math.max(-1, 0.9998 - 0.5 * (room + Math.sqrt(room * room + 2e-4))));
+  N.rot[0] = way * Math.max(0, Math.min(most, way * (Math.atan2(c2, c1) + way * bend)));
+  const out = plus(a, turned(N.rot, b)), from = turned(U.rot, out);
+  // Pointing right away from it (arms thrown up, and a hand wanted on the hip) either way round is as short, so then it is
+  // swung there from hanging at rest instead.
+  const cosine = (from[0] * goal[0] + from[1] * goal[1] + from[2] * goal[2]) / (Math.hypot(...from) * Math.hypot(...goal) || 1);
+  const kept = 1 - ease((-0.1 - cosine) / 0.7);
+  for (let i = 0; i < 3; i++) U.rot[i] *= kept;
+  pointTurn(U.rot, turned(U.rot, out), goal);
+  k.compute();
 }
 
 /**
@@ -1874,7 +1850,7 @@ export function reachFoot(k, S, sole, target, steps = 16) {
  * hold ready, so at rest the hands hang easy and a walk swings both arms.
  * Clips: idle, walk, run, jump, leap, attack, cast, hit, ko, win, sit, talk (see `talking`).
  */
-export function movePerson(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, aim = null, reach = null, step = null, talk, think, listen, beat }, style = {}) {
+export function movePerson(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0, aim = null, reach = null, step = null, talk, think, listen, beat }, style = {}) {
   const T = time + seed;
   const heavy = style.heavy ?? 0;
   const breathe = Math.sin(T * (2.4 - heavy * 0.6));
@@ -1896,19 +1872,17 @@ export function movePerson(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
     // Talking: both hands free, so both gesture.
     if (clip === 'talk') talking(k, { time, seed, talk, think, listen, beat });
   } else if (clip === 'walk') {
-    const ph = T * (9 - heavy * 2) * Math.max(0.5, speed), g = Math.sin(ph);
-    k.move('hips', 0, Math.abs(Math.cos(ph)) * 0.012 - 0.004, 0);
+    const ph = (T * Math.max(0.5, speed) + drift) * (9 - heavy * 2), g = Math.sin(ph);
     k.turn('hips', 0, g * 0.12, 0);
     k.turn('chest', 0.06, -g * 0.16, 0);
-    k.turn('thighL', -g * 0.55, 0, 0); k.turn('shinL', Math.max(0, g) * 0.8, 0, 0); k.turn('footL', -g * 0.2, 0, 0);
-    k.turn('thighR', g * 0.55, 0, 0); k.turn('shinR', Math.max(0, -g) * 0.8, 0, 0); k.turn('footR', g * 0.2, 0, 0);
+    walkLegs(k, ph, { ...WALK, yaw: g * 0.12 });
     // The arms swinging against the legs.
     k.turn('armL', g * 0.4, 0, 0.04);
     k.turn('armR', -g * 0.4, 0, -0.04);
-    k.turn('foreL', -0.2 + Math.min(0, g) * 0.3, 0, 0);
-    k.turn('foreR', -0.2 - Math.max(0, g) * 0.3, 0, 0);
+    k.turn('foreL', -0.2 - pos(-g) * 0.3, 0, 0);
+    k.turn('foreR', -0.2 - pos(g) * 0.3, 0, 0);
   } else if (clip === 'run') {
-    runCycle(k, T, { speed, heavy });
+    runCycle(k, T, { speed, drift, heavy });
   } else if (clip === 'jump' || clip === 'leap') {
     jump(k, t, { leap: clip === 'leap' });
   } else if (clip === 'attack') {
@@ -1925,7 +1899,7 @@ export function movePerson(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
     k.turn('foreL', -0.5 * lift, 0, 0);
     k.move('hips', 0, 0.01 * lift, 0);
   } else if (clip === 'hit') {
-    const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+    const h = jolt(t / 0.4);
     k.move('root', 0, 0, -0.05 * h);
     k.turn('spine', -0.25 * h, 0, 0.1 * h);
     k.turn('head', -0.3 * h, 0.2 * h, 0);
@@ -1963,7 +1937,7 @@ export function movePerson(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
     k.turn('head', -0.2 * up, 0, 0);
   }
   // Whatever is particular to this one, on top of all that (a sitter just sits: no hands full of cup or wrench).
-  if (clip !== 'sit') style.after?.(k, { clip, t, time, seed, speed, aim, reach, step }, T);
+  if (clip !== 'sit') style.after?.(k, { clip, t, time, seed, speed, drift, aim, reach, step }, T);
 }
 
 /**

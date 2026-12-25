@@ -32,8 +32,11 @@ export default person({
       // Shiko: one leg up high to the side, held, and down with a stamp; the hands on the knees.
       const ph = (T * 0.6) % 2, side = ph < 1 ? 'L' : 'R', up = Math.sin((ph % 1) * Math.PI) ** 2, m = side === 'L' ? 1 : -1;
       k.move('hips', 0, -0.03, 0);
-      hold(k, `thigh${side}`, 0, 0, m * 1.2 * up);
-      hold(k, `shin${side}`, 0, 0, -m * 0.4 * up);
+      for (const [S, mm] of [['L', 1], ['R', -1]]) {
+        const u = S === side ? up : 0;
+        hold(k, `thigh${S}`, 0.04 * (1 - u), 0, mm * (0.02 + 1.18 * u));
+        hold(k, `shin${S}`, 0.08 * (1 - u), 0, -mm * 0.4 * u);
+      }
       k.turn('hips', 0, 0, -m * 0.15 * up);
       for (const [S, mm] of [['L', 1], ['R', -1]]) {
         hold(k, `arm${S}`, -0.3, 0, mm * 0.5);

@@ -1,4 +1,5 @@
 import { coat } from '../models/skins.js';
+import { ease, jolt, mag, pos, stepLeg } from '../motion.js';
 
 /**
  * The Scarab: the sacred beetle of the tombs, the size of a dog, its shell
@@ -74,14 +75,14 @@ export default {
       for (const m of [1, -1]) s.sphere([m * 0.045, 0.058, 0.1], 0.009, { color: '#0a0806', mat: 'eye', bone: 'head', k: 0 });
     });
   },
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
     const legs = (fn) => {
       for (const m of [1, -1]) for (const [i] of LEGS) fn(`${m > 0 ? 'L' : 'R'}${i}`, m, i);
     };
     if (clip === 'ko') {
       // Over on its back, legs going.
-      const f = Math.min(1, t / 0.4);
+      const f = ease(t / 0.4);
       k.turn('root', 0, 0, Math.PI * f);
       k.move('root', 0, 0.13 * f, 0);
       legs((S, m, i) => k.turn(`leg${S}`, Math.sin(T * 18 + i) * 0.3, 0, m * Math.sin(T * 15 + i * 2) * 0.3));
@@ -99,19 +100,19 @@ export default {
       return;
     }
     if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.move('body', 0, 0.02 * h, -0.03 * h);
       k.turn('body', -0.2 * h, 0, 0);
       return;
     }
-    const walk = clip === 'walk', ph = T * 14 * Math.max(0.5, speed);
+    const walk = clip === 'walk', ph = (T * Math.max(0.5, speed) + drift) * 14;
     // Three legs down and three swinging, turn about; the ball rolled on ahead.
     legs((S, m, i) => {
-      const set = (i + (m > 0 ? 0 : 1)) % 2 ? 1 : -1, g = walk ? Math.sin(ph) * set : Math.sin(T * 1.5 + i) * 0.08;
-      k.turn(`leg${S}`, 0, g * 0.4 * m, m * Math.max(0, g) * 0.35);
+      const set = (i + (m > 0 ? 0 : 1)) % 2 ? 1 : -1, step = stepLeg(ph / (Math.PI * 2) + 0.25 * set), g = walk ? step.swing : Math.sin(T * 1.5 + i) * 0.08;
+      k.turn(`leg${S}`, 0, g * 0.4 * m, m * (walk ? step.lift : pos(g, 0.03)) * 0.35);
     });
     if (walk) k.turn('ball', ph * 0.25, 0, 0);
-    k.move('body', 0, walk ? Math.abs(Math.sin(ph)) * 0.004 : 0, 0);
+    k.move('body', 0, walk ? mag(Math.sin(ph)) * 0.004 : 0, 0);
     k.turn('head', Math.sin(T * 2) * 0.06, Math.sin(T * 0.8) * 0.15, 0);
   },
 };

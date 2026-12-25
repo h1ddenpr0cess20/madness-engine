@@ -26,6 +26,7 @@
 
 import { fbm, noise, rgb } from '../models/sdf.js';
 import { coat, mix, smooth } from '../models/skins.js';
+import { ease, hump, jolt, stepLeg } from '../motion.js';
 
 const LEGS = [['FL', 1, 1], ['FR', -1, 1], ['BL', 1, -1], ['BR', -1, -1]];
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -424,7 +425,7 @@ export function band(s, c, axis, { color = '#c8242c', width = 0.012, thick = 0.0
  * which are idle). `gait` 'trot' goes on diagonal pairs; 'sprawl' throws
  * the legs out to the side and swings the body from side to side.
  */
-export function moveAnimal(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }, style = {}) {
+export function moveAnimal(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }, style = {}) {
   const { hip = 0.26, girth = [0.08, 0.08], gait = 'trot', rate = 9, attack = 'bite', wag = 0.4, lift = 0.7 } = style;
   const T = time + seed;
   const breathe = Math.sin(T * 2.6);
@@ -436,29 +437,29 @@ export function moveAnimal(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
   k.scale('front', 1 + breathe * 0.015, 1 + breathe * 0.02, 1);
   if (clip === 'ko') {
     // Over onto its side, its legs out stiff, the head down; then still.
-    const f = Math.min(1, t / 0.5);
+    const f = ease(t / 0.5);
     k.turn('trunk', 0, 0, (Math.PI / 2) * f);
     k.move('trunk', 0, -(hip - girth[0] * 1.05) * f, 0);
     for (const [n] of LEGS) legs(n, (n[0] === 'F' ? -0.3 : 0.3) * f, 0);
     k.turn('neck', 0.2 * f, 0, 0);
     k.turn('jaw', 0.3 * f, 0, 0);
     k.turn('tail', -0.4 * f, 0, 0);
-    style.after?.(k, { clip, t, time, seed, speed }, T);
+    style.after?.(k, { clip, t, time, seed, speed, drift }, T);
     return;
   }
   if (clip === 'hit') {
-    const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+    const h = jolt(t / 0.4);
     k.move('trunk', 0, 0.01 * h, -0.03 * h);
     k.turn('neck', -0.4 * h, 0.3 * h, 0);
     k.turn('jaw', 0.4 * h, 0, 0);
-    style.after?.(k, { clip, t, time, seed, speed }, T);
+    style.after?.(k, { clip, t, time, seed, speed, drift }, T);
     return;
   }
   if (clip === 'attack') {
-    const a = Math.min(1, t / 0.7), up = Math.sin(a * Math.PI);
+    const a = Math.min(1, t / 0.7), up = hump(a);
     if (attack === 'butt' || attack === 'charge') {
       // Head down, horns first: back on the haunches, then in.
-      const wind = Math.sin(Math.min(1, a * 2) * Math.PI) * (a < 0.5 ? 1 : 0), go = a > 0.4 ? Math.sin(((a - 0.4) / 0.6) * Math.PI) : 0;
+      const wind = hump(a * 2), go = hump((a - 0.4) / 0.6);
       k.move('trunk', 0, 0, -0.03 * wind + 0.06 * go);
       k.turn('trunk', attack === 'butt' ? -0.25 * wind + 0.15 * go : 0.1 * go, 0, 0);
       k.turn('neck', 0.5 * up, 0, 0);
@@ -468,31 +469,31 @@ export function moveAnimal(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
       if (attack === 'charge') legs('FR', Math.sin(t * 16) * 0.4 * wind, 0.6 * wind);
     } else if (attack === 'spit') {
       // The neck back, the cheeks full; then forward, the mouth open.
-      const back = a < 0.55 ? Math.sin((a / 0.55) * Math.PI * 0.5) : 1 - (a - 0.55) / 0.45;
-      k.turn('neck', -0.35 * back + (a > 0.55 ? 0.25 * up : 0), 0, 0);
+      const go = ease((a - 0.5) / 0.14) * (1 - ease((a - 0.72) / 0.28)), back = ease(a / 0.45) * (1 - ease((a - 0.48) / 0.2));
+      k.turn('neck', -0.35 * back + 0.25 * go, 0, 0);
       k.turn('head', 0.2 * back, 0, 0);
-      k.turn('jaw', a > 0.55 ? 0.4 * up : 0, 0, 0);
+      k.turn('jaw', 0.4 * go, 0, 0);
     } else {
       // A lunge and a snap.
       k.move('trunk', 0, 0.01 * up, 0.04 * up);
       k.turn('trunk', -0.08 * up, 0, 0);
       k.turn('neck', -0.1 * up, 0, 0);
       k.turn('head', 0.15 * up, 0, 0);
-      k.turn('jaw', 0.55 * Math.max(0, Math.sin(a * Math.PI * 2)), 0, 0);
+      k.turn('jaw', 0.55 * hump(a * 2), 0, 0);
       legs('FL', -0.4 * up, 0.5 * up); legs('FR', -0.4 * up, 0.5 * up);
       legs('BL', 0.2 * up, 0); legs('BR', 0.2 * up, 0);
     }
     k.turn('tail', -0.2 * up, Math.sin(T * 14) * 0.3 * wag, 0);
-    style.after?.(k, { clip, t, time, seed, speed }, T);
+    style.after?.(k, { clip, t, time, seed, speed, drift }, T);
     return;
   }
   if (clip === 'walk') {
-    const ph = T * rate * Math.max(0.5, speed), g = Math.sin(ph);
+    const ph = (T * Math.max(0.5, speed) + drift) * rate, g = Math.sin(ph);
     if (gait === 'sprawl') {
       // Legs out to the side, the body swinging the other way, the tail sweeping after.
       for (const [n, m] of LEGS) {
-        const s = (n === 'FL' || n === 'BR' ? 1 : -1) * g;
-        k.turn(`thigh${n}`, s * 0.45, 0, m * (0.5 + Math.max(0, s) * 0.4));
+        const step = stepLeg(ph / (Math.PI * 2) + (n === 'FL' || n === 'BR' ? 0.25 : 0.75), 0.6);
+        k.turn(`thigh${n}`, step.swing * 0.45, 0, m * (0.5 + step.lift * 0.4));
         k.turn(`shin${n}`, 0, 0, -m * 0.6);
       }
       k.turn('front', 0, g * 0.18, 0);
@@ -501,9 +502,11 @@ export function moveAnimal(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
       k.turn('tail2', 0, g * 0.4, 0);
       k.turn('neck', 0, -g * 0.12, 0);
     } else {
-      legs('FL', g * 0.5, g * lift); legs('BR', g * 0.5, g * lift);
-      legs('FR', -g * 0.5, -g * lift); legs('BL', -g * 0.5, -g * lift);
-      k.move('trunk', 0, Math.abs(Math.cos(ph)) * 0.01 * (hip / 0.26), 0);
+      // The diagonal pairs turn about, each bent as it is brought forward; the trunk coming down as they stretch out, so they reach the ground.
+      const one = stepLeg(ph / (Math.PI * 2) + 0.25), two = stepLeg(ph / (Math.PI * 2) + 0.75);
+      legs('FL', one.swing * 0.5, one.lift * lift); legs('BR', one.swing * 0.5, one.lift * lift);
+      legs('FR', two.swing * 0.5, two.lift * lift); legs('BL', two.swing * 0.5, two.lift * lift);
+      k.move('trunk', 0, -hip * (1 - Math.cos(0.5)) * Math.abs(g) ** 3, 0);
       k.turn('front', 0, g * 0.05, 0);
       k.turn('rear', 0, -g * 0.06, 0);
       k.turn('neck', Math.cos(ph * 2) * 0.05, 0, 0);
@@ -523,5 +526,5 @@ export function moveAnimal(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
     k.turn('neck', Math.sin(T * 0.6) * 0.06, Math.sin(T * 0.37) * 0.35, 0);
     k.turn('head', Math.sin(T * 0.9) * 0.05, 0, Math.sin(T * 0.45) * 0.08);
   }
-  style.after?.(k, { clip, t, time, seed, speed }, T);
+  style.after?.(k, { clip, t, time, seed, speed, drift }, T);
 }

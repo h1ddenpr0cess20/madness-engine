@@ -1,5 +1,6 @@
 import { cloth, onBody, person, shell, strap } from './person.js';
 import { print } from './wardrobe.js';
+import { mag } from '../motion.js';
 
 /**
  * The Stunt Double: built, in a padded jumpsuit with the knee and elbow pads
@@ -26,7 +27,7 @@ export default person({
       // Loosening up: rolling the shoulders, bouncing on the toes.
       k.turn('armL', Math.sin(T * 2.4) * 0.3, 0, 0.25);
       k.turn('armR', -Math.sin(T * 2.4) * 0.3, 0, -0.25);
-      k.move('root', 0, Math.abs(Math.sin(T * 4)) * 0.008, 0);
+      k.move('root', 0, mag(Math.sin(T * 4)) * 0.008, 0);
       k.turn('head', 0, Math.sin(T * 0.6) * 0.3, 0);
     },
   },

@@ -1,5 +1,6 @@
 import { cloth, hold, onBody, person, shell, strap } from './person.js';
 import { beanie } from './metalwear.js';
+import { pos } from '../motion.js';
 
 /**
  * The Snowboarder: a jacket three sizes too big in lime and purple, the
@@ -31,7 +32,7 @@ export default person({
       hold(k, 'armR', 0.05, 0, -0.2);
       hold(k, 'foreR', -0.15, 0, 0);
       k.turn('spine', 0.1, 0, 0);
-      k.turn('head', Math.max(0, Math.sin(T * 4)) * 0.15, 0, 0);
+      k.turn('head', pos(Math.sin(T * 4)) * 0.15, 0, 0);
     },
   },
   extras(s, J, { pose }) {

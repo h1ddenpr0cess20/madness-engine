@@ -1,5 +1,6 @@
 import { buttons, cloth, person, shell, skirt, trunk } from './person.js';
 import { cap } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Muscle: Mr. Big's. Huge, in a dark overcoat too small for him, the
@@ -24,7 +25,7 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // Cracking his knuckles: one fist in the other palm in front of him, again and again.
-      const crack = Math.max(0, Math.sin(T * 2.4)) ** 4;
+      const crack = pos(Math.sin(T * 2.4)) ** 4;
       k.turn('armR', -0.75, 0.5, 0.2);
       k.turn('foreR', -1.2 - crack * 0.2, 0, 0);
       k.turn('armL', -0.75, -0.5, -0.2);

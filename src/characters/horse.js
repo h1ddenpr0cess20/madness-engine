@@ -1,6 +1,7 @@
 import { coat, mix, smooth } from '../models/skins.js';
 import { rgb } from '../models/sdf.js';
 import { band } from './quadruped.js';
+import { ease, hump, jolt, mag, pos, stepLeg } from '../motion.js';
 
 /**
  * The Pantomime Horse: two men, one horse, no plan. A brown felt costume
@@ -129,7 +130,7 @@ export default {
       }
     });
   },
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
     const legs = (n, swing, lift) => {
       k.turn(`thigh${n}`, swing, 0, 0);
@@ -137,7 +138,7 @@ export default {
     };
     if (clip === 'ko') {
       // It comes apart: the front half down on its nose, the back half sat down behind.
-      const f = Math.min(1, t / 0.6);
+      const f = ease(t / 0.6);
       k.move('front', 0, -0.2 * f, 0.08 * f);
       k.turn('front', 0.5 * f, 0, 0.2 * f);
       k.move('rear', 0, -0.22 * f, -0.08 * f);
@@ -149,7 +150,7 @@ export default {
     }
     if (clip === 'attack') {
       // Rearing: the front half up, the front legs pawing the air; the back half braced.
-      const up = Math.sin(Math.min(1, t / 0.7) * Math.PI);
+      const up = hump(t / 0.7);
       k.turn('front', -0.5 * up, 0, 0);
       k.move('front', 0, 0.06 * up, -0.03 * up);
       for (const [n, ph] of [['FL', 0], ['FR', 1.5]]) legs(n, -0.9 * up + Math.sin(t * 18 + ph) * 0.3 * up, 1.2 * up);
@@ -158,35 +159,35 @@ export default {
       return;
     }
     if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.move('front', 0, 0, -0.05 * h);
       k.move('rear', 0, 0.02 * h, 0.04 * h);
       k.turn('neck', -0.4 * h, 0.3 * h, 0);
       return;
     }
     const walk = clip === 'walk';
-    const rate = walk ? 8 * Math.max(0.5, speed) : 0;
+    const gone = walk ? (T * Math.max(0.5, speed) + drift) * 8 : 0;
     // Front and back are out of step: the back half a beat behind and bumping into the front.
-    const pf = T * rate, pb = T * rate * 1.13 + 1.2;
+    const pf = gone, pb = gone * 1.13 + 1.2;
     if (walk) {
-      legs('FL', Math.sin(pf) * 0.5, Math.sin(pf) * 0.7);
-      legs('FR', -Math.sin(pf) * 0.5, -Math.sin(pf) * 0.7);
-      legs('BL', Math.sin(pb) * 0.5, Math.sin(pb) * 0.7);
-      legs('BR', -Math.sin(pb) * 0.5, -Math.sin(pb) * 0.7);
-      k.move('front', 0, Math.abs(Math.cos(pf)) * 0.015, 0);
-      k.move('rear', 0, Math.abs(Math.cos(pb)) * 0.015, Math.max(0, Math.sin(pb - pf)) * 0.02);
+      for (const [n, p] of [['FL', pf], ['FR', pf + Math.PI], ['BL', pb], ['BR', pb + Math.PI]]) {
+        const step = stepLeg(p / (Math.PI * 2) + 0.25);
+        legs(n, step.swing * 0.5, step.lift * 0.7);
+      }
+      k.move('front', 0, mag(Math.cos(pf)) * 0.015, 0);
+      k.move('rear', 0, mag(Math.cos(pb)) * 0.015, pos(Math.sin(pb - pf)) * 0.02);
       k.turn('rear', 0, Math.sin(pb) * 0.08, 0);
     } else {
       // Shuffling about, the back half shifting from foot to foot, arguing.
-      legs('BL', Math.max(0, Math.sin(T * 1.7)) * -0.2, Math.max(0, Math.sin(T * 1.7)) * 0.3);
-      legs('BR', Math.max(0, -Math.sin(T * 1.7)) * -0.2, Math.max(0, -Math.sin(T * 1.7)) * 0.3);
+      legs('BL', pos(Math.sin(T * 1.7)) * -0.2, pos(Math.sin(T * 1.7)) * 0.3);
+      legs('BR', pos(-Math.sin(T * 1.7)) * -0.2, pos(-Math.sin(T * 1.7)) * 0.3);
       k.turn('rear', 0, Math.sin(T * 0.9) * 0.12, Math.sin(T * 1.7) * 0.03);
       k.move('front', 0, Math.sin(T * 2) * 0.004, 0);
     }
     // The head nodding on its floppy neck, the jaw flapping, the tail going round.
     k.turn('neck', Math.sin(T * 2.3) * 0.15, Math.sin(T * 0.7) * 0.3, Math.sin(T * 1.3) * 0.1);
     k.turn('head', Math.sin(T * 2.3 + 1) * 0.1, 0, 0);
-    k.turn('jaw', Math.max(0, Math.sin(T * 5)) * 0.15, 0, 0);
+    k.turn('jaw', pos(Math.sin(T * 5)) * 0.15, 0, 0);
     k.turn('tail', 0.2, Math.sin(T * 4) * 0.5, 0);
   },
 };

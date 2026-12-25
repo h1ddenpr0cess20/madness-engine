@@ -1,5 +1,6 @@
 import { grainy } from '../models/skins.js';
 import { bones, joints, moveHumanoid, side } from './humanoid.js';
+import { stepped } from '../motion.js';
 
 /**
  * The Robot Waiter: from the robot restaurant in Shinjuku, which is a man
@@ -115,7 +116,7 @@ export function tinRobot({ name = 'robot', tray = true } = {}) {
         kk.turn('armL', -0.2, 0, 0.25);
         kk.turn('foreR', -1.5, 0, 0);
         kk.turn('foreL', -1.5, 0, 0);
-        kk.turn('head', 0, Math.round(Math.sin(T * 0.6) * 3) * 0.2, 0);
+        kk.turn('head', 0, stepped(Math.sin(T * 0.6), 3) * 0.2, 0);
       },
     });
   },

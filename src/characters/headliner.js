@@ -1,6 +1,7 @@
 import { bands } from '../models/skins.js';
 import { buttons, cloth, cuffBand, person, shell } from './person.js';
 import { guitar } from './metalwear.js';
+import { pos } from '../motion.js';
 
 /**
  * The Headliner: a giant of a rock god, broad as a door at the shoulders
@@ -37,7 +38,7 @@ export default person({
       k.turn('foreR', -1.0, 0, 0);
       k.turn('armL', -0.9, 0.3, 0.45);
       k.turn('foreL', -0.5, 0, 0);
-      k.turn('head', 0.15 + Math.max(0, Math.sin(T * 1.5)) * 0.35, 0, 0);
+      k.turn('head', 0.15 + pos(Math.sin(T * 1.5)) * 0.35, 0, 0);
       k.turn('chest', 0, Math.sin(T * 0.7) * 0.1, 0);
     },
   },

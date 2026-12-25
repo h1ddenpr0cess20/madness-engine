@@ -1,6 +1,7 @@
 import { coat } from '../models/skins.js';
 import { bag, cloth, hold, person, strap } from './person.js';
 import { glasses, sunHat } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Beach Vendor: up and down the sand at Copacabana all day with
@@ -33,7 +34,7 @@ export default person({
       // The necklaces held up and out in the left hand; the other hand cupped to call out.
       hold(k, 'armL', -1.0, 0, 0.55);
       hold(k, 'foreL', -0.6, 0, 0);
-      const call = Math.max(0, Math.sin(T * 1.1));
+      const call = pos(Math.sin(T * 1.1));
       hold(k, 'armR', -0.6 * call, 0.3 * call, -0.25 - 0.25 * call);
       hold(k, 'foreR', -1.6 * call, 0, 0);
       k.turn('head', -0.15 * call, 0.3 * call, 0);

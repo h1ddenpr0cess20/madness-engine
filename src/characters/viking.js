@@ -1,6 +1,7 @@
 import { axisRot, cloth, hold, person, shell } from './person.js';
 import { hornHelmet, spikedCuffs } from './metalwear.js';
 import { beard } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Viking: a horned helmet, which is wrong and he knows it, a beard
@@ -34,7 +35,7 @@ export default person({
       hold(k, 'armR', -1.6 + Math.sin(T * 1.7) * 0.12, 0, -0.55); hold(k, 'foreR', -0.6, 0, 0);
       aim?.(k, 'R', 'chest', [-0.4, 1.3, 0.2]);
       hold(k, 'armL', -0.7, 0, 0.45); hold(k, 'foreL', -1.4, 0, 0);
-      k.turn('head', Math.max(0, Math.sin(T * 1.2)) * -0.3, 0, 0);
+      k.turn('head', pos(Math.sin(T * 1.2)) * -0.3, 0, 0);
     },
   },
   extras(s, J, { pose }) {

@@ -3,6 +3,7 @@ import { createBackdrop, createBall, createTable, FOOT, RADIUS } from './model.j
 import { ENERGY_GAIN, MOODS } from './moods.js';
 import { approach } from './motion.js';
 import { paletteColor } from './vision.js';
+import { share } from '../../motion.js';
 
 /**
  * How far the view may be zoomed. In, to this many radii from the middle of
@@ -52,7 +53,7 @@ function radialTexture(GFX, stops) {
 /** The shortest way round the palette from one hue to another, eased. */
 function approachHue(value, target, rate, dt) {
   let delta = ((target - value) % 1 + 1.5) % 1 - 0.5;
-  delta *= Math.min(1, dt * rate);
+  delta *= share(rate, dt);
   return ((value + delta) % 1 + 1) % 1;
 }
 
@@ -110,7 +111,7 @@ export function createKrystal({ stage, GFX, random = Math.random, sky = 4096 }) 
   function frame(dt) {
     t += dt;
 
-    impulse = Math.max(0, impulse - impulse * Math.min(1, dt * 3.4) - dt * 0.05);
+    impulse = Math.max(0, impulse - impulse * share(3.4, dt) - dt * 0.05);
     energy = approach(energy, Math.min(1, sustain + impulse), 6, dt);
     flare = approach(flare, 0, 2.2, dt);
     stir = approach(stir, 0, 1.4, dt);

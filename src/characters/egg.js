@@ -10,6 +10,8 @@
  * `createEgg` gives { group, pose(state) } like the other creatures.
  */
 
+import { ease, jolt, pacer, share, spring } from '../motion.js';
+
 /** Marc's egg shape (shell.js): narrower at the top, a touch taller. */
 function shapeEgg(positions) {
   for (let i = 0; i < positions.length; i += 3) {
@@ -166,11 +168,6 @@ function shell(GFX) {
   return shared;
 }
 
-function spring(s, k, c, dt, to = 0) {
-  s.v += (to - s.p) * k * dt - s.v * c * dt;
-  s.p += s.v * dt;
-}
-
 /** Eggdreessen, `height` tiles tall. */
 export function createEgg(GFX, { height = 1.9, seed = 0 } = {}) {
   const S = height / 2.07;
@@ -216,36 +213,38 @@ export function createEgg(GFX, { height = 1.9, seed = 0 } = {}) {
   for (const o of [yolk, iris, pupil]) o.castShadow = false;
 
   const sq = { p: 0, v: 0 }, tz = { p: 0, v: 0 }, tx = { p: 0, v: 0 }, ty = { p: 0, v: 0 };
+  const pace = pacer();
   let last = null, spin = 0, spinV = 0, lie = 0, fidget = 2.4, struck = false;
 
   return {
     group,
     body,
     /** Rocks, spins and squashes it for `state` ({ clip, t, time, seed, speed }), Marc's springs and all. */
-    pose({ clip = 'idle', t = 0, time = 0, seed: s = seed, speed = 1 }) {
+    pose(given) {
+      const { clip = 'idle', t = 0, time = 0, seed: s = seed, speed = 1, drift = 0 } = pace(given);
       const dt = last === null ? 0 : Math.min(0.05, Math.max(0, time - last));
       last = time;
       const T = time + s;
       let rock = Math.sin(T * 2) * 0.05, lean = 0, lift = 0, lying = 0, spinTo = 0;
       if (clip === 'walk') {
         // Waddles: rocking hard from side to side, a hop on each.
-        rock = Math.sin(T * 6 * Math.max(0.5, speed)) * 0.16;
-        lift = Math.abs(Math.sin(T * 6 * Math.max(0.5, speed))) * 0.04;
+        rock = Math.sin((T * Math.max(0.5, speed) + drift) * 6) * 0.16;
+        lift = Math.abs(Math.sin((T * Math.max(0.5, speed) + drift) * 6)) * 0.04;
         lean = 0.08;
       } else if (clip === 'attack') {
         // Over onto its side and spinning like a hard-boiled egg, then back up with a thump.
-        const down = Math.min(1, t / 0.18), up = Math.max(0, Math.min(1, (t - 0.45) / 0.2));
+        const down = ease(t / 0.18), up = ease((t - 0.45) / 0.2);
         lying = down * (1 - up);
         spinTo = 26 * lying;
         if (t > 0.6 && !struck) { struck = true; sq.v += 5; }
         if (t < 0.05) struck = false;
       } else if (clip === 'hit') {
-        const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+        const h = jolt(t / 0.4);
         lean = -0.25 * h;
         rock = Math.sin(t * 30) * 0.12 * h;
       } else if (clip === 'ko') {
         // Topples, and the yolk goes dark.
-        lying = Math.min(1, t / 0.5);
+        lying = ease(t / 0.5);
       } else {
         fidget -= dt;
         if (fidget <= 0) {
@@ -256,8 +255,8 @@ export function createEgg(GFX, { height = 1.9, seed = 0 } = {}) {
           fidget = 2.6 + Math.abs(r) * 4;
         }
       }
-      lie += (lying - lie) * Math.min(1, dt * 8);
-      spinV += (spinTo - spinV) * Math.min(1, dt * 4);
+      lie += (lying - lie) * share(8, dt);
+      spinV += (spinTo - spinV) * share(4, dt);
       spin += spinV * dt;
       spring(sq, 175, 10.5, dt);
       spring(tz, 68, 6.2, dt, rock);

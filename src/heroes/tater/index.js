@@ -1,6 +1,7 @@
 import { ENERGY_GAIN, MOODS } from './moods.js';
 import { approach, spring } from '../motion.js';
 import { createTuber } from './tuber.js';
+import { share } from '../../motion.js';
 
 /**
  * A potato stands on his end: long axis up, so he tips about x to lean in and
@@ -71,7 +72,7 @@ export function createPotato({ GFX, shadow = null }) {
     const dt = Math.min(timer.getDelta(), 0.05);
     t += dt;
 
-    impulse = Math.max(0, impulse - impulse * Math.min(1, dt * 3.4) - dt * 0.05);
+    impulse = Math.max(0, impulse - impulse * share(3.4, dt) - dt * 0.05);
     energy = approach(energy, Math.min(1, sustain + impulse), 6, dt);
 
     for (const k in m) m[k] = approach(m[k], mood[k], 3.4, dt);
@@ -84,7 +85,7 @@ export function createPotato({ GFX, shadow = null }) {
     // wobble of anything spun off axis. The stance tilt below does the lying.
     const spinning = state === 'thinking';
     if (spinning) {
-      spinV += (m.spin - spinV) * Math.min(1, dt * 4.1) - spinV * 0.12 * dt;
+      spinV += (m.spin - spinV) * share(4.1, dt) - spinV * 0.12 * dt;
     } else {
       spinV = approach(spinV, 0, 3.2, dt);
       if (Math.abs(spinV) < 0.05) spinV = 0;

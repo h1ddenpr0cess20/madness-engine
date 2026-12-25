@@ -1,5 +1,6 @@
 import { axisRot, bag, cloth, hold, onBody, person, strap } from './person.js';
 import { glasses } from './wardrobe.js';
+import { mag } from '../motion.js';
 
 /**
  * The Zine Kid: a mop of hair, huge round glasses, a band shirt of a band
@@ -26,7 +27,7 @@ export default person({
     attack: 'shove',
     after(k, { clip, time, seed, reach }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, bob = Math.abs(Math.sin(T * 3)) * 0.004;
+      const T = time + seed, bob = mag(Math.sin(T * 3)) * 0.004;
       // The stack of copies held out in both hands, offered, and a little hopeful bob: take one.
       hold(k, 'armR', -0.15, 0, 0.25); hold(k, 'foreR', -1.1, 0, 0);
       hold(k, 'armL', -0.15, 0, -0.25); hold(k, 'foreL', -1.1, 0, 0);

@@ -1,4 +1,5 @@
 import { grainy } from '../models/skins.js';
+import { mag, pos } from '../motion.js';
 
 /**
  * The Runaway Drum: a red-sparkle snare that nobody is playing and that is
@@ -46,12 +47,12 @@ export default {
   },
   animate(k, { clip = 'idle', time = 0, seed = 0 }) {
     const T = time + seed;
-    const hop = clip === 'walk' ? Math.abs(Math.sin(T * 8)) * 0.07 : Math.abs(Math.sin(T * 3)) * 0.015;
+    const hop = clip === 'walk' ? mag(Math.sin(T * 8)) * 0.07 : mag(Math.sin(T * 3)) * 0.015;
     k.move('root', 0, hop, 0);
     k.turn('root', Math.sin(T * 8) * 0.06, 0, Math.cos(T * 6) * 0.06);
     // The sticks lift and come down on the head in turn, the tips striking it and bouncing up again.
     const rate = clip === 'attack' ? 22 : 12;
-    const lift = (ph) => -Math.pow(Math.max(0, Math.sin(T * rate + ph)), 0.7) * 0.75;
+    const lift = (ph) => -pos(Math.sin(T * rate + ph), 0.08) * 0.75;
     k.turn('stickL', lift(0), 0, 0);
     k.turn('stickR', lift(Math.PI), 0, 0);
     if (clip === 'ko') k.turn('root', 0, 0, 1.3);

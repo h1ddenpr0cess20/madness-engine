@@ -2,6 +2,7 @@ import { coat, mix, smooth } from '../models/skins.js';
 import { rgb } from '../models/sdf.js';
 import { quadruped } from './quadruped.js';
 import { crocodilian, scaly, scutes } from './croc.js';
+import { hump } from '../motion.js';
 
 /**
  * The Gator: up out of the swamp and onto the boardwalk, long and low and
@@ -40,7 +41,7 @@ export default quadruped({
   paint: { body: HIDE, feet: HIDE },
   mats: { body: 'scale', legs: 'scale', tail: 'scale', feet: 'scale' },
   style: { gait: 'sprawl', rate: 6, wag: 0.5, after(k, { clip, t }) {
-    if (clip === 'attack') k.turn('jaw', 0.5 * Math.max(0, Math.sin(Math.min(1, t / 0.7) * Math.PI * 2)), 0, 0);
+    if (clip === 'attack') k.turn('jaw', 0.5 * hump(t / 0.35), 0, 0);
     else if (clip === 'idle') k.turn('jaw', 0.03, 0, 0);
   } },
   extras(s, P) {

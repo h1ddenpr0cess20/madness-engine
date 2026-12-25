@@ -1,5 +1,6 @@
 import { rgb } from '../models/sdf.js';
 import { grainy, mix, ramp } from '../models/skins.js';
+import { jolt } from '../motion.js';
 
 /**
  * The wraith: a hooded specter with no legs, floating. A cowl with only
@@ -125,7 +126,7 @@ export default {
       k.turn('armR', -1.2 * w - 0.4 * l, 0, -0.5 * w);
       k.turn('head', -0.2 * w + 0.2 * l, 0, 0);
     } else if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.move('root', 0, 0.03 * h, -0.08 * h);
       k.turn('body', -0.4 * h, 0, Math.sin(t * 25) * 0.15 * h);
       k.turn('armL', 0.5 * h, 0, 0.6 * h);

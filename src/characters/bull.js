@@ -1,5 +1,6 @@
 import { coat } from '../models/skins.js';
 import { quadruped } from './quadruped.js';
+import { pos } from '../motion.js';
 
 /**
  * The Bull: a fighting bull of the Pamplona run, black, all shoulder, a
@@ -49,7 +50,7 @@ export default quadruped({
   style: { rate: 8, wag: 0.25, attack: 'charge', after(k, { clip }, T) {
     // Pawing the ground, the head low, swinging.
     if (clip === 'idle') {
-      const paw = Math.max(0, Math.sin(T * 2.2));
+      const paw = pos(Math.sin(T * 2.2));
       k.turn('thighFR', -0.5 * paw, 0, 0);
       k.turn('shinFR', 0.8 * paw, 0, 0);
       k.turn('neck', 0.25, Math.sin(T * 0.9) * 0.2, 0);

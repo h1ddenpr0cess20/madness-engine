@@ -1,5 +1,6 @@
 import { bag, cloth, hold, person, strap } from './person.js';
 import { bandana } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Tough Guy: a tank top, arms inked from the shoulder to the wrist in
@@ -37,7 +38,7 @@ export default person({
       hold(k, 'armR', -a, 0, -0.5); hold(k, 'foreR', -0.3, 0, 0);
       hold(k, 'armL', -1.4 + Math.sin(T * 6) * 0.3, 0, 0.3); hold(k, 'foreL', -0.6, 0, 0);
       k.turn('chest', 0.1, Math.sin(a) * 0.3, 0);
-      k.turn('thighL', -0.2 - Math.max(0, Math.sin(T * 3)) * 0.8, 0, 0);
+      k.turn('thighL', -0.2 - pos(Math.sin(T * 3)) * 0.8, 0, 0);
     },
   },
   extras(s) {

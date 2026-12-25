@@ -1,5 +1,6 @@
 import { coat } from '../models/skins.js';
 import { quadruped } from './quadruped.js';
+import { pos } from '../motion.js';
 
 /**
  * The Ibex: the wild goat of the Alps, at home on a cliff a chamois would
@@ -49,7 +50,7 @@ export default quadruped({
   paint: { body: IBEX, head: IBEX, snout: IBEX, legs: IBEX, feet: '#2a2018', tail: DARK, ears: HIDE, inner: '#b8a890', countershade: 0.3, nose: '#2a2018', eye: EYE },
   style: { rate: 10, wag: 0.3, attack: 'butt', after(k, { clip }, T) {
     // Chewing, always.
-    if (clip === 'idle' || clip === 'walk') k.turn('jaw', Math.max(0, Math.sin(T * 6)) * 0.12, 0, 0);
+    if (clip === 'idle' || clip === 'walk') k.turn('jaw', pos(Math.sin(T * 6)) * 0.12, 0, 0);
   } },
   extras(s, P, { Hd }) {
     // The beard, under the chin.

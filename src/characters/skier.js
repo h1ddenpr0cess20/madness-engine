@@ -1,4 +1,5 @@
 import { axisRot, bag, cloth, hold, person, plate, shell, strap } from './person.js';
+import { mag } from '../motion.js';
 
 /**
  * The Skier: down off the black run in a lot of very expensive anorak, hot
@@ -32,7 +33,7 @@ export default person({
       hold(k, 'foreL', -1.9, 0.2, 0);
       hold(k, 'armR', -0.15, 0, -0.2);
       hold(k, 'foreR', -0.3, 0, 0);
-      if (clip === 'idle') k.turn(Math.sin(T * 2) > 0 ? 'thighL' : 'thighR', -0.15 * Math.abs(Math.sin(T * 4)), 0, 0);
+      if (clip === 'idle') k.turn(Math.sin(T * 2) > 0 ? 'thighL' : 'thighR', -0.15 * mag(Math.sin(T * 4)), 0, 0);
     },
   },
   extras(s, J, { pose }) {

@@ -1,6 +1,7 @@
 import { coat } from '../models/skins.js';
 import { cloth, person, strap } from './person.js';
 import { mustache, suitFront } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Angry Neighbor: a pink-faced man in a terry-cloth bathrobe and
@@ -37,7 +38,7 @@ export default person({
     attack: 'smite', heavy: 0.4, twist: 0,
     after(k, { clip, time, seed, aim }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, shake = Math.sin(T * 9) * Math.max(0, Math.sin(T * 1.3));
+      const T = time + seed, shake = Math.sin(T * 9) * pos(Math.sin(T * 1.3));
       // Out on the step in his dressing gown, the broom upright in one hand and the other fist shaken at you.
       k.turn('armR', -0.25, 0, -0.1); k.turn('foreR', -0.6, 0, 0);
       aim?.(k, 'R', 'chest', [-0.2, 1.5, 0.15]);

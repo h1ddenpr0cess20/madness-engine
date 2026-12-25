@@ -1,6 +1,7 @@
 import { coat } from '../models/skins.js';
 import { cord, hold, onBody, person } from './person.js';
 import { suitFront } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Camden Punk: a green mohican a foot high, a leather jacket studded
@@ -35,7 +36,7 @@ export default person({
       const T = time + seed;
       // Pogoing: straight up and down, arms in, head going.
       if (clip === 'idle') {
-        const up = Math.max(0, Math.sin(T * 7));
+        const up = pos(Math.sin(T * 7));
         k.move('root', 0, up * 0.03, 0);
         hold(k, 'armL', -0.2, 0, 0.2); hold(k, 'foreL', -1.4, 0, 0);
         hold(k, 'armR', -0.2, 0, -0.2); hold(k, 'foreR', -1.4, 0, 0);

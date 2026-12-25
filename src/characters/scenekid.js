@@ -1,5 +1,6 @@
 import { cloth, cuffBand, hold, person, plate } from './person.js';
 import { chestPrint } from './metalwear.js';
+import { stepped } from '../motion.js';
 
 /**
  * The Scene Kid: a flat-ironed side-swept fringe dyed black with a neon
@@ -33,7 +34,7 @@ export default person({
       hold(k, 'armR', -1.8, 0, -0.35); hold(k, 'foreR', -0.3, 0, 0);
       aim?.(k, 'R', 'chest', [-0.15, 1.3, 0.6]);
       hold(k, 'armL', 0.1, 0, 0.35); hold(k, 'foreL', -0.2, 0, 0);
-      k.turn('head', 0.15, 0.15 + Math.round(Math.sin(T * 0.7)) * 0.1, 0.22);
+      k.turn('head', 0.15, 0.15 + stepped(Math.sin(T * 0.7), 1) * 0.1, 0.22);
       k.turn('hips', 0, 0, Math.sin(T * 0.5) * 0.05);
     },
   },

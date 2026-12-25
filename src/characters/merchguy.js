@@ -1,5 +1,6 @@
 import { bag, cloth, hold, person, strap } from './person.js';
 import { baseballCap } from './metalwear.js';
+import { mag } from '../motion.js';
 
 /**
  * The Merch Guy: a hoodie, a lanyard with a laminated card he is very proud
@@ -30,7 +31,7 @@ export default person({
       hold(k, 'armL', -0.15, 0, -0.25); hold(k, 'foreL', -1.1, 0, 0);
       for (const m of [1, -1]) reach?.(k, m > 0 ? 'L' : 'R', 'chest', [m * 0.07, 0.372, 0.135]);
       k.turn('head', Math.sin(T * 0.7) * 0.05, Math.sin(T * 0.4) * 0.2, 0);
-      k.move('hips', 0, Math.abs(Math.sin(T * 3)) * 0.004, 0);
+      k.move('hips', 0, mag(Math.sin(T * 3)) * 0.004, 0);
     },
   },
   extras(s) {

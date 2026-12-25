@@ -1,5 +1,6 @@
 import { bag, cloth, person, plate, strap } from './person.js';
 import { cap } from './wardrobe.js';
+import { mag } from '../motion.js';
 
 /**
  * The Newsie: a kid in a baggy cap, a waistcoat over a collarless shirt,
@@ -32,7 +33,7 @@ export default person({
       k.turn('armR', -2.5 + Math.sin(T * 6) * 0.2, 0, -0.25);
       k.turn('foreR', -0.3, 0, 0);
       k.turn('head', -0.15, Math.sin(T * 1.1) * 0.3, 0);
-      if (clip === 'idle') k.move('root', 0, Math.abs(Math.sin(T * 6)) * 0.012, 0);
+      if (clip === 'idle') k.move('root', 0, mag(Math.sin(T * 6)) * 0.012, 0);
     },
   },
   extras(s, J, { pose }) {

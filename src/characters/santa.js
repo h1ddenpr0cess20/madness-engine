@@ -1,5 +1,6 @@
 import { cloth, hold, person, shell, skirt, trunk } from './person.js';
 import { beard, mustache } from './wardrobe.js';
+import { mag, pos } from '../motion.js';
 
 /**
  * Father Christmas, cut from the Flatfoot's cloth: the same broad build and the
@@ -22,8 +23,8 @@ const WHITE = cloth('#f2f2f4', '#c4c4cc');
 
 /** A laugh's weight at time `T`: a burst of three or four quick bounces every few seconds, 0 between. */
 const laugh = (T) => {
-  const burst = Math.max(0, Math.sin(T * 1.3 - 0.6) - 0.35) / 0.65;
-  return burst * Math.abs(Math.sin(T * 12));
+  const burst = pos(Math.sin(T * 1.3 - 0.6) - 0.35, 0.16) / 0.65;
+  return burst * mag(Math.sin(T * 12));
 };
 
 export default person({
@@ -50,11 +51,11 @@ export default person({
   },
   style: {
     attack: 'hug', heavy: 0.35,
-    after(k, { clip, time, seed, speed }) {
+    after(k, { clip, time, seed, speed, drift = 0 }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The sack hangs from the left fist, the arm easy: it swings a little in a walk and is never flung up.
-      const run = clip === 'run', ph = T * ((run ? 15 : 9) - 0.35 * (run ? 3 : 2)) * Math.max(0.5, speed);
+      const run = clip === 'run', ph = (T * Math.max(0.5, speed) + drift) * ((run ? 15 : 9) - 0.35 * (run ? 3 : 2));
       if (clip === 'walk' || run) {
         // The sack swings a little more in a run, held close, the elbow bent.
         hold(k, 'armL', Math.sin(ph) * (run ? 0.35 : 0.14), 0, 0.1);

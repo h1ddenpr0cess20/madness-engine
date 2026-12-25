@@ -1,5 +1,6 @@
 import { coat, grainy, mix } from '../models/skins.js';
 import { rgb } from '../models/sdf.js';
+import { pos } from '../motion.js';
 
 /**
  * (From Blubber.)
@@ -60,7 +61,7 @@ export default {
   animate(k, { t = 0, time = 0, seed = 0 }) {
     // Clutching: the fingers curl in as it comes up (t is how far up, 0 to 1), with a twitch.
     const T = time + seed;
-    const curl = 0.2 + 0.9 * Math.max(0, Math.sin(T * 5)) * t;
+    const curl = 0.2 + 0.9 * pos(Math.sin(T * 5)) * t;
     FINGERS.forEach((_, i) => k.turn(`f${i}`, curl + Math.sin(T * 9 + i) * 0.1, 0, 0));
     k.turn('thumb', curl * 0.6, 0, -curl * 0.4);
     k.turn('wrist', Math.sin(T * 3) * 0.2, Math.sin(T * 2) * 0.3, 0);

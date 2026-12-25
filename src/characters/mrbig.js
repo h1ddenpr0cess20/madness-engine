@@ -1,5 +1,6 @@
 import { cloth, onBody, person, tube } from './person.js';
 import { fedora, suitFront } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * Mr. Big: runs the docks, the cops and the rain. Vast, in a white dinner
@@ -30,11 +31,11 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The cigar hand up, taking a long pull; the other hand patting his belly.
-      const pull = Math.max(0, Math.sin(T * 0.7)) ** 2;
+      const pull = pos(Math.sin(T * 0.7)) ** 2;
       k.turn('armR', -0.6 - pull * 0.55, 0.3, -0.3);
       k.turn('foreR', -1.5 - pull * 0.35, 0, 0);
       k.turn('armL', -0.35, -0.2, 0.2);
-      k.turn('foreL', -1.25 + Math.max(0, Math.sin(T * 2.5)) * 0.15, 0, 0);
+      k.turn('foreL', -1.25 + pos(Math.sin(T * 2.5)) * 0.15, 0, 0);
       k.turn('head', -0.06 - pull * 0.05, Math.sin(T * 0.3) * 0.25, 0);
     },
   },

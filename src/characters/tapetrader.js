@@ -1,5 +1,6 @@
 import { bag, cloth, hold, person, strap } from './person.js';
 import { longHair } from './metalwear.js';
+import { mag } from '../motion.js';
 
 /**
  * The Tape Trader: a teenager's long hair, a jacket with a letter on the
@@ -26,7 +27,7 @@ export default person({
     attack: 'shove',
     after(k, { clip, time, seed, reach }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, jig = Math.abs(Math.sin(T * 4)) * 0.004;
+      const T = time + seed, jig = mag(Math.sin(T * 4)) * 0.004;
       // The shoebox held out in both hands, jiggled: want to trade?
       hold(k, 'armR', -0.15, 0, 0.25); hold(k, 'foreR', -1.1, 0, 0);
       hold(k, 'armL', -0.15, 0, -0.25); hold(k, 'foreL', -1.1, 0, 0);

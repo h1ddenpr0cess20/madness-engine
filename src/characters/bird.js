@@ -1,5 +1,6 @@
 import { rgb, shingles } from '../models/sdf.js';
 import { mix, smooth } from '../models/skins.js';
+import { ease, jolt, pos, stepped } from '../motion.js';
 
 /**
  * The birds, as one skeleton in different feathers: a body like an egg
@@ -386,17 +387,17 @@ export function flap(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 },
       k.turn(`hand${S}`, twist, m * (sweep * 0.3 + fold * 1.0), m * -fold * 0.45);
     }
   };
-  const beat = (ph, a = amp) => {
+  const beat = (ph, a = amp, on = 1) => {
     const w = Math.sin(ph), u = Math.cos(ph);
     // Up on the upstroke with the wing folded in; down on the downstroke spread wide; the body rises as they go down.
-    wings(0.1 + a * w, Math.max(0, u) * foldBy, 0, -u * 0.12);
-    k.move('root', 0, -u * 0.006, 0);
-    k.turn('tail', Math.sin(ph + 1) * 0.06, 0, 0);
+    wings((0.1 + a * w) * on, pos(u) * foldBy * on, 0, -u * 0.12 * on);
+    k.move('root', 0, -u * 0.006 * on, 0);
+    k.turn('tail', Math.sin(ph + 1) * 0.06 * on, 0, 0);
     return w;
   };
   if (clip === 'ko') {
     // Winded: tumbling over, the wings out and limp, the head lolling, the feet in the air.
-    const f = Math.min(1, t / 0.5);
+    const f = ease(t / 0.5);
     k.turn('body', 0.5 * f, 0, 1.6 * f);
     wings(-0.3 * f, 0.15, -0.2 * f);
     k.turn('armR', 0, 0, 0.6 * f);
@@ -407,7 +408,7 @@ export function flap(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 },
     k.turn('legR', -1.4 * f, 0, -0.2 * f);
     k.turn('tail', 0.3 * f, 0, 0);
   } else if (clip === 'hit') {
-    const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+    const h = jolt(t / 0.4);
     k.turn('body', -0.55 * h, 0, 0.2 * h);
     wings(0.1 + 0.9 * h, 0, -0.4 * h);
     k.turn('neck', -0.3 * h, 0, 0);
@@ -421,8 +422,9 @@ export function flap(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 },
     const dive = smooth(0, 0.3, a) * (1 - smooth(0.5, 0.65, a)), strike = smooth(0.5, 0.68, a) * (1 - smooth(0.9, 1, a));
     k.turn('body', 0.5 * dive - 0.55 * strike, 0, 0);
     k.move('root', 0, -0.03 * dive, 0.05 * dive + 0.03 * strike);
-    if (dive > 0.01 || strike > 0.01) wings(-0.05 * dive + 0.7 * strike, 0.85 * dive, -0.55 * strike, 0);
-    else beat(T * rate * 1.2);
+    // The beat dying away as it goes into the dive, and taken up again as it comes out.
+    beat(T * rate * 1.2, amp, 1 - smooth(0, 0.6, dive + strike));
+    wings(-0.05 * dive + 0.7 * strike, 0.85 * dive, -0.55 * strike, 0);
     k.turn('neck', -0.1 * dive + 0.45 * strike, 0, 0);
     k.turn('head', 0.2 * strike, 0, 0);
     k.turn('jaw', 0.5 * strike, 0, 0);
@@ -433,7 +435,7 @@ export function flap(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 },
     const u = smooth(0, 1, Math.min(1, t / 1.1));
     k.turn('body', -Math.PI * 2 * u, 0, 0);
     beat(T * rate * 1.3, amp * 1.1);
-    k.turn('jaw', Math.max(0, Math.sin(T * 9)) * 0.35, 0, 0);
+    k.turn('jaw', pos(Math.sin(T * 9)) * 0.35, 0, 0);
   } else if (clip === 'cast') {
     // Up on its tail, the wings high and held, the beak open: a shriek.
     const u = smooth(0, 0.3, t);
@@ -448,7 +450,7 @@ export function flap(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 },
     k.turn('body', on ? 0.16 : 0.03, 0, Math.sin(T * 1.1) * 0.06);
     // The head held steady while the rest of it bobs, looking about in jerks.
     k.turn('neck', on ? -0.12 : 0, 0, 0);
-    k.turn('head', Math.sin(T * 0.9) * 0.06, Math.round(Math.sin(T * 0.7) * 2) * 0.22, 0);
+    k.turn('head', Math.sin(T * 0.9) * 0.06, stepped(Math.sin(T * 0.7), 2) * 0.22, 0);
   }
   style.after?.(k, { clip, t, time, seed, speed }, T);
 }
