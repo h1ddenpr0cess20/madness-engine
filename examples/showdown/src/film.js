@@ -379,7 +379,7 @@ export function createFilm(GFX, stage, { city, cap, sam }) {
       if (s > 0.25) { fx.trail((t) => run2(Math.max(0, t)), s, Math.min(0.9, s), GREEN, { wide: 2.6, k: 1.1 }); }
       A.hide(); S.hide();
       city.sign(s > 0.3 ? 1.3 : 0.06);
-      const eye = [140, 338, 330], dir = sub([10, 186, 40], eye), l = len(dir);
+      const eye = [-190, 370, 290], dir = sub([10, 186, 40], eye), l = len(dir);
       // It comes down everywhere, some of it right past us.
       for (let i = 0; i < 150; i++) { const d = 5 + 60 * wild(i, 1) ** 1.6, p = add(eye, dir, d / l), x = (wild(i, 2) - 0.5) * d * 1.8, y = (wild(i, 3) * 2 - 0.4) * d * 0.9 + 4 - 12 * s; stick(add(p, [x * 0.9, y, -x * 0.42]), [s * 3 * wild(i, 4) + i, s * 2 + i, i], 1.1, i < 18); }
       shoot(add(eye, [-6 * s, -4 * s, -8 * s]), [10, 186, 40], 50, { span: 90, warm: 2.3 });
