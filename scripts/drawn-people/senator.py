@@ -187,7 +187,7 @@ def scribble(scalp):
     return out
 
 
-def ear_strokes(face):
+def ear_strokes(face, ears=ears, view=SEEN, middle=FACE):
     """An ear from the side, where the drawing does not see it: its rim, and the hollow of it."""
     out = []
     for s in (-1, 1):
@@ -195,9 +195,9 @@ def ear_strokes(face):
         hollow = [(0, .20, .10, LINE * .7), (0, .29, .06, LINE * .9), (0, .28, -.05, LINE * .9), (0, .20, -.09, LINE * .7)]
         for q in (rim, hollow):
             for q in swept(ears, q, (-s, 0, 0), 30):
-                q = q + (*FACE, 0)
+                q = q + (*middle, 0)
                 p, n = face.lay(q[:, :3])[:2]
-                ok = np.nonzero((n @ SEEN.into > .12) & (n[:, 0] * s > .25))[0]
+                ok = np.nonzero((n @ view.into > .12) & (n[:, 0] * s > .25))[0]
                 out += [q[k] for k in np.split(ok, np.nonzero(np.diff(ok) > 1)[0] + 1) if len(k) > 4]
     return out
 

@@ -9,7 +9,7 @@ import { createClaudecaster, createClaudegear, createDrumKit, createMicrophone }
 import { atHelm, createAngling } from '../src/people/angling.js';
 import { armDepth, measure } from '../src/people/human/clearance.js';
 import { bones } from '../src/people/human/skeleton.js';
-import { ACCOUNTANT_LOOK, BLADE_MOVES, BOWS, CLIPS, DANCES, DRAWN_HANDS, MOVES, PAINT_LOOK, SENATOR_DRAWN, SENATOR_LOOK, STANCES, createAccountant, createPaintGuy, createSenatorBanhammer } from '../src/people/index.js';
+import { ACCOUNTANT_LOOK, BLADE_MOVES, BOWS, BURNOUT_DRAWN, BURNOUT_LOOK, CLIPS, DANCES, DRAWN_HANDS, MOVES, PAINT_LOOK, SENATOR_DRAWN, SENATOR_LOOK, STANCES, createAccountant, createPaintGuy, createSenatorBanhammer, createSenatorBurnout } from '../src/people/index.js';
 import { createBook } from '../src/props/book.js';
 import { createBowlingBall } from '../src/props/bowling-ball.js';
 import { createCoin } from '../src/props/coin.js';
@@ -26,6 +26,10 @@ const PEOPLE = {
   'Senator Banhammer': {
     make: createSenatorBanhammer, look: SENATOR_LOOK, tall: [1.70, 1.82], marks: [['jacket lines', 'jacket'], ['jacket marks', 'jacket'], ['trouser marks', 'trousers']],
     solid: ['face', 'neck', 'jacket', 'trousers', 'arm left', 'arm right'], cloth: 'jacket', eyed: true,
+  },
+  'Senator Burnout': {
+    make: createSenatorBurnout, look: BURNOUT_LOOK, tall: [1.70, 1.82], marks: [['coat lines', 'coat'], ['coat marks', 'coat'], ['trouser marks', 'trousers']],
+    solid: ['face', 'coat', 'trousers', 'arm left', 'arm right'], cloth: 'coat', eyed: true,
   },
 };
 const GRIPPED = {
@@ -310,6 +314,15 @@ test('Senator Banhammer is black on white, his mouth open as he is drawn and shu
   assert.equal(jaw({ clip: 'idle', time: 0, turns: SENATOR_DRAWN }), 0);
   const said = Array.from({ length: 60 }, (_, i) => jaw({ clip: 'talk', time: i * 0.05 }));
   assert.ok(Math.min(...said) < -0.15 && Math.max(...said) > Math.min(...said) + 0.1, `${Math.min(...said)} to ${Math.max(...said)}`);
+});
+
+test('Senator Burnout is black on white, turned as he was drawn, his mouth shut until he speaks', () => {
+  assert.ok(Object.values(BURNOUT_LOOK).every((c) => c === '#ffffff' || c === '#000000'));
+  const man = createSenatorBurnout(GFX), jaw = (state) => { man.pose(state); return man.skeleton.bone('jaw').rot[0]; };
+  const turned = (bone, state) => { man.pose(state); return man.skeleton.bone(bone).rot[1]; }, idle = { clip: 'idle', time: 0 };
+  assert.equal(jaw(idle), 0);
+  for (const bone of ['root', 'head']) assert.ok(Math.abs(turned(bone, { ...idle, turns: BURNOUT_DRAWN }) - turned(bone, idle) - BURNOUT_DRAWN[bone][1]) < 1e-6, bone);
+  assert.ok(Math.max(...Array.from({ length: 60 }, (_, i) => jaw({ clip: 'talk', time: i * 0.05 }))) > 0.08);
 });
 
 test('Paint Guy\'s washes, strokes and lines are written for both renderers, on him and on what he holds', () => {

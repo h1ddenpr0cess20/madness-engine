@@ -1,6 +1,6 @@
 /**
  * What the people drawn in Blender's Grease Pencil and stood up in three dimensions share (Paint Guy, paint.js, the
- * Accountant, accountant.js, and Senator Banhammer, senator.js; scripts/drawn-people builds them): how one is put together from his data, posed, and given things.
+ * Accountant, accountant.js, Senator Banhammer, senator.js, and Senator Burnout, burnout.js; scripts/drawn-people builds them): how one is put together from his data, posed, and given things.
  *
  * Each has the human's skeleton (the same bones, by name, at his own joints), so every clip the human plays poses him
  * (human/motion.js), and his strokes move with the skin, hair and cloth they are drawn on. He can use whatever the library

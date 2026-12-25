@@ -22,7 +22,7 @@ Controls:
 URL options:
 
 - `?you=ink` plays the ink man (`madness-engine/people/ink`) instead of the human, `?you=paint` Paint Guy
-  (`madness-engine/people/paint`), `?you=accountant` the Accountant (`madness-engine/people/accountant`) and `?you=senator` Senator Banhammer (`madness-engine/people/senator`), on the same controls and moves.
+  (`madness-engine/people/paint`), `?you=accountant` the Accountant (`madness-engine/people/accountant`), `?you=senator` Senator Banhammer (`madness-engine/people/senator`) and `?you=burnout` Senator Burnout (`madness-engine/people/burnout`), on the same controls and moves.
 - `?mobs=20` sets how many there are (default 14).
 - `?detail=1` builds the crowd at full detail, as you are. By default the crowd is 0.7: the baked body without smoothing, which costs half as much to pose and looks the same at the town's scale.
 

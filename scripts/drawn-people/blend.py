@@ -2,7 +2,7 @@
 A drawn person as a Blender file to animate: his forms painted, his strokes and the line round him live Grease Pencil, all on
 the engine's own skeleton, with an action for every move the engine has.
 
-    node moves.mjs paint work/paint.json                    # (or accountant, senator) his moves, as the engine poses him
+    node moves.mjs paint work/paint.json                    # (or accountant, senator, burnout) his moves, as the engine poses him
     python blend.py paint_guy work/paint.json work/paint-guy.blend
 
 In the file: "rig" (pick its action in the Action Editor), "forms", the Grease Pencil object "strokes" (a layer for each set of
@@ -25,15 +25,15 @@ FPS = 24
 PAPER = (0.492, 0.476, 0.458)
 C = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)       # The engine's axes (y up, facing +z) to Blender's (z up, facing -y).
 
-# What each is drawn in (sRGB), and for a wash how thin and thick it is laid, its blotches, its edge and its shadow: as in src/people/{paint,accountant,senator}.js and drawn/watercolor.js.
+# What each is drawn in (sRGB), and for a wash how thin and thick it is laid, its blotches, its edge and its shadow: as in src/people/{paint,accountant,senator,burnout}.js and drawn/watercolor.js.
 PAINT = {'shirt': '#44719a', 'trousers': '#66615f', 'shoe': '#4a3a33', 'sole': '#b9b3aa', 'brush': '#4b423f', 'fold': '#44719a', 'crease': '#66615f',
          'mouth': '#1d1415', 'lace': '#b9b3aa', 'ink': '#1a1617'}
 WASHES = {'shirt': (.35, 1.45, .95, .45, .45), 'trousers': (.42, 1.55, .70, .55, .45), 'shoe': (.42, 1.55, .55, .40, .35), 'sole': (.42, 1.55, .40, .60, .30)}
 # What has the painting's own paint on it: all round his head, and more of its skin on his limbs.
 OWN = {'head': 'round', 'lining': 'round', 'skin': 'patch'}
 # What is drawn already, or has no line round it: it only hides the lines behind it.
-BARE = {*OWN, 'ink', 'bill', 'lens', 'scalp', 'mouth'}
-PEN = {'paper': '#ffffff', 'cap': '#ffffff', 'bill': '#ffffff', 'lens': '#ffffff', 'shirt': '#ffffff', 'jacket': '#ffffff', 'scalp': '#ffffff', 'trousers': '#ffffff', 'shoe': '#000000',
+BARE = {*OWN, 'ink', 'bill', 'lens', 'scalp', 'mouth', 'card', 'scarf'}
+PEN = {'paper': '#ffffff', 'cap': '#ffffff', 'bill': '#ffffff', 'lens': '#ffffff', 'shirt': '#ffffff', 'jacket': '#ffffff', 'coat': '#ffffff', 'scarf': '#ffffff', 'locks': '#ffffff', 'card': '#ffffff', 'scalp': '#ffffff', 'trousers': '#ffffff', 'shoe': '#000000',
        'mouth': '#000000', 'teeth': '#ffffff', 'ink': '#000000', 'hair': '#000000', 'lace': '#ffffff'}
 
 

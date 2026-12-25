@@ -2,7 +2,7 @@
 What the drawn people are made with: forms (distance fields, meshed) weighted to the engine's bones, and Grease Pencil
 strokes laid on them, weighted as the form is under them.
 
-A figure (paint_guy.py, accountant.py) is a module with `figure()`, which gives a Figure of everything on him. export.py
+A figure (paint_guy.py, accountant.py, senator.py, burnout.py) is a module with `figure()`, which gives a Figure of everything on him. export.py
 turns that into the engine's data and blend.py into a rigged Blender file, so the two are always the same man.
 
 The body under the clothes, the hands and the bones are the ink man's (scripts/ink-portrait), at the joints the engine's
