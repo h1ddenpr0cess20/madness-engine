@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
-import { createClaudecaster } from '../src/instruments/index.js';
+import { createClaudecaster, createClaudegear } from '../src/instruments/index.js';
 import { createHuman, createRobot, createShonen, createHero } from '../src/people/index.js';
 import * as heroine from '../src/people/shonen/heroine.js';
 
@@ -185,5 +185,65 @@ test('nothing a shonen has on comes up through his strap, his arm raised to the 
         }
       }
     }
+  }
+});
+
+/** The furthest any joint of the hands, the instrument or the strap goes between one of `states` and the next, in meters, and where. */
+function furthest(person, thing, states) {
+  const k = person.skeleton, joints = k.names.filter((n) => /^(fore|hand|index|middle|ring|pinky|thumb)/.test(n)), strap = meshOf(person, 'guitar strap').geometry.attributes.position;
+  const places = () => {
+    const all = joints.flatMap((n) => {
+      // Two points of each bone, so that a turn shows as well as a move.
+      const c = k.pivots[k.index.get(n)];
+      return [[n, [...k.point(n, c)]], [n, [...k.point(n, c.map((v) => v + 0.05))]]];
+    });
+    all.push(['instrument', [12, 13, 14].map((i) => thing.group.matrix.elements[i])]);
+    for (let i = 0; i < strap.count; i += 8) all.push(['strap', [strap.getX(i), strap.getY(i), strap.getZ(i)]]);
+    return all;
+  };
+  let was = null, most = { far: 0 };
+  for (const state of states) {
+    person.pose(state);
+    const now = places();
+    was?.forEach(([name, p], i) => {
+      const far = Math.hypot(...p.map((v, a) => v - now[i][1][a]));
+      if (far > most.far) most = { far, name, time: state.time };
+    });
+    was = now;
+  }
+  return most;
+}
+const frames = (from, to, state) => Array.from({ length: Math.round((to - from) * 60) + 1 }, (_, i) => ({ ...state, time: from + i / 60 }));
+const smooth = (what, { far, name, time }, most) => assert.ok(far < most, `${what}: the ${name} jumps ${(far * 1000).toFixed()} mm at ${time?.toFixed(2)}s`);
+
+for (const [name, make] of Object.entries(FIGURES)) {
+  test(`${name}: nothing jumps from one frame to the next as the chords change`, () => {
+    const person = make(), guitar = createClaudecaster(GFX);
+    person.putOn(guitar);
+    // Every change of the round, and the first of the next.
+    for (const bar of [2, 4, 6, 8]) smooth('play', furthest(person, guitar, frames(bar - 0.25, bar + 0.2, { clip: 'play' })), 0.045);
+  });
+}
+
+test('a bass is plucked without a jump, each finger going by its own notes', () => {
+  const hero = createShonen(GFX), bass = createClaudegear(GFX);
+  hero.putOn(bass);
+  smooth('play', furthest(hero, bass, frames(2.2, 4.2, { clip: 'play' })), 0.03);
+});
+
+test('the arms of the clip he is in do not shove the instrument about', () => {
+  const man = createHuman(GFX), guitar = createClaudecaster(GFX);
+  man.putOn(guitar);
+  smooth('sing', furthest(man, guitar, frames(2.2, 2.8, { clip: 'sing' })), 0.03);
+});
+
+test('he starts and stops playing without a jump, from a clip or from a frozen pose', () => {
+  const man = createHuman(GFX), guitar = createClaudecaster(GFX), at = 2.6;
+  man.putOn(guitar);
+  for (const [a, b] of [['idle', 'play'], ['play', 'idle']]) for (const frozen of [false, true]) {
+    man.pose({ clip: a, time: at });
+    man.freeze();
+    const over = frames(at, at + 0.3, { clip: b }).map((s, i, all) => ({ ...s, from: frozen ? 'frozen' : { clip: a, time: s.time }, mix: i / (all.length - 1) }));
+    smooth(`${a} to ${b}${frozen ? ', frozen' : ''}`, furthest(man, guitar, [{ clip: a, time: at }, ...over, { clip: b, time: at + 0.3 }]), 0.03);
   }
 });
