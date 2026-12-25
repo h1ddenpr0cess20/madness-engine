@@ -27,7 +27,7 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // One finger in the ear, wincing; the other hand still on the guitar.
-      hold(k, 'armR', -2.3, 0, -0.25); hold(k, 'foreR', -1.15, 0, 0);
+      hold(k, 'armR', -2.3, 0, 0.1); hold(k, 'foreR', -1.15, 0, 0);
       hold(k, 'armL', -0.3, -0.2, -0.15); hold(k, 'foreL', -1.7, 0, 0);
       k.turn('head', 0.05, 0.1, 0.18 + Math.sin(T * 0.7) * 0.03);
     },

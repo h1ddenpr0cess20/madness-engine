@@ -22,6 +22,7 @@ import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, hand
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
 import { createMusic, isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './music.js';
+import { blendPose, ease, pacer } from '../motion.js';
 
 /**
  * A human, at real size (1.76 m, one world unit a meter, as the weapons
@@ -764,11 +765,13 @@ function poseFace(k, f, time, said = null) {
   let blink = f.blink;
   let look = f.look;
   if (f.auto && time !== undefined) {
-    // A blink every few seconds, a tenth of a second long; the eyes settling on a new spot now and then.
-    const cycle = 3.7, ph = (time % cycle) / cycle;
-    blink = Math.max(blink, Math.max(0, 1 - Math.abs(ph - 0.5) * 2 * cycle / 0.12));
-    const step = Math.floor(time / 1.9);
-    const r = (n) => Math.sin(step * 12.9898 + n * 78.233) * 43758.5453 % 1;
+    // A blink every few seconds, never quite as many: shut quickly and opened more slowly.
+    const cycle = 3.7, round = Math.floor(time / cycle), wait = 1.79 + (Math.sin(round * 12.9898) * 43758.5453 % 1) * 1.1;
+    const lid = time - round * cycle - wait;
+    blink = Math.max(blink, ease(lid / 0.06) * (1 - ease((lid - 0.08) / 0.14)));
+    // The eyes settling on a new spot now and then: a flick from the last, too quick to follow but not no time at all.
+    const step = Math.floor(time / 1.9), flick = ease((time - step * 1.9) / 0.05);
+    const r = (n) => { const at = (i) => Math.sin(i * 12.9898 + n * 78.233) * 43758.5453 % 1; return at(step - 1) + (at(step) - at(step - 1)) * flick; };
     look = [look[0] + r(1) * 0.12, look[1] + r(2) * 0.05];
   }
   // Scowling, the eyes open wider; the lids follow.
@@ -1481,18 +1484,8 @@ export function createHuman(GFX, options = {}) {
     }
     moveHuman(skeleton, state, styleOf(state, moveStyle));
     if (mix >= 1) return;
-    skeleton.pose.forEach((p, b) => {
-      const o = b * 9;
-      for (let a = 0; a < 3; a++) {
-        // Exit a spinning move facing the nearest equivalent direction.
-        // A full revolution in the source track must not unwind on exit.
-        const turn = p.rot[a] - fromPose[o + a];
-        const delta = Math.abs(turn) > Math.PI ? Math.atan2(Math.sin(turn), Math.cos(turn)) : turn;
-        p.rot[a] = fromPose[o + a] + delta * mix;
-        p.move[a] = fromPose[o + 3 + a] + (p.move[a] - fromPose[o + 3 + a]) * mix;
-        p.scale[a] = fromPose[o + 6 + a] + (p.scale[a] - fromPose[o + 6 + a]) * mix;
-      }
-    });
+    // (Each bone the shortest way: a full turn made in the clip he is leaving does not unwind on the way out.)
+    blendPose(skeleton, fromPose, mix);
   }
 
   /** The vertices of `m` its triangles use (those left showing under what is worn), or null for all of them. */
@@ -1796,13 +1789,16 @@ export function createHuman(GFX, options = {}) {
   }
   const ringsFor = new WeakMap();
 
+  /** Keeps his stride as his speed changes. */
+  const pace = pacer();
   /**
    * Poses him: `{ clip, t, time, speed, seed, speaking, yell, talk, loud }`.
    * To crossfade, `from` is the state he is coming from and `mix` (0..1)
    * how far on from it he is. A state may name its own `attack` and `stance`
    * (over the style's), so each side of a crossfade is posed as itself.
    */
-  function pose(state = {}) {
+  function pose(given = {}) {
+    const state = pace(given);
     last = state;
     poses++;
     skeleton.reset();

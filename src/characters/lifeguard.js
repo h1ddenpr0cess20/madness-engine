@@ -1,4 +1,5 @@
 import { bag, cloth, hold, person, shell, strap } from './person.js';
+import { pos } from '../motion.js';
 
 /**
  * The Lifeguard: a volunteer surf lifesaver at Bondi, in the red and
@@ -29,7 +30,7 @@ export default person({
     attack: 'smite', twist: 0,
     after(k, { clip, time, seed }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, wave = Math.max(0, Math.sin(T * 3));
+      const T = time + seed, wave = pos(Math.sin(T * 3));
       // Out of the water! The right arm up and waving them in; the left fist on the hip.
       hold(k, 'armR', -0.3, 0.2, -2.3 + wave * 0.2);
       hold(k, 'foreR', -0.4 - wave * 0.3, 0, 0);

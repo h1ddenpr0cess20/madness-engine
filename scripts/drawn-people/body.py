@@ -37,11 +37,18 @@ def trunk_form(p, waist=1.13, collar=None, shoulder=((.42, .12, -1.03), (1.18, .
     return cut(d, B.HEM + .35 * np.maximum(0, -B.column(p, waist - .03, .69)) - p[..., 2], .03)
 
 
-def one_piece(trunk, sleeve):
-    """A top and its sleeves as one form with no seam to come apart, and how each point of it is moved."""
+def one_piece(trunk, sleeve, between=None):
+    """
+    A top and its sleeves as one form with no seam to come apart, and how each point of it is moved. With `between`, how far out the
+    middle of the room between them is at each height, both are rounded off to either side of that: a sleeve cut to the shape of
+    his side is hollow there, and is all ink seen along it.
+    """
     def apart(p):
         # (Below the armpit they are two things, with room between them however he stands.)
         a, b, low = trunk(p), np.minimum(sleeve(p, 1), sleeve(p, -1)), step(-p[..., 2], 2.45, 2.95)
+        if between:
+            off = np.abs(p[..., 0]) - between(p[..., 2])
+            return cut(a, off + .05 - .6 * (1 - low), .16), cut(b, .05 - off - .6 * (1 - low), .16), low
         return a, np.maximum(b, .10 * low - a - .5 * (1 - low)), low
 
     def form(p):

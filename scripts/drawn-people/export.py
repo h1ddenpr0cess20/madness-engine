@@ -47,7 +47,7 @@ def ribbon(stroke, under, lift, weigh, across, spacing, capped):
 def parts(fig, made_as):
     painted = any(q['uv'] is not None for q in fig.forms)
     for q in fig.forms:
-        yield q['name'], q['material'], q['v'], q['n'], q['f'], q['uv'] if q['uv'] is not None or not painted else np.zeros((len(q['v']), 2)), q['weights']
+        yield q['name'], q['material'], q['v'], q['n'], q['f'], q['uv'] if q['uv'] is not None or not painted else np.zeros((len(q['v']), 2)), q['weights'], q['view']
     for m in fig.marks:
         assert m['strokes'], m['name']
         made, base = [], 0
@@ -57,7 +57,7 @@ def parts(fig, made_as):
             base += len(v)
         V, N, F, U = (np.concatenate([q[k] for q in made]) for k in range(4))
         weights = {k: np.concatenate([w.get(k, np.zeros(len(v))) for v, _, _, _, w in made]) for k in {k for q in made for k in q[4]}}
-        yield m['name'], m['material'], V, N, F, U if painted else None, weights
+        yield m['name'], m['material'], V, N, F, U if painted else None, weights, m['view']
 
 
 def main(who, path=None):
@@ -75,12 +75,12 @@ def main(who, path=None):
         return '[' + ', '.join(f'{x:.5f}'.rstrip('0').rstrip('.') if abs(x) > 5e-6 else '0' for x in p) + ']'
 
     rows, points, faces = [], 0, 0
-    for name, material, v, n, f, uv, w in made:
+    for name, material, v, n, f, uv, w, view in made:
         assert len(v) < 65536, name
         q = np.round((engine_of(v) - lo) / (hi - lo) * 65535 - 32768).astype('<i2')
         bone, weight = E.packed(w, names)
         laid = '' if uv is None else f"uv: '{text(np.round(np.clip(uv, 0, 1) * 65535).astype('<u2'))}', "
-        rows.append(f"  {{ name: '{name}', material: '{material}', count: {len(v)}, position: '{text(q)}', normal: '{text(np.round(E.turned(n) * 127).astype(np.int8))}', "
+        rows.append(f"  {{ name: '{name}', material: '{material}', {f"view: '{view}', " if view else ''}count: {len(v)}, position: '{text(q)}', normal: '{text(np.round(E.turned(n) * 127).astype(np.int8))}', "
                     f"index: '{text(f.astype('<u2'))}', {laid}bone: '{text(bone)}', weight: '{text(weight)}' }},\n")
         points, faces = points + len(v), faces + len(f)
         print(f'{name:20} {len(v):6} points {len(f):6} faces')
@@ -101,6 +101,11 @@ def main(who, path=None):
             half = lambda c: np.round(c.reshape(len(c) // 2, 2, -1, 2).mean((1, 3)) * 127 + 128).astype(np.uint8)  # noqa: E731
             out.write(f"/** The paint round his head (people/drawn/watercolor.js): how much light it lets through. */\nexport const PAINT = {{ width: {q.shape[1]}, height: {q.shape[0]}, middle: {num(engine_of(him.MIDDLE))}, patch: {num(fig.patch)}, "
                       f"light: '{text(np.round(y * 255).astype(np.uint8))}', red: '{text(half(q[..., 0] - y))}', blue: '{text(half(q[..., 2] - y))}' }};\n")
+        if fig.views:
+            out.write('/** What some parts are only drawn from: toward the eye, off his head at rest, and the cosines of how far from that they start to be there and are all there. */\nexport const VIEWS = {\n')
+            for view, (toward, none, full) in fig.views.items():
+                out.write(f"  '{view}': {{ toward: {num(E.turned(toward))}, shown: {num((none, full))} }},\n")
+            out.write('};\n')
     print(points, 'points', faces, 'faces', os.path.getsize(path) // 1024, 'KB', 'bounds', np.round(lo, 3), np.round(hi, 3))
 
 

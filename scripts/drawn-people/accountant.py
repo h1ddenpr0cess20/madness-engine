@@ -13,11 +13,13 @@ import random
 
 import body
 import kit
+import senator
 from kit import B, BACK, E, FACE, FRONT, NONE, capsule, cut, ellipsoid, hairs, join, np, seen, sided, step, surface_point, swept, tube, whole
 from mathutils import Matrix, Vector
 from scipy.interpolate import PchipInterpolator
 
 MODULE, TITLE = 'accountant', 'The Accountant'
+BOIL = False                   # Every line of him is where it was traced: not drawn again, a little off, every few frames.
 SEEN = kit.Viewpoint(.32, -.10, -.026, 226, (477, 433))
 LINE = 2.9 / SEEN.scale        # Half the pen's width: it hardly changes.
 INSET = 2.6                    # How far inside a drawn edge (pixels) his own edge is: the line round him is outside it.
@@ -128,8 +130,11 @@ def cap_edge(a):
     """The height of the cap's edge, `a` round from the front (his left more than 0)."""
     a = np.asarray(a, float)
     near, far = (np.interp(np.abs(a), *RIM[s]) for s in (-1, 1))
-    # (His far side is drawn only as far as his brow: from there it goes down as the near one does, once that is as low.)
-    return np.where(a <= RIM[1][0][-1], np.where(a <= 0, near, far), np.minimum(near, far))
+    # (His far side is drawn only as far as his brow: from there it comes round, in one curve, to where the near one is by his ear.)
+    (a0, z0), a1, falls = (RIM[1][0][-1], RIM[1][1][-1]), 1.75, (-.55, -.12)
+    t = np.clip((a - a0) / (a1 - a0), 0, 1)
+    round_ = (2 * t**3 - 3 * t**2 + 1) * z0 + (3 * t**2 - 2 * t**3) * np.interp(a1, *RIM[-1]) + (a1 - a0) * ((t**3 - 2 * t**2 + t) * falls[0] + (t**3 - t**2) * falls[1])
+    return np.where(a <= 0, near, np.where(a <= a0, far, np.where(a <= a1, round_, near)))
 
 
 def dome(rows=30, round_=128):
@@ -287,10 +292,21 @@ def mirrored(strokes, face):
     out = []
     for s in strokes:
         s = s * (-1, 1, 1, 1)
-        s[:, :3], n = face.lay(s[:, :3])[:2]
+        s[:, :3] = face.cast(s[:, :3], FACE + (0, .12, 0))[0]
+        n = face.lay(s[:, :3])[1]
         m = len(s) // 2
         if face.tree.ray_cast(Vector(s[m, :3] + n[m] * .02 - SEEN.into * .01), Vector(-SEEN.into))[0] is not None or n[m] @ SEEN.into > -.05:
             out.append(s)
+    return out
+
+
+def under_cap(strokes):
+    """What of them is not up inside his cap."""
+    out = []
+    for q in strokes:
+        p = q[:, :3] - FACE
+        q = q[p[:, 2] < cap_edge(np.arctan2(p[:, 0], DOME_AT[1] - p[:, 1])) - .01]
+        out += [q] if len(q) > 2 else []
     return out
 
 
@@ -363,13 +379,20 @@ def ring(form, c, tilt=0.0, r=LINE, count=60, reach=1.4):
     return [np.array(out)]
 
 
-def shirt_strokes():
-    edge = []
-    for t in np.linspace(math.pi / 2, 2.5 * math.pi, 90):
-        q = np.array((.605 * math.cos(t), .10 + .59 * math.sin(t), 0.0))
-        q[2] = collar(q[1]) - .012
-        edge.append((*surface_point(shirt_form, q[None])[0][0], LINE))
-    out = [np.array(edge)] + ring(trunk, (0, .10, RIB), count=110) + ring(trunk, (0, .10, B.HEM + .035), count=110)
+def neck_edge(shirt):
+    """Round the neck of it, on the outside of the cloth."""
+    out = []
+    for t in np.linspace(math.pi / 2, 2.5 * math.pi, 120):
+        way = np.array((math.cos(t), math.sin(t), 0))
+        q = np.array((0, .10, 0)) + .6 * way
+        q[2] = collar(q[1]) - .022
+        on = shirt.cast([q], np.array((0, .10, q[2])))[0][0]
+        out.append((*on, LINE))
+    return np.array(out)
+
+
+def shirt_strokes(shirt):
+    out = [neck_edge(shirt)] + ring(trunk, (0, .10, RIB), count=110) + ring(trunk, (0, .10, B.HEM + .035), count=110)
     # A few folds, each where the cloth is pulled, and no two alike.
     out += swept(shirt_form, [(1.06, 0, -2.62, .006), (.88, 0, -2.86, LINE), (.60, 0, -3.02, .006)], FRONT, 14)
     out += swept(shirt_form, [(-1.04, 0, -4.02, .006), (-.86, 0, -4.18, LINE), (-.66, 0, -4.23, .006)], FRONT, 12)
@@ -417,9 +440,23 @@ def lace_strokes(form, s):
 MOUTH_Z = SEEN.point([(537, 545)])[0][2]
 
 
+def lip_line():
+    """The dark of his mouth as he is made: how far out along it, and how high, off the middle of his head."""
+    q = kit.resample(UNDER, 40)
+    p = SEEN.point(q, (-.72 - (SEEN.point(q, np.zeros(len(q))) - SEEN.middle) @ (0, 1, 0)) / SEEN.into[1]) - SEEN.middle
+    p = p[np.argsort(p[:, 0])]
+    x = np.linspace(p[0, 0], p[-1, 0], 40)
+    return np.array((x, np.interp(x, p[:, 0], p[:, 2])))
+
+
+LIP_LINE = lip_line()
+
+
 def jaw_share(p):
-    q = p - FACE
-    return step(-q[..., 2], -MOUTH_Z - .01, -MOUTH_Z + .10) * step(-q[..., 1], -0.10, 0.30)
+    """All that is under his mouth goes with his jaw: at once between its corners, and by and by across his cheeks."""
+    q, wide = p - FACE, np.ptp(LIP_LINE[0]) / 2
+    past = step(np.abs(q[..., 0] - LIP_LINE[0].mean()), .80 * wide, 1.35 * wide)
+    return step(np.interp(q[..., 0], *LIP_LINE) - q[..., 2], .01 - .06 * past, .05 + .30 * past) * step(-q[..., 1], -0.10, 0.30)
 
 
 SEEN_AT_HOME = kit.Viewpoint(.32, -.10, -.026, 226, (477, 433))       # (The same, before his head is put on him.)
@@ -447,11 +484,19 @@ def figure():
     form('face', 'paper', head_form, (-1.2, -1.4, -1.3), (1.2, 1.2, 1.2), .026, .55, head_weights, FACE,
          bend=to_drawing)
     face = fig.unders['face']
+    senator.from_the_sides(fig)
+    fig.view('not drawn', -SEEN.into, 8, 17)
+    for name, turned in (('off his right', -100), ('off his left', 100)):       # (What his ears are drawn with as one is seen from in front.)
+        a = math.radians(turned)
+        fig.view(name, (math.sin(a), -math.cos(a), 0), 46, 60)
 
-    v, n, f, _ = dome()
+    v, n, f, turned = dome()
     v = SEEN_AT_HOME.bend(v, f, [DOME, np.array([(627, 300), (629, 316), (633, 335), (638, 352), (641, 370)])[np.arange(5).repeat(1)].repeat(3, 0) + np.tile([[0, 0], [.3, 1], [.6, 2]], (5, 1))], INSET + 2, rest=[tuple(q[:2]) for q in BILL_ROOT[::12]])(v) + FACE
     fig.sheet('cap', 'cap', v, f, head)
     fig.sheet('cap lining', 'bill', (v - v.mean(0)) * .985 + v.mean(0), f, head)
+    rim = v[:len(turned)]
+    back = np.concatenate([np.nonzero(turned > .74)[0], np.nonzero(turned < -1.18)[0]])
+    draw('cap edge', 'ink', [np.concatenate([rim[back], np.full((len(back), 1), LINE)], 1)], 'cap', lift=.018, view='not drawn')
     v, f, edge, root = sheet
     fig.sheet('bill', 'bill', v + FACE, f, head)
     at = SEEN.on(fig.unders['cap'], [(356, 188)])[0]
@@ -464,45 +509,70 @@ def figure():
 
     v, f = lenses()
     fig.sheet('lenses', 'lens', v, f, head)
-    fig.wire('glasses', 'ink', [wire(closed(q)) for q in RIMS.values()] + [wire(smooth(BRIDGE, 16))] + [wire(q) for q in HINGES] + arms_of_glasses(face), head)
+    fig.wire('glasses', 'ink', [wire(closed(q)) for q in RIMS.values()] + [wire(smooth(BRIDGE, 16))] + [wire(q) for q in HINGES] + arms_of_glasses(face), head, pencil=True)
 
     def with_edge(p, r=LINE):
         return np.concatenate([p + FACE, np.full((len(p), 1), r)], 1)
-    fig.wire('bill lines', 'ink', [with_edge(edge), with_edge(root)], head)
+    fig.wire('bill lines', 'ink', [with_edge(edge), with_edge(root)], head, pencil=True)
+    # Its ends, where they come down to the cap's edge.
+    fig.wire('bill end', 'ink', [with_edge(kit.curve([edge[0], (edge[0] + root[0]) / 2 + (0, .03, -.01), root[0]], 8))], head, pencil=True, view='not drawn')
+    corner = rim[np.argmin(np.abs(turned - 1.42))]
+    end = kit.curve([edge[-7] + FACE, edge[-1] + FACE, (edge[-1] + FACE + corner) / 2 + (0, .05, .02), corner], 16)
+    draw('bill end left', 'ink', [np.concatenate([fig.unders['cap'].cast(end, DOME_AT + FACE)[0], np.full((len(end), 1), LINE)], 1)], 'cap', lift=.02, view='not drawn')
     draw('cap marks', 'ink', cap_back(), 'cap', FACE)
+    domed = lambda p: ellipsoid(p, DOME_AT, DOME_R)  # noqa: E731
+    seams = []
+    for a, low in ((180, .50), (118, .22), (-118, .22)):        # Its panels, from the button down.
+        a, up = math.radians(a), np.linspace(1.42, math.asin((low - DOME_AT[2]) / DOME_R[2]), 24)
+        q = np.stack([np.cos(up) * math.sin(a), -np.cos(up) * math.cos(a), np.sin(up)], 1) * DOME_R + DOME_AT
+        seams.append(np.concatenate([surface_point(domed, q)[0] + FACE, np.full((len(q), 1), LINE * .6)], 1))
+    draw('cap seams', 'ink', seams, 'cap', view='his back')
 
     for S, s in (('L', 1), ('R', -1)):
         draw(f'brow {S}', 'ink', SEEN.lay(face, BROWS[s], .012), 'face', NONE, whole(f'brow{S}'))
-    lift, under = .021, UNDER if UNDER[0, 0] < UNDER[-1, 0] else UNDER[::-1]
-    over = smooth(LIP if LIP[0, 0] < LIP[-1, 0] else LIP[::-1], 40)
-    under = kit.resample(under, 40)
+    lift, over = .021, smooth(LIP if LIP[0, 0] < LIP[-1, 0] else LIP[::-1], 40)
+    under = kit.resample(UNDER if UNDER[0, 0] < UNDER[-1, 0] else UNDER[::-1], 40)
     thin = 1.6
-    low = under + np.array((0, 1, 0)) * np.maximum(under[:, 2:] - thin, 0) * (1, 1, 1)
-    low[:, 2] = np.minimum(under[:, 2], thin)
     gap = np.stack([(over[:, 0] + under[:, 0]) / 2, (over[:, 1] + under[:, 1] - under[:, 2]) / 2, np.maximum((under[:, 1] - under[:, 2] - over[:, 1]) / 2, .3)], 1)
-
-    def parting(p):         # The dark of the mouth is drawn out as the jaw drops: its top edge stays, its bottom one goes.
-        y, x = SEEN.seen(p)[:, 1], SEEN.seen(p)[:, 0]
-        mid = np.interp(x, under[:, 0], under[:, 1])
-        t = np.clip(.5 + (y - mid) / np.maximum(1, 2 * np.interp(x, under[:, 0], under[:, 2])), 0, 1)
-        return {'jaw': t, 'head': 1 - t}
-
-    def drop(p):            # The lip under it goes with the jaw, but for the corners.
-        x = SEEN.seen(p)[:, 0]
-        w = np.clip(1 - np.abs((x - 537) / 50) ** 4, 0, 1)
-        return {'jaw': w, 'head': 1 - w}
-    draw('mouth', 'mouth', SEEN.lay(face, [under], .009), 'face', NONE, parting, .009)
+    # The dark of his mouth is drawn out as his jaw drops: its top edge stays, and its bottom one goes, all but the corners.
+    rows, n = 7, len(under)
+    drop, down = (1 - np.abs(np.linspace(-1, 1, n)) ** 2.6) ** .6, np.linspace(0, 1, rows)
+    share = np.concatenate([drop * k for k in down])
+    v, out = [], face.lay(SEEN.on(face, under))[1]
+    for k in down:          # (Clear of the skin that is drawn out behind it, which hangs further out than it does.)
+        at = under[:, :2] + np.stack([np.zeros(n), under[:, 2] * (2 * k - 1)], 1)
+        v.append(SEEN.on(face, at) + out * (.010 + .022 * k * drop)[:, None])
+    f = np.array([c for k in range(rows - 1) for i in range(k * n, k * n + n - 1) for c in ((i, i + n, i + n + 1), (i, i + n + 1, i + 1))])
+    fig.sheet('mouth', 'mouth', np.concatenate(v), f, lambda p: {'jaw': share, 'head': 1 - share})
     draw('teeth', 'teeth', SEEN.lay(face, [gap], .018), 'face', NONE, head, .018)
     draw('lip over', 'ink', SEEN.lay(face, [over], lift), 'face', NONE, head, lift)
-    draw('lip under', 'ink', SEEN.lay(face, [low], lift), 'face', NONE, drop, lift)
+    low = SEEN.on(face, under[:, :2] + np.stack([np.zeros(n), np.maximum(under[:, 2] - thin, 0)], 1)) + out * (.014 + .022 * drop)[:, None]
+    low = np.concatenate([low, np.minimum(under[:, 2:], thin) / SEEN.scale], 1)
+    fig.wire('lip under', 'ink', [low], lambda p: {'jaw': np.repeat(drop, len(p) // n), 'head': 1 - np.repeat(drop, len(p) // n)}, pencil=True)
     ears, ticks, hair = (SEEN.lay(face, q, .012) for q in (EAR_LINES, STUBBLE, HAIR))
-    draw('face marks', 'ink', SEEN.lay(face, [*NOSE_LINES, CHIN], .012) + ears + mirrored(ears, face) + ticks + mirrored(ticks, face), 'face')
-    draw('hair', 'hair', hair + mirrored(hair, face) + [q + (*FACE, 0) for q in nape()], 'face')
+    draw('face marks', 'ink', SEEN.lay(face, [*NOSE_LINES, CHIN], .012) + ticks + mirrored(ticks, face), 'face')
+    for name, some in (('right', ears), ('left', mirrored(ears, face))):
+        draw(f'ear off his {name}', 'ink', some, 'face', view=f'off his {name}')
+    for name, some in senator.ear_strokes(face, head_form, SEEN, FACE, (.36, -.035), (.175, .22), 3).items():
+        draw(f'ear {name}', 'ink', some, 'face', lift=.016, view=name)
+    senator.jaw_strokes(fig, SEEN, JAW[:int(JAW[:, 1].argmax())] if JAW[0, 0] < JAW[-1, 0] else JAW[:int(JAW[:, 1].argmax()):-1], (500, 645))
+    draw('hair', 'hair', hair + under_cap(mirrored(hair, face)) + [q + (*FACE, 0) for q in nape()], 'face')
 
-    form('neck', 'paper', neck_form, (-.8, -.8, -2), (.8, .9, .8), .04, .6, E.neck_weights,
-         bend=lambda v, f: SEEN.bend(v, f, [q[(q[:, 1] > 592) & (q[:, 1] < (700 if s < 0 else 650))] for s, q in NECK.items()], INSET, 40))
+    def neck_to_drawing(v, f):
+        # (One side after the other: the little that is drawn of the far one is not judged by the near one.)
+        near, far = (NECK[s][(NECK[s][:, 1] > 592) & (NECK[s][:, 1] < 700)] for s in (-1, 1))
+        first = SEEN.bend(v, f, [near], INSET, 60)
+        second = SEEN.bend(first(v), f, [far.repeat(3, 0)], INSET, 60, rest=[tuple(q[:2]) for q in near[::6]])
+
+        def within(p):          # (And it stays inside his collar.)
+            q = (p[:, :2] - (0, .10)) / (.605, .59)
+            out, low = np.linalg.norm(q, axis=1), step(collar(p[:, 1]) - p[:, 2], -.22, .0)
+            fit = 1 + low * (np.minimum(1, .90 / np.maximum(out, 1e-6)) - 1)
+            return np.concatenate([q * fit[:, None] * (.605, .59) + (0, .10), p[:, 2:]], 1)
+        return lambda p: within(second(first(p)))
+    form('neck', 'paper', neck_form, (-.8, -.8, -2), (.8, .9, .8), .04, .6, E.neck_weights, bend=neck_to_drawing)
     form('shirt', 'shirt', shirt_form, (-2.4, -.9, -5), (2.4, 1.1, -.4), .036, .50, shirt_weights)
-    draw('shirt marks', 'ink', shirt_strokes(), 'shirt')
+    draw('shirt marks', 'ink', shirt_strokes(fig.unders['shirt']), 'shirt', lift=.018)
     form('trousers', 'trousers', trouser_form, (-1.4, -.8, -11.1), (1.4, .95, -4.2), .040, .50, E.leg_weights)
     draw('trouser marks', 'ink', trouser_strokes(), 'trousers')
     for s, side in ((1, 'left'), (-1, 'right')):

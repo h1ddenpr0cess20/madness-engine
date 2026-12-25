@@ -1,5 +1,6 @@
-import { buttons, cloth, person, skirt, trunk } from './person.js';
+import { buttons, cloth, person, skirt, trunk, carry } from './person.js';
 import { cap, mustache } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Flatfoot: a beat cop of the old school on Broadway, in a
@@ -26,9 +27,9 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The nightstick, tapped into the other palm.
-      const tap = Math.max(0, Math.sin(T * 3)) ** 3;
-      k.turn('armR', -0.8 - tap * 0.25, 0.25, -0.1);
-      k.turn('foreR', -1.0, 0, 0);
+      const tap = pos(Math.sin(T * 3)) ** 3;
+      carry(k, clip, 'armR', -0.8 - tap * 0.25, 0.25, -0.1);
+      carry(k, clip, 'foreR', -1.0, 0, 0);
       k.turn('handR', -0.5 - tap * 0.4, 0, 0);
       reach?.(k, 'L', 'chest', [0.05, 0.36, 0.17]);
       k.turn('head', 0, Math.sin(T * 0.5) * 0.35, 0);

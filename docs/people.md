@@ -605,7 +605,11 @@ senator.pose({ clip: 'idle', time, turns: BURNOUT_DRAWN });   // seen from in fr
 - He works as [the Accountant](#paint-guy-and-the-accountant) does: every clip, stance, move, dance and bow, everything they hold,
   wear and play, and `setLook` (`BURNOUT_LOOK`), `setInk` and `setPixelRatio`.
 - He was drawn with his hands in his pockets. Here his arms hang, so that he can use them.
-- His mouth is shut until he speaks. He blinks.
+- His mouth is one line, as it was drawn, until he speaks: then it opens. He blinks.
+- Some of his lines are only drawn from one side of his head, and thin away as the camera leaves it: the traced outline of his hair is an
+  edge from where he was drawn and nowhere else, and his ears and jaw are drawn again for each side. Senator Banhammer's and the Accountant's ears and jaws are too, and the edge of the Accountant's cap.
+  (`Figure.view` in `scripts/drawn-people/kit.py` says from where; `VIEWS` in his data carries it.) In Blender the empty `eye` stands for
+  the camera; parent it to your own camera if you add one.
 - `?you=burnout` plays him in Human World.
 
 To rebuild him, run `python export.py burnout` in `scripts/drawn-people`. For his Blender file, run `node moves.mjs burnout work/burnout.json`

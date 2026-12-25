@@ -1,5 +1,6 @@
 import { cloth, hold, person, plate } from './person.js';
 import { beard, glasses } from './wardrobe.js';
+import { stepped } from '../motion.js';
 
 /**
  * The Engineer: a yellow hard hat, a hi-vis vest in orange with reflective
@@ -34,7 +35,7 @@ export default person({
       // The wrench up on the right shoulder, the clipboard in the crook of the left arm; looking about, disapproving, one look at a time.
       hold(k, 'armR', -1.7, 0, -0.3); hold(k, 'foreR', -1.5, 0, 0);
       hold(k, 'armL', -0.4, 0, 0.3); hold(k, 'foreL', -1.6, 0, 0);
-      k.turn('head', 0.05, Math.round(Math.sin(T * 0.6) * 2) * 0.25, 0);
+      k.turn('head', 0.05, stepped(Math.sin(T * 0.6), 2) * 0.25, 0);
     },
   },
   extras(s, J, { pose }) {

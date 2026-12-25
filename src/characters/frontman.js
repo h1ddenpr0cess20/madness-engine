@@ -30,7 +30,7 @@ export default person({
       // Strutting: the hips going, one arm up, the mic stand swung with the other.
       k.turn('hips', 0, Math.sin(T * 3) * 0.25, Math.sin(T * 3) * 0.08);
       k.turn('chest', 0, -Math.sin(T * 3) * 0.2, 0);
-      hold(k, 'armL', -2.7, 0, 0.75); hold(k, 'foreL', -0.2, 0, 0);
+      hold(k, 'armL', -2.7, 0, -0.45); hold(k, 'foreL', -0.2, 0, 0);
       hold(k, 'armR', -1.2, 0, -0.5 + Math.sin(T * 4) * 0.2); hold(k, 'foreR', -0.5, 0, 0);
       aim?.(k, 'R', 'chest', [-0.4, 1.4, 0.45]);
       k.turn('head', -0.15, Math.sin(T * 1.5) * 0.3, 0.1);

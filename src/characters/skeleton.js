@@ -1,6 +1,7 @@
 import { grainy, grime, mix } from '../models/skins.js';
 import { rgb } from '../models/sdf.js';
 import { bones, joints, moveHumanoid, side } from './humanoid.dungeon-roller.js';
+import { ease, pos } from '../motion.js';
 
 /**
  * The skeleton: an old soldier still on its feet. A big skull with deep
@@ -154,13 +155,17 @@ export default {
     const { clip = 'idle', time = 0, seed = 0 } = state;
     const T = time + seed;
     // A rattle: little jerks of the head, a chattering jaw.
-    const jerk = (f, ph) => (Math.sin(T * f + ph) > 0.93 ? 0.08 : 0);
+    const jerk = (f, ph) => 0.08 * ease((Math.sin(T * f + ph) - 0.91) / 0.04);
     k.turn('head', jerk(2.3, 0), jerk(1.7, 2) - jerk(1.3, 4), jerk(2.9, 1) * 0.5);
-    k.turn('jaw', clip === 'attack' || clip === 'hit' ? 0.35 : Math.max(0, Math.sin(T * 14)) * 0.12 * (Math.sin(T * 0.9) > 0.4 ? 1 : 0), 0, 0);
+    k.turn('jaw', clip === 'attack' || clip === 'hit' ? 0.35 : pos(Math.sin(T * 14)) * 0.12 * ease((Math.sin(T * 0.9) - 0.3) / 0.2), 0, 0);
     // The shield held up in front.
     if (clip === 'idle' || clip === 'walk') {
       k.turn('armL', -0.45, 0.3, 0.25);
       k.turn('foreL', -0.9, 0, 0);
+    } else if (clip === 'jump' || clip === 'leap' || clip === 'cast' || clip === 'win') {
+      // Kept out in front, and not swung up through the skull.
+      k.bone('armL').rot = [-0.45, 0.3, 0.45];
+      k.bone('foreL').rot = [-0.9, 0, 0];
     }
   },
 };

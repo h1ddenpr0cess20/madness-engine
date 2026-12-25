@@ -1,7 +1,7 @@
 import { coat, mix } from '../models/skins.js';
 import { rgb } from '../models/sdf.js';
 import { Skeleton } from '../models/rig.js';
-import { aimHand, reachFoot, reachHand, body, bones, build, clearance, cover, fit, grip, head, hair, joints, measure, movePerson, similar, skinTone, strands, thin } from './humanoid.js';
+import { aimHand, reachFoot, reachHand, body, bones, build, clearance, cover, fit, grip, head, hair, joints, measure, movePerson, settleOn, similar, skinTone, strands, thin } from './humanoid.js';
 
 /**
  * The people of the gig, as one body in different clothes: the humanoid rig
@@ -42,12 +42,28 @@ export function shade(hex, k) {
 }
 
 export { mix, joints, skinTone };
-export { axisRot, bag, band, bodyField, buttons, cord, plate, buckle, cuffBand, hang, onBody, onto, rigid, shell, skirt, strap, trunk, tube } from './humanoid.js';
+export { axisRot, bag, band, bodyField, buttons, cord, plate, buckle, cuffBand, hang, mawashi, onBody, onto, rigid, shell, skirt, strap, trunk, tube } from './humanoid.js';
 
 /** Sets bone `name`'s turn outright, over whatever the clip gave it: for a pose they hold whatever they are doing. */
 export function hold(k, name, x = 0, y = 0, z = 0) {
   const r = k.bone(name).rot;
   r[0] = x; r[1] = y; r[2] = z;
+}
+
+// The clips that throw the arms up.
+const RAISED = new Set(['jump', 'leap', 'cast', 'win']);
+// How much of a stride's swing is left in an arm that is carrying something.
+const SWING = { walk: 0.6, run: 0.35 };
+
+/**
+ * Turns bone `name` for a pose carried through every clip: added to what is left of the swing the clip gives it, except in the clips
+ * that throw the arms up, where it is held as `hold` holds it (the two together would send the arm over behind the back).
+ */
+export function carry(k, clip, name, x = 0, y = 0, z = 0) {
+  if (RAISED.has(clip)) return hold(k, name, x, y, z);
+  // A hand with something in it does not pump as a free one does.
+  if (SWING[clip]) k.bone(name).rot.forEach((v, i, r) => { r[i] = v * SWING[clip]; });
+  k.turn(name, x, y, z);
 }
 
 // ——————————————————————————————————————————————— colors
@@ -246,7 +262,7 @@ export function person(opts) {
     name,
     scale,
     cell,
-    cells: { head: 0.005, hands: 0.0024, shoes: 0.0042, soles: 0.0032, eyes: 0.0026, irises: 0.0017, pupils: 0.0011, brows: 0.003, hair: 0.0045, kit: 0.0042, fine: 0.0028, frames: 0.0012, outer: 0.0045, outer2: 0.004, straps: 0.003, belt: 0.0024, ...cells },
+    cells: { head: 0.005, hands: 0.0024, shoes: 0.0042, soles: 0.0032, eyes: 0.0026, irises: 0.0017, pupils: 0.0011, brows: 0.003, hair: 0.0045, kit: 0.0042, fine: 0.0028, frames: 0.0012, frets: 0.0014, outer: 0.0045, outer2: 0.004, straps: 0.003, belt: 0.0024, ...cells },
     budget,
     bones: skeleton,
     /** Their build, to take a posed point back to where it was sculpted. */
@@ -269,6 +285,7 @@ export function person(opts) {
       // its thin pieces (brims, peaks) on a finer grid.
       grip(s, J);
       fit(s);
+      settleOn(s);
       thin(s);
       // Hair under a hat stays under it.
       cover(s);

@@ -34,7 +34,7 @@ export default person({
       // Swaying to music that isn't playing, a hand up with the flower.
       k.turn('hips', 0, 0, Math.sin(T * 1.7) * 0.06);
       k.turn('chest', 0, Math.sin(T * 1.7) * 0.12, -Math.sin(T * 1.7) * 0.08);
-      hold(k, 'armR', -2.5, 0, -0.35); hold(k, 'foreR', -0.3, 0, 0);
+      hold(k, 'armR', -2.5, 0, 0.3); hold(k, 'foreR', -0.3, 0, 0);
       k.turn('head', 0.05, Math.sin(T * 0.9) * 0.25, 0.12);
     },
   },

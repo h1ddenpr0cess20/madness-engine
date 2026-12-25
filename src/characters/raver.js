@@ -29,9 +29,9 @@ export default person({
       const T = time + seed;
       const b = Math.sin(T * 9);
       // Both arms up and out waving the glow sticks, a bounce in the knees on every beat, the head nodding.
-      hold(k, 'armR', -0.35, 0, -2.3 + b * 0.2); hold(k, 'foreR', -0.35, 0, -0.3);
-      hold(k, 'armL', -0.35, 0, 2.3 + b * 0.2); hold(k, 'foreL', -0.35, 0, 0.3);
-      aim?.(k, 'R', 'chest', [-0.7, 1.5, 0.2]); aim?.(k, 'L', 'chest', [0.7, 1.5, 0.2]);
+      hold(k, 'armR', -0.35, 0, -2.08 + b * 0.2); hold(k, 'foreR', -0.35, 0, -0.3);
+      hold(k, 'armL', -0.35, 0, 2.08 + b * 0.2); hold(k, 'foreL', -0.35, 0, 0.3);
+      aim?.(k, 'R', 'chest', [-1.5, 1.4, 0.3]); aim?.(k, 'L', 'chest', [1.5, 1.4, 0.3]);
       k.move('root', 0, Math.abs(b) * 0.014, 0);
       k.turn('head', 0.1 + Math.abs(b) * 0.1, 0, 0);
       k.turn('thighL', -Math.abs(b) * 0.2, 0, 0); k.turn('thighR', -Math.abs(b) * 0.2, 0, 0);

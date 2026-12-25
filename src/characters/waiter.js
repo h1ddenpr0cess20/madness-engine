@@ -31,7 +31,7 @@ export default person({
       const T = time + seed;
       // The tray up over his head on the left fingertips, whatever else he is doing; the cloth arm across the
       // waist, the nose in the air.
-      hold(k, 'armL', -3.0, 0, 0.12);
+      hold(k, 'armL', -3.0, 0, -0.15);
       hold(k, 'foreL', 0, 0, 0);
       hold(k, 'handL', 0, 0, 0);
       if (clip === 'hit' || clip === 'attack') return;
@@ -47,7 +47,7 @@ export default person({
     strap(s, [[0, 0.345, 0.095], [0.08, 0.35, 0.065], [0.105, 0.352, 0.0], [0.08, 0.355, -0.065], [0, 0.358, -0.085], [-0.08, 0.355, -0.065], [-0.105, 0.352, 0.0], [-0.08, 0.35, 0.065], [0, 0.345, 0.095]], { width: 0.012, thick: 0.003, color: SHIRT, mat: 'cloth', over: ['top', 'bottoms'], keep: TRUNK, closed: true });
     hang(s, (p) => Math.max(Math.abs(p[0]) - 0.1, 0.1 - p[1], p[1] - 0.35), {
       side: 1, thick: 0.009, lift: 0.004, flare: 0.08, from: 0.3, color: SHIRT, mat: 'cloth', part: 'outer', x: [-0.13, 0.13], y: [0.08, 0.37],
-      over: ['bottoms', 'top', 'straps'], bone: 'hips', smooth: 3,
+      over: ['bottoms', 'top', 'straps'], drape: 0.96, smooth: 3,
     });
     // The napkin over the right forearm.
     const e = J.elbowR, w = J.wristR;

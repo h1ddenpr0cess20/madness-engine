@@ -98,7 +98,7 @@ export function beanie(s, { color = '#16161a', fold = null } = {}) {
 export function hoodDown(s, { color, string = '#e8e4dc' } = {}) {
   shell(s, (p) => Math.max(Math.abs(p[0]) - 0.075 + (0.545 - p[1]) * 0.25, 0.42 - p[1], p[1] - 0.552, p[2] + 0.02), { color, mat: 'cloth', part: 'outer', thick: 0.011, lift: 0.002, over: ['top', 'body'], keep: TRUNK, bone: 'chest', k: 0.004 });
   strap(s, [[0.055, 0.535, 0.045], [0.068, 0.548, 0.0], [0.05, 0.552, -0.05], [0, 0.55, -0.072], [-0.05, 0.552, -0.05], [-0.068, 0.548, 0.0], [-0.055, 0.535, 0.045]], { width: 0.022, thick: 0.014, round: true, color, mat: 'cloth', part: 'outer2', over: ['top', 'outer', 'head'], bone: 'chest' });
-  for (const m of [1, -1]) strap(s, [[m * 0.022, 0.528, 0.07], [m * 0.026, 0.48, 0.085], [m * 0.028, 0.44, 0.09]], { width: 0.004, thick: 0.004, round: true, color: string, mat: 'cloth', part: 'outer2', over: ['top'], bone: 'chest' });
+  for (const m of [1, -1]) strap(s, [[m * 0.022, 0.528, 0.07], [m * 0.026, 0.48, 0.085], [m * 0.028, 0.44, 0.09]], { width: 0.005, thick: 0.005, lift: 0.0025, round: true, color: string, mat: 'cloth', part: 'outer2', over: ['top'], bone: 'chest' });
 }
 
 /**
@@ -387,11 +387,6 @@ export function guitar(s, { body = '#d81c2a', style = 'strat', neck = '#c8a060',
       s.shape(bodyD, box, B);
       s.shape(neckD, box, N);
       s.shape(headD, box, N);
-      // The fretboard: dark wood on the neck's face, frets across it, dots in it.
-      s.shape((p) => {
-        const [u, v, x] = local(p);
-        return Math.max(Math.abs(u) - half(v) + 0.0005, neckStart - 0.01 - v, v - nut, Math.abs(x - depth / 2 - 0.004) - 0.0025);
-      }, box, { color: '#2a1a12', mat: 'leather', bone: 'spine', k: 0.001 });
       // The nut.
       s.shape((p) => { const [u, v, x] = local(p); return Math.max(Math.abs(u) - half(nut), Math.abs(v - nut) - 0.0025, Math.abs(x - depth / 2 - 0.006) - 0.0025); }, box, { color: '#f2efe6', mat: 'plastic', bone: 'spine', k: 0.0005 });
       // Tuners down the headstock's side (both sides on an acoustic).
@@ -412,7 +407,20 @@ export function guitar(s, { body = '#d81c2a', style = 'strat', neck = '#c8a060',
         for (const [u0, v0] of [[-0.035, -0.06], [-0.045, -0.04], [-0.05, -0.018]]) s.limb(at(u0, v0, depth / 2), at(u0, v0, depth / 2 + 0.006), 0.0045, 0.004, { color: '#1a1a1e', mat: 'plastic', bone: 'spine', k: 0.0008 });
       }
     });
-    // A pickguard (a scratchplate), the frets and the strings, painted on.
+    // The fretboard: dark wood on the neck's face, frets across it, and the strings over it from the nut down to the
+    // bridge. On a finer grid than the rest, so that a string is a clean line.
+    s.part('frets', () => {
+      s.shape((p) => {
+        const [u, v, x] = local(p);
+        return Math.max(Math.abs(u) - half(v) + 0.0005, neckStart - 0.01 - v, v - nut, Math.abs(x - depth / 2 - 0.004) - 0.0025);
+      }, box, { color: '#2a1a12', mat: 'leather', bone: 'spine', k: 0.0004 });
+      const end = acoustic ? -0.05 : -0.065, lines = 4;
+      for (let i = 0; i < lines; i++) {
+        const t = (i / (lines - 1)) * 2 - 1, x = depth / 2 + 0.0074;
+        s.limb(at(t * spread(end), end, x), at(t * spread(nut), nut, x), 0.0011, 0.001, { color: '#e8eaf0', mat: 'metal', bone: 'spine', k: 0.0002 });
+      }
+    });
+    // A pickguard (a scratchplate) and the frets, painted on.
     if (!bass && style !== 'v') {
       s.paint((p) => { const [u, v, x] = local(p); if (x < depth / 2 - 0.004 || x > depth / 2 + 0.004) return 1; return acoustic ? Math.hypot((u + 0.03) * 1.2, v - 0.0) - 0.028 : Math.max(outline(style, u, v) + 0.008, v - 0.07, -u - 0.055); }, guard, 0.0015);
     }
@@ -422,13 +430,7 @@ export function guitar(s, { body = '#d81c2a', style = 'strat', neck = '#c8a060',
       // The frets, closer together up the neck.
       const n = Math.log((nut - neckStart + 0.12) / (nut - v + 0.12)) / Math.log(2) * 12, f = n - Math.round(n);
       return Math.abs(f) * 0.012 - 0.0011;
-    }, '#d8dce4', 0.0004);
-    s.paint((p) => {
-      const [u, v, x] = local(p);
-      if (x < depth / 2 + 0.003 || x > depth / 2 + 0.012 || v < -0.072 || v > nut || Math.abs(u) > spread(v) + 0.002) return 1;
-      const sp = spread(v), i = Math.round(((u / sp) + 1) / 2 * (strings - 1)), ui = (i / (strings - 1)) * 2 * sp - sp;
-      return i < 0 || i >= strings ? 1 : Math.abs(u - ui) - 0.0006;
-    }, '#e8eaf0', 0.0003);
+    }, '#d8dce4', 0.0009, ['frets']);
   }
   // The strap: from the bottom of the body round the right side, across the back, over the left shoulder and
   // down to the top horn.
@@ -446,14 +448,21 @@ export function cape(s, { color = '#10101a', lining = '#8a0a1c', collar = true, 
   const outline = (p) => Math.max(Math.abs(p[0]) - (0.1 + (0.55 - p[1]) * 0.22), hem - p[1], p[1] - 0.556, p[2] - 0.02);
   hang(s, outline, {
     side: -1, thick: 0.007, lift: 0.004, flare: 0.12, from: 0.42, color, mat: 'cloth', part: 'outer', x: [-0.25, 0.25], y: [hem - 0.02, 0.58],
-    over: ['body', 'top', 'bottoms', 'outer'], keep: TRUNK, bones: { chest: (p) => 0.44 - p[1], spine: (p) => Math.max(p[1] - 0.46, 0.3 - p[1]), hips: (p) => p[1] - 0.32 },
+    over: ['body', 'top', 'bottoms', 'outer'], keep: TRUNK, drape: 1,
   });
   // The lining, a darker band down each edge where it turns.
   s.paint((p) => Math.max(Math.abs(Math.abs(p[0]) - (0.1 + (0.55 - p[1]) * 0.22)) - 0.008, p[2] + 0.035, p[1] - 0.55), lining, 0.003);
   if (collar) {
     s.part('outer2', () => {
-      // Standing up behind the head, flared out and back from it, so the head turns freely inside it.
-      for (const m of [1, -1]) s.flake([m * 0.045, 0.53, -0.058], [m * 0.112, 0.632, -0.108], [m * 0.45, 0, 1], 0.024, 0.04, 0.12, { color: lining, mat: 'cloth', bone: 'chest', k: 0.006 });
+      // One sheet, standing up round the back of the neck and flaring out from it, so the head turns freely inside
+      // it, drawn up to a point either side; the cape's color behind, the lining's inside.
+      const wide = (y) => 0.066 + Math.max(0, y - 0.525) * 0.62, out = typeof color === 'string' ? rgb(color) : color, inner = typeof lining === 'string' ? rgb(lining) : lining;
+      const tint = (c, p, n) => (typeof c === 'function' ? c(p, n) : c);
+      s.shape((p) => {
+        const r = Math.hypot(p[0], p[2] + 0.004), a = Math.abs(Math.atan2(p[0], -p[2] - 0.004));
+        const top = 0.615 + 0.045 * Math.min(1, a / 1.35) ** 2 - Math.max(0, a - 1.35) * 0.16;
+        return Math.max(Math.abs(r - wide(p[1])) * 0.85 - 0.0042, p[1] - top, 0.522 - p[1], (a - 1.95) * 0.06);
+      }, [[-0.16, 0.52, -0.17], [0.16, 0.665, 0.08]], { color: (p, n) => (Math.hypot(p[0], p[2] + 0.004) < wide(p[1]) ? tint(inner, p, n) : tint(out, p, n)), mat: 'cloth', bone: 'chest', k: 0.002 });
     });
   }
   // A clasp at the throat.
@@ -467,7 +476,7 @@ export function cape(s, { color = '#10101a', lining = '#8a0a1c', collar = true, 
  */
 export function hood(s, { color = '#1a1418', lining = '#0a0608' } = {}) {
   const open = (p) => Math.hypot(p[0] / 0.078, (p[1] - 0.648) / 0.092) - 1;
-  shell(s, (p) => Math.max(0.5 - p[1], p[2] > 0.035 ? -open(p) * 0.08 : -1, p[2] > 0.04 && p[1] < 0.58 ? 1 : -1), {
+  shell(s, (p) => Math.max(0.5 - p[1], Math.min(-open(p) * 0.08, p[2] - 0.035), Math.min(p[2] - 0.04, 0.58 - p[1])), {
     color, mat: 'cloth', part: 'outer', thick: 0.009, lift: 0.006, over: ['head', 'hair', 'top'], bones: { head: (p) => 0.565 - p[1], chest: (p) => p[1] - 0.575 }, k: 0.006,
   });
   // The lining, round the inside of the opening.

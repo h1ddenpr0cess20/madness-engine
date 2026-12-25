@@ -1,5 +1,5 @@
 import { bands, grime } from '../models/skins.js';
-import { cuffBand, person, strap } from './person.js';
+import { cuffBand, person, strap, carry } from './person.js';
 
 /**
  * The Mummy: wrapped head to foot in linen gone the color of tea, the
@@ -26,9 +26,9 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // Stiff: arms out in front, straight, and a slow sway from the hips.
-      k.turn('armR', -1.5, 0, 0.05);
-      k.turn('armL', -1.5, 0, -0.05);
-      k.turn('foreR', 0, 0, 0); k.turn('foreL', 0, 0, 0);
+      carry(k, clip, 'armR', -1.5, 0, 0.05);
+      carry(k, clip, 'armL', -1.5, 0, -0.05);
+      carry(k, clip, 'foreR', 0, 0, 0); carry(k, clip, 'foreL', 0, 0, 0);
       k.turn('hips', 0, Math.sin(T * 0.8) * 0.06, 0);
       k.turn('head', 0, Math.sin(T * 0.5) * 0.15, 0.08);
     },

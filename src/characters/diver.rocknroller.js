@@ -1,4 +1,4 @@
-import { cloth, person } from './person.js';
+import { cloth, person, carry } from './person.js';
 
 /**
  * The Stage Diver: a red tank top and shorts, flat out on the air over the
@@ -28,10 +28,10 @@ export default person({
       k.turn('root', Math.PI * 0.5 + Math.sin(T * 1.6) * 0.04, 0, 0);
       k.move('root', 0, 0.0, -0.4);
       k.turn('head', -0.7, 0, 0);
-      k.turn('armL', -0.4, 0, 2.3);
-      k.turn('armR', -0.4, 0, -2.3);
-      k.turn('foreL', -0.1, 0, 0);
-      k.turn('foreR', -0.1, 0, 0);
+      carry(k, clip, 'armL', -0.4, 0, 2.3);
+      carry(k, clip, 'armR', -0.4, 0, -2.3);
+      carry(k, clip, 'foreL', -0.1, 0, 0);
+      carry(k, clip, 'foreR', -0.1, 0, 0);
       k.turn('thighL', -0.2 + Math.sin(T * 7) * 0.2, 0, 0.1);
       k.turn('thighR', -0.2 - Math.sin(T * 7) * 0.2, 0, -0.1);
     },

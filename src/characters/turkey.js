@@ -1,5 +1,6 @@
 import { fbm, noise, rgb } from '../models/sdf.js';
 import { mix, smooth } from '../models/skins.js';
+import { mag, pos, stepLeg } from '../motion.js';
 
 /**
  * The wild turkey tom, in display: a deep black-blue body of scalloped
@@ -407,9 +408,9 @@ export default {
     }
   },
 
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
-    const phase = T * 6 * Math.max(0.6, speed);
+    const phase = (T * Math.max(0.6, speed) + drift) * 6;
     const ease = (x) => {
       const q = clamp(x);
       return q * q * (3 - 2 * q);
@@ -419,7 +420,7 @@ export default {
 
     if (clip === 'scared') {
       const beat = T * 18;
-      k.move('root', 0, Math.abs(Math.sin(beat)) * 0.018, 0);
+      k.move('root', 0, mag(Math.sin(beat)) * 0.018, 0);
       k.turn('body', 0.18 + Math.sin(beat) * 0.045, 0, 0);
       k.turn('fan', 0.42, 0, 0);
       k.turn('neck', -0.2, 0, Math.sin(beat * 0.8) * 0.11);
@@ -433,14 +434,16 @@ export default {
     }
 
     if (clip === 'walk') {
-      k.move('root', 0, Math.abs(Math.cos(phase)) * 0.007, 0);
+      k.move('root', 0, mag(Math.cos(phase)) * 0.007, 0);
       k.turn('body', 0, Math.sin(phase) * 0.025, Math.sin(phase) * 0.016);
       k.turn('neck', -0.035 + Math.sin(phase * 0.5) * 0.025, 0, 0);
       k.turn('head', 0.025 * Math.sin(phase), Math.sin(phase * 0.45) * 0.1, 0);
       for (const m of [1, -1]) {
         const S = side(m), p = phase + (m > 0 ? 0 : Math.PI);
-        k.turn('leg' + S, Math.sin(p) * 0.38, 0, 0);
-        k.turn('foot' + S, Math.max(0, Math.sin(p)) * 0.18, 0, 0);
+        // The foot flat while he stands on it, its toes hanging as it is brought forward.
+        const step = stepLeg(p / (Math.PI * 2) + 0.25, 0.6);
+        k.turn('leg' + S, step.swing * 0.38, 0, 0);
+        k.turn('foot' + S, -step.swing * 0.3 + step.lift * 0.35, 0, 0);
         k.turn('wing' + S, 0, 0, m * 0.015);
       }
       return;
@@ -456,7 +459,7 @@ export default {
 
     const look = Math.sin(T * 0.72);
     k.turn('head', 0.025 * Math.sin(T * 1.3), look * 0.2, Math.sin(T * 0.54) * 0.018);
-    const peck = Math.max(0, Math.sin(T * 1.27) - 0.9) * 2.2;
+    const peck = pos(Math.sin(T * 1.27) - 0.9, 0.02) * 2.2;
     k.turn('neck', peck * 0.42, 0, 0);
     k.turn('body', peck * 0.07, 0, 0);
   },

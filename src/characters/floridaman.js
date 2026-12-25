@@ -33,7 +33,7 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The beer up in the air, a toast to nobody, a sway, the other arm waving: hold my beer.
-      hold(k, 'armR', -2.6 + Math.sin(T * 2.1) * 0.1, 0, -0.3); hold(k, 'foreR', -0.3, 0, 0);
+      hold(k, 'armR', -2.6 + Math.sin(T * 2.1) * 0.1, 0, 0.3); hold(k, 'foreR', -0.3, 0, 0);
       aim?.(k, 'R', 'chest', [-0.2, 3.0, 0.1]);
       hold(k, 'armL', -0.6, 0, 0.6 + Math.sin(T * 3) * 0.3); hold(k, 'foreL', -0.4, 0, 0);
       k.turn('hips', 0, 0, Math.sin(T * 1.3) * 0.05);

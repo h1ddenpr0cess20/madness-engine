@@ -1,4 +1,4 @@
-import { cloth, person } from './person.js';
+import { cloth, person, carry } from './person.js';
 import { battleVest, bulletBelt, longHair, spikedCuffs } from './metalwear.js';
 
 /**
@@ -27,8 +27,8 @@ export default person({
       // Headbanging: the whole upper body, the hair thrown with it; the right fist up in the air.
       k.turn('head', 0.15 + Math.sin(T) * 0.45, 0, 0);
       k.turn('chest', 0.05 + Math.sin(T) * 0.2, 0, 0);
-      k.turn('armR', -2.5, 0, -0.25);
-      k.turn('foreR', -0.35, 0, 0);
+      carry(k, clip, 'armR', -2.5, 0, 0.3);
+      carry(k, clip, 'foreR', -0.35, 0, 0);
     },
   },
   extras(s, J) {

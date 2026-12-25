@@ -11,13 +11,10 @@
  * radius about 0.95 (the first game's boulder, and Metroll's rock boss).
  */
 
+import { spring } from '../motion.js';
+
 /** The radius Rock's own scene rolls the boulder at (`RADIUS` in its boulder/index.js): what the stone is scaled from. */
 const SOURCE_RADIUS = 0.95;
-
-const spring = (s, k, c, dt, to = 0) => {
-  s.v += (to - s.p) * k * dt - s.v * c * dt;
-  s.p += s.v * dt;
-};
 
 export function createRock(GFX, { radius = 0.45, boulder = createBoulder } = {}) {
   const asset = boulder(GFX);

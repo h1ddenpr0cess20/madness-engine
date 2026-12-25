@@ -1,5 +1,6 @@
 import { cloth, hold, person, shell, strap } from './person.js';
 import { mustache, sunHat } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Yodeler: from the hut at the top of the lift, in leather lederhosen
@@ -29,7 +30,7 @@ export default person({
     attack: 'smite', twist: 0,
     after(k, { clip, time, seed, reach }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, call = Math.max(0, Math.sin(T * 0.9));
+      const T = time + seed, call = pos(Math.sin(T * 0.9));
       // Yodelling: the hand cupped beside the mouth, the head back, the other thumb in the braces.
       hold(k, 'armR', -0.9, 0.5, -0.5); hold(k, 'foreR', -1.9, 0, 0);
       reach?.(k, 'R', 'head', [-0.075, 0.61, 0.09]);

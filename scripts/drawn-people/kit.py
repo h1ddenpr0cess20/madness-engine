@@ -268,6 +268,17 @@ class Under:
             np.add.at(N, F[:, k], n)
         self.N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
 
+    def cast(self, at, middle):
+        """Points brought to the outside of it, straight out from `middle` (or in to it), and which of them there is any of it for."""
+        out, on = np.array(at, float), []
+        for i, p in enumerate(out):
+            way = (p - middle) / np.linalg.norm(p - middle)
+            hit = self.tree.ray_cast(Vector(middle + way * 4), Vector(-way))[0]
+            on.append(hit is not None)
+            if hit is not None:
+                out[i] = hit
+        return out, np.array(on)
+
     def lay(self, at, weigh=None):
         """Points brought onto it: where, the way out there, and their weights (as the triangle under each is, or by `weigh`)."""
         hits = [self.tree.find_nearest(Vector(p)) for p in at]
@@ -285,17 +296,26 @@ class Under:
 
 
 class Figure:
-    """Everything on him: `forms` [{ name, material, v, n, f, weights, uv }], `marks` [{ name, material, on, strokes, weigh, lift }] and `bones`."""
+    """Everything on him: `forms` [{ name, material, v, n, f, weights, uv }], `marks` [{ name, material, on, strokes, weigh, lift, view }], `bones` and `views`."""
 
     def __init__(self, bones_):
         # Square on, his neck in the middle (the ink man's drawing has it a little to one side).
         B.NECK, B.NECK_X = ((0, 0.14, -1.45), (0, 0.20, -0.1)), 0.0
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.plain = bpy.data.materials.new('plain')
-        self.bones, self.forms, self.marks, self.unders = bones_, [], [], {}
+        self.bones, self.forms, self.marks, self.unders, self.views = bones_, [], [], {}, {}
 
-    def add(self, name, material, v, n, f, weights, uv=None):
-        self.forms.append({'name': name, 'material': material, 'v': v, 'n': n, 'f': f, 'weights': weights, 'uv': uv})
+    def view(self, name, toward, none, full):
+        """
+        Something is only drawn as his head is seen from about one side: `toward` the eye (his own space), it is not there `none` degrees
+        away from that, and all there at `full` (more than `none` for what is drawn from everywhere else). A line traced where a round thing
+        turns out of sight is an edge from there alone.
+        """
+        toward = np.array(toward, float) / np.linalg.norm(toward)
+        self.views[name] = toward, float(np.cos(np.radians(none))), float(np.cos(np.radians(full)))
+
+    def add(self, name, material, v, n, f, weights, uv=None, view=None):
+        self.forms.append({'name': name, 'material': material, 'v': v, 'n': n, 'f': f, 'weights': weights, 'uv': uv, 'view': view})
 
     def form(self, name, material, sdf, lo, hi, size, share, weigh, shift=NONE, pen=None, wash=None, bend=None):
         """A distance field as a mesh `size` fine, thinned to `share` of its faces, its points moved by `bend(points, faces)`'s function; `pen` and `wash`, if given, are baked into its uv."""
@@ -308,19 +328,19 @@ class Figure:
         self.add(name, material, v, n, f, w, None if pen is None else np.clip(np.stack([pen(v), wash(v)], -1), 0, 1))
         self.unders[name] = Under(v, f, w)
 
-    def sheet(self, name, material, v, f, weigh, n=None):
+    def sheet(self, name, material, v, f, weigh, n=None, view=None):
         """A mesh of its own making."""
         v, f = np.array(v, float), np.array(f)
         u = Under(v, f, weigh(v))
-        self.add(name, material, v, u.N if n is None else n, f, u.W)
+        self.add(name, material, v, u.N if n is None else n, f, u.W, view=view)
         self.unders[name] = u
         return u
 
-    def draw(self, name, material, strokes, on, shift=NONE, weigh=None, lift=0.012):
+    def draw(self, name, material, strokes, on, shift=NONE, weigh=None, lift=0.012, view=None):
         """Strokes, [points × (x, y, z, radius)], laid on form `on` (or on several, taken as one), each point moving as the form under it does (or by `weigh`)."""
-        self.marks.append({'name': name, 'material': material, 'strokes': [s + (*shift, 0) for s in strokes], 'on': on, 'weigh': weigh, 'lift': lift})
+        self.marks.append({'name': name, 'material': material, 'strokes': [s + (*shift, 0) for s in strokes], 'on': on, 'weigh': weigh, 'lift': lift, 'view': view})
 
-    def wire(self, name, material, lines, weigh, pencil=False):
+    def wire(self, name, material, lines, weigh, pencil=False, view=None):
         """Lines, [points x (x, y, z, radius)], that lie on nothing, drawn where they are; with `pencil`, as Grease Pencil strokes in Blender (blend.py) and not as a mesh."""
         V, F, base = [], [], 0
         for q in lines:
@@ -331,7 +351,7 @@ class Figure:
             F += [t for i in range(base, base + 2 * len(q) - 2, 2) for t in ((i, i + 1, i + 3), (i, i + 3, i + 2))]
             base += 2 * len(q)
         V = np.concatenate(V)
-        self.add(name, material, V, np.tile((0.0, -1.0, 0.0), (len(V), 1)), np.array(F), weigh(V))
+        self.add(name, material, V, np.tile((0.0, -1.0, 0.0), (len(V), 1)), np.array(F), weigh(V), view=view)
         if pencil:
             self.forms[-1]['lines'] = lines, weigh
 

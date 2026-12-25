@@ -1,4 +1,5 @@
 import { grainy } from '../models/skins.js';
+import { mag, pos } from '../motion.js';
 
 /**
  * The Runaway Drum: a red-sparkle snare that nobody is playing and that is
@@ -12,7 +13,7 @@ export default {
   name: 'drum',
   scale: 1.5,
   cell: 0.0075,
-  cells: { fine: 0.0034 },
+  cells: { fine: 0.0034, sticks: 0.0034 },
   budget: 18000,
   bones: [
     ['root', null, [0, 0, 0]],
@@ -36,6 +37,9 @@ export default {
         const a = (i / 8) * Math.PI * 2;
         s.box([Math.cos(a) * 0.246, 0.15, Math.sin(a) * 0.246], [0.012, 0.09, 0.012], 0.004, { color: '#d6d9e0', mat: 'chrome', k: 0.002 });
       }
+    });
+    // A mesh of their own, so that they are stiff and lift clear of the head rather than drawing it up with them.
+    s.part('sticks', () => {
       // The sticks: from the butt, up over the back of the drum, down to a bead at the tip that rests on the head.
       for (const m of [1, -1]) {
         const bone = m > 0 ? 'stickL' : 'stickR';
@@ -46,12 +50,12 @@ export default {
   },
   animate(k, { clip = 'idle', time = 0, seed = 0 }) {
     const T = time + seed;
-    const hop = clip === 'walk' ? Math.abs(Math.sin(T * 8)) * 0.07 : Math.abs(Math.sin(T * 3)) * 0.015;
+    const hop = clip === 'walk' ? mag(Math.sin(T * 8)) * 0.07 : mag(Math.sin(T * 3)) * 0.015;
     k.move('root', 0, hop, 0);
     k.turn('root', Math.sin(T * 8) * 0.06, 0, Math.cos(T * 6) * 0.06);
     // The sticks lift and come down on the head in turn, the tips striking it and bouncing up again.
     const rate = clip === 'attack' ? 22 : 12;
-    const lift = (ph) => -Math.pow(Math.max(0, Math.sin(T * rate + ph)), 0.7) * 0.75;
+    const lift = (ph) => -pos(Math.sin(T * rate + ph), 0.08) * 0.75;
     k.turn('stickL', lift(0), 0, 0);
     k.turn('stickR', lift(Math.PI), 0, 0);
     if (clip === 'ko') k.turn('root', 0, 0, 1.3);

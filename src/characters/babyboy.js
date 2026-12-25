@@ -16,5 +16,5 @@ export default child('baby', {
   look: { torso: ROMPER, sleeve: ROMPER, cuff: SKIN, legs: ROMPER, shin: 'skin', shorts: 0.5, boot: SKIN },
   mats: { cuff: 'skin', boot: 'skin' },
   face: { eyeColor: '#5a7a9a', brow: '#d8b890', blush: 0.9 },
-  hair: { color: cloth('#d8b070', '#a88040'), at: [0, 0.76, 0.01], cap: [0.05, 0.026, 0.05], locks: [] },
+  hair: { color: cloth('#d8b070', '#a88040'), locks: [[[0, 0.785, 0.0], [0.014, 0.826, 0.022], 0.02, 0.6]], cap: [0.107, 0.098, 0.109], at: [0, 0.697, -0.008], front: 0.045 },
 });

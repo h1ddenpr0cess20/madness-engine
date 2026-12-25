@@ -299,7 +299,7 @@ export function beard(s, { color = '#2a1a10', long = 0, full = 1, thick = 0.008,
     // Below a line from the sideburns to under the cheekbones, round to the front.
     const side = Math.abs(p[0]);
     const line = high - Math.max(0, 0.09 - side) * 0.55 - (full ? 0 : 0.05);
-    const width = full ? 0.2 : 0.034 - Math.max(0, 0.6 - p[1]) * 0.1;
+    const width = full ? 0.2 : 0.034 - Math.max(0, 0.6 - p[1]) * 0.6;
     // In front of the ear and no further back: the sideburn's back edge slants from in front of the ear's lobe down to
     // the corner of the jaw, so it runs along the face and never over the ear or the neck.
     const back = ((p[1] - 0.58) * 0.45 - p[2]) * 0.9;
@@ -314,7 +314,7 @@ export function beard(s, { color = '#2a1a10', long = 0, full = 1, thick = 0.008,
   shell(s, region, { color: hair, mat: 'hair', part: 'hair', thick, lift: -0.001, over: ['head'], bone: 'head', k: 0.004, taper: Math.min(full ? 0.015 : 0.006, thick * 2.5) });
   // The cheeks' blush is painted on the face where the beard's top edge is: paint the beard's own color back over it, so
   // the top of the beard is hair, not skin. (A recolored person's hair color is applied to it as it is to the shell.)
-  s.paint((p) => region(p), s.tint ? s.tint(hair, 'hair', 'hair') : hair, 0.002);
+  s.paint((p) => region(p) + 0.003, s.tint ? s.tint(hair, 'hair', 'hair') : hair, 0.004);
   if (long) {
     // A beard that hangs: a lobe under the chin, joined to the beard on the face. It stands out from the chin only as far as it
     // hangs (a little beard is no bump), and keeps its own color rather than taking the skin's where it melts in.

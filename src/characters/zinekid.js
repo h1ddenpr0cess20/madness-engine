@@ -1,5 +1,6 @@
 import { axisRot, bag, cloth, hold, onBody, person, strap } from './person.js';
 import { glasses } from './wardrobe.js';
+import { mag } from '../motion.js';
 
 /**
  * The Zine Kid: a mop of hair, huge round glasses, a band shirt of a band
@@ -23,14 +24,16 @@ export default person({
   face: { eyeColor: '#4a3a2a', brow: '#3a2a1a', mood: 0, blush: 0.5 },
   hair: { color: cloth('#3a2a1a', '#22160c'), locks: [[[0, 0.78, 0.04], [0.04, 0.7, 0.1], 0.05, 0.5], [[0.07, 0.77, 0.0], [0.11, 0.66, -0.03], 0.04, 0.5], [[-0.07, 0.77, 0.0], [-0.11, 0.66, -0.03], 0.04, 0.5], [[0, 0.77, -0.06], [0, 0.66, -0.14], 0.04, 0.5]], cap: [0.114, 0.104, 0.114] },
   style: {
+    keeps: true,
     attack: 'shove',
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, bob = Math.abs(Math.sin(T * 3)) * 0.004;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
+      const T = time + seed, bob = mag(Math.sin(T * 3)) * 0.004;
       // The stack of copies held out in both hands, offered, and a little hopeful bob: take one.
       hold(k, 'armR', -0.15, 0, 0.25); hold(k, 'foreR', -1.1, 0, 0);
       hold(k, 'armL', -0.15, 0, -0.25); hold(k, 'foreL', -1.1, 0, 0);
       for (const m of [1, -1]) reach?.(k, m > 0 ? 'L' : 'R', 'chest', [m * (STACK[0] + 0.098), STACK[1] - 0.004 + bob, STACK[2]]);
+      if (down) return;
       k.turn('head', 0.1, Math.sin(T * 0.8) * 0.25, 0);
     },
   },

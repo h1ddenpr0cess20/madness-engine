@@ -4,6 +4,7 @@ import { anglesOf, pointerOffset } from './gaze.js';
 import { createBackdrop, createEye, RADIUS } from './model.js';
 import { ENERGY_GAIN, GLOW_MAX, MOODS } from './moods.js';
 import { approach, spring } from './motion.js';
+import { share } from '../../motion.js';
 
 /** How far in front of the eye the pointer's plane sits, in radii (see `pointerOffset`). */
 const REACH = 2.2;
@@ -166,7 +167,7 @@ export function createAlan({ stage, GFX, random = Math.random, events = globalTh
   function frame(dt) {
     t += dt;
 
-    impulse = Math.max(0, impulse - impulse * Math.min(1, dt * 3.4) - dt * 0.05);
+    impulse = Math.max(0, impulse - impulse * share(3.4, dt) - dt * 0.05);
     energy = approach(energy, Math.min(1, sustain + impulse), 6, dt);
     flare = approach(flare, 0, 4, dt);
     for (const k in m) m[k] = approach(m[k], mood[k], 3, dt);

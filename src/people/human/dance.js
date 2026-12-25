@@ -1,3 +1,4 @@
+import { ease, hump, mag, pos, stepLeg } from '../../motion.js';
 import { plant } from './martial.js';
 
 /**
@@ -11,7 +12,6 @@ import { plant } from './martial.js';
  */
 
 const TAU = Math.PI * 2;
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /** Both arms, from the rest A-pose: set to `L` and `R` ([arm, fore] each of [x, y, z]), the right the left's mirror unless given. */
 function arms(k, L, R = null) {
   const mirrored = (v) => [v[0], -v[1], -v[2]];
@@ -99,8 +99,6 @@ function routine(k, b, parts, fade = 0.05) {
   const A = pose(i, f), B = pose(j, g);
   restore(k, A.map((v, q) => v.map((x, r) => x + (B[q][r] - x) * m)));
 }
-/** 0 at u = 0 and 1, up to 1 at the middle, as a sine's hump: of a part of the loop, which is still 0 at its ends. */
-const hump = (u) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u));
 /** `b` as how far round the loop it is (0..1), shifted on by `off` of a loop. */
 const round = (b, off = 0) => (((b / TAU + off) % 1) + 1) % 1;
 
@@ -188,9 +186,9 @@ export const DANCE_DATA = {
           k.turn('armL', 0, 0, 0.2 * Math.cos(roll)); k.turn('armR', 0, 0, 0.2 * Math.cos(roll));
           k.move('hips', 0.1 * side, 0, 0);
           k.turn('hips', 0, 0.15 * side, -0.12 * side); k.turn('chest', 0, -0.12 * side, 0.08 * side);
-          leg(k, 'L', { c: 0.08, knee: 0.3 + 0.15 * Math.max(0, -side), out: 0.3 * Math.max(0, side) + 0.05 });
-          leg(k, 'R', { c: 0.08, knee: 0.3 + 0.15 * Math.max(0, side), out: 0.3 * Math.max(0, -side) + 0.05 });
-          k.turn('head', 0.08 * Math.abs(Math.sin(roll)), 0.25 * side, 0);
+          leg(k, 'L', { c: 0.08, knee: 0.3 + 0.15 * pos(-side), out: 0.3 * pos(side) + 0.05 });
+          leg(k, 'R', { c: 0.08, knee: 0.3 + 0.15 * pos(side), out: 0.3 * pos(-side) + 0.05 });
+          k.turn('head', 0.08 * mag(Math.sin(roll)), 0.25 * side, 0);
         }],
         [1.5, (k, f) => {
           // The fingers jabbed up to the ceiling, left, right, left, right, the knee on that side popping in.
@@ -263,12 +261,9 @@ export const DANCE_DATA = {
     period: 1.6, hands: 'relaxed',
     move(k, b) {
       for (const [S, off] of [['L', 0], ['R', Math.PI]]) {
-        const u = (((b + off) / TAU) % 1 + 1) % 1;
-        // 0..0.5 gliding back on the flat foot; 0.5..1 the heel up, the toes dragging forward.
-        const glide = u < 0.5, f = glide ? u / 0.5 : (u - 0.5) / 0.5;
-        const c = glide ? -0.25 + 0.5 * f * 1 - 0.5 * 0 : 0.25 - 0.5 * ease(f);
-        const lift = glide ? 0 : Math.sin(Math.PI * f);
-        leg(k, S, { c: -c, knee: 0.12 + 0.28 * lift, toe: 0.55 * lift });
+        // Half of it gliding back on the flat foot; half with the heel up, the toes dragging forward.
+        const { swing, lift } = stepLeg((b + off) / TAU, 0.5);
+        leg(k, S, { c: -0.25 * swing, knee: 0.12 + 0.28 * lift, toe: 0.55 * lift });
       }
       k.turn('spine', -0.06, 0, 0); k.turn('chest', -0.04, 0, 0);
       k.turn('hips', 0, 0.06 * Math.sin(b), 0);
@@ -280,7 +275,7 @@ export const DANCE_DATA = {
   sidestep: {
     period: 2, hands: 'relaxed',
     move(k, b) {
-      const s = Math.sin(b), out = Math.max(0, s), back = Math.max(0, -s);
+      const s = Math.sin(b), out = pos(s), back = pos(-s);
       // Stepping to his left on one half, to his right on the other: the leading foot out, the other brought up beside it.
       leg(k, 'L', { c: 0.05, knee: 0.3 + 0.12 * back, out: 0.28 * out });
       leg(k, 'R', { c: 0.05, knee: 0.3 + 0.12 * out, out: 0.28 * back });
@@ -300,7 +295,7 @@ export const DANCE_DATA = {
       k.turn('hips', 0, 0.1 * s, 0.05 * s);
       k.turn('spine', 0.08 + 0.06 * d, -0.06 * s, 0); k.turn('chest', 0.05, -0.12 * s, 0);
       k.turn('head', 0.1 * d - 0.05, 0.1 * s, 0);
-      arms(k, [[-0.5 - 0.35 * Math.max(0, s), 0, 0.3], [-1.4, -0.4, 0]], [[-0.5 - 0.35 * Math.max(0, -s), 0, -0.3], [-1.4, 0.4, 0]]);
+      arms(k, [[-0.5 - 0.35 * pos(s), 0, 0.3], [-1.4, -0.4, 0]], [[-0.5 - 0.35 * pos(-s), 0, -0.3], [-1.4, 0.4, 0]]);
     },
   },
   // The sprinkler: one hand behind the head, the other arm held straight out and ticked round from his side to the front in
@@ -311,9 +306,9 @@ export const DANCE_DATA = {
       const u = round(b), TICKS = 6, out = 0.75;
       // Ticking round (in steps, each snapped on) until `out` of the loop, then swept straight back.
       let sweep, tick = 0;
-      if (u < out) { const v = (u / out) * TICKS, i = Math.floor(v); sweep = (i + ease((v - i) / 0.25)) / TICKS; tick = 1 - ease((v - i) / 0.35); } else sweep = 1 - ease((u - out) / (1 - out));
+      if (u < out) { const v = (u / out) * TICKS, i = Math.floor(v); sweep = (i + ease((v - i) / 0.25)) / TICKS; tick = hump((v - i) / 0.7); } else sweep = 1 - ease((u - out) / (1 - out));
       arms(k, [[-0.4, -0.3, 2.1], [-2.3, 0.3, 0]], [[-0.15 - 1.35 * sweep, -0.2 * sweep, -1.45 + 1.2 * sweep], [-0.05, 0, 0]]);
-      const bob = 0.12 * tick * (u < out ? 1 : 0);
+      const bob = 0.12 * tick;
       leg(k, 'L', { c: 0.12, knee: 0.3 + bob, out: 0.08 }); leg(k, 'R', { c: 0.12, knee: 0.3 + bob, out: 0.08 });
       k.turn('hips', 0.05, -0.25 * sweep, 0);
       k.turn('chest', 0, -0.25 * sweep, 0);
@@ -325,7 +320,7 @@ export const DANCE_DATA = {
   charleston: {
     period: 1, hands: 'open',
     move(k, b) {
-      const s = Math.sin(b), c2 = Math.cos(b * 2), fwd = Math.max(0, s), back = Math.max(0, -s);
+      const s = Math.sin(b), c2 = Math.cos(b * 2), fwd = pos(s), back = pos(-s);
       // His left foot goes forward on one half and behind on the other; his right bends and swivels under him.
       leg(k, 'L', { c: 0.85 * fwd - 0.35 * back, knee: 0.1 + 0.9 * back + 0.05 * fwd, toe: 0.35 * back + 0.2 * fwd, yaw: -0.3 * c2 });
       leg(k, 'R', { c: 0.08, knee: 0.3 + 0.12 * (1 - c2) / 2, yaw: 0.3 * c2, out: 0.04 });
@@ -341,15 +336,9 @@ export const DANCE_DATA = {
     period: 1, hands: 'fist',
     move(k, b) {
       for (const [S, off] of [['L', 0], ['R', 0.5]]) {
-        const u = round(b, off);
-        if (u < 0.5) {
-          // Up: from behind, the knee brought high, then the foot set down in front.
-          const f = u / 0.5, up = hump(f);
-          leg(k, S, { c: -0.3 + 0.6 * f + 0.85 * up, knee: 0.2 + 1.3 * up, toe: 0.15 * up });
-        } else {
-          // Down: the foot slid back under him from in front to behind.
-          leg(k, S, { c: 0.3 - 0.6 * (u - 0.5) / 0.5, knee: 0.25 });
-        }
+        // Up: from behind, the knee brought high, then the foot set down in front; and slid back under him to behind.
+        const { swing, lift } = stepLeg(round(b, off) + 0.5, 0.5);
+        leg(k, S, { c: -0.3 * swing + 0.85 * lift, knee: 0.25 + 1.25 * lift, toe: 0.15 * lift });
       }
       const s = Math.sin(b * 2);
       k.turn('spine', 0.08, 0, 0); k.turn('chest', 0.04, 0.06 * Math.sin(b), 0);
@@ -380,8 +369,8 @@ export const DANCE_DATA = {
       k.turn('hips', 0, 0, -0.14 * hip);
       k.turn('spine', 0, 0, 0.1 * hip); k.turn('chest', -0.04, 0, 0.06 * hip);
       k.turn('head', -0.08, head, 0);
-      leg(k, 'L', { c: 0.05, knee: 0.12 + 0.25 * Math.max(0, -hip), out: 0.06, yaw: 0.15 });
-      leg(k, 'R', { c: 0.05, knee: 0.12 + 0.25 * Math.max(0, hip), out: 0.06, yaw: 0.15 });
+      leg(k, 'L', { c: 0.05, knee: 0.12 + 0.25 * pos(-hip), out: 0.06, yaw: 0.15 });
+      leg(k, 'R', { c: 0.05, knee: 0.12 + 0.25 * pos(hip), out: 0.06, yaw: 0.15 });
     },
   },
   // The swim: the arms reaching over in turn in a crawl stroke, the body rolling with each, sinking down and up on the knees.
@@ -392,7 +381,7 @@ export const DANCE_DATA = {
         const a = b + off, reach = 0.5 - 0.5 * Math.cos(a);
         // Forward and up over the head, then pulled down and back through to the hip.
         k.bone(`arm${S}`).rot.splice(0, 3, -0.2 - 2.3 * reach + 0.3 * Math.sin(a), 0, m * (0.35 + 0.2 * reach));
-        k.bone(`fore${S}`).rot.splice(0, 3, -0.3 - 0.6 * Math.max(0, Math.sin(a)), m * -0.3, 0);
+        k.bone(`fore${S}`).rot.splice(0, 3, -0.3 - 0.6 * pos(Math.sin(a)), m * -0.3, 0);
       }
       const s = Math.sin(b), sink = 0.5 - 0.5 * Math.cos(b * 2);
       leg(k, 'L', { c: 0.2, knee: 0.3 + 0.35 * sink, out: 0.1 }); leg(k, 'R', { c: 0.2, knee: 0.3 + 0.35 * sink, out: 0.1 });
@@ -423,8 +412,8 @@ export const DANCE_DATA = {
       // Eight counts; each step in two of them (step and rock) and the feet together for the next two.
       const n = round(b) * 8, fwd = hump(Math.min(1, n / 3)), back = hump(Math.max(0, Math.min(1, (n - 4) / 3)));
       const weight = Math.sin(b * 2 - 0.4);
-      leg(k, 'L', { c: 0.05 + 0.35 * fwd + 0.08 * back, knee: 0.22 + 0.15 * Math.max(0, -weight), out: 0.04 });
-      leg(k, 'R', { c: 0.05 - 0.08 * fwd - 0.35 * back, knee: 0.22 + 0.15 * Math.max(0, weight), out: 0.04 });
+      leg(k, 'L', { c: 0.05 + 0.35 * fwd + 0.08 * back, knee: 0.22 + 0.15 * pos(-weight), out: 0.04 });
+      leg(k, 'R', { c: 0.05 - 0.08 * fwd - 0.35 * back, knee: 0.22 + 0.15 * pos(weight), out: 0.04 });
       k.move('hips', 0.05 * weight, 0, 0.04 * (fwd - back));
       k.turn('hips', 0, 0.12 * weight, -0.14 * weight);
       k.turn('spine', 0, -0.06 * weight, 0.1 * weight); k.turn('chest', -0.03, -0.06 * weight, 0.06 * weight);
@@ -535,7 +524,7 @@ export const DANCE_DATA = {
       k.turn('root', Math.PI / 2, 0, 0);
       // The ripple, coming up him: the feet flicked up, then the hips jacked up off the floor, then the chest thrown up
       // and back on the arms as the hips come down.
-      const wave = (lag) => Math.max(0, Math.sin(b - lag));
+      const wave = (lag) => pos(Math.sin(b - lag));
       const feet = wave(0), hips = wave(0.9), chest = wave(1.9);
       leg(k, 'L', { c: 0.55 * hips - 0.15 * feet, knee: 0.9 * feet + 0.1, out: 0.05, toe: 0.6 });
       leg(k, 'R', { c: 0.55 * hips - 0.15 * feet, knee: 0.9 * feet + 0.1, out: 0.05, toe: 0.6 });
@@ -582,11 +571,11 @@ export const DANCE_DATA = {
     move(k, b) {
       const u = round(b), flapping = u < 0.5, flap = flapping ? hump((u * 8) % 1) : 0, wiggle = flapping ? 0 : hump((u - 0.5) / 0.5);
       arms(k, [[0.2, 0.3, 0.25 + 0.9 * flap], [-2.5, -0.4, 0]]);
-      const w = Math.sin(b * 12) * (flapping ? 0 : 1);
+      const w = Math.sin(b * 12) * ease(wiggle * 2);
       leg(k, 'L', { c: 0.35, knee: 0.3 + 1.2 * wiggle, out: 0.2, yaw: 0.25 }); leg(k, 'R', { c: 0.35, knee: 0.3 + 1.2 * wiggle, out: 0.2, yaw: 0.25 });
       k.turn('hips', 0.1 + 0.3 * wiggle, 0.25 * w, 0);
       k.turn('spine', 0.15 + 0.1 * wiggle, -0.1 * w, 0);
-      const peck = Math.max(0, Math.sin(b * 8));
+      const peck = pos(Math.sin(b * 8));
       k.turn('neck', 0.35 * peck, 0, 0); k.turn('head', -0.2 * peck, 0, 0);
     },
   },
@@ -610,9 +599,9 @@ export const DANCE_DATA = {
 export const DANCES = Object.freeze(Object.keys(DANCE_DATA));
 
 /** Poses `name` at clip time `T` (seconds). */
-export function dance(k, name, T, speed = 1) {
+export function dance(k, name, T, speed = 1, drift = 0) {
   const data = DANCE_DATA[name] ?? DANCE_DATA.bounce;
-  const b = (T * Math.max(0, speed) * TAU) / data.period % TAU + (T < 0 ? TAU : 0);
+  const b = ((T * Math.max(0, speed) + drift) * TAU) / data.period % TAU + (T * Math.max(0, speed) + drift < 0 ? TAU : 0);
   data.move(k, b);
   if (data.ground === 'body') groundBody(k, data.center);
   else plant(k);

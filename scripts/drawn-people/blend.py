@@ -8,6 +8,7 @@ the engine's own skeleton, with an action for every move the engine has.
 In the file: "rig" (pick its action in the Action Editor), "forms", the Grease Pencil object "strokes" (a layer for each set of
 them, on the rig by vertex weights) and "outline" (Line Art, drawn again from wherever the camera is). "grip L" and "grip R"
 are where a handle lies in each closed fist, up it along their z. The cameras "whole" and "head" hang from "orbit".
+So does "eye", by which the strokes that are only drawn from one side of him come and go: to see him with another camera, parent it to that.
 """
 import importlib
 import json
@@ -34,7 +35,7 @@ OWN = {'head': 'round', 'lining': 'round', 'skin': 'patch'}
 # What is drawn already, or has no line round it: it only hides the lines behind it.
 BARE = {*OWN, 'ink', 'bill', 'lens', 'scalp', 'mouth', 'card', 'scarf'}
 PEN = {'paper': '#ffffff', 'cap': '#ffffff', 'bill': '#ffffff', 'lens': '#ffffff', 'shirt': '#ffffff', 'jacket': '#ffffff', 'coat': '#ffffff', 'scarf': '#ffffff', 'locks': '#ffffff', 'card': '#ffffff', 'scalp': '#ffffff', 'trousers': '#ffffff', 'shoe': '#000000',
-       'mouth': '#000000', 'teeth': '#ffffff', 'ink': '#000000', 'hair': '#000000', 'lace': '#ffffff'}
+       'mouth': '#000000', 'tuft': '#000000', 'teeth': '#ffffff', 'ink': '#000000', 'hair': '#000000', 'lace': '#ffffff'}
 
 
 def linear(code):
@@ -271,14 +272,49 @@ def pencil(name, arm):
     return ob
 
 
-def strokes(fig, arm, colors, shaken):
+def sight(arm, fig):
+    """What is drawn from some way round him only (kit.Figure.view): a function that has a layer (or a form) come and go with where he is seen from: the empty "eye"."""
+    if not fig.views:
+        return None
+
+    def empty(name, at):
+        ob = bpy.data.objects.new(name, None)
+        ob.empty_display_size, ob.hide_render = .02, True
+        bpy.context.scene.collection.objects.link(ob)
+        ob.parent, ob.parent_type, ob.parent_bone = arm, 'BONE', 'head'
+        bpy.context.view_layer.update()
+        ob.matrix_world = Matrix.Translation(at)
+        ob.hide_set(True)
+        return ob
+    eye = bpy.data.objects.new('eye', None)      # (A driver does not hear of it when the scene's own camera moves.)
+    eye.empty_display_size, eye.location = .1, (0, -5, 1.5)
+    bpy.context.scene.collection.objects.link(eye)
+    middle = placed(next(p for name, _, p in fig.bones if name == 'head'))
+    head, eyes = empty('head at', middle), {name: empty(f'seen {name}', middle + toward) for name, (toward, _, _) in fig.views.items()}
+
+    def come_and_go(what, path, name, how='{}'):
+        _, none, full = fig.views[name]
+        driver = what.driver_add(path).driver
+        for i in range(3):
+            for var, ob in (('abc'[i], head), ('uvw'[i], eyes[name]), ('xyz'[i], eye)):
+                v = driver.variables.new()
+                v.name, v.type = var, 'TRANSFORMS'
+                v.targets[0].id, v.targets[0].transform_type, v.targets[0].transform_space = ob, 'LOC_' + 'XYZ'[i], 'WORLD_SPACE'
+        # (Nothing but sums, which Blender works out without leave to run scripts.)
+        driver.expression = how.format(f'clamp((((x-a)*(u-a)+(y-b)*(v-b)+(z-c)*(w-c))/sqrt((x-a)*(x-a)+(y-b)*(y-b)+(z-c)*(z-c))-{none:.4f})/{full - none:.4f},0,1)')
+    return come_and_go
+
+
+def strokes(fig, arm, colors, shaken, seen):
     """All his strokes in one Grease Pencil object: a layer for each set, its points riding the rig as the form under them does."""
     ob = pencil('strokes', arm)
     gp, slots = ob.data, {}
-    loose = [{'name': q['name'], 'material': q['material'], 'strokes': q['lines'][0], 'weigh': q['lines'][1]} for q in fig.forms if 'lines' in q]
+    loose = [{'name': q['name'], 'material': q['material'], 'view': q['view'], 'strokes': q['lines'][0], 'weigh': q['lines'][1]} for q in fig.forms if 'lines' in q]
     for q in loose + fig.marks:
         layer = gp.layers.new(q['name'])
         layer.use_lights = False
+        if q['view']:
+            seen(layer, 'opacity', q['view'])
         drawing = layer.frames.new(1).drawing
         slot = slots.get(q['material'])
         if slot is None:
@@ -316,6 +352,22 @@ def boil(ob, much):
     m.factor, m.factor_strength, m.factor_thickness, m.use_random, m.step, m.noise_scale = much, 0, much, True, 4, .1
 
 
+def without_specks(ob, least):
+    """Leaves out what Line Art finds that is shorter than `least` (meters): specks where a form is all but flat to the eye, and no edge of him."""
+    group = bpy.data.node_groups.new('without specks', 'GeometryNodeTree')
+    for way in ('INPUT', 'OUTPUT'):
+        group.interface.new_socket('Geometry', in_out=way, socket_type='NodeSocketGeometry')
+    make, link = group.nodes.new, group.links.new
+    given, long, short, leave, out = (make(k) for k in ('NodeGroupInput', 'GeometryNodeSplineLength', 'FunctionNodeCompare', 'GeometryNodeDeleteGeometry', 'NodeGroupOutput'))
+    short.operation, leave.domain = 'LESS_THAN', 'CURVE'
+    short.inputs[1].default_value = least
+    link(long.outputs['Length'], short.inputs[0])
+    link(short.outputs[0], leave.inputs['Selection'])
+    link(given.outputs[0], leave.inputs['Geometry'])
+    link(leave.outputs[0], out.inputs[0])
+    ob.modifiers.new('without specks', 'NODES').node_group = group
+
+
 def outline(forms, color, radius, broken):
     """The line round him, found live by Line Art; `broken`, only as much of it as the pen drew (each form's "pen" weights)."""
     ob = pencil('outline', None)
@@ -335,6 +387,8 @@ def outline(forms, color, radius, broken):
         m.source_vertex_group, m.use_output_vertex_group_match_by_name = 'pen', True
         t = ob.modifiers.new('pen', 'GREASE_PENCIL_THICKNESS')
         t.use_uniform_thickness, t.use_weight_factor, t.vertex_group_name, t.thickness_factor = False, True, 'pen', 1.0
+    else:
+        without_specks(ob, .022)
     return ob
 
 
@@ -350,17 +404,20 @@ def main(who, moves, path):
     forms = bpy.data.collections.new('forms')
     scene.collection.children.link(forms)
     arm = rig(scene, fig.bones)
-    made = {}
+    made, seen = {}, sight(arm, fig)
     for q in fig.forms:
         if 'lines' in q:
             continue
         key = q['material']
         if key not in made:
             made[key] = own_paint(key, OWN[key], fig, him.MIDDLE) if painted and key in OWN else wash(key, linear(colors[key]), *WASHES[key]) if painted and key in WASHES else flat(key, linear(colors[key]))
-        solid(q, made[key], arm, forms)
+        ob = solid(q, made[key], arm, forms)
+        if q['view']:
+            for hide in ('hide_render', 'hide_viewport'):
+                seen(ob, hide, q['view'], '{}<.4')
     # (One whose strokes are all another drawing's, line for line, is left as that drew them.)
     shaken = getattr(him, 'BOIL', True)
-    strokes(fig, arm, colors, shaken)
+    strokes(fig, arm, colors, shaken, seen)
     line = outline(forms, linear(colors['ink']), .0045 if painted else .0036, painted)
     if shaken:
         boil(line, .05)
@@ -382,6 +439,8 @@ def main(who, moves, path):
 
     orbit = bpy.data.objects.new('orbit', None)
     scene.collection.objects.link(orbit)
+    if seen:
+        bpy.data.objects['eye'].parent = orbit
     for name, z, away, lens in (('whole', .92, 8.2, 85), ('head', 1.52, 2.6, 85)):
         cam = bpy.data.objects.new(name, bpy.data.cameras.new(name))
         cam.data.lens, cam.data.sensor_fit = lens, 'VERTICAL'

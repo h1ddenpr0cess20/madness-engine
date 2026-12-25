@@ -1,6 +1,7 @@
 import { mix, smooth } from '../models/skins.js';
 import { rgb } from '../models/sdf.js';
 import { bird, plumed } from './bird.js';
+import { pos } from '../motion.js';
 
 /**
  * The Macaw: a scarlet macaw off the beach at Copacabana. Red all over, a
@@ -62,7 +63,7 @@ export default bird({
   plumage: COAT,
   style: { rate: 8, amp: 0.85, after(k, { clip }, T) {
     // The beak going: squawk. Not wide enough to drop the chip.
-    if (clip === 'idle' || clip === 'walk') k.turn('jaw', Math.max(0, Math.sin(T * 3)) * 0.12, 0, 0);
+    if (clip === 'idle' || clip === 'walk') k.turn('jaw', pos(Math.sin(T * 3)) * 0.12, 0, 0);
   } },
   extras(s, F, { down }) {
     // The chip: a ridged crisp, crosswise in the beak, held by the bottom half.

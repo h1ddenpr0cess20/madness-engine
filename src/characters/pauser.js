@@ -1,5 +1,6 @@
 import { cloth, hold, person, plate } from './person.js';
 import { battleVest, beanie, hoodDown } from './metalwear.js';
+import { pos } from '../motion.js';
 
 /**
  * The Pause Protester: a woolly hat, a hi-vis vest over a hoodie, a
@@ -19,13 +20,13 @@ export default person({
   mats: { torso: 'cloth', sleeve: 'cloth', cuff: 'cloth', legs: 'denim', boot: 'leather' },
   face: { eyeColor: '#3a5a8a', brow: '#4a3220', mood: 1, blush: 0.3 },
   style: {
-    attack: 'flail',
+    attack: 'smite',
     after(k, { clip, time, seed, aim }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The sign up on its stick, bobbing to the chant; the other fist punching the air on the beat.
-      const beat = Math.max(0, Math.sin(T * 5));
-      hold(k, 'armR', -2.1 + Math.sin(T * 5) * 0.1, 0, -0.35); hold(k, 'foreR', -0.35, 0, 0);
+      const beat = pos(Math.sin(T * 5));
+      hold(k, 'armR', -2.1 + Math.sin(T * 5) * 0.1, 0, 0.25); hold(k, 'foreR', -0.35, 0, 0);
       aim?.(k, 'R', 'chest', [-0.25, 2.0, 0.2]);
       hold(k, 'armL', -0.6 - beat * 0.9, 0, 0.3); hold(k, 'foreL', -1.4 + beat * 0.8, 0, 0);
       k.turn('head', -0.08, Math.sin(T * 1.1) * 0.15, 0);

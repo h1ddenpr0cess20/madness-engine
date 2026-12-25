@@ -3,6 +3,7 @@ import { bow, holdStance, MOVE_DATA, performMove } from './martial.js';
 import { dance } from './dance.js';
 import { fly, hangLegs } from './flight.js';
 import { smoothKeys } from './curve.js';
+import { ease, pos, RUN_PITCH, walkLegs, WALK_PITCH } from '../../motion.js';
 
 /**
  * How the human moves: the engine's movement clips (idle, walk, run, jump,
@@ -26,15 +27,7 @@ const LEGGED = /kick|knee|teep|meia-lua|shiko|sprawl|shoot|esquiva/;
 /** Beats a second of the music `play` moves to. */
 export const TEMPO = 2;
 
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const win = (t, a, b) => ease((t - a) / (b - a));
-/** `Math.max(0, x)` with its corner rounded off over about `e` (so a joint driven by it does not jolt there). */
-// (Each scaled to be the same at 1 as what it rounds off: the movement's reach is kept.)
-const pos = (x, e = 0.12) => (x + Math.sqrt(x * x + e * e) - e) / (1 + Math.sqrt(1 + e * e) - e);
-/** `Math.abs(x)`, rounded off the same way. */
-const mag = (x, e = 0.12) => (Math.sqrt(x * x + e * e) - e) / (Math.sqrt(1 + e * e) - e);
-/** The larger of `a` and `b`, the hand-over from one to the other rounded off over about `e`. */
-const smax = (a, b, e) => 0.5 * (a + b + Math.sqrt((a - b) * (a - b) + e * e));
 /** The legs' length: what every rise and fall is measured against. */
 // The legs' lengths, and how high the hips stand: the man's, until a skeleton of another figure is posed.
 let THIGH = JOINTS.hip[1] - JOINTS.knee[1], SHIN = JOINTS.knee[1] - JOINTS.ankle[1];
@@ -145,23 +138,24 @@ function sing(k, T) {
   k.turn('armR', -0.75, 0, -0.12); k.turn('foreR', -2.0, 0.55, 0);
 }
 
-function walk(k, T, speed, heavy, armed) {
-  const ph = T * (9 - heavy * 2) * Math.max(0.5, speed), g = Math.sin(ph), c = Math.cos(ph);
-  // The hips: lowest as the feet pass, highest over the planted leg; swaying over it, turning with the stride.
-  k.move('hips', 0, mag(c, 0.3) * 0.02 - 0.014, 0);
-  k.turn('hips', 0, g * 0.11, Math.sin(ph * 2) * 0.02);
+/** His feet: how far behind and ahead of the ankle they roll on, in meters. */
+const FOOT = { heel: 0.05, ball: 0.115 };
+const WALK = { ahead: 0.4, behind: 0.48, duty: 0.61, lift: 0.12, early: 0.3, pitch: WALK_PITCH, ride: 0.996, bob: 0.018, ...FOOT };
+const RUN = { ahead: 0.235, behind: 0.48, duty: 0.37, lift: 0.2, early: 0.49, pitch: RUN_PITCH, ride: 0.95, bob: 0.02, ...FOOT };
+/** The toes flat on the ground as the heel comes up off it, straightening again as the foot swings through. */
+const bentToes = ({ tip, down, swing }) => pos(tip, 0.06) * (down ? 1 : 1 - ease(swing / 0.35));
+
+function walk(k, T, speed, drift, heavy, armed) {
+  const ph = (T * Math.max(0.5, speed) + drift) * (9 - heavy * 2), g = Math.sin(ph);
+  // The hips swaying over the planted leg, turning with the stride; the feet staying where they are put (see walkLegs).
+  const yaw = g * 0.11;
+  k.turn('hips', 0, yaw, Math.sin(ph * 2) * 0.02);
   k.turn('spine', 0.03, -g * 0.05, 0);
   k.turn('chest', 0.03, -g * 0.1, 0);
   k.turn('neck', 0, g * 0.06, 0);
   k.turn('head', 0, g * 0.04, 0);
-  for (const [S, m] of [['L', 1], ['R', -1]]) {
-    const a = m * g, swing = pos(m * c);
-    k.turn(`thigh${S}`, -a * 0.5 - swing * 0.12, 0, 0);
-    k.turn(`shin${S}`, 0.08 + swing * 0.75 + pos(-a) * 0.15, 0, 0);
-    // Heel down in front, rolling up onto the toes behind.
-    k.turn(`foot${S}`, -a * 0.22 + swing * 0.15, 0, 0);
-    k.turn(`toes${S}`, pos(-a) * pos(-m * c) * -0.5, 0, 0);
-  }
+  const feet = walkLegs(k, ph, { ...WALK, yaw });
+  for (const S of ['L', 'R']) k.turn(`toes${S}`, -bentToes(feet[S]), 0, 0);
   // The arms against the legs (an armed one held ready, swinging a little).
   if (isArmed(armed, 'L')) { ready(k, 'L', 0.8); k.turn('armL', g * 0.08, 0, 0); } else {
     k.turn('armL', g * 0.38, 0, 0);
@@ -175,79 +169,23 @@ function walk(k, T, speed, heavy, armed) {
   k.turn('clavicleR', 0, -g * 0.05, 0);
 }
 
-/**
- * One leg's running stride, from touching down (0) round to touching down
- * again (1): [thigh (− forward), knee bend, foot (+ toes down), toes]. It
- * lands a little ahead of the hips, the knee giving under the weight,
- * pushes off behind, kicks the heel up high and drives the knee through.
- */
-const STRIDE = [
-  [0, -0.42, 0.22, -0.12, 0],
-  [0.13, -0.08, 0.62, 0.02, 0],
-  [0.3, 0.38, 0.32, 0.5, -0.35],
-  [0.42, 0.42, 0.95, 0.6, -0.1],
-  [0.55, 0.12, 1.95, 0.45, 0],
-  [0.72, -0.62, 1.55, 0.15, 0],
-  [0.88, -0.7, 0.6, -0.05, 0],
-  [1, -0.42, 0.22, -0.12, 0],
-];
-
-/** The stride at `u` (0..1, wrapping), eased through its keys (Catmull–Rom, around the loop). */
-function strideAt(u) {
-  u = ((u % 1) + 1) % 1;
-  let i = 0;
-  while (i < STRIDE.length - 2 && u > STRIDE[i + 1][0]) i++;
-  const n = STRIDE.length - 1;
-  const at = (j) => STRIDE[((j % n) + n) % n];
-  // The keys are not evenly spaced in time: each key's tangent is taken over the time either side of it, so the
-  // stride's speed carries on through a key instead of changing at it.
-  const tOf = (j) => Math.floor(j / n) + at(j)[0];
-  const p0 = at(i - 1), p1 = STRIDE[i], p2 = STRIDE[i + 1], p3 = at(i + 2);
-  const t0 = tOf(i - 1), t1 = p1[0], t2 = p2[0], t3 = i + 2 >= n ? 1 + at(i + 2)[0] : p3[0];
-  const h = t2 - t1, f = (u - t1) / h, f2 = f * f, f3 = f2 * f;
-  const h00 = 2 * f3 - 3 * f2 + 1, h10 = f3 - 2 * f2 + f, h01 = -2 * f3 + 3 * f2, h11 = f3 - f2;
-  return [1, 2, 3, 4].map((c) => {
-    const m1 = (p2[c] - p0[c]) / (t2 - t0), m2 = (p3[c] - p1[c]) / (t3 - t1);
-    return h00 * p1[c] + h10 * h * m1 + h01 * p2[c] + h11 * h * m2;
-  });
-}
-
-/** How far below the hip the ankle hangs, for a leg at `thigh` (− forward) with its knee bent by `knee`. */
-const legHeight = (thigh, knee) => THIGH * Math.cos(thigh) + SHIN * Math.cos(thigh + knee);
-
-function run(k, T, speed, heavy, armed) {
-  // A stride of each leg a cycle, the right half a cycle behind the left.
-  const ph = T * (15 - heavy * 3) * Math.max(0.5, speed);
-  const u = ph / (Math.PI * 2);
-  const L = strideAt(u), R = strideAt(u + 0.5);
-  // The hips ride on whichever leg is down (so its foot stays on the ground), and rise off both between.
-  // (Each rise eased in and out, and the hand-over from one leg to the other rounded off: the hips do not jolt at either.)
-  const flight = (x) => { x = ((x % 0.5) + 0.5) % 0.5; return Math.sin(Math.PI * Math.max(0, Math.min(1, (x - 0.3) / 0.2))) ** 2; };
-  // The thigh already counters the pelvis lean below. Use its world
-  // angle here, and roll onto the ball of the foot as the heel lifts.
-  const reach = ([thigh, knee, foot]) => legHeight(thigh, knee)
-    + 0.09 * pos(Math.sin(thigh + knee + foot));
-  const down = smax(reach(L), reach(R), 0.055);
-  k.move('hips', 0, down - LEG + 0.035 * flight(u), 0.02);
+function run(k, T, speed, drift, heavy, armed) {
+  const ph = (T * Math.max(0.5, speed) + drift) * (15 - heavy * 3);
   // Leaning into it from the hips, the pelvis and shoulders turning against each other.
   const twist = Math.sin(ph);
+  k.move('hips', 0, 0, 0.02);
   k.turn('hips', 0.12, 0.12 * twist, 0);
   k.turn('spine', 0.06, -0.05 * twist, 0);
   k.turn('chest', 0.04, -0.16 * twist, 0);
   k.turn('neck', -0.08, 0.06 * twist, 0);
   k.turn('head', -0.1, 0.05 * twist, 0);
-  for (const [S, leg] of [['L', L], ['R', R]]) {
-    // The hips lean forward; the thighs are set against it so the stride is about straight down.
-    k.turn(`thigh${S}`, leg[0] - 0.12, 0, 0);
-    k.turn(`shin${S}`, leg[1], 0, 0);
-    k.turn(`foot${S}`, leg[2], 0, 0);
-    k.turn(`toes${S}`, leg[3], 0, 0);
-  }
+  const { L, R } = walkLegs(k, ph, { ...RUN, yaw: 0.12 * twist, lean: 0.12 });
+  for (const S of ['L', 'R']) k.turn(`toes${S}`, -bentToes(S === 'L' ? L : R), 0, 0);
   // The arms against the legs: elbows bent near square, the hands swinging from the hip up to the chest,
   // a little in across the body going forward. Each follows the other side's thigh.
   for (const [S, m, other] of [['L', 1, R], ['R', -1, L]]) {
-    if (isArmed(armed, S)) { ready(k, S, 0.9); k.turn(`arm${S}`, 0.15 * other[0], 0, 0); continue; }
-    const swing = other[0]; // − when that leg is forward: then this arm is forward too
+    if (isArmed(armed, S)) { ready(k, S, 0.9); k.turn(`arm${S}`, 0.15 * other.thigh, 0, 0); continue; }
+    const swing = other.thigh; // − when that leg is forward: then this arm is forward too
     // Elbows kept in by the sides; the forearms pointing ahead and a little in, not out.
     k.turn(`arm${S}`, 0.15 + swing * 1.1, 0, -m * (0.07 + 0.04 * pos(-swing)));
     k.turn(`fore${S}`, -1.45 + 0.35 * pos(swing) - 0.15 * pos(-swing), -m * (0.55 + 0.15 * pos(-swing)), 0);
@@ -461,7 +399,7 @@ function talking(k, T, { talk = 1, think = 0, listen = 0, beat = 0 } = {}, armed
 }
 
 export function moveHuman(k, state = {}, style = {}) {
-  const { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 } = state;
+  const { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 } = state;
   const T = time + seed;
   if (typeof k === 'object' && k) measure(k);
   const heavy = style.heavy ?? 0;
@@ -497,15 +435,15 @@ export function moveHuman(k, state = {}, style = {}) {
     }
     case 'play': play(k, T); break;
     case 'sing': sing(k, T); break;
-    case 'walk': walk(k, T, speed, heavy, armed); break;
-    case 'run': run(k, T, speed, heavy, armed); break;
+    case 'walk': walk(k, T, speed, drift, heavy, armed); break;
+    case 'run': run(k, T, speed, drift, heavy, armed); break;
     case 'jump': case 'leap': jump(k, t, clip === 'leap', armed); break;
     case 'attack':
       attack(k, t, style, T);
       if (state.aloft && !LEGGED.test(style.attack)) hangLegs(k);
       break;
     case 'fly': fly(k, t, T, state, style); break;
-    case 'dance': dance(k, state.dance ?? style.dance ?? 'bounce', T, speed); break;
+    case 'dance': dance(k, state.dance ?? style.dance ?? 'bounce', T, speed, drift); break;
     case 'bow': bow(k, t, { ...style, bow: state.bow ?? style.bow }); break;
     case 'stance': holdStance(k, state.stance ?? style.stance ?? 'boxing', T, style); break;
     case 'wave': {

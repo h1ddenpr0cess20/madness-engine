@@ -27,7 +27,7 @@ export default person({
       k.turn('chest', 0.25 + bang * 0.3, 0, 0);
       k.turn('head', 0.2 + bang * 0.45, 0, 0);
       const a = (T * 7) % (Math.PI * 2);
-      hold(k, 'armR', -a, 0, -0.6); hold(k, 'armL', a, 0, 0.6);
+      hold(k, 'armR', -a, 0, -0.6 * Math.cos(a)); hold(k, 'armL', a, 0, 0.6 * Math.cos(a));
       hold(k, 'foreR', -0.4, 0, 0); hold(k, 'foreL', -0.4, 0, 0);
       k.move('root', 0, Math.abs(bang) * 0.012, 0);
     },

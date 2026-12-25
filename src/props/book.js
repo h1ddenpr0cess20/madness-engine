@@ -39,6 +39,7 @@ import {
   CLOTHS, DEFAULT_SUBTITLE, DEFAULT_TITLE, EMBLEMS, FOILS, PAPERS, TRIMS,
   flowPages, madnessPage, openingPages, paintCover, paintLeaf,
 } from './book-art.js';
+import { share } from '../motion.js';
 
 export { CLOTHS, DEFAULT_SUBTITLE, DEFAULT_TITLE, EMBLEMS, FOILS, PAPERS, TRIMS, flowPages, madnessPage };
 
@@ -703,7 +704,7 @@ export function createBook(GFX, options = {}) {
         const theta = leafAngle(p);
         const omega = dt > 0 ? (theta - L.theta) / dt : 0;
         const lagGoal = clamp(-omega * 0.22, -1.5, 1.5);
-        const lag = L.lag + (lagGoal - L.lag) * Math.min(1, dt * 12);
+        const lag = L.lag + (lagGoal - L.lag) * share(12, dt);
         if (p !== L.p || Math.abs(lag - L.lag) > 1e-5) L.dirty = true;
         L.p = p; L.theta = theta; L.omega = omega; L.lag = lag;
       }

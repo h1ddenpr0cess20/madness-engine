@@ -16,10 +16,10 @@
  * never hovers or sinks, whatever the legs' angles are.
  */
 
+import { ease, pos } from '../../motion.js';
 import { smoothKeys } from './curve.js';
 import { flightHands } from './flight.js';
 
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 // ———————————————————————————————————————————————— mirroring
 
@@ -352,10 +352,13 @@ export function keyedPose(t, keys, base) {
   return { ...base, ...smoothKeys(resolved, t) };
 }
 
+/** The lower of two heights, going over from one to the other within a few millimeters of their being level and not at once. */
+const lower = (a, b, e = 0.006) => { const d = Math.max(0, e - Math.abs(a - b)); return Math.min(a, b) - (d * d) / (4 * e); };
+
 /** The height of the lowest point of side `S`'s sole (heel or toe), as he is posed (after `compute`). */
 function sole(k, S) {
   const foot = k.pivots[k.index.get(`foot${S}`)], toes = k.pivots[k.index.get(`toes${S}`)];
-  return Math.min(k.point(`foot${S}`, [foot[0], 0, foot[2] - 0.05])[1], k.point(`toes${S}`, [toes[0], 0, toes[2] + 0.045])[1]);
+  return lower(k.point(`foot${S}`, [foot[0], 0, foot[2] - 0.05])[1], k.point(`toes${S}`, [toes[0], 0, toes[2] + 0.045])[1]);
 }
 
 /**
@@ -369,10 +372,10 @@ export function plant(k, kneeling = false) {
   // Kneeling, it is the knees that are on the floor (half their thickness above it), and the feet are laid flat behind.
   if (kneeling) {
     const knee = (S) => k.point(`shin${S}`, k.pivots[k.index.get(`shin${S}`)])[1] - 0.05;
-    k.move('hips', 0, -Math.min(knee('L'), knee('R')), 0);
+    k.move('hips', 0, -lower(knee('L'), knee('R')), 0);
     return;
   }
-  const low = Math.min(sole(k, 'L'), sole(k, 'R'));
+  const low = lower(sole(k, 'L'), sole(k, 'R'));
   if (!Number.isFinite(low)) return;
   k.move('hips', 0, -low, 0);
   for (const S of ['L', 'R']) {
@@ -384,20 +387,25 @@ export function plant(k, kneeling = false) {
     // lifting foot to the floor straightens it just before it folds back.
     const lift = ease((-k.bone(`thigh${S}`).rot[0] - 0.35) / 0.65);
     const want = h * ease((h - 0.1 + 0.09 * lift) / (0.12 - 0.03 * lift));
+    let trust = 1;
     for (let i = 0; i < 5; i++) {
       k.compute();
       const here = sole(k, S), err = here - want;
       if (err <= 0.00001) break;
       // How the sole's height changes with the knee (the foot kept flat as it bends), by trying a little more bend.
-      const x0 = shin[0], f0 = foot[0];
+      const x0 = shin[0], f0 = foot[0], room = x0 - 0.03;
+      if (room <= 1e-6) break;
       shin[0] = x0 + 0.04; foot[0] = f0 - 0.04; k.compute();
       const slope = (sole(k, S) - here) / 0.04;
       // A near-vertical shin has almost no leverage. Dividing by that
       // slope used to snap a chambered knee straight in a single frame.
       // Damped least squares fades the correction as leverage disappears.
       const leverage = Math.max(0, slope);
-      const step = err * leverage / (leverage * leverage + 0.105 ** 2);
-      const x1 = Math.max(Math.min(x0, 0.03), x0 - 0.16 * Math.tanh(step / 0.16));
+      // (And a leg that starts with next to none is let be: it gains some as it straightens, and would run away with it.)
+      if (i === 0) trust = ease(leverage / 0.08);
+      const step = trust * err * leverage / (leverage * leverage + 0.105 ** 2);
+      // Never past straight, and closing on it rather than stopping dead there.
+      const x1 = x0 - room * (1 - Math.exp((-0.16 * Math.tanh(step / 0.16)) / room));
       shin[0] = x1; foot[0] = f0 + x0 - x1;
       if (x1 === x0) break;
     }
@@ -937,14 +945,15 @@ function spinOn(k, side, angle) {
 /**
  * A knee does not bend backward. A move's kick straightens the leg by a turn added to the stance's knee, but
  * the stance's knees are settled on the floor first (straighter than written, in a shallow stance), so the
- * kick can carry the knee past straight. It is held at straight instead, the foot keeping the angle it had.
+ * kick can carry the knee past straight. It is held at straight (or all but) instead, the foot keeping the angle it had.
  */
 function straightKnees(k) {
   for (const S of ['L', 'R']) {
     const shin = k.bone(`shin${S}`).rot, foot = k.bone(`foot${S}`).rot;
-    if (shin[0] >= 0.02) continue;
-    foot[0] += shin[0] - 0.02;
-    shin[0] = 0.02;
+    // (Rounded off, so the knee eases into its stop.)
+    const held = 0.02 + pos(shin[0] - 0.02);
+    foot[0] += shin[0] - held;
+    shin[0] = held;
   }
 }
 

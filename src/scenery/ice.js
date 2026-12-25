@@ -17,6 +17,8 @@
  * ground, so that's only as much as it takes to cast its shadow.
  */
 
+import { share } from '../motion.js';
+
 const R = 0.5;
 const ICE_COLORS = ['#f8fcff', '#f1f8ff', '#f4f6ff', '#f3fbff'];
 
@@ -218,7 +220,7 @@ export function createIceCube(GFX, { mats = materials(GFX) } = {}) {
     update(dtIn) {
       const dt = Math.min(dtIn, 0.05);
       t += dt;
-      for (const k in m) m[k] += (mode[k] - m[k]) * Math.min(1, dt * (k === 'melt' ? 0.9 : 3));
+      for (const k in m) m[k] += (mode[k] - m[k]) * share(k === 'melt' ? 0.9 : 3, dt);
       phase += dt * m.speed;
       drift += dt * m.tint;
       const melt = m.melt, e = smooth(melt);

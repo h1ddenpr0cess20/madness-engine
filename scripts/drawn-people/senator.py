@@ -28,6 +28,7 @@ SUIT = kit.Viewpoint(0, 0, 0, 500 * HALF, (575 * HALF, 620 * HALF), (0, 0, FACE[
 LINE = 6.3 * HALF / SEEN.scale                  # Half the pen's width.
 INSET = 2.6                                     # How far inside a drawn edge his own edge is: the line round him is outside it.
 MADE = {'ink': (1, .014, True), 'hair': (1, .019, True), 'lace': (1, .026, True)}      # (Fine enough to keep the wobble: export.py.)
+BACK_WAY = (0, 1, 0)                            # The way his back is.
 BOIL = False                                    # In Blender his lines keep still, as they were traced: blend.py.
 
 with open(os.path.join(kit.HERE, 'senator_trace.json')) as file:
@@ -187,19 +188,47 @@ def scribble(scalp):
     return out
 
 
-def ear_strokes(face, ears=ears, view=SEEN, middle=FACE):
-    """An ear from the side, where the drawing does not see it: its rim, and the hollow of it."""
-    out = []
-    for s in (-1, 1):
-        rim = [(0, .24 + .125 * math.cos(a), .015 + .205 * math.sin(a), LINE * .9) for a in np.linspace(-1.9, 2.5, 26)]
-        hollow = [(0, .20, .10, LINE * .7), (0, .29, .06, LINE * .9), (0, .28, -.05, LINE * .9), (0, .20, -.09, LINE * .7)]
-        for q in (rim, hollow):
-            for q in swept(ears, q, (-s, 0, 0), 30):
-                q = q + (*middle, 0)
-                p, n = face.lay(q[:, :3])[:2]
-                ok = np.nonzero((n @ view.into > .12) & (n[:, 0] * s > .25))[0]
-                out += [q[k] for k in np.split(ok, np.nonzero(np.diff(ok) > 1)[0] + 1) if len(k) > 4]
+def ear_strokes(face, ears=ears, view=SEEN, middle=FACE, at=(.24, .0), size=(.17, .265), near=3):
+    """
+    An ear square on, where the drawing does not see it: its rim, the fold inside that, and the hollow, `at` how far back and how high
+    it is and `size` across, with the first `near` of those on his near one: { which side it shows from: strokes }.
+    """
+    def round_(big, turns, back=0.0, wide=1.0, thin=.45):
+        t = np.linspace(0, 1, len(turns))
+        return [(0, at[0] + back - size[0] * big * math.cos(a) * (.92 if math.sin(a) > 0 else .70), at[1] + size[1] * big * math.sin(a), LINE * wide * (thin + (1 - thin) * math.sin(math.pi * k) ** .5)) for a, k in zip(turns, t)]
+    # (Turned from straight ahead of it, 0, up over the top and down behind.)
+    lines = [round_(.90, np.linspace(.35, 5.1, 30)), round_(.58, np.linspace(1.0, 4.5, 20), .02, .8),
+             [(0, at[0] - size[0] * y, at[1] + size[1] * z, LINE * r) for y, z, r in ((.60, .22, .45), (.36, .06, .85), (.42, -.12, .9), (.20, -.30, .8), (-.10, -.26, .45))]]
+    out = {}
+    for s, name in ((-1, 'his right'), (1, 'his left')):
+        out[name] = [q + (*middle, 0) for line in lines[:near if s < 0 else 3] for q in swept(ears, line, (-s, 0, 0), 30)]
     return out
+
+
+def from_the_sides(fig, near=46, far=60):
+    """What each side of his head shows once he is seen from well round to it, and what his back does."""
+    for name, turned in (('his right', -100), ('his left', 100)):
+        a = math.radians(turned)
+        fig.view(name, (math.sin(a), -math.cos(a), 0), far, near)
+    fig.view('his back', BACK_WAY, 80, 62)
+
+
+def jaw_strokes(fig, view, edge, rows, inside=(4, -3)):
+    """
+    His jaw from under each ear, where from the side he has no edge: as it was drawn on his near side, `edge` between `rows` (pixels), and
+    the same on his other.
+    """
+    face, middle = fig.unders['face'], view.middle
+    q = kit.resample(np.pad(edge[:, :2], ((0, 0), (0, 1))), 60)[:, :2]
+    q = gaussian_filter1d(q[(q[:, 1] > rows[0]) & (q[:, 1] < rows[1])], 2.5, axis=0, mode='nearest')
+    p = view.on(face, q + inside)
+    p = p[np.isfinite(p[:, 0])]
+    p = gaussian_filter1d(p, 3, axis=0, mode='nearest')
+    wide = LINE * (.35 + .65 * np.sin(np.pi * np.linspace(.05, .95, len(p))) ** .5)
+    for s, name in ((1, 'his right'), (-1, 'his left')):
+        there, on = face.cast(p * (s, 1, 1), middle + (0, .1, -.2))
+        there = gaussian_filter1d(there[on], 2, axis=0, mode='nearest')
+        fig.draw(f'jaw {name}', 'ink', [np.concatenate([there, wide[on][:, None]], 1)], 'face', lift=.016, view=name)
 
 
 def neck_form(p):
@@ -219,7 +248,7 @@ def collar(y):
 def trunk(p):
     """A jacket's: padded at the shoulder, straight to the hip."""
     d = ellipsoid(p, (0, .10, -2.35), (1.32, .74, 1.50))
-    d = join(d, np.maximum(B.column(p, 1.15, .76), p[..., 2] + 2.3), .35)
+    d = join(d, cut(B.column(p, 1.15, .76), p[..., 2] + 1.75, .7), .30)
     for s in (-1, 1):
         d = join(d, capsule(p, (s * .40, .12, -.97), (s * 1.14, .12, -1.27), .36, .35), .22)
     d = cut(join(d, capsule(p, (0, .16, -1.6), (0, .13, 0), .54, .53), .07), p[..., 2] - collar(p[..., 1]) + .09 * step(p[..., 0], .20, .45), .012)
@@ -233,7 +262,7 @@ def sleeve(p, s):
     return cut(d, CUFF - p[..., 2], .02)
 
 
-suit_form, suit_weights = body.one_piece(trunk, sleeve)
+suit_form, suit_weights = body.one_piece(trunk, sleeve, lambda z: np.interp(-z, (2.5, 3.0, 3.5, 5.0), (1.20, 1.245, 1.27, 1.34)))
 
 
 def ring(form, c, r, axis=(0, 1, 0)):
@@ -286,15 +315,20 @@ def suit_strokes():
         add([(s * .92, -2.75, .006), (s * .74, -2.98), (s * .52, -3.08, .006)])
         add([(s * .78, -2.62, .006), (s * .62, -2.88), (s * .36, -3.00, .006)], BACK)
     add([(.86, -2.02), (.72, -2.06), (.56, -2.08)])                                              # A breast pocket.
-    add([(0, -.60), (0, -2.4), (0, -4.1), (0, HEM + .04)], BACK)                                 # Its back seam and vent.
+    seam = len(out)
+    add([(0, -.90, .010), (0, -2.4, .010), (0, -4.1, .010), (0, -4.32)], BACK)                    # Its back seam and vent.
+    seam = [out.pop() for _ in range(len(out) - seam)]
     add([(.0, -4.30), (.05, -4.75), (.06, HEM + .05)], BACK)
+    top = len(out)
+    add([(x, collar(.62) - .035 - .10 * abs(x / .5) ** 3) for x in np.linspace(-.46, .46, 9)], BACK)   # The edge of his collar on his neck.
+    seam += [out.pop() for _ in range(len(out) - top)]
     add([(-.52, -.66), (-.40, -.80), (0, -.88), (.40, -.80), (.52, -.66)], BACK)                 # The collar behind.
     for s in (-1, 1):
         for z, x, long in ((-3.32, 1.45, .22), (-3.53, 1.43, .30)):                              # The crook of each elbow.
             add([(s * x, z, .006), (s * (x + long * .5), z - .055, w), (s * (x + long), z - .01, .006)])
         for k in range(3):
             out.extend(ring(suit_form, (0, .02, CUFF + .13 + k * .12), .026, (-s, 0, 0)))
-    return [q for q in out if len(q) > 2]
+    return [q for q in out if len(q) > 2], seam
 
 
 def cuff_form(p):
@@ -336,6 +370,7 @@ def figure():
     fig = kit.Figure(kit.bones(eyes, FACE + (0, 0.05, -0.25), FACE + (0, -0.66, -.56), 0.27))
     form, draw, head = fig.form, fig.draw, whole('head')
     SEEN.middle = FACE
+    from_the_sides(fig)
 
     crown, c = over_hair()
     inner = crown + (c - crown) / np.linalg.norm(c - crown, axis=1, keepdims=True) * (HAIR_DEEP * SEEN.scale + UNDER)
@@ -350,7 +385,10 @@ def figure():
     draw('hair behind', 'hair', scribble(scalp), 'scalp')
     draw('ear', 'ink', SEEN.lay(fig.under(both), [INK[i] for i in EAR_TOP], .016), both, lift=.016)
     of_ear = SEEN.lay(face, [INK[i] for i in EAR_LINES], .012)
-    draw('face marks', 'ink', SEEN.lay(face, [INK[i] for i in MARKS], .016) + of_ear + ear_strokes(face), 'face', lift=.016)
+    draw('face marks', 'ink', SEEN.lay(face, [INK[i] for i in MARKS], .016) + of_ear, 'face', lift=.016)
+    for name, lines in ear_strokes(face).items():
+        draw(f'ear {name}', 'ink', lines, 'face', lift=.016, view=name)
+    jaw_strokes(fig, SEEN, np.concatenate([INK[i][:, :2] if INK[i][0, 1] < INK[i][-1, 1] else INK[i][::-1, :2] for i in JAW[:4]]), (338, 556))
     fig.sheet('mouth', 'mouth', *filled(face, BLACK['mouth'], .010), head_weights)
     for S in 'LR':
         draw(f'eye {S}', 'ink', SEEN.lay(face, [INK[i] for i in EYES[S]], .014), 'face', weigh=whole(f'eye{S}'), lift=.014)
@@ -362,7 +400,9 @@ def figure():
     form('jacket', 'jacket', suit_form, (-2.4, -1.0, -5.7), (2.4, 1.1, -.2), .045, .95, suit_weights,
          bend=lambda v, f: SUIT.bend(v, f, [q[q[:, 0] < 1080 * HALF] for q in (INK[i] for i in SHOULDERS)], INSET, 40, rest=[tuple(np.array(p) * HALF) for p in ((560, 1100), (340, 1300), (560, 1400), (780, 1300), (-140, 1700), (1260, 1700), (560, 2200))]))
     draw('jacket lines', 'ink', SUIT.lay(fig.unders['jacket'], [INK[i] for i in OF_SUIT], .020), 'jacket', lift=.020)
-    draw('jacket marks', 'ink', suit_strokes(), 'jacket', lift=.030)
+    marks, seam = suit_strokes()
+    draw('jacket marks', 'ink', marks, 'jacket', lift=.030)
+    draw('jacket seam', 'ink', seam, 'jacket', lift=.030, view='his back')
     form('trousers', 'trousers', body.trouser_form, (-1.4, -.8, -11.1), (1.4, .95, -4.2), .040, .50, E.leg_weights)
     draw('trouser marks', 'ink', trouser_strokes(), 'trousers')
     for s, side in ((1, 'left'), (-1, 'right')):

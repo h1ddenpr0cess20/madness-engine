@@ -1,4 +1,4 @@
-import { axisRot, bag, cloth, hold, person, plate, tube } from './person.js';
+import { axisRot, bag, cloth, hold, person, plate, tube, carry } from './person.js';
 import { baseballCap, hoodDown } from './metalwear.js';
 
 /**
@@ -28,12 +28,12 @@ export default person({
       if (clip === 'ko' || clip === 'hit') return;
       // The right arm up and out, the phone held up and steady over the crowd filming the stage; the head tilted
       // back to see the show; the drink upright in the other hand at the chest.
-      hold(k, 'armR', -2.45, 0, -0.3);
+      hold(k, 'armR', -2.45, 0, 0.3);
       hold(k, 'foreR', -0.3, 0, 0);
       aim?.(k, 'R', 'chest', [-0.35, 1.8, 0.4]);
       k.turn('head', -0.18, Math.sin(T * 0.6) * 0.14, 0);
-      k.turn('armL', -0.65, 0, 0.1);
-      k.turn('foreL', -1.25, 0, 0);
+      carry(k, clip === 'attack' ? 'cast' : clip, 'armL', -0.65, 0, 0.1);
+      carry(k, clip === 'attack' ? 'cast' : clip, 'foreL', -1.25, 0, 0);
       aim?.(k, 'L', 'chest', [0.2, 1.5, 0.3]);
     },
   },

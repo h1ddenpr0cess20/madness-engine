@@ -25,9 +25,9 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The flag held up in one fist; the other arm swept across the face behind the cape's edge: I vant to...
-      hold(k, 'armR', -2.5, 0, -0.3); hold(k, 'foreR', -0.3, 0, 0);
+      hold(k, 'armR', -2.5, 0, 0.25); hold(k, 'foreR', -0.3, 0, 0);
       aim?.(k, 'R', 'chest', [-0.25, 3.0, 0.1]);
-      hold(k, 'armL', -2.25, -0.4, 0.25); hold(k, 'foreL', -0.55, 0, 0);
+      hold(k, 'armL', -1.25, 0, 0.35); hold(k, 'foreL', -0.35, -1.5, 0);
       k.turn('head', -0.1, Math.sin(T * 0.8) * 0.3, 0);
     },
   },

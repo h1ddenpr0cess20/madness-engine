@@ -1,5 +1,5 @@
 import { bands } from '../models/skins.js';
-import { cloth, cord, cuffBand, person, strap } from './person.js';
+import { cloth, cord, cuffBand, person, strap, carry } from './person.js';
 import { bandana, beard, eyepatch } from './wardrobe.js';
 
 /**
@@ -28,11 +28,11 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // A swagger, the cutlass up and waving out to the side, the other fist on the hip.
-      k.turn('armR', -1.1 + Math.sin(T * 2.2) * 0.25, 0, -0.55);
-      k.turn('foreR', -0.5, 0, 0);
+      carry(k, clip, 'armR', -1.1 + Math.sin(T * 2.2) * 0.25, 0, -0.55);
+      carry(k, clip, 'foreR', -0.5, 0, 0);
       aim?.(k, 'R', 'chest', [-0.7, 0.9, 0.35]);
-      k.turn('armL', 0.15, 0, 0.6);
-      k.turn('foreL', -1.5, 0, 0);
+      carry(k, clip, 'armL', 0.15, 0, 0.6);
+      carry(k, clip, 'foreL', -1.5, 0, 0);
       k.turn('chest', 0, Math.sin(T * 1.1) * 0.12, 0);
       k.turn('head', -0.05, Math.sin(T * 0.7) * 0.25, 0.05);
     },

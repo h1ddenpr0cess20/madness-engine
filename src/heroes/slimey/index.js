@@ -7,6 +7,7 @@ import { createBubbles, createCore, createGlow, createShell } from './parts.js';
 import { applyMolten, moltenColor } from './molten.js';
 import { METALS } from '../../props/metalglobe.js';
 import { createLavaMaterial } from '../../textures/lava.js';
+import { share } from '../../motion.js';
 
 export { METALS };
 
@@ -88,10 +89,10 @@ export function createSlimeOrb({ stage, GFX, metal = null, molten = false, lava 
     if (still && posed) return;
     posed = true;
 
-    impulse = Math.max(0, impulse - impulse * Math.min(1, dt * 3.4) - dt * 0.05);
-    energy += (Math.min(1, sustain + impulse) - energy) * Math.min(1, dt * 6);
+    impulse = Math.max(0, impulse - impulse * share(3.4, dt) - dt * 0.05);
+    energy += (Math.min(1, sustain + impulse) - energy) * share(6, dt);
 
-    for (const k in m) m[k] += (mode[k] - m[k]) * Math.min(1, dt * 3.2);
+    for (const k in m) m[k] += (mode[k] - m[k]) * share(3.2, dt);
 
     const wobble = m.wobble * (1 + energy * ENERGY_GAIN.wobble);
     const speed = m.speed + energy * ENERGY_GAIN.speed;

@@ -1,4 +1,4 @@
-import { cloth, person, plate } from './person.js';
+import { cloth, person, plate, carry } from './person.js';
 import { glasses } from './wardrobe.js';
 
 /**
@@ -24,8 +24,8 @@ export default person({
       if (clip === 'ko' || clip === 'hit') return;
       const T = time + seed;
       // The stick held up and out in front, the phone turned back on her, posing for it.
-      k.turn('armR', -1.75 + Math.sin(T * 1.2) * 0.05, 0, -0.35);
-      k.turn('foreR', -0.25, 0, 0);
+      carry(k, clip, 'armR', -1.75 + Math.sin(T * 1.2) * 0.05, -0.35, 0);
+      carry(k, clip, 'foreR', -0.25, 0, 0);
       aim?.(k, 'R', 'chest', [-0.2, 1.2, 0.55]);
       k.turn('head', 0.0, Math.sin(T * 0.9) * 0.1, 0.18);
       k.turn('chest', 0, 0, -0.05);
@@ -52,6 +52,8 @@ export default person({
         plate(s, top, across, up, [0.026, 0.048, 0.0045], 0.004, { color: '#101014', mat: 'plastic', k: 0.002 });
       });
       s.part('fine', () => s.limb(G.at(0.04), G.at(0.29), 0.0055, 0.0045, { color: '#1a1a1e', mat: 'metal', k: 0.002 }));
+      // The bracket that holds the ring to the phone, either side of it.
+      s.part('fine', () => s.limb(top.map((v, i) => v - n[i] * 0.005 - across[i] * 0.072), top.map((v, i) => v - n[i] * 0.005 + across[i] * 0.072), 0.0042, 0.0042, { color: '#1a1a1e', mat: 'metal', k: 0.002 }));
       s.part('fine', () => s.torus(top.map((v, i) => v - n[i] * 0.004), 0.072, 0.0095, { color: '#ffffff', mat: 'screen', k: 0.002, rot }));
     });
   },

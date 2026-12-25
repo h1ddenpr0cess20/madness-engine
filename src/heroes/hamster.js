@@ -1,6 +1,7 @@
 import { createKit } from '../kit.js';
 import { bake } from '../models/legacy-bake.js';
 import { pelt } from '../models/skins.js';
+import { share } from '../motion.js';
 
 /**
  * The player, made the way the marble in Madness is: two parts. Outside, a
@@ -225,7 +226,7 @@ export function createHamster(GFX, { radius = RADIUS } = {}) {
       if (heading != null) {
         let d = heading - hamster.rotation.y;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        hamster.rotation.y += d * Math.min(1, dt * 10);
+        hamster.rotation.y += d * share(10, dt);
       }
       const going = Math.min(1, speed / 1.2);
       // Steps as quick as the ball rolls under it, up to a scurry the eye can still follow.

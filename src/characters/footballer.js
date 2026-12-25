@@ -1,4 +1,5 @@
 import { cloth, hold, person, strap } from './person.js';
+import { hump } from '../motion.js';
 
 /**
  * The Beach Footballer: barefoot on the sand at Copacabana since dawn, in
@@ -36,17 +37,21 @@ const base = person({
     attack: 'thrust', twist: 0,
     after(k, { clip, time, seed }) {
       if (clip === 'ko' || clip === 'hit') return;
-      const T = time + seed, ph = (T * 2.4) % 2, kick = Math.sin((ph % 1) * Math.PI);
+      const T = time + seed, ph = (T * 2.4) % 2;
       // Keepy-uppy: off one knee then the other, the ball going up and coming down.
-      const S = ph < 1 ? 'L' : 'R';
       if (clip === 'idle') {
-        hold(k, `thigh${S}`, -0.9 * kick, 0, 0);
-        hold(k, `shin${S}`, 0.8 * kick, 0, 0);
+        // Each knee up to meet the ball as it comes down on it: the left's at 0, the right's at 1.
+        for (const [S, at] of [['L', 0.5], ['R', 1.5]]) {
+          const kick = hump((ph + at) % 2);
+          hold(k, `thigh${S}`, -0.9 * kick, 0, 0);
+          hold(k, `shin${S}`, 0.8 * kick, 0, 0);
+        }
         hold(k, 'armL', 0, 0, 0.4); hold(k, 'armR', 0, 0, -0.4);
         k.turn('head', 0.35, 0, 0);
       }
-      const up = clip === 'idle' ? Math.abs(Math.sin(T * 2.4 * Math.PI)) * 0.2 : 0;
-      k.move('ball', (ph < 1 ? 0.05 : -0.05) * (clip === 'idle' ? 1 : 0), clip === 'idle' ? 0.18 + up : 0, 0);
+      // Thrown up and falling back between them, and across from one to the other.
+      const f = ph % 1, over = 0.05 - 0.1 * f;
+      if (clip === 'idle') k.move('ball', ph < 1 ? over : -over, 0.18 + 0.8 * f * (1 - f), 0);
       k.turn('ball', T * 6, T * 2, 0);
     },
   },

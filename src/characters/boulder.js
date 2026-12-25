@@ -14,6 +14,8 @@
  * `createBoulder` gives { group, pose(state) } like the other creatures.
  */
 
+import { ease, jolt, spring, hump } from '../motion.js';
+
 // Rock's noise (geometry.js), as it is.
 const hash = (x, y, z) => {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
@@ -156,12 +158,6 @@ function socketDepth(geometry, d) {
   return depth;
 }
 
-/** A spring, as Rock moves on: pulled to `to`, damped. */
-function spring(s, k, c, dt, to = 0) {
-  s.v += (to - s.p) * k * dt - s.v * c * dt;
-  s.p += s.v * dt;
-}
-
 /** A rock monster `size` tiles across. */
 export function createBoulder(GFX, { size = 0.8, detail = 1, seed = 0 } = {}) {
   const R = size / 2;
@@ -235,19 +231,19 @@ export function createBoulder(GFX, { size = 0.8, detail = 1, seed = 0 } = {}) {
       wasRolling = rolling;
       if (clip === 'attack') {
         // Back a little, rocking on its heel; then it rolls in at you and slams.
-        const back = Math.min(1, t / 0.3), go = Math.max(0, Math.min(1, (t - 0.3) / 0.14)), home = Math.max(0, Math.min(1, (t - 0.6) / 0.4));
-        forward = (-0.12 * Math.sin(back * Math.PI * 0.5) * (1 - go) + 0.32 * go) * (1 - home * home * (3 - 2 * home));
-        lift = Math.sin(go * Math.PI) * 0.12;
+        const back = ease(t / 0.3), go = ease((t - 0.3) / 0.14), home = ease((t - 0.6) / 0.4);
+        forward = (-0.12 * back * (1 - go) + 0.32 * go) * (1 - home);
+        lift = hump(go) * 0.12;
         if (go >= 1 && thumped !== -1) { thumped = -1; sq.v += 7; }
         if (t < 0.05) thumped = 0;
       } else if (clip === 'hit') {
         // Knocked back a little way, rolling with it.
-        const h = Math.sin(Math.min(1, t / 0.45) * Math.PI);
+        const h = jolt(t / 0.45);
         forward = -0.14 * h;
         roll = Math.sin(t * 50) * 0.04 * h;
       } else if (clip === 'ko') {
         // Over onto its side, and the light goes out of its eyes.
-        const f = Math.min(1, t / 0.5);
+        const f = ease(t / 0.5);
         roll = f * f * 1.35;
       } else if (clip === 'idle' && !rolling) {
         fidget -= dt;

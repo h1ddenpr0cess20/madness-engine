@@ -1,6 +1,7 @@
 import { coat, mix, smooth } from '../models/skins.js';
 import { rgb, shingles } from '../models/sdf.js';
 import { quadruped } from './quadruped.js';
+import { hump } from '../motion.js';
 
 /**
  * The Saltwater Croc: up out of the harbor and onto the rocks, long and
@@ -117,7 +118,7 @@ export default quadruped({
   mats: { body: 'scale', legs: 'scale', tail: 'scale', feet: 'scale' },
   style: { gait: 'sprawl', rate: 7, wag: 0.5, after(k, { clip, t }) {
     // The jaws: open wide and slammed shut.
-    if (clip === 'attack') k.turn('jaw', 0.5 * Math.max(0, Math.sin(Math.min(1, t / 0.7) * Math.PI * 2)), 0, 0);
+    if (clip === 'attack') k.turn('jaw', 0.5 * hump(t / 0.35), 0, 0);
     else if (clip === 'idle') k.turn('jaw', 0.04, 0, 0);
   } },
   extras(s, P) {
