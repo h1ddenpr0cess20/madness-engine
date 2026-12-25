@@ -9,7 +9,7 @@ import { createClaudecaster, createClaudegear, createDrumKit, createMicrophone }
 import { atHelm, createAngling } from '../src/people/angling.js';
 import { armDepth, measure } from '../src/people/human/clearance.js';
 import { bones } from '../src/people/human/skeleton.js';
-import { ACCOUNTANT_LOOK, BLADE_MOVES, BOWS, CLIPS, DANCES, DRAWN_HANDS, MOVES, PAINT_LOOK, STANCES, createAccountant, createPaintGuy } from '../src/people/index.js';
+import { ACCOUNTANT_LOOK, BLADE_MOVES, BOWS, CLIPS, DANCES, DRAWN_HANDS, MOVES, PAINT_LOOK, SENATOR_DRAWN, SENATOR_LOOK, STANCES, createAccountant, createPaintGuy, createSenatorBanhammer } from '../src/people/index.js';
 import { createBook } from '../src/props/book.js';
 import { createBowlingBall } from '../src/props/bowling-ball.js';
 import { createCoin } from '../src/props/coin.js';
@@ -19,11 +19,15 @@ import { createShield } from '../src/weapons/shield.js';
 import { createSpear } from '../src/weapons/spear.js';
 import * as weapons from '../src/weapons/index.js';
 
+const SOLID = ['face', 'neck', 'shirt', 'trousers', 'arm left', 'arm right'];
 const PEOPLE = {
   'Paint Guy': { make: createPaintGuy, look: PAINT_LOOK, tall: [1.70, 1.82], marks: [['shirt marks', 'shirt'], ['trouser marks', 'trousers']] },
   'the Accountant': { make: createAccountant, look: ACCOUNTANT_LOOK, tall: [1.75, 1.86], marks: [['shirt marks', 'shirt'], ['trouser marks', 'trousers']] },
+  'Senator Banhammer': {
+    make: createSenatorBanhammer, look: SENATOR_LOOK, tall: [1.70, 1.82], marks: [['jacket lines', 'jacket'], ['jacket marks', 'jacket'], ['trouser marks', 'trousers']],
+    solid: ['face', 'neck', 'jacket', 'trousers', 'arm left', 'arm right'], cloth: 'jacket', eyed: true,
+  },
 };
-const SOLID = ['face', 'neck', 'shirt', 'trousers', 'arm left', 'arm right'];
 const GRIPPED = {
   sword: weapons.createRegularSword, dagger: weapons.createRegularDagger, greatsword: weapons.createRegularGreatsword, morningstar: weapons.createRegularMorningstar,
   katana: weapons.createKatana, bat: weapons.createBaseballBat, staff: weapons.createStaff, spear: createSpear, putter: createPutter, shovel: createSnowShovel,
@@ -57,7 +61,7 @@ function middleOf(object) {
   return box.getCenter(new GFX.Vector3()).toArray();
 }
 
-for (const [who, { make, look, tall, marks }] of Object.entries(PEOPLE)) describe(who, () => {
+for (const [who, { make, look, tall, marks, solid = SOLID, cloth = 'shirt', eyed = false }] of Object.entries(PEOPLE)) describe(who, () => {
   test('has every bone the human has, under the same parents, and stands at real size facing +z', () => {
     const man = make(GFX), { names, parents, pivots } = man.skeleton;
     for (const [name, parent] of bones()) {
@@ -98,7 +102,7 @@ for (const [who, { make, look, tall, marks }] of Object.entries(PEOPLE)) describ
   });
 
   test('walking and running, a foot is on the ground and neither goes through it, and his arms keep out of his body', () => {
-    const man = make(GFX), k = man.skeleton, body = measure(SOLID.map((n) => part(man, n).data), k.names, k.pivots, 1, { fingers: true, shins: true });
+    const man = make(GFX), k = man.skeleton, body = measure(solid.map((n) => part(man, n).data), k.names, k.pivots, 1, { fingers: true, shins: true });
     for (const [clip, rate] of [['idle', 1], ['walk', 9], ['run', 15]]) for (let i = 0; i < 16; i++) {
       man.pose({ clip, time: (i / 16) * ((2 * Math.PI) / rate) });
       const { lo } = reach(man), d = armDepth(k, body);
@@ -129,7 +133,17 @@ for (const [who, { make, look, tall, marks }] of Object.entries(PEOPLE)) describ
     assert.ok(man.skeleton.bone(brow).rot[2] > rest + 0.05);
   });
 
-  test('he has no eyes to blink, so his brows are still while he idles and when he is down', () => {
+  if (eyed) test('he blinks, both eyes at once, and they are shut when he is down', () => {
+    const man = make(GFX), open = () => ['L', 'R'].map((S) => man.skeleton.bone(`eye${S}`).scale[1]);
+    let least = 1;
+    for (let time = 0; time < 4; time += 0.02) { man.pose({ clip: 'idle', time }); const [l, r] = open(); assert.equal(l, r); least = Math.min(least, l); }
+    assert.ok(least < 0.3, `${least}`);
+    man.pose({ clip: 'idle', time: 0 });
+    assert.deepEqual(open(), [1, 1]);
+    man.pose({ clip: 'ko', t: 1 });
+    assert.ok(open()[0] < 0.2);
+  });
+  else test('he has no eyes to blink, so his brows are still while he idles and when he is down', () => {
     const man = make(GFX), brows = man.skeleton.names.filter((n) => /^(eye|brow)[LR]$/.test(n)), at = () => brows.map((n) => { const { rot, move, scale } = man.skeleton.bone(n); return [...rot, ...move, ...scale]; });
     man.pose({ clip: 'idle', time: 0 });
     const still = at();
@@ -282,12 +296,20 @@ for (const [who, { make, look, tall, marks }] of Object.entries(PEOPLE)) describ
   test('his colors and line can be changed, and unknown ones are refused', () => {
     const man = make(GFX, { look: { ink: '#203080' } });
     assert.equal(man.look.ink, '#203080');
-    man.setLook({ shirt: '#aa2020' }).setLook({ shirt: null, ink: null });
+    man.setLook({ [cloth]: '#aa2020' }).setLook({ [cloth]: null, ink: null });
     assert.deepEqual(man.look, { ...look });
     assert.throws(() => man.setLook({ gi: '#fff' }), /no color gi/);
     man.setInk(0);
     assert.ok(man.parts.every((p) => !p.line?.mesh || !p.line.mesh.visible));
   });
+});
+
+test('Senator Banhammer is black on white, his mouth open as he is drawn and shutting between words', () => {
+  assert.ok(Object.values(SENATOR_LOOK).every((c) => c === '#ffffff' || c === '#000000'));
+  const man = createSenatorBanhammer(GFX), jaw = (state) => { man.pose(state); return man.skeleton.bone('jaw').rot[0]; };
+  assert.equal(jaw({ clip: 'idle', time: 0, turns: SENATOR_DRAWN }), 0);
+  const said = Array.from({ length: 60 }, (_, i) => jaw({ clip: 'talk', time: i * 0.05 }));
+  assert.ok(Math.min(...said) < -0.15 && Math.max(...said) > Math.min(...said) + 0.1, `${Math.min(...said)} to ${Math.max(...said)}`);
 });
 
 test('Paint Guy\'s washes, strokes and lines are written for both renderers, on him and on what he holds', () => {

@@ -5,7 +5,7 @@ His forms go as they are; his Grease Pencil strokes become ribbons lying on the 
 uv is how much pen line there is round a point and how deep the wash lies there, and a stroke's is the way along it and
 across it, for the brush that is drawn on it.
 
-    python export.py paint_guy|accountant [<data.js>]
+    python export.py paint_guy|accountant|senator [<data.js>]
 """
 import base64
 import importlib
@@ -44,7 +44,7 @@ def ribbon(stroke, under, lift, weigh, across, spacing, capped):
     return v + n * lift, n, f, uv, w
 
 
-def parts(fig):
+def parts(fig, made_as):
     painted = any(q['uv'] is not None for q in fig.forms)
     for q in fig.forms:
         yield q['name'], q['material'], q['v'], q['n'], q['f'], q['uv'] if q['uv'] is not None or not painted else np.zeros((len(q['v']), 2)), q['weights']
@@ -52,7 +52,7 @@ def parts(fig):
         assert m['strokes'], m['name']
         made, base = [], 0
         for i, s in enumerate(m['strokes']):
-            v, n, f, uv, w = ribbon(s, fig.under(m['on']), m['lift'] + (i % 5) * 0.0012, m['weigh'], *MADE.get(m['material'], PEN))
+            v, n, f, uv, w = ribbon(s, fig.under(m['on']), m['lift'] + (i % 5) * 0.0012, m['weigh'], *made_as.get(m['material'], PEN))
             made.append((v, n, f + base, uv, w))
             base += len(v)
         V, N, F, U = (np.concatenate([q[k] for q in made]) for k in range(4))
@@ -64,7 +64,7 @@ def main(who, path=None):
     him = importlib.import_module(who)
     path = path or os.path.join(kit.HERE, '..', '..', 'src', 'people', him.MODULE, 'data.js')
     fig = him.figure()
-    names, made = [b[0] for b in fig.bones], list(parts(fig))
+    names, made = [b[0] for b in fig.bones], list(parts(fig, {**MADE, **getattr(him, 'MADE', {})}))
     every = np.concatenate([engine_of(q[2]) for q in made])
     lo, hi = every.min(0), every.max(0)
 

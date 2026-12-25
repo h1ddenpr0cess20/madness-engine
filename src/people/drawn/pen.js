@@ -1,5 +1,5 @@
 /**
- * How a pen drawing is drawn (the Accountant): flat, as it is given, whatever the light: paper white, a few solid blacks,
+ * How a pen drawing is drawn (the Accountant, Senator Banhammer): flat, as it is given, whatever the light: paper white, a few solid blacks,
  * and one even line round every form. What he has is drawn so too: white, or black where it is dark, with a line round each part.
  */
 import { penMaterials } from '../ink/held.js';
@@ -8,9 +8,9 @@ import { outline, stroke } from './line.js';
 /** How thick his line is (meters), and round his hands and his glasses' wire, whose own forms are hardly thicker. */
 const LINE = 0.0036, FINE = 0.0026;
 /** What is drawn with the pen, and what is laid down flat with no line round it. */
-const STROKES = new Set(['ink', 'hair', 'lace']), FLAT = new Set(['mouth', 'teeth', 'lens', 'bill']);
+const STROKES = new Set(['ink', 'hair', 'lace']), FLAT = new Set(['mouth', 'teeth', 'lens', 'bill', 'scalp']);
 /** Which color each is drawn in, when it is not its own. */
-const COLOR = { mouth: 'ink', teeth: 'paper', lace: 'paper', lens: 'paper', bill: 'cap' };
+const COLOR = { mouth: 'ink', teeth: 'paper', lace: 'paper', lens: 'paper', bill: 'cap', scalp: 'paper' };
 
 export function pen(GFX, colors) {
   const tints = {}, mats = {};

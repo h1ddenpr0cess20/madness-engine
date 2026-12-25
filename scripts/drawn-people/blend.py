@@ -2,7 +2,7 @@
 A drawn person as a Blender file to animate: his forms painted, his strokes and the line round him live Grease Pencil, all on
 the engine's own skeleton, with an action for every move the engine has.
 
-    node moves.mjs paint work/paint.json                    # (or accountant) his moves, as the engine poses him
+    node moves.mjs paint work/paint.json                    # (or accountant, senator) his moves, as the engine poses him
     python blend.py paint_guy work/paint.json work/paint-guy.blend
 
 In the file: "rig" (pick its action in the Action Editor), "forms", the Grease Pencil object "strokes" (a layer for each set of
@@ -25,15 +25,15 @@ FPS = 24
 PAPER = (0.492, 0.476, 0.458)
 C = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)       # The engine's axes (y up, facing +z) to Blender's (z up, facing -y).
 
-# What each is drawn in (sRGB), and for a wash how thin and thick it is laid, its blotches, its edge and its shadow: as in src/people/{paint,accountant}.js and drawn/watercolor.js.
+# What each is drawn in (sRGB), and for a wash how thin and thick it is laid, its blotches, its edge and its shadow: as in src/people/{paint,accountant,senator}.js and drawn/watercolor.js.
 PAINT = {'shirt': '#44719a', 'trousers': '#66615f', 'shoe': '#4a3a33', 'sole': '#b9b3aa', 'brush': '#4b423f', 'fold': '#44719a', 'crease': '#66615f',
          'mouth': '#1d1415', 'lace': '#b9b3aa', 'ink': '#1a1617'}
 WASHES = {'shirt': (.35, 1.45, .95, .45, .45), 'trousers': (.42, 1.55, .70, .55, .45), 'shoe': (.42, 1.55, .55, .40, .35), 'sole': (.42, 1.55, .40, .60, .30)}
 # What has the painting's own paint on it: all round his head, and more of its skin on his limbs.
 OWN = {'head': 'round', 'lining': 'round', 'skin': 'patch'}
 # What is drawn already, or has no line round it: it only hides the lines behind it.
-BARE = {*OWN, 'ink', 'bill', 'lens'}
-PEN = {'paper': '#ffffff', 'cap': '#ffffff', 'bill': '#ffffff', 'lens': '#ffffff', 'shirt': '#ffffff', 'trousers': '#ffffff', 'shoe': '#000000',
+BARE = {*OWN, 'ink', 'bill', 'lens', 'scalp', 'mouth'}
+PEN = {'paper': '#ffffff', 'cap': '#ffffff', 'bill': '#ffffff', 'lens': '#ffffff', 'shirt': '#ffffff', 'jacket': '#ffffff', 'scalp': '#ffffff', 'trousers': '#ffffff', 'shoe': '#000000',
        'mouth': '#000000', 'teeth': '#ffffff', 'ink': '#000000', 'hair': '#000000', 'lace': '#ffffff'}
 
 
@@ -271,11 +271,12 @@ def pencil(name, arm):
     return ob
 
 
-def strokes(fig, arm, colors):
+def strokes(fig, arm, colors, shaken):
     """All his strokes in one Grease Pencil object: a layer for each set, its points riding the rig as the form under them does."""
     ob = pencil('strokes', arm)
     gp, slots = ob.data, {}
-    for q in fig.marks:
+    loose = [{'name': q['name'], 'material': q['material'], 'strokes': q['lines'][0], 'weigh': q['lines'][1]} for q in fig.forms if 'lines' in q]
+    for q in loose + fig.marks:
         layer = gp.layers.new(q['name'])
         layer.use_lights = False
         drawing = layer.frames.new(1).drawing
@@ -285,10 +286,14 @@ def strokes(fig, arm, colors):
             gp.materials.append(stroke_material(f"{q['material']} stroke", linear(colors[q['material']])))
         drawing.add_strokes([len(s) for s in q['strokes']])
         line = np.concatenate(q['strokes'])
-        p, n, w = fig.under(q['on']).lay(line[:, :3], q['weigh'])
         # (Clear of the skin by a little more than its lift, for a stroke here is turned to the camera.)
+        if 'on' in q:
+            p, n, w = fig.under(q['on']).lay(line[:, :3], q['weigh'])
+            p = p + n * (q['lift'] + .012)
+        else:
+            p, w = line[:, :3], q['weigh'](line[:, :3])
         at = drawing.attributes
-        at['position'].data.foreach_set('vector', placed(p + n * (q['lift'] + .012)).ravel())
+        at['position'].data.foreach_set('vector', placed(p).ravel())
         for key, values in (('radius', line[:, 3] * E.SCALE), ('opacity', np.ones(len(line)))):
             (at.get(key) or at.new(key, 'FLOAT', 'POINT')).data.foreach_set('value', values)
         (at.get('material_index') or at.new('material_index', 'INT', 'CURVE')).data.foreach_set('value', [slot] * len(q['strokes']))
@@ -300,7 +305,8 @@ def strokes(fig, arm, colors):
                 drawing.set_vertex_weights(name, on.tolist(), x[on].tolist(), assign_mode='REPLACE')
     m = ob.modifiers.new('rig', 'GREASE_PENCIL_ARMATURE')
     m.object, m.use_deform_preserve_volume = arm, True
-    boil(ob, .06)
+    if shaken:
+        boil(ob, .06)
     return ob
 
 
@@ -346,12 +352,18 @@ def main(who, moves, path):
     arm = rig(scene, fig.bones)
     made = {}
     for q in fig.forms:
+        if 'lines' in q:
+            continue
         key = q['material']
         if key not in made:
             made[key] = own_paint(key, OWN[key], fig, him.MIDDLE) if painted and key in OWN else wash(key, linear(colors[key]), *WASHES[key]) if painted and key in WASHES else flat(key, linear(colors[key]))
         solid(q, made[key], arm, forms)
-    strokes(fig, arm, colors)
-    boil(outline(forms, linear(colors['ink']), .0045 if painted else .0036, painted), .05)
+    # (One whose strokes are all another drawing's, line for line, is left as that drew them.)
+    shaken = getattr(him, 'BOIL', True)
+    strokes(fig, arm, colors, shaken)
+    line = outline(forms, linear(colors['ink']), .0045 if painted else .0036, painted)
+    if shaken:
+        boil(line, .05)
 
     for S, m in given['grips'].items():
         g = bpy.data.objects.new(f'grip {S}', None)

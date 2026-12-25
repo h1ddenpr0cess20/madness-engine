@@ -320,8 +320,8 @@ class Figure:
         """Strokes, [points × (x, y, z, radius)], laid on form `on` (or on several, taken as one), each point moving as the form under it does (or by `weigh`)."""
         self.marks.append({'name': name, 'material': material, 'strokes': [s + (*shift, 0) for s in strokes], 'on': on, 'weigh': weigh, 'lift': lift})
 
-    def wire(self, name, material, lines, weigh):
-        """Lines, [points x (x, y, z, radius)], that lie on nothing, drawn where they are."""
+    def wire(self, name, material, lines, weigh, pencil=False):
+        """Lines, [points x (x, y, z, radius)], that lie on nothing, drawn where they are; with `pencil`, as Grease Pencil strokes in Blender (blend.py) and not as a mesh."""
         V, F, base = [], [], 0
         for q in lines:
             way = np.gradient(q[:, :3], axis=0)
@@ -332,6 +332,8 @@ class Figure:
             base += 2 * len(q)
         V = np.concatenate(V)
         self.add(name, material, V, np.tile((0.0, -1.0, 0.0), (len(V), 1)), np.array(F), weigh(V))
+        if pencil:
+            self.forms[-1]['lines'] = lines, weigh
 
     def under(self, on):
         if not isinstance(on, tuple):
