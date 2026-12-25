@@ -138,6 +138,26 @@ their legs, their feet go on the pedals and their fingers round the sticks. `pla
 the ride, and a fill round the drums into the crash, each stick on its drum when the note falls. One person has the seat at a time,
 and plays one instrument at a time. The kit and the person need a common parent, such as the scene.
 
+**Playing something else.** `createGroove` makes anything two hands and two feet can play, and `play` plays it if it is given one:
+
+```js
+import { createGroove } from 'madness-engine/instruments';
+
+const groove = createGroove({
+  round: 4,                                                     // beats, played over and over
+  hits: [
+    { limb: 'kick', on: 'kick', beat: 0 }, { limb: 'L', on: 'snare', beat: 1, force: 0.9 },
+    { limb: 'R', on: 'hihat', beat: 0, force: 0.6 }, { limb: 'R', on: 'hihat', beat: 3.5, open: true },
+  ],
+});
+man.pose({ clip: 'play', time: beat / 2, groove });             // `time` runs at two beats a second: any tempo is a matter of `time`
+```
+
+A hand (`L`, `R`) plays any drum or cymbal but the kick; the feet (`kick`, `hihat`) their own pedals. The hats open for a hit that is
+`open`, and shut on the next thing they do. A limb with no hits waits. To change grooves
+while he plays without his hands jumping, pass `leaving: { groove, mix }`, the one before and how far over (0 to 1) he is (and the `beat` he is at in it, if
+it is not the same). `kit.pose` takes `groove` as well.
+
 ## Claudiophone
 
 A stage vocal microphone after the Shure SM58, in the hand or on a stand.
