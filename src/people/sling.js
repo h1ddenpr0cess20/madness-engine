@@ -14,6 +14,8 @@ import { TEMPO } from './human/motion.js';
  */
 const TORSO = new Set(['hips', 'spine', 'chest', 'clavicleL', 'clavicleR']);
 const LEGS = new Set(['thighL', 'thighR']), ARMS = new Set(['armL', 'armR']);
+/** What a point of him is on: the trunk, a thigh, or the top of an arm, which only the strap goes over. */
+const TRUNK = 0, LEG = 1, SLEEVE = 2;
 /** The clips that leave the hands on the instrument. In any other they do what the clip has them do. */
 export const PLAYED = new Set(['idle', 'walk', 'run', 'jump', 'leap', 'talk', 'yell', 'sit', 'play', 'sing']);
 
@@ -70,9 +72,12 @@ function backOf(sling) {
   const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.ceil((Math.max(...xs) - x0) / step) + 1, h = Math.ceil((Math.max(...ys) - y0) / step) + 1;
   const z = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) z[j * w + i] = backAt(x0 + i * step, y0 + j * step) ?? Infinity;
+  const at = (i, j) => (i < 0 || j < 0 || i >= w || j >= h ? Infinity : z[j * w + i]);
   const look = (x, y) => {
-    const i = Math.round((x - x0) / step), j = Math.round((y - y0) / step);
-    return i < 0 || j < 0 || i >= w || j >= h ? Infinity : z[j * w + i];
+    // Between the four heights round it, so that it does not go in steps as he moves under it; at the edge, the nearest.
+    const u = (x - x0) / step, v = (y - y0) / step, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j;
+    const mean = (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
+    return Number.isFinite(mean) ? mean : at(Math.round(u), Math.round(v));
   };
   backs.set(sling, look);
   return look;
@@ -116,17 +121,17 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     for (const [m, { position: P, skinIndex: I, skinWeight: W, index }] of now.entries()) {
       const at = new Map(), pick = (v) => {
         if (at.has(v)) return at.get(v);
-        let torso = 0, leg = 0;
+        let torso = 0, leg = 0, arm = 0;
         for (let k = 0; k < 4; k++) {
           const n = names[I[v * 4 + k]], w = W[v * 4 + k];
-          if (TORSO.has(n) || (n === 'neck' && P[v * 3 + 1] < neck)) torso += w; else if (ARMS.has(n) && Math.abs(P[v * 3]) < joint * 1.35) torso += w; else if (LEGS.has(n)) leg += w;
+          if (TORSO.has(n) || (n === 'neck' && P[v * 3 + 1] < neck)) torso += w; else if (ARMS.has(n) && Math.abs(P[v * 3]) < joint * 1.35) arm += w; else if (LEGS.has(n)) leg += w;
         }
         let id = -1;
-        if (torso > 0.5 || (leg > 0.5 && P[v * 3 + 1] > knee + 0.06)) {
+        if (torso + arm > 0.5 || (leg > 0.5 && P[v * 3 + 1] > knee + 0.06)) {
           id = weights.length / 4;
           points.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
           for (let k = 0; k < 4; k++) { bones.push(I[v * 4 + k]); weights.push(W[v * 4 + k]); }
-          legs.push(torso > 0.5 ? 0 : 1);
+          legs.push(torso + arm <= 0.5 ? LEG : arm > torso ? SLEEVE : TRUNK);
           from.push(m, v);
         }
         at.set(v, id);
@@ -134,7 +139,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
       };
       for (let t = 0; t < index.length; t += 3) {
         const [a, b, c] = [pick(index[t]), pick(index[t + 1]), pick(index[t + 2])];
-        for (const [p, q] of [[a, b], [b, c], [c, a]]) if (p >= 0 && q >= 0 && p < q && !legs[p] && !legs[q]) edges.push(p, q);
+        for (const [p, q] of [[a, b], [b, c], [c, a]]) if (p >= 0 && q >= 0 && p < q && legs[p] !== LEG && legs[q] !== LEG) edges.push(p, q);
       }
     }
     cloth = { rest: Float32Array.from(points), bones: Uint16Array.from(bones), weights: Float32Array.from(weights), legs, from, edges: Uint32Array.from(edges), at: new Float32Array(points.length) };
@@ -189,7 +194,8 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     const push = (rise, only) => {
       const at = cloth.at, legs = cloth.legs, o = add(p, scaled(up, rise)), far = [-Infinity, -Infinity];
       for (let v = 0; v < legs.length; v++) {
-        if (only !== undefined && legs[v] !== only) continue;
+        // (Not by the arms, which are not where they will be until the hands are on it.)
+        if (legs[v] === SLEEVE || (only !== undefined && legs[v] !== only)) continue;
         const a = at[v * 3] - o[0], b = at[v * 3 + 1] - o[1], c = at[v * 3 + 2] - o[2];
         const h = back(a * x[0] + b * x[1] + c * x[2], a * neck[0] + b * neck[1] + c * neck[2]);
         if (h === Infinity) continue;
@@ -202,7 +208,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     if (legsOut > trunkOut + HANG.legs) {
       // Sitting, or a knee brought up: it rides up on the thighs instead of being shoved out by them.
       let lo = 0, hi = HANG.lift * trunk * 2;
-      for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (push(m, 1)[1] > trunkOut + HANG.legs) lo = m; else hi = m; }
+      for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (push(m, LEG)[1] > trunkOut + HANG.legs) lo = m; else hi = m; }
       rise = hi;
       [trunkOut, legsOut] = push(rise);
     }
@@ -310,10 +316,11 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     if (still) { const h = plucking(1); return { ...h, bends: { ...h.bends, index: hand.turns('index', h.fingers.index.ready), middle: hand.turns('middle', h.fingers.middle.ready) } }; }
     const { last, next, since, until } = before(PLUCKS), a = plucking(last.string), b = plucking(next.string), over = round((since / (since + until) - 0.2) / 0.6);
     const bends = { ...a.bends, thumb: a.bends.thumb.map((J, i) => turnOf(slerped(eulerOf(J), b.bends.thumb[i], over))) };
+    // Each finger goes by its own notes: the other's in between do not start it over.
     for (const f of ['index', 'middle']) {
       const n = before(PLUCKS.filter((q) => q.finger === f)), from = plucking(n.last.string).fingers[f], to = plucking(n.next.string).fingers[f];
       const v = n.until < 0.07 ? mixed(to.ready, to.through, round(1 - n.until / 0.07) * 0.6) : n.until < 0.24 ? mixed(to.over, to.ready, round((0.24 - n.until) / 0.17))
-        : n.since < 0.05 ? mixed(mixed(from.ready, from.through, 0.6), from.through, n.since / 0.05) : n.since < 0.22 ? mixed(from.through, from.over, round((n.since - 0.05) / 0.17)) : mixed(from.over, to.over, over);
+        : n.since < 0.05 ? mixed(mixed(from.ready, from.through, 0.6), from.through, n.since / 0.05) : n.since < 0.22 ? mixed(from.through, from.over, round((n.since - 0.05) / 0.17)) : mixed(from.over, to.over, round((n.since - 0.22) / (n.since + n.until - 0.46)));
       bends[f] = hand.turns(f, v);
     }
     return { R: a.R, p: mixed(a.p, b.p, over), bends };
@@ -327,39 +334,62 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     object.matrixWorldNeedsUpdate = true;
   }
 
+  /** `amount` of the way from one hold of side `S`'s hand to another, moved and turned about its knuckles. */
+  function between(S, a, b, amount) {
+    if (amount <= 0 || a === b) return a;
+    if (amount >= 1) return b;
+    const turned = (A, B) => turnOf(slerped(eulerOf(A), B, amount)), R = turned(a.R, b.R), { index, pinky } = hands[S].root, knuckles = scaled(add(index, pinky), 0.5);
+    const from = applied(a.R, knuckles, a.p), to = applied(b.R, knuckles, b.p);
+    return {
+      R, p: sub(add(from, scaled(sub(to, from), amount)), applied(R, knuckles)),
+      bends: Object.fromEntries(Object.entries(a.bends).map(([f, joints]) => [f, joints.map((J, i) => turned(J, b.bends[f][i]))])),
+    };
+  }
+
+  /** Where side `S`'s hand is on the instrument in `state` by itself, in the instrument's frame: { R, p, bends }. */
+  function holdOf(S, state) {
+    const still = !playing(state), beat = still ? 0 : ((state.time ?? 0) + (state.seed ?? 0)) * TEMPO;
+    if (S === 'L') {
+      const riff = riffOf(), bar = Math.floor(beat / 4), at = ((bar % riff.length) + riff.length) % riff.length, slide = round((beat / 4 - bar - 0.9) / 0.1);
+      if (slide <= 0) return fretting(riff[at]);
+      // On to the next chord: up off the strings, along the neck and down again.
+      const h = between('L', fretting(riff[at]), fretting(riff[(at + 1) % riff.length]), slide);
+      return { ...h, p: add(h.p, [0, 0, 0.006 * Math.sin(Math.PI * slide)]) };
+    }
+    if (worn.sling.played === 'fingers') return line(beat, still);
+    const eighth = beat * 2, n = Math.floor(eighth), hard = (i) => STRUM[((i % 8) + 8) % 8];
+    const force = hard(n) + (hard(n + 1) - hard(n)) * round(eighth - n), swing = still ? 0 : -Math.cos(eighth * Math.PI);
+    return picking(still ? -0.034 : swing * (0.022 + 0.014 * force), swing * 0.16, still ? 0.024 : 0.0175);
+  }
+
+  /** Both hands' holds in `state`, on from those of the state it is crossfading from by as much as each had a hand `on` it. */
+  function holdsOf(state, on) {
+    const mix = state.from ? clamp(state.mix ?? 1) : 1, out = { L: null, R: null };
+    const now = handsOn({ ...state, from: null }, {}, null);
+    for (const S of ['L', 'R']) {
+      if (on[S] <= 0) continue;
+      const was = mix >= 1 ? null : state.from === 'frozen' ? frozenHolds?.[S] : handsOn({ ...state.from, from: null }, {}, null)[S] > 0 ? holdOf(S, state.from) : null;
+      if (!was) out[S] = holdOf(S, state);
+      else out[S] = now[S] > 0 ? between(S, was, holdOf(S, state), clamp((now[S] * mix) / on[S])) : was;
+    }
+    return out;
+  }
+
   /** Lays the instrument against him as he is posed (his matrices worked out), and his hands on it; `held` which hands have something else in them. */
   function pose(state = {}, held = {}) {
     if (!worn) return;
     measure();
     follow();
-    const G = hang(), { R, p } = G, still = !playing(state);
+    const G = hang(), { R, p } = G;
     place(worn.object, R, p);
-    const inWorld = (h) => ({ R: mul(R, h.R), p: applied(R, h.p, p) }), on = handsOn(state, held, frozenOn);
+    const inWorld = (h) => ({ R: mul(R, h.R), p: applied(R, h.p, p) }), on = handsOn(state, held, frozenOn), holds = holdsOf(state, on);
+    for (const S of ['L', 'R']) if (on[S] > 0) reach(S, inWorld(holds[S]), holds[S].bends, poleOf[S](G.up, G.left, G.front), on[S]);
     lastOn = on;
-    const beat = still ? 0 : ((state.time ?? 0) + (state.seed ?? 0)) * TEMPO, moving = !still && state.from && !playing(state.from) ? clamp(state.mix ?? 1) : 1;
-    if (on.L > 0) {
-      const bar = Math.floor(beat / 4), riff = riffOf(), at = ((bar % riff.length) + riff.length) % riff.length, slide = round((beat / 4 - bar - 0.9) / 0.1);
-      const a = fretting(riff[at]), b = slide > 0 ? fretting(riff[(at + 1) % riff.length]) : a;
-      const lift = 0.006 * Math.sin(Math.PI * slide);
-      const h = { R: a.R, p: a.p.map((v, i) => v + (b.p[i] - v) * slide + (i === 2 ? lift : 0)) };
-      const bends = slide > 0 ? Object.fromEntries(Object.entries(a.bends).map(([n, js]) => [n, js.map((J, i) => turnOf(slerped(eulerOf(J), b.bends[n][i], slide)))])) : a.bends;
-      reach('L', inWorld(h), bends, poleOf.L(G.up, G.left, G.front), on.L);
-    }
-    let pick = null;
-    if (on.R > 0 && worn.sling.played === 'fingers') {
-      const h = line(beat, still);
-      reach('R', inWorld(h), h.bends, poleOf.R(G.up, G.left, G.front), on.R);
-    } else if (on.R > 0) {
-      const eighth = beat * 2, n = Math.floor(eighth), hard = (i) => STRUM[((i % 8) + 8) % 8], part = eighth - n;
-      const force = hard(n) + (hard(n + 1) - hard(n)) * round(part), swing = still ? 0 : -Math.cos(eighth * Math.PI) * moving;
-      const h = picking(still ? -0.034 : swing * (0.022 + 0.014 * force), swing * 0.16, still ? 0.024 : 0.0175);
-      reach('R', inWorld(h), h.bends, poleOf.R(G.up, G.left, G.front), on.R);
-      pick = h;
-    }
+    lastHolds = holds;
     skeleton.compute();
     if (worn.pick) {
       worn.pick.visible = on.R > 0.5;
-      if (pick) {
+      if (on.R > 0 && hands.R.pick) {
         // In the fingers, wherever the arm has left them.
         const H = mat(skeleton, 'handR'), local = hands.R.pick.at, a = applied(H.R, hands.R.axis.index), q = applied(H.R, local, H.p);
         const down = applied(H.R, hands.R.axis.palm), y = scaled(down, -1), z0 = unit(sub(a, scaled(y, dot(a, y)))), x0 = cross(y, z0);
@@ -368,7 +398,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     }
     laid = { R, p };
   }
-  let laid = null, lastOn = null, frozenOn = null;
+  let laid = null, lastOn = null, frozenOn = null, lastHolds = null, frozenHolds = null;
 
   /** Pulls the strap taut over him, once his skin and clothes have been moved to the pose. */
   function lay() {
@@ -415,6 +445,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
       const pick = thing.pick ?? null;
       if (pick) { pick.matrixAutoUpdate = false; parent.add(pick); }
       worn = { thing, object, pick, sling: null, size: 0 };
+      lastOn = frozenOn = lastHolds = frozenHolds = null;
     },
     take,
     /** Whether `what` (a name, or the thing itself) is what is worn. */
@@ -422,7 +453,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     pose,
     lay,
     /** Keeps how far the hands are on it now, to crossfade from (`from: 'frozen'`). */
-    freeze() { frozenOn = lastOn; },
+    freeze() { frozenOn = lastOn; frozenHolds = lastHolds; },
     dispose() { take(); strap.dispose(); },
   };
 }

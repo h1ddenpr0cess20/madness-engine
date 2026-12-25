@@ -687,7 +687,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   const fromPose = new Float32Array(skeleton.names.length * 9);
   const music = createMusic(GFX, {
     skeleton, root: group, parent: group,
-    surfaces: () => parts.filter((p) => p.mesh.visible).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.mesh.geometry.index.array, posed: p.position.array, version: shaped })),
+    // (His hair lies over a strap, not under it.)
+    surfaces: () => parts.filter((p) => p.mesh.visible && !p.hair).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.mesh.geometry.index.array, posed: p.position.array, version: shaped })),
   });
   // The pose as it was shown when `freeze` was last called, to crossfade from ({ from: 'frozen' }), and the clip it was of.
   const frozen = { pose: new Float32Array(skeleton.names.length * 9), state: null };
