@@ -74,7 +74,7 @@ export function dye(mask, tone, palette, out, width) {
   return out;
 }
 
-const rgb = (hex) => { const v = parseInt(hex.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
+export const rgb = (hex) => { const v = parseInt(hex.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
 
 /**
  * What a set of pieces is made of: one color map, painted in the design's colors, and the normal map and the occlusion,

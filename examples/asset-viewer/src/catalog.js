@@ -1120,6 +1120,17 @@ const fishingItems = () => [
       return { object: rod.group, pose, clips: ['idle', 'wind', 'fight'], info: { Source: `fishing/rod#createRod('${type}')`, ...countOf(rod.group) } };
     },
   })),
+  {
+    id: 'props/ram', category: 'Props', group: 'props', name: 'Stick of RAM', source: 'props/ram', kind: 'object',
+    options: { glow: ['#4dffc4', '#ff7a2c', '#6ea8ff', '#ff4fa0', '#ffffff'] },
+    async build({ glow = '#4dffc4' } = {}) {
+      const { createRam } = await import('../../../src/props/ram.js');
+      const ram = createRam(GFX, { glow }), object = new GFX.Group(), stick = ram.stick();
+      stick.position.y = 0.02;
+      object.add(stick);
+      return { object, pose: ({ time = 0 }) => ram.setGlow(1.6 + 0.5 * Math.sin(time * 3)), clips: ['idle'], dispose: ram.dispose, info: { Source: 'props/ram#createRam', ...countOf(object) } };
+    },
+  },
   ...Object.entries(LURES).map(([kind, { label, pattern: own }]) => ({
     id: `fishing/lure-${kind}`, category: 'Props', group: 'fishing', name: label, source: 'fishing/lures', kind: 'object',
     options: { pattern: [own, ...Object.keys(LURE_PATTERNS).filter((k) => k !== own)] },
@@ -1139,7 +1150,15 @@ const fishingItems = () => [
   })),
 ];
 
-function costumedHeroItem(figure) {
+/** The hero, or somebody made of him: `villain` is Ram Stealin' Sam. */
+function costumedHeroItem(figure, villain = false) {
+  if (villain) {
+    return figureItem({ id: 'people/ram-stealin-sam', group: 'people', name: 'Ram Stealin\' Sam', source: 'people/ram-stealin-sam' }, async () => {
+      const { createRamStealinSam } = await import('../../../src/people/ram-stealin-sam.js');
+      const hero = await createRamStealinSam(GFX, { includeWardrobe: true });
+      return { hero, edit: (root, tools) => editHero(hero, root, tools) };
+    });
+  }
   const female = figure === 'female';
   return figureItem({ id: `people/hero${female ? '-female' : ''}`, group: 'people', name: female ? 'Lovelace' : 'Captain Claude', source: 'people/hero' }, async () => {
     const { createHero } = await import('../../../src/people/hero.js');
@@ -1334,8 +1353,8 @@ function figureItem({ id, group, name, source }, make, carries = []) {
       // Leave room for the recovery when previewing one-shot takes repeatedly.
       loops.ko = loops.knockdown = 2.3;
       loops.noto = 1.8;
-      const style = { attack: 'slash', dance: 'bounce', bow: 'rei' };
-      const { attacks, stances, dances, bows, hands } = hero.actions;
+      const style = { attack: 'slash', dance: 'bounce', bow: 'rei', flight: 'hover' };
+      const { attacks, stances, dances, flights = [], bows, hands } = hero.actions;
       const items = { L: 'none', R: 'none', ...holding }, pending = { L: 0, R: 0 };
       let disposed = false;
       function equip(hand, label, options) {
@@ -1372,7 +1391,7 @@ function figureItem({ id, group, name, source }, make, carries = []) {
         { type: 'select', label: 'Ball hand', options: [['R', 'Right'], ['L', 'Left']], get: () => carrying.hand, set: (hand) => carry({ hand }) },
       ] : [];
       const select = (label, key, options) => ({
-        type: 'select', label, options, clip: key === 'lead' ? undefined : key, get: () => style[key] ?? 'auto',
+        type: 'select', label, options, clip: key === 'lead' ? undefined : key === 'flight' ? 'fly' : key, get: () => style[key] ?? 'auto',
         set(value) {
           style[key] = value === 'auto' ? undefined : value;
           changed = true;
@@ -1387,6 +1406,7 @@ function figureItem({ id, group, name, source }, make, carries = []) {
         ...motion, ...ballUi, heading('Held items'), equip('R', 'Right hand item', [first, ...carries, ...others]), equip('L', 'Left hand item', [none, ...carries, ...left]),
         heading('Moves and poses'), select('Attack move', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
         select('Lead foot', 'lead', ['auto', 'L', 'R']), select('Dance', 'dance', dances),
+        ...(flights.length ? [select('Flight', 'flight', flights)] : []),
         select('Bow', 'bow', bows), handPose('R'), handPose('L'),
         ...musicUi(hero),
       ];
@@ -2142,7 +2162,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), drawnItem('senator'), costumedHeroItem('male'), costumedHeroItem('female'), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), drawnItem('senator'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...boatItems(), ...fishingItems());

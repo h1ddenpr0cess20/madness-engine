@@ -1,3 +1,5 @@
+import { EMBLEM_CHOICES, EYES, MASKS } from './mask.js';
+
 /** Blend sparse Blender deltas into the rest surface before skeletal deformation. */
 export function sculptor(rest, shapes, decode) {
   const decoded = new Map();
@@ -33,7 +35,7 @@ function checked(base, updates, valid) {
 }
 
 /** A design is plain data. Validate a whole preset before changing anything on screen. */
-export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}) {
+export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}, worn = null) {
   const { height, offset } = data;
   const limits = { Height: [1.55, 2.15, height], ...data.limits };
   const choices = {
@@ -41,6 +43,7 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     hairStyle: [...new Set(parts.filter((p) => p.cut).map((p) => p.cut))],
     eyes: ['brown', 'lightblue', 'bluegreen'],
     pattern: atlases.suit?.patterns ?? [],
+    ...(worn && { mask: [...MASKS], lens: [...EYES], emblem: [...EMBLEM_CHOICES] }),
   };
   // The sculpt deltas start at the neutral geometry, while Reset should
   // recover the portrait the artist chose in Blender.
@@ -56,11 +59,19 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     colors: Object.fromEntries(Object.entries(data.swatches).map(([k, hex]) => [k, '#' + hex])),
     parts: { cape: true, crest: true, hair: true, collar: true, bracers: true, belt: true, cuffs: true },
     hairStyle: data.cut, eyes: data.eyes, pattern: 'classic',
+    ...(worn && { mask: 'none', lens: 'open', emblem: 'crest' }),
   };
   let current = { ...initial, features: neutral };
   const clone = (design) => ({ ...design, colors: { ...design.colors }, parts: { ...design.parts }, features: { ...design.features } });
 
   function visible(part, state) {
+    if (worn) {
+      // A mask lies over the brows, a lit lens over the eye, and a cowl over the hair; an emblem is worn in place of the crest.
+      if (state.mask !== 'none' && part.mesh.material.name.startsWith('Brows')) return false;
+      if (state.mask !== 'none' && state.lens === 'lit' && part.iris) return false;
+      if (state.mask === 'cowl' && part.cut) return false;
+      if (state.emblem !== 'crest' && part.slot === 'crest') return false;
+    }
     if (part.visibility) {
       const rule = part.visibility;
       return rule.values.includes(rule.axes.map((key) => state[key]).join('|'));
@@ -119,6 +130,7 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
       if (reshaped) p.sculpt(next.features, neutral);
       if (shown && (reshaped || reveal)) p.deform(skeleton);
     }
+    worn?.show(next, Object.keys(neutral).some((k) => next.features[k] !== current.features[k]));
     current = next;
     changed();
   }

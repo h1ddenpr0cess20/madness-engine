@@ -1,6 +1,7 @@
 import { JOINTS } from './skeleton.js';
 import { bow, holdStance, MOVE_DATA, performMove } from './martial.js';
 import { dance } from './dance.js';
+import { fly, hangLegs } from './flight.js';
 import { smoothKeys } from './curve.js';
 
 /**
@@ -17,7 +18,10 @@ import { smoothKeys } from './curve.js';
  * `heavy` (0..1, slower and deeper).
  */
 
-export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave', 'play', 'sing']);
+export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave', 'play', 'sing', 'fly']);
+
+/** Moves made with the legs: the rest can be made in the air with the legs left to hang (`state.aloft`). */
+const LEGGED = /kick|knee|teep|meia-lua|shiko|sprawl|shoot|esquiva/;
 
 /** Beats a second of the music `play` moves to. */
 export const TEMPO = 2;
@@ -496,7 +500,11 @@ export function moveHuman(k, state = {}, style = {}) {
     case 'walk': walk(k, T, speed, heavy, armed); break;
     case 'run': run(k, T, speed, heavy, armed); break;
     case 'jump': case 'leap': jump(k, t, clip === 'leap', armed); break;
-    case 'attack': attack(k, t, style, T); break;
+    case 'attack':
+      attack(k, t, style, T);
+      if (state.aloft && !LEGGED.test(style.attack)) hangLegs(k);
+      break;
+    case 'fly': fly(k, t, T, state, style); break;
     case 'dance': dance(k, state.dance ?? style.dance ?? 'bounce', T, speed); break;
     case 'bow': bow(k, t, { ...style, bow: state.bow ?? style.bow }); break;
     case 'stance': holdStance(k, state.stance ?? style.stance ?? 'boxing', T, style); break;

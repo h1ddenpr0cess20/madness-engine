@@ -17,6 +17,7 @@
  */
 
 import { smoothKeys } from './curve.js';
+import { flightHands } from './flight.js';
 
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -1237,6 +1238,7 @@ import { DANCE_DATA } from './dance.js';
 /** The hand shape (a name in `HAND_POSES`) a fighting clip makes of both hands, or null if it says none. */
 export function fightHands(state = {}, style = {}) {
   if (state.clip === 'dance') return DANCE_DATA[state.dance ?? style.dance ?? 'bounce']?.hands ?? null;
+  if (state.clip === 'fly') return flightHands(state, style);
   if (state.clip === 'stance') return (STANCE_DATA[state.stance ?? style.stance] ?? STANCE_DATA.boxing).hands ?? null;
   if (state.clip === 'attack' && MOVE_DATA[style.attack]) return MOVE_DATA[style.attack].hands ?? null;
   return null;

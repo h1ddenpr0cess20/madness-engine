@@ -65,6 +65,7 @@ A stage brings together the renderer, scene, camera, and lighting. The physics, 
 The repository includes working projects that demonstrate different parts of the engine.
 
 - **[Starter game](examples/starter/)** — A small playable project with a board, marble, moving character, collectibles, effects, and sound. It is the best starting point for a new game.
+- **[Showdown](examples/showdown/)** — Captain Claude vs. Ram Stealin' Sam: a one-minute film played by the engine and finished in Blender.
 - **[Human world](examples/human-world/)** — A test environment for the human character and animation systems.
 - **[Asset viewer](examples/asset-viewer/)** — A browser-based way to inspect the engine's assets.
 
@@ -86,7 +87,7 @@ The README describes the project and its main parts. Practical guides, API refer
 - **[API references](docs/reference/)** — Stage, graphics, physics, input, and module imports.
 - **[Generated library catalog](docs/library.md)** — Extracted game-derived assets and their source projects.
 - **[Adding an existing game to the engine](docs/dropping-in.md)** — Integration and migration process.
-- **[People and characters](docs/people.md)** — Human models, clothing, animation, the heroes [Captain Claude and Lovelace](docs/people.md#heroes), a [football player](docs/people.md#football-player) and a [figure skater](docs/people.md#figure-skater), a [hockey player](docs/people.md#hockey-player), [referees](docs/people.md#referee) and a [ballplayer in a spacesuit](docs/people.md#spaceman) with customizable gear.
+- **[People and characters](docs/people.md)** — Human models, clothing, animation, the heroes [Captain Claude and Lovelace](docs/people.md#heroes), their [masks](docs/people.md#masks) and [flight](docs/people.md#flight), the villain [Ram Stealin' Sam](docs/people.md#ram-stealin-sam), a [football player](docs/people.md#football-player) and a [figure skater](docs/people.md#figure-skater), a [hockey player](docs/people.md#hockey-player), [referees](docs/people.md#referee) and a [ballplayer in a spacesuit](docs/people.md#spaceman) with customizable gear.
 - **[Weapons](docs/weapons.md)** — Weapon assets and their construction.
 - **[Instruments](docs/instruments.md)** — A guitar, a bass, a drum kit and a microphone, which people can wear, sit at, play and sing into.
 - **[Venue systems](docs/venue.md)** — Venue components and setup.

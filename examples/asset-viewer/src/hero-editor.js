@@ -103,6 +103,10 @@ export function editHero(hero, root, { el, focus }) {
         return b;
       })),
     ],
+    Mask: () => [
+      choose('mask', 'Mask'), choose('lens', 'Eyes'), choose('emblem', 'Emblem'), heading('Colors'),
+      ...['Mask', 'Mask trim', 'Mask accent', 'Lens', 'Emblem'].map(color),
+    ],
     Suit: () => [
       choose('pattern', 'Pattern'), heading('Equipment'),
       el('div', { className: 'zen-parts' }, ...['cape', 'crest', 'belt', 'collar', 'bracers', 'cuffs'].map(toggle)),
@@ -145,7 +149,7 @@ export function editHero(hero, root, { el, focus }) {
     tabs.append(button(page, () => {
       current = page;
       render();
-      focus(page === 'Hair' || page === 'Face', hero.height);
+      focus(['Hair', 'Face', 'Mask'].includes(page), hero.height);
     }));
   }
 
@@ -162,7 +166,7 @@ export function editHero(hero, root, { el, focus }) {
       set(data);
       callsign.value = hero.design.callsign;
       render();
-      focus(current === 'Hair' || current === 'Face', hero.height);
+      focus(['Hair', 'Face', 'Mask'].includes(current), hero.height);
       status.value = 'Loaded ' + hero.design.callsign;
     } catch (e) { status.value = e.message; }
   };

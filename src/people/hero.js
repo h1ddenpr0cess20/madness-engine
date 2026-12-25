@@ -1,7 +1,10 @@
 import { liveMotion } from './hero/live.js';
+import { airOf, drape, grounded } from './hero/cape.js';
+import { streamOf } from './human/flight.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './hero/creator.js';
 import { prepareHair } from './hero/hair.js';
+import { createTrappings } from './hero/mask.js';
 import { bytes, createAtlas, picture } from './hero/maps.js';
 import { FIGURES } from './human/skeleton.js';
 import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
@@ -106,8 +109,11 @@ function part(GFX, data, atlases, textures) {
     soft.receiveShadow = true;
     mesh.add(soft);
   }
-  function deform(skeleton) {
+  let hang = null;
+  function deform(skeleton, air) {
+    hang?.fasten(skeleton);
     skinDual(rest, skeleton, position.array, normal.array);
+    hang?.({ ...air, position: position.array, normal: normal.array, skeleton });
     position.needsUpdate = normal.needsUpdate = true;
   }
   const sculpt = sculptor(rest, data.shapes, bytes);
@@ -115,7 +121,7 @@ function part(GFX, data, atlases, textures) {
   const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
   mesh.userData.surface = surface;
   return {
-    surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
+    surface, mesh, deform, hangOver(clasps, body, version) { hang = drape(rest, index, clasps, body, version); }, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
     cut: data.cut, iris: data.material.startsWith('Iris'),
     keys: Object.keys(data.shapes), sculpt(...shape) { sculpt(...shape); surface.version++; },
   };
@@ -197,8 +203,8 @@ function motion(skeleton, clips, ratio, skin) {
 
 /** What each hero is dressed in, and the color of their hair. (Whoever else borrows the body keeps the hair it came with.) */
 const LIVERY = {
-  male: { Hair: 'f1efec', Suit: 'c96442', Panels: 'd97757', Leather: '262523', Alloy: 'f0eee6', Core: 'ffd9c4', Cape: 'faf9f5' },
-  female: { Hair: '7a2f1b', Suit: '0f3f45', Panels: '1d7a78', Leather: '15191d', Alloy: 'd99a6c', Core: 'b6fff0', Cape: '0c2a35' },
+  male: { Hair: 'f1efec', Suit: 'c96442', Panels: 'd97757', Leather: '262523', Alloy: 'f0eee6', Core: 'ffd9c4', Cape: 'faf9f5', Mask: '262523', 'Mask trim': 'f0eee6', 'Mask accent': 'c96442', Lens: 'fff4ea', Emblem: 'f0eee6' },
+  female: { Hair: '7a2f1b', Suit: '0f3f45', Panels: '1d7a78', Leather: '15191d', Alloy: 'd99a6c', Core: 'b6fff0', Cape: '0c2a35', Mask: '0c2a35', 'Mask trim': 'd99a6c', 'Mask accent': '1d7a78', Lens: 'b6fff0', Emblem: 'd99a6c' },
 };
 
 /**
@@ -244,25 +250,37 @@ export async function createFigure(GFX, options = {}, dress = null) {
   const parts = data.groups.map((p) => part(GFX, p, atlases, textures));
   for (const p of parts) body.add(p.mesh);
   outfit?.wear({ body, skeleton, textures });
+  // The mask and the emblem go on the baked costume; the players have headgear of their own.
+  const surface = (test) => parts.find((p) => test.test(p.mesh.name))?.surface;
+  const worn = outfit ? null : createTrappings(GFX, { skin: surface(/^body\s+\/\s+Skin/), face: parts.find((p) => /^body\s+\/\s+Skin/.test(p.mesh.name)).mesh, suit: surface(/^body\s+\/\s+Suit/), crest: surface(/^crest\s+\/\s+Armor/).position.slice(), skeleton, body });
+  if (data.wardrobe) worn?.offWhen((design) => design.Top !== data.wardrobe.defaults.Top);
 
   const music = createMusic(GFX, {
     skeleton, root: group, parent: body, scale: () => body.scale.x,
-    surfaces: () => [...parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })), ...outfit?.surfaces() ?? []],
+    surfaces: () => [...parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })), ...outfit?.surfaces() ?? [], ...worn?.surfaces() ?? []],
   });
   let posed = {};
+  const air = { amount: 0, time: 0, stream: 0, ground: 1, floor: -data.offset };
+  const under = parts.filter((p) => /^(body \/ (Suit|Boots|Armor)|belt|cuffs)/.test(p.mesh.name.replace(/\s+/g, ' ')));
+  for (const p of parts) if (p.mesh.name.endsWith('Mantle')) p.hangOver(parts.find((q) => /^cape\s+\/\s+Armor/.test(q.mesh.name)).surface, () => under.map((q) => q.surface), () => under.reduce((n, q) => n + q.surface.version, p.surface.version));
   function deform() {
     if (music.active) music.pose(posed, { L: hero.held('L'), R: hero.held('R') });
-    for (const part of parts) if (part.mesh.visible) part.deform(skeleton);
+    for (const part of parts) if (part.mesh.visible) part.deform(skeleton, air);
     outfit?.deform();
+    worn?.deform();
     music.lay();
   }
 
   function skin(after, state = posed) {
     posed = state;
-    // Counter the trunk's pitch and roll so the cape still hangs down.
+    // Counter the trunk's pitch and roll so the cape still hangs down. (Bent forward, it lies along his back first.)
     const angle = (axis) => skeleton.bone('spine').rot[axis] + skeleton.bone('chest').rot[axis] + skeleton.bone('hips').rot[axis];
     const mantle = skeleton.bone('Mantle');
-    mantle.rot[0] = 0.084 - 0.94 * angle(0);
+    // (In flight the air has it: it lies out along the back, clear of it.)
+    const mix = state.from && state.from !== 'frozen' ? state.mix ?? 1 : 1, stream = streamOf(state) * mix + (mix < 1 ? streamOf(state.from) * (1 - mix) : 0);
+    mantle.rot[0] = 0.084 - (angle(0) > 0 ? 0.12 : 0.94) * angle(0) * (1 - stream) + 0.06 * stream;
+    const between = (f) => (mix < 1 ? f(state.from) * (1 - mix) : 0) + f(state) * mix;
+    Object.assign(air, { amount: between((s) => airOf(s, stream)), time: state.time ?? 0, stream, ground: between(grounded) });
     mantle.rot[2] = -0.8 * angle(2);
     after?.(skeleton);
     skeleton.compute();
@@ -283,10 +301,11 @@ export async function createFigure(GFX, options = {}, dress = null) {
     for (const map of Object.values(textures)) map?.dispose();
     for (const atlas of Object.values(atlases)) atlas.dispose();
     outfit?.dispose();
+    worn?.dispose();
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); });
+  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); }, worn);
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   await hero.painted();
   animation.pose();
