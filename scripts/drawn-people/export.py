@@ -5,7 +5,7 @@ His forms go as they are; his Grease Pencil strokes become ribbons lying on the 
 uv is how much pen line there is round a point and how deep the wash lies there, and a stroke's is the way along it and
 across it, for the brush that is drawn on it.
 
-    python export.py paint_guy|accountant|senator [<data.js>]
+    python export.py paint_guy|accountant|senator|burnout [<data.js>]
 """
 import base64
 import importlib

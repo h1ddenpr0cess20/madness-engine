@@ -1,17 +1,18 @@
 """
 Traces a pen drawing: every line of it as the path down its middle and half its width along that, in the drawing's own pixels.
 
-    python trace.py <drawing> <out.json> [--sorted]       (needs scikit-image, scipy and Pillow)
+    python trace.py <drawing> <out.json> [--sorted|--colored]       (needs scikit-image, scipy and Pillow)
 
 Writes [[[x, y, half width], ...], ...]; or `--sorted`, { ink, hair, solid }: the black lines, those of hair drawn in a dark brown, and
-the edges ([[x, y], ...]) of what is filled in black. Its other colors are left out, as if it had never been colored in. figure modules lay these on the forms from where the drawing was seen (kit.Viewpoint).
+the edges ([[x, y], ...]) of what is filled in black. Its other colors are left out, as if it had never been colored in. `--colored` is for one filled in with colors nearly as dark as its lines: { ink, solid },
+the ink being what is dark beside whatever is next to it. figure modules lay these on the forms from where the drawing was seen (kit.Viewpoint).
 """
 import json
 import sys
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, zoom
+from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, maximum_filter, zoom
 from skimage.measure import approximate_polygon, find_contours, label
 from skimage.morphology import skeletonize
 
@@ -34,13 +35,27 @@ def trace_sorted(path, dark=110, brown=11, solid=16):
     hair = ink & (zoom(share, FINE, order=1) > .62)
     lab = label(hair, connectivity=2)
     hair &= np.bincount(lab.ravel())[lab] >= 4000 * FINE
-    black = ink & ~hair
+    lines, fills = parted(ink & ~hair, solid, 11)
+    return {'ink': lines, 'hair': lines_of(hair), 'solid': fills}
+
+
+def trace_colored(path, least=60, solid=5.5):
+    """The lines and the solid blacks of a drawing in thin black line, whatever it is filled in with that is lighter than `least`."""
+    light = np.array(Image.open(path).convert('RGB')).max(2).astype(float)
+    # (Half as light as the lightest pixel touching it: an edge is halfway from the ink to the color it is on, each side of a line by its own.)
+    beside = np.maximum(maximum_filter(light, 3), least)
+    lines, fills = parted(zoom(light / beside, FINE, order=1) < .5, solid, 3.5)
+    return {'ink': lines, 'solid': fills}
+
+
+def parted(black, solid, line):
+    """Ink as its lines and the edges of what is filled in: what a disk `solid` pixels in radius fits in, a `line`'s width of it left to the lines."""
     core = distance_transform_edt(black) > solid * FINE
     blob = distance_transform_edt(~core) <= solid * FINE
     # (What is filled keeps a line's width of itself all round, to be traced as the line it was filled up to.)
-    inner = distance_transform_edt(blob) > 11 * FINE
+    inner = distance_transform_edt(blob) > line * FINE
     fills = [approximate_polygon(q[:, ::-1] / FINE, .4) for q in find_contours(gaussian_filter(blob.astype(float), FINE), .5)]
-    return {'ink': lines_of(black & ~inner), 'hair': lines_of(hair), 'solid': [np.round(q, 1).tolist() for q in fills]}
+    return lines_of(black & ~inner), [np.round(q, 1).tolist() for q in fills]
 
 
 def lines_of(ink):
@@ -86,7 +101,7 @@ def lines_of(ink):
 
 
 if __name__ == '__main__':
-    made = (trace_sorted if '--sorted' in sys.argv else trace)(sys.argv[1])
+    made = (trace_sorted if '--sorted' in sys.argv else trace_colored if '--colored' in sys.argv else trace)(sys.argv[1])
     with open(sys.argv[2], 'w') as f:
         json.dump(made, f, separators=(',', ':'))
     print(*(f'{len(q)} {k}' for k, q in made.items()) if isinstance(made, dict) else (len(made), 'lines'))

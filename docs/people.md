@@ -24,6 +24,7 @@ by casting rays onto that body.
 - [The ink man](#the-ink-man)
 - [Paint Guy and the Accountant](#paint-guy-and-the-accountant)
 - [Senator Banhammer](#senator-banhammer)
+- [Senator Burnout](#senator-burnout)
 - [Heroes](#heroes)
 - [Football player](#football-player)
 - [Hockey player](#hockey-player)
@@ -584,6 +585,30 @@ senator.pose({ clip: 'idle', time, turns: SENATOR_DRAWN });   // seen from in fr
 
 To rebuild him, run `python export.py senator` in `scripts/drawn-people`. For his Blender file, run `node moves.mjs senator work/senator.json`
 and then `python blend.py senator work/senator.json work/senator.blend`. `python trace.py <drawing> senator_trace.json --sorted` traced him.
+
+## Senator Burnout
+
+`createSenatorBurnout(GFX)` is a drawing of a tired man in glasses, a scarf and a heavy coat, stood up in three dimensions. Every line of
+the drawing was traced and laid on him from where it was drawn: his face, glasses, ragged hair, scarf, collar and coat. The back of him,
+and everything below his pockets, is made to match. The drawing was colored in; he is black on white.
+
+```js
+import { BURNOUT_DRAWN, createSenatorBurnout } from 'madness-engine/people';
+
+const senator = createSenatorBurnout(GFX);
+scene.add(senator.group);
+senator.pose({ clip: 'walk', time });
+senator.pose({ clip: 'idle', time, turns: BURNOUT_DRAWN });   // seen from in front, turned as he was drawn
+```
+
+- He works as [the Accountant](#paint-guy-and-the-accountant) does: every clip, stance, move, dance and bow, everything they hold,
+  wear and play, and `setLook` (`BURNOUT_LOOK`), `setInk` and `setPixelRatio`.
+- He was drawn with his hands in his pockets. Here his arms hang, so that he can use them.
+- His mouth is shut until he speaks. He blinks.
+- `?you=burnout` plays him in Human World.
+
+To rebuild him, run `python export.py burnout` in `scripts/drawn-people`. For his Blender file, run `node moves.mjs burnout work/burnout.json`
+and then `python blend.py burnout work/burnout.json work/burnout.blend`. `python trace.py <drawing> burnout_trace.json --colored` traced him.
 
 ## Heroes
 
@@ -1889,7 +1914,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/figure/plays.js`, `pose.js`, `gear.js` | Her tricks and attacks, as data; how a pose is put on her; her costume and skates. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
-| `people/paint.js`, `people/accountant.js`, `people/senator.js` | `createPaintGuy`, `createAccountant`, `createSenatorBanhammer`: their colors and how their faces move. |
+| `people/paint.js`, `people/accountant.js`, `people/senator.js`, `people/burnout.js` | `createPaintGuy`, `createAccountant`, `createSenatorBanhammer`, `createSenatorBurnout`: their colors and how their faces move. |
 | `people/drawn.js`, `people/drawn/` | What those two share: posing, holding and carrying; the watercolor, the pen, and their lines. |
 | `people/shield.js` | A shield on the forearm, for every figure: where it goes, at his side and up before him. |
 | `people/human/keep.js` | Keeping what is held, and the arms that hold it, out of him, with the least turn from where the move has them. |
