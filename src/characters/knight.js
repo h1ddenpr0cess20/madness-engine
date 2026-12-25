@@ -1,4 +1,5 @@
 import { cloth, hold, person, shell } from './person.js';
+import { stepped } from '../motion.js';
 
 /**
  * The Knight: head to foot in plate, a helm with a slit in it and a plume
@@ -29,7 +30,7 @@ export default person({
       hold(k, 'armR', -0.55, 0, -0.3); hold(k, 'foreR', -1.35, 0, 0);
       aim?.(k, 'R', 'chest', [-0.17, 1.5, 0.3]);
       hold(k, 'armL', 0.2, 0, 0.7); hold(k, 'foreL', -1.4, 0, 0);
-      k.turn('head', 0, Math.round(Math.sin(T * 0.5) * 2) * 0.2, 0);
+      k.turn('head', 0, stepped(Math.sin(T * 0.5), 2) * 0.2, 0);
     },
   },
   extras(s, J, { pose }) {

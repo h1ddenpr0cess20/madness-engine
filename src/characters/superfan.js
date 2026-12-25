@@ -1,5 +1,6 @@
 import { coat } from '../models/skins.js';
 import { axisRot, bag, cloth, hold, onBody, person, plate, shell, strap } from './person.js';
+import { mag } from '../motion.js';
 
 /**
  * The Superfan: has been to every show of the tour, front row, and is
@@ -37,14 +38,14 @@ export default person({
     attack: 'smite', heavy: 1, twist: 0,
     after(k, { clip, time, seed }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, beat = Math.abs(Math.sin(T * Math.PI * 2.2)) ** 2;
+      const T = time + seed, beat = mag(Math.sin(T * Math.PI * 2.2)) ** 2;
       // Head-banging on the beat, the foam finger up and pumping, the other fist with it.
       k.turn('head', 0.35 * beat - 0.1, 0, 0);
       k.turn('chest', 0.12 * beat, 0, 0);
-      hold(k, 'armR', -2.6 + beat * 0.3, 0, -0.25);
+      hold(k, 'armR', -2.6 + beat * 0.3, 0, 0.3);
       hold(k, 'foreR', -0.2, 0, 0);
       hold(k, 'handR', 0, 0, 0);
-      hold(k, 'armL', -2.2 + beat * 0.4, 0, 0.35);
+      hold(k, 'armL', -2.2 + beat * 0.4, 0, -0.35);
       hold(k, 'foreL', -0.6, 0, 0);
       if (clip === 'idle') k.move('root', 0, beat * 0.01, 0);
     },
@@ -65,7 +66,7 @@ export default person({
     strap(s, [[0, 0.545, 0.075], [0.055, 0.548, 0.045], [0.07, 0.552, -0.01], [0.045, 0.555, -0.065], [0, 0.556, -0.075], [-0.045, 0.555, -0.065], [-0.07, 0.552, -0.01], [-0.055, 0.548, 0.045], [0, 0.545, 0.075]], { width: 0.03, thick: 0.014, color: SCARF, mat: 'cloth', over: ['top', 'head'], part: 'outer2', bone: 'chest', closed: true });
     for (const m of [1, -1]) shell(s, (p) => Math.max(Math.abs(p[0] - m * 0.04) - 0.017, p[1] - 0.535, 0.37 - p[1], 0.03 - p[2]), { color: SCARF, mat: 'cloth', part: 'outer', thick: 0.006, lift: 0.002, over: ['top'], bone: 'chest', k: 0.003 });
     // Lanyards, and a pass on each.
-    [[-0.03, '#d8141e', 0.43], [0.0, '#1a8ad8', 0.41], [0.03, '#2aa04a', 0.39]].forEach(([dx, c, y]) => {
+    [[-0.03, '#d8141e', 0.45], [0.0, '#1a8ad8', 0.43], [0.03, '#2aa04a', 0.415]].forEach(([dx, c, y]) => {
       strap(s, [[0, 0.552, -0.06], [0.05, 0.545, -0.03], [0.056, 0.53, 0.03], [dx + 0.01, y + 0.02, 0.1], [dx, y, 0.11]], { width: 0.005, thick: 0.002, color: c, mat: 'cloth', over: ['top', 'outer', 'head'], bone: 'chest' });
       bag(s, [dx, y - 0.02, 0.11], { size: [0.015, 0.02, 0.0018], color: '#f4f2ec', flap: false, over: ['top', 'outer'], bone: 'chest' });
     });

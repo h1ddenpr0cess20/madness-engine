@@ -12,6 +12,7 @@
  * It faces +z, its middle at the origin, `length` meters from nose to tail.
  */
 import { clamp, lerp, smooth } from '../instruments/shape.js';
+import { share } from '../motion.js';
 
 /** Values along the body from `points` ([along, value]...), smooth between. */
 function track(points) {
@@ -382,7 +383,7 @@ export function createFish(GFX, kind = 'largemouth', { length, colors = {} } = {
   return {
     group, kind, label: spec.label, length: long, pounds: poundsOf(kind, long), materials: Object.values(materials),
     /** Swims for `dt` seconds, `hard` as it likes: 0 hangs, 1 cruises, 3 runs. */
-    swim(dt, hard = 0.4) { effort += (Math.min(1.6, hard) - effort) * Math.min(1, dt * 6); phase += dt * (2.2 + hard * 8.5); lay(); },
+    swim(dt, hard = 0.4) { effort += (Math.min(1.6, hard) - effort) * share(6, dt); phase += dt * (2.2 + hard * 8.5); lay(); },
     /** Bends it to one side, −1 to 1. */
     curl(v) { bent = v; lay(); },
     /** Opens its mouth, 0 to 1. */

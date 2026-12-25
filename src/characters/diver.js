@@ -24,7 +24,7 @@ export default person({
       // Head first, flat out, arms ahead, legs trailing behind, a wobble as he goes.
       k.turn('root', -1.45 + Math.sin(T * 1.7) * 0.05, 0, Math.sin(T * 1.2) * 0.08);
       k.move('root', 0, 0.08, -0.36);
-      hold(k, 'armR', -3.0, 0, -0.1); hold(k, 'armL', -3.0, 0, 0.1);
+      hold(k, 'armR', -3.0, 0, 0.22); hold(k, 'armL', -3.0, 0, -0.22);
       hold(k, 'foreR', -0.05, 0, 0); hold(k, 'foreL', -0.05, 0, 0);
       k.turn('head', 0.5, 0, 0);
       k.turn('thighL', 0.2, 0, 0.1); k.turn('thighR', 0.2, 0, -0.1);

@@ -23,6 +23,7 @@ import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPla
 import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { createDresser } from './shonen/held.js';
+import { blendPose, pacer } from '../motion.js';
 
 export { CLIPS };
 
@@ -151,11 +152,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     else if (mix < 1) { play(from); store(fromPose); }
     play(state);
     if (mix >= 1) return;
-    skeleton.pose.forEach((p, b) => {
-      [p.rot, p.move, p.scale].forEach((to, g) => {
-        for (let a = 0; a < 3; a++) { const was = fromPose[b * 9 + g * 3 + a]; to[a] = was + (to[a] - was) * mix; }
-      });
-    });
+    blendPose(skeleton, fromPose, mix);
   }
 
   /** How much the other hand takes the weapon in hand `S` too, in `state`: in stances made for both, and in swings of one made for two. */
@@ -234,12 +231,15 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     if (worse.length) skeleton.compute();
   }
 
+  /** Keeps his stride as his speed changes. */
+  const pace = pacer();
   /**
    * Poses him: the human's states ({ clip, t, time, speed, seed, stance, attack, dance, bow, speaking, yell }), and `from` and `mix` to
    * crossfade from another (or from 'frozen'). `turns` ({ bone: [x, y, z] }) and `shift` are added to the clip, and `grips` puts his hands
    * where they are told to be ({ L, R }, or a function of (point, inside) that gives them): what angling.js works him by.
    */
-  function pose(state = {}) {
+  function pose(given = {}) {
+    const state = pace(given);
     last = state;
     move(state);
     for (const [bone, by] of Object.entries(state.turns ?? {})) { const { rot } = skeleton.bone(bone); for (let a = 0; a < 3; a++) rot[a] += by[a] ?? 0; }

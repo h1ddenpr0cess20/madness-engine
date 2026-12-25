@@ -1,5 +1,6 @@
 import { bag, cloth, hold, person, strap } from './person.js';
 import { baseballCap } from './metalwear.js';
+import { mag } from '../motion.js';
 
 /**
  * The Merch Guy: a hoodie, a lanyard with a laminated card he is very proud
@@ -21,16 +22,18 @@ export default person({
   face: { eyeColor: '#4a3a2a', brow: '#2a1c12', mood: 0, blush: 0.4 },
   hair: { color: cloth('#2a1c12', '#160e08'), locks: [], cap: [0.103, 0.088, 0.104] },
   style: {
+    keeps: true,
     attack: 'shove',
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed;
       // The stack held out in front on both hands, offered, bobbing a little: buy one.
       hold(k, 'armR', -0.15, 0, 0.25); hold(k, 'foreR', -1.1, 0, 0);
       hold(k, 'armL', -0.15, 0, -0.25); hold(k, 'foreL', -1.1, 0, 0);
       for (const m of [1, -1]) reach?.(k, m > 0 ? 'L' : 'R', 'chest', [m * 0.07, 0.372, 0.135]);
+      if (down) return;
       k.turn('head', Math.sin(T * 0.7) * 0.05, Math.sin(T * 0.4) * 0.2, 0);
-      k.move('hips', 0, Math.abs(Math.sin(T * 3)) * 0.004, 0);
+      k.move('hips', 0, mag(Math.sin(T * 3)) * 0.004, 0);
     },
   },
   extras(s) {

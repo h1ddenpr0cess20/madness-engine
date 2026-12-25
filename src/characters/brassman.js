@@ -1,5 +1,6 @@
 import { cloth, hold, person, strap } from './person.js';
 import { bowler } from './wardrobe.js';
+import { mag } from '../motion.js';
 
 /**
  * The Brass Man: a white shirt with the sleeves rolled, black braces, a
@@ -26,7 +27,7 @@ export default person({
     after(k, { clip, time, seed, reach }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
-      const b = Math.abs(Math.sin(T * 4));
+      const b = mag(Math.sin(T * 4));
       // Blowing: the trumpet at the lips, bobbing on the beat, the right hand under its valves holding it up, the
       // free hand off to one side; a bounce in the knees.
       k.move('root', 0, b * 0.012, 0);

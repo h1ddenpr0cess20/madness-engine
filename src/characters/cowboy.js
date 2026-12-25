@@ -33,11 +33,12 @@ export default person({
     after(k, { clip, time, seed }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
+      const up = clip === 'jump' || clip === 'leap' || clip === 'cast' || clip === 'win';
       // Bow-legged, the gun hand hovering, fingers twitching; squinting down the street.
       k.turn('thighL', 0, 0, 0.12); k.turn('thighR', 0, 0, -0.12);
-      k.turn('armR', -0.15, 0, -0.35 + Math.sin(T * 5) * 0.03);
-      k.turn('foreR', -0.35, 0, 0);
-      k.turn('armL', 0.1, 0, 0.2);
+      if (!up) k.turn('armR', -0.15, 0, -0.35 + Math.sin(T * 5) * 0.03);
+      if (!up) k.turn('foreR', -0.35, 0, 0);
+      if (!up) k.turn('armL', 0.1, 0, 0.2);
       k.turn('head', 0.05, Math.sin(T * 0.4) * 0.3, 0);
     },
   },

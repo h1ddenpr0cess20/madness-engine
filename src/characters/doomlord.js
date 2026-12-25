@@ -52,7 +52,7 @@ export default person({
     // A ragged shroud off the shoulders, hanging down the back over the robe to the floor, its hem torn.
     hang(s, (p) => Math.max(Math.abs(p[0]) - (0.09 + (0.55 - p[1]) * 0.18), 0.03 + Math.abs(Math.sin(p[0] * 90)) * 0.03 - p[1], p[1] - 0.552, p[2] - 0.02), {
       side: -1, thick: 0.007, lift: 0.004, flare: 0.1, from: 0.42, color: ROBE, x: [-0.22, 0.22], y: [0.0, 0.58],
-      over: ['top', 'bottoms', 'outer'], bones: { chest: (p) => 0.44 - p[1], spine: (p) => Math.max(p[1] - 0.46, 0.3 - p[1]), hips: (p) => p[1] - 0.32 },
+      over: ['top', 'bottoms', 'outer'], drape: 1.05,
     });
     // A heavy chain round the neck, and a skull on it.
     strap(s, [[0, 0.556, -0.04], [0.036, 0.553, -0.03], [0.055, 0.52, 0.035], [0, 0.5, 0.08], [-0.055, 0.52, 0.035], [-0.036, 0.553, -0.03]], { closed: true, round: true, thick: 0.007, color: '#8a8e98', mat: 'metal', over: ['top', 'head', 'outer'] });

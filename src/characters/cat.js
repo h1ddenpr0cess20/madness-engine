@@ -1,5 +1,6 @@
 import { fbm, noise, rgb, rotation } from '../models/sdf.js';
 import { mix, smooth } from '../models/skins.js';
+import { jolt, mag, pos } from '../motion.js';
 
 /**
  * The cats: one sculpt — a cat standing, facing +z, feet on y = 0, about a
@@ -499,7 +500,7 @@ function pose(k, { clip = 'sit', t = 0, time = 0, seed = 0, pace = 0 }) {
   const sway = (amp, f, ph = 0) => amp * Math.sin(T * f + ph);
   // Always: breathing, and blinking now and then.
   k.scale('chest', 1, 1 + sway(0.01, 2.6), 1 + sway(0.01, 2.6));
-  const blink = Math.max(0, Math.sin(T * 0.83) * Math.sin(T * 2.9 + 1) - 0.9) * 10;
+  const blink = pos(Math.sin(T * 0.83) * Math.sin(T * 2.9 + 1) - 0.9) * 10;
 
   if (clip === 'sit') {
     sitting(k);
@@ -531,7 +532,7 @@ function pose(k, { clip = 'sit', t = 0, time = 0, seed = 0, pace = 0 }) {
     const A = still ? 0 : low ? 0.26 : 0.34;
     const duty = 0.62;
     const lh = stride(ph, duty), lf = stride(ph + 0.25, duty), rh = stride(ph + 0.5, duty), rf = stride(ph + 0.75, duty);
-    k.move('root', 0, -0.005 - 0.058 * low + (still ? 0 : Math.abs(Math.sin(ph * Math.PI * 2)) * 0.003), 0);
+    k.move('root', 0, -0.005 - 0.058 * low + (still ? 0 : mag(Math.sin(ph * Math.PI * 2)) * 0.003), 0);
     k.turn('body', 0.06 * low, sway(still ? 0 : 0.03, rate * Math.PI), 0);
     k.turn('chest', -0.02 * low, sway(still ? 0 : -0.04, rate * Math.PI), 0);
     const bend = low ? 0.62 : 0;
@@ -558,7 +559,7 @@ function pose(k, { clip = 'sit', t = 0, time = 0, seed = 0, pace = 0 }) {
     const duty = 0.34;
     const lh = stride(ph, duty), rh = stride(ph + 0.08, duty), lf = stride(ph + 0.5, duty), rf = stride(ph + 0.58, duty);
     const flex = Math.sin((ph + 0.15) * Math.PI * 2);
-    k.move('root', 0, -0.012 + Math.max(0, Math.sin((ph + 0.3) * Math.PI * 2)) * 0.022, 0);
+    k.move('root', 0, -0.012 + pos(Math.sin((ph + 0.3) * Math.PI * 2)) * 0.022, 0);
     k.turn('body', flex * 0.13, 0, 0);
     k.turn('chest', -flex * 0.2, 0, 0);
     foreleg(k, 'L', -0.78 * lf.swing, lf.lift, {});
@@ -571,7 +572,7 @@ function pose(k, { clip = 'sit', t = 0, time = 0, seed = 0, pace = 0 }) {
     k.turn('earL', 0.35, 0, -0.2); k.turn('earR', 0.35, 0, 0.2);
   } else if (clip === 'crouch') {
     // Low on its belly, forepaws ahead, haunches gathered, eyes front; now and then a wiggle, and the tail-tip twitching.
-    const wiggle = Math.max(0, Math.sin(T * 0.8) - 0.3) * sway(0.06, 16);
+    const wiggle = pos(Math.sin(T * 0.8) - 0.3, 0.17) * sway(0.06, 16);
     k.move('root', wiggle * 0.15, -0.1, 0);
     k.turn('body', 0.02, wiggle * 0.8, 0);
     for (const s of ['L', 'R']) {
@@ -609,7 +610,7 @@ function pose(k, { clip = 'sit', t = 0, time = 0, seed = 0, pace = 0 }) {
     k.turn('earL', 0.3, 0, -0.25); k.turn('earR', 0.3, 0, 0.25);
   } else if (clip === 'play') {
     // Down on its front, rump up, batting at the strand with one paw and then the other.
-    const a = Math.max(0, Math.sin(T * 7)), b = Math.max(0, Math.sin(T * 7 + Math.PI));
+    const a = pos(Math.sin(T * 7)), b = pos(Math.sin(T * 7 + Math.PI));
     k.move('root', 0, -0.04, 0);
     k.turn('body', 0.26, 0, 0);
     k.turn('chest', 0.06, 0, 0);
@@ -651,7 +652,7 @@ function pose(k, { clip = 'sit', t = 0, time = 0, seed = 0, pace = 0 }) {
     k.turn('earL', 0.6 * up, 0, -0.5 * up); k.turn('earR', 0.6 * up, 0, 0.5 * up);
   } else if (clip === 'hit') {
     // Struck: thrown back on its haunches, eyes screwed shut, ears flat, the tail bottle-brushed.
-    const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+    const h = jolt(t / 0.4);
     k.move('root', 0, -0.03 * h, -0.06 * h);
     k.turn('body', -0.22 * h, 0, 0.08 * h);
     for (const s of ['L', 'R']) { foreleg(k, s, 0.35 * h, 0.4 * h); hindleg(k, s, -0.2 * h, 0, { bend: 0.5 * h }); }
@@ -684,7 +685,7 @@ function pose(k, { clip = 'sit', t = 0, time = 0, seed = 0, pace = 0 }) {
     k.turn('tail0', 0.68, 0, 0);
     tail(k, 0.2 + 1.25 * up, [0.05, 0.0, -0.35 * up, -0.6 * up], [0, 0, 0, 0, 0], (i) => (i >= 4 ? sway(0.12, 2.4, -i * 0.5) : 0));
     k.turn('earL', -0.15, 0, 0.1); k.turn('earR', -0.15, 0, -0.1);
-    lids(k, Math.max(blink, Math.max(0, Math.sin(T * 0.9) - 0.6) * 2));
+    lids(k, Math.max(blink, pos(Math.sin(T * 0.9) - 0.6, 0.1) * 2));
   }
 }
 

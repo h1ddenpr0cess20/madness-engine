@@ -1,5 +1,6 @@
 import { rgb, rotation, shingles } from '../models/sdf.js';
 import { bands, coat, grainy, mix, pelt, ramp } from '../models/skins.js';
+import { ease, jolt, mag, pos, stepLeg } from '../motion.js';
 
 /**
  * A house mouse: Dungeon Roller's rat, made small and soft — sandy gray-brown,
@@ -139,52 +140,52 @@ export default {
    * clip: 'idle' (sniffing), 'walk' (a scuttling gallop; `speed` 0–1), 'attack'
    * (a lunging bite over 0.6 s), 'hit' (a flinch over 0.4 s), 'ko' (rolls over).
    */
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
     const sway = (amp, f, ph = 0) => amp * Math.sin(T * f + ph);
     // Always: breathing, a tail that never stops, ears that twitch.
     k.scale('body', 1, 1 + sway(0.025, 3.1), 1);
     for (let i = 1; i <= 4; i++) k.turn(`tail${i}`, sway(0.06, 2.2, -i * 0.7), sway(0.28, 2.4, -i * 0.9), 0);
-    const twitch = Math.max(0, Math.sin(T * 1.7) * Math.sin(T * 5.3) - 0.7) * 2;
+    const twitch = pos(Math.sin(T * 1.7) * Math.sin(T * 5.3) - 0.7) * 2;
     k.turn('earL', 0, twitch * 0.5, -twitch * 0.3);
     k.turn('earR', 0, -twitch * 0.3, twitch * 0.2);
 
     if (clip === 'idle') {
       // Sniffing: quick little nods, now and then a look round.
-      k.turn('head', sway(0.05, 11) * Math.max(0, Math.sin(T * 0.9)), sway(0.35, 0.6), 0);
-      k.turn('jaw', Math.max(0, sway(0.08, 11)) * Math.max(0, Math.sin(T * 0.9)), 0, 0);
+      k.turn('head', sway(0.05, 11) * pos(Math.sin(T * 0.9)), sway(0.35, 0.6), 0);
+      k.turn('jaw', pos(sway(0.08, 11), 0.01) * pos(Math.sin(T * 0.9)), 0, 0);
       k.move('body', 0, sway(0.004, 3.1), 0);
     } else if (clip === 'walk') {
-      const ph = T * 15 * Math.max(0.4, speed);
-      const g = Math.sin(ph), g2 = Math.sin(ph + 0.7);
-      k.move('root', 0, Math.abs(Math.sin(ph)) * 0.025 * speed, 0);
+      const ph = (T * Math.max(0.4, speed) + drift) * 15;
+      const g = Math.sin(ph), fore = stepLeg((ph + 0.7) / (Math.PI * 2) + 0.75, 0.5), hind = stepLeg(ph / (Math.PI * 2) + 0.25, 0.5);
+      k.move('root', 0, mag(Math.sin(ph)) * 0.025 * speed, 0);
       k.turn('body', g * 0.08 * speed, 0, 0);
       k.turn('chest', -g * 0.1 * speed, 0, 0);
       k.turn('head', g * 0.08 * speed, 0, 0);
-      k.turn('fl1L', -g2 * 0.7 * speed, 0, 0);
-      k.turn('fl1R', -g2 * 0.6 * speed, 0, 0);
-      k.turn('fl2L', Math.max(0, g2) * 0.6 * speed, 0, 0);
-      k.turn('fl2R', Math.max(0, g2) * 0.5 * speed, 0, 0);
-      k.turn('hl1L', g * 0.65 * speed, 0, 0);
-      k.turn('hl1R', g * 0.55 * speed, 0, 0);
-      k.turn('hl2L', -Math.max(0, -g) * 0.6 * speed, 0, 0);
-      k.turn('hl2R', -Math.max(0, -g) * 0.5 * speed, 0, 0);
+      k.turn('fl1L', fore.swing * 0.7 * speed, 0, 0);
+      k.turn('fl1R', fore.swing * 0.6 * speed, 0, 0);
+      k.turn('fl2L', fore.lift * 0.6 * speed, 0, 0);
+      k.turn('fl2R', fore.lift * 0.5 * speed, 0, 0);
+      k.turn('hl1L', hind.swing * 0.65 * speed, 0, 0);
+      k.turn('hl1R', hind.swing * 0.55 * speed, 0, 0);
+      k.turn('hl2L', -hind.lift * 0.6 * speed, 0, 0);
+      k.turn('hl2R', -hind.lift * 0.5 * speed, 0, 0);
       for (let i = 1; i <= 4; i++) k.turn(`tail${i}`, -0.1 * speed, sway(0.15, 15, -i), 0);
     } else if (clip === 'attack') {
       // Rear back, then lunge and snap.
-      const wind = Math.min(1, t / 0.22), strike = Math.max(0, Math.min(1, (t - 0.22) / 0.12)), back = Math.max(0, Math.min(1, (t - 0.42) / 0.25));
+      const wind = ease(t / 0.22), strike = ease((t - 0.2) / 0.14), back = ease((t - 0.42) / 0.25);
       const reach = strike * (1 - back);
       k.turn('body', -0.35 * wind * (1 - strike) + 0.15 * reach, 0, 0);
       k.move('root', 0, 0.02 * wind * (1 - reach), -0.04 * wind * (1 - strike) + 0.16 * reach);
       k.turn('chest', -0.2 * wind * (1 - strike) + 0.2 * reach, 0, 0);
       k.turn('head', -0.3 * wind * (1 - strike) + 0.25 * reach, 0, 0);
-      k.turn('jaw', 0.55 * Math.max(wind * (1 - strike), reach * (t < 0.4 ? 1 : 0.2)), 0, 0);
+      k.turn('jaw', 0.55 * (wind * (1 - strike) + reach * (1 - 0.8 * ease((t - 0.36) / 0.07))), 0, 0);
       k.turn('fl1L', -0.9 * reach - 0.3 * wind * (1 - strike), 0, 0);
       k.turn('fl1R', -0.8 * reach - 0.3 * wind * (1 - strike), 0, 0);
       k.turn('earL', -0.5 * wind, 0, 0);
       k.turn('earR', -0.5 * wind, 0, 0);
     } else if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.move('root', 0, 0, -0.07 * h);
       k.turn('body', -0.2 * h, 0, sway(0.1, 40) * h);
       k.turn('head', -0.4 * h, 0, 0);
@@ -192,7 +193,7 @@ export default {
       k.turn('earL', -0.7 * h, 0, 0);
       k.turn('earR', -0.7 * h, 0, 0);
     } else if (clip === 'ko') {
-      const f = Math.min(1, t / 0.5);
+      const f = ease(t / 0.5);
       k.turn('root', 0, 0, f * Math.PI * 0.5);
       k.move('root', 0.12 * f, 0.1 * f, 0);
       k.turn('fl1L', -0.6 * f, 0, 0); k.turn('fl1R', -0.7 * f, 0, 0);

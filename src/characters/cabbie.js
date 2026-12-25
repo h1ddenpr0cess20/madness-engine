@@ -1,6 +1,7 @@
 import { coat } from '../models/skins.js';
 import { axisRot, cloth, cord, hold, onBody, person, shell, strap } from './person.js';
 import { cap } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Cab Driver: twenty years behind the wheel of a yellow cab and out of
@@ -27,7 +28,7 @@ export default person({
     attack: 'smite', twist: 0,
     after(k, { clip, time, seed, aim }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, honk = Math.max(0, Math.sin(T * 4)) ** 4;
+      const T = time + seed, honk = pos(Math.sin(T * 4)) ** 4;
       // The horn up and honking; the coffee in the other hand, upright; shouting about it.
       hold(k, 'armR', -1.0, 0, -0.3);
       hold(k, 'foreR', -0.8, 0, 0);

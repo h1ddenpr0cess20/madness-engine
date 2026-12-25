@@ -30,6 +30,7 @@ import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPla
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { createDresser } from './shonen/held.js';
+import { blendPose, pacer } from '../motion.js';
 
 export { CLIPS };
 
@@ -146,11 +147,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     else if (mix < 1) { play(from); store(fromPose); }
     play(state);
     if (mix >= 1) return;
-    skeleton.pose.forEach((p, b) => {
-      [p.rot, p.move, p.scale].forEach((to, g) => {
-        for (let a = 0; a < 3; a++) { const was = fromPose[b * 9 + g * 3 + a]; to[a] = was + (to[a] - was) * mix; }
-      });
-    });
+    blendPose(skeleton, fromPose, mix);
   }
 
   /** How much the other hand takes the weapon in hand `S` too, in `state`: in stances made for both, and in swings of one made for two. */
@@ -178,8 +175,11 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     if (worse.length) skeleton.compute();
   }
 
+  /** Keeps his stride as his speed changes. */
+  const pace = pacer();
   /** Poses him: the human's states ({ clip, t, time, speed, seed, stance, attack, dance }), and `from` and `mix` to crossfade from another (or from 'frozen'). */
-  function pose(state = {}) {
+  function pose(given = {}) {
+    const state = pace(given);
     last = state;
     move(state);
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does.

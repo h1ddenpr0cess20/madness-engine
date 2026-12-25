@@ -1,5 +1,5 @@
 import { bands } from '../models/skins.js';
-import { cloth, person, shell } from './person.js';
+import { cloth, person, shell, carry } from './person.js';
 import { fedora, mustache, suitFront } from './wardrobe.js';
 
 /**
@@ -34,10 +34,10 @@ export default person({
       const T = time + seed;
       // The violin case in the left hand; the right hand in a pocket; a look over the shoulder.
       // The violin case hanging from the left hand.
-      k.turn('armL', 0.05, 0, 0.18);
-      k.turn('foreL', -0.15, 0, 0);
-      k.turn('armR', 0.15, 0, -0.12);
-      k.turn('foreR', -0.3, 0, 0);
+      carry(k, clip, 'armL', 0.05, 0, 0.3);
+      carry(k, clip, 'foreL', -0.15, 0, 0);
+      carry(k, clip, 'armR', 0.15, 0, -0.12);
+      carry(k, clip, 'foreR', -0.3, 0, 0);
       k.turn('head', 0.06, Math.sin(T * 0.6) * 0.45, 0);
     },
   },

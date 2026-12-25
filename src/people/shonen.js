@@ -35,6 +35,7 @@ import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
 import { GI_PARTS, cutTracksuit } from './shonen/tracksuit.js';
 import { PATCH_TEXT, SHONEN_GEAR, grindGlasses, hangWhistle, sewCap, tucked } from './shonen/gear.js';
+import { blendPose, pacer } from '../motion.js';
 
 export { SHONEN_GEAR, CLIPS, SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_HAIRSTYLES, SHONEN_HANDS, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES };
 
@@ -721,14 +722,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     }
     moveHuman(skeleton, state, styled(state));
     if (mix >= 1 || !(still || typeof state.from === 'object')) return;
-    skeleton.pose.forEach((p, b) => {
-      const o = b * 9;
-      for (let a = 0; a < 3; a++) {
-        p.rot[a] = fromPose[o + a] + (p.rot[a] - fromPose[o + a]) * mix;
-        p.move[a] = fromPose[o + 3 + a] + (p.move[a] - fromPose[o + 3 + a]) * mix;
-        p.scale[a] = fromPose[o + 6 + a] + (p.scale[a] - fromPose[o + 6 + a]) * mix;
-      }
-    });
+    blendPose(skeleton, fromPose, mix);
   }
 
   /**
@@ -785,7 +779,10 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   /** How far a ball at `p`, `r` in radius, is inside him, as he stands. */
   const insideHim = (p, r = 0) => inBody(skeleton, measureHim(), p, r);
 
-  function pose(state = {}) {
+  /** Keeps his stride as his speed changes. */
+  const pace = pacer();
+  function pose(given = {}) {
+    const state = pace(given);
     last = state;
     skeleton.reset();
     move(state);

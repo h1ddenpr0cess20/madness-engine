@@ -1,5 +1,5 @@
 import { grime } from '../models/skins.js';
-import { cloth, person, shell } from './person.js';
+import { cloth, person, shell, carry } from './person.js';
 
 /**
  * The Zombie: up out of the swamp for the death-metal vocals. Gray-green skin, dark round the
@@ -28,9 +28,9 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // Arms straight out in front, a lurch, the head lolling.
-      k.turn('armR', -1.45 + Math.sin(T * 1.3) * 0.08, 0, 0.1);
-      k.turn('armL', -1.45 + Math.sin(T * 1.3 + 1) * 0.08, 0, -0.1);
-      k.turn('foreR', -0.1, 0, 0); k.turn('foreL', -0.1, 0, 0);
+      carry(k, clip, 'armR', -1.45 + Math.sin(T * 1.3) * 0.08, 0, 0.1);
+      carry(k, clip, 'armL', -1.45 + Math.sin(T * 1.3 + 1) * 0.08, 0, -0.1);
+      carry(k, clip, 'foreR', -0.1, 0, 0); carry(k, clip, 'foreL', -0.1, 0, 0);
       k.turn('head', 0.2, Math.sin(T * 0.6) * 0.2, 0.35 + Math.sin(T * 0.9) * 0.1);
       k.turn('chest', 0.12, 0, 0.06);
     },

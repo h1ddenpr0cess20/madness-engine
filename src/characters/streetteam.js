@@ -1,6 +1,7 @@
 import { baseballCap } from './metalwear.js';
 import { bag, cloth, hold, person, plate, strap } from './person.js';
 import { print } from './wardrobe.js';
+import { mag } from '../motion.js';
 
 /**
  * The Street Team: a neon-yellow T-shirt that says the name of an energy
@@ -30,7 +31,7 @@ export default person({
       // One arm out in front with the flyers held out to whoever is passing, the other waving; a bounce, a bright nod.
       hold(k, 'armR', -1.4, -0.1, -0.15); hold(k, 'foreR', -0.15, 0, 0);
       hold(k, 'armL', -0.5, 0, 0.9 + Math.sin(T * 5) * 0.2); hold(k, 'foreL', -0.5, 0, 0);
-      k.move('root', 0, Math.abs(Math.sin(T * 3)) * 0.008, 0);
+      k.move('root', 0, mag(Math.sin(T * 3)) * 0.008, 0);
       k.turn('head', -0.05, Math.sin(T * 0.8) * 0.2, 0);
     },
   },

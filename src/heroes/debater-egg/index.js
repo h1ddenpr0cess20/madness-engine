@@ -7,6 +7,7 @@ import { createEggMist } from './mist.js';
 import { METALS } from '../../props/metalglobe.js';
 import { CHOCOLATES } from '../../textures/chocolate.js';
 import { WOOD_FINISHES, WOOD_SPECIES } from '../../textures/wood.js';
+import { share } from '../../motion.js';
 
 export { CHOCOLATES, EGG_VARIETIES, METALS, WOOD_FINISHES, WOOD_SPECIES, createEggBlot };
 
@@ -80,7 +81,7 @@ function buildEgg({ GFX, shadow = null, reach = ROLL_REACH, planted = false, squ
     const dt = Math.min(timer.getDelta(), 0.05);
     t += dt;
 
-    impulse = Math.max(0, impulse - impulse * Math.min(1, dt * 3.4) - dt * 0.05);
+    impulse = Math.max(0, impulse - impulse * share(3.4, dt) - dt * 0.05);
     energy = approach(energy, Math.min(1, sustain + impulse), 6, dt);
 
     for (const k in m) m[k] = approach(m[k], mood[k], 3.4, dt);
@@ -92,7 +93,7 @@ function buildEgg({ GFX, shadow = null, reach = ROLL_REACH, planted = false, squ
     const spinning = state === 'thinking';
     lie = approach(lie, spinning ? 1 : 0, 3.2, dt);
     if (spinning) {
-      spinV += (m.spin - spinV) * Math.min(1, dt * 4.1) - spinV * 0.12 * dt;
+      spinV += (m.spin - spinV) * share(4.1, dt) - spinV * 0.12 * dt;
     } else {
       spinV = approach(spinV, 0, 3.2, dt);
       if (Math.abs(spinV) < 0.05) spinV = 0;

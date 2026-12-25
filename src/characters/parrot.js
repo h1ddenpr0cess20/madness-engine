@@ -1,6 +1,7 @@
 import { mix, smooth } from '../models/skins.js';
 import { rgb } from '../models/sdf.js';
 import { bird, plumed } from './bird.js';
+import { ease } from '../motion.js';
 
 /**
  * The Animatronic Parrot: the parrot for the pirate picture, an Amazon,
@@ -57,7 +58,7 @@ export default bird({
   materials: { metal: { roughness: 0.3, metalness: 1 }, eye: { roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0 } },
   style: { rate: 9, amp: 0.8, after(k, { clip }, T) {
     // The servo: the beak snapping open and shut on its lines, the head in jerks.
-    if (clip === 'idle' || clip === 'walk') k.turn('jaw', Math.sin(T * 7) > 0.3 ? 0.3 : 0, 0, 0);
+    if (clip === 'idle' || clip === 'walk') k.turn('jaw', 0.3 * ease((Math.sin(T * 7) - 0.15) / 0.3), 0, 0);
   } },
   extras(s, F) {
     s.part('kit', () => {

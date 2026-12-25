@@ -1,5 +1,6 @@
 import { coat } from '../models/skins.js';
 import { quadruped } from './quadruped.js';
+import { pos } from '../motion.js';
 
 /**
  * The Bull: a fighting bull of the Pamplona run, black, all shoulder, a
@@ -49,7 +50,7 @@ export default quadruped({
   style: { rate: 8, wag: 0.25, attack: 'charge', after(k, { clip }, T) {
     // Pawing the ground, the head low, swinging.
     if (clip === 'idle') {
-      const paw = Math.max(0, Math.sin(T * 2.2));
+      const paw = pos(Math.sin(T * 2.2));
       k.turn('thighFR', -0.5 * paw, 0, 0);
       k.turn('shinFR', 0.8 * paw, 0, 0);
       k.turn('neck', 0.25, Math.sin(T * 0.9) * 0.2, 0);
@@ -64,11 +65,8 @@ export default quadruped({
     s.part('kit', () => {
       // The horns: out wide from the poll, then forward and up to the points.
       for (const m of [1, -1]) {
-        const root = [m * Hd.r * 0.6, P.H[1] + Hd.r * 0.55, P.H[2]];
-        const mid = [m * (Hd.r + 0.06), root[1] + 0.02, root[2] + 0.01];
-        const tip = [m * (Hd.r + 0.08), root[1] + 0.07, root[2] + 0.06];
-        s.limb(root, mid, 0.02, 0.014, { color: HORN, mat: 'horn', bone: 'head', k: 0.006 });
-        s.limb(mid, tip, 0.014, 0.003, { color: HORN, mat: 'horn', bone: 'head', k: 0.004 });
+        const root = [m * Hd.r * 0.55, P.H[1] + Hd.r * 0.62, P.H[2] - Hd.r * 0.1], at = (x, y, z) => [root[0] + m * x, root[1] + y, root[2] + z];
+        s.chain([root, at(0.05, 0.006, 0.006), at(0.088, 0.026, 0.022), at(0.106, 0.062, 0.046), at(0.104, 0.1, 0.066)], [0.021, 0.0185, 0.0145, 0.0095, 0.0028], { color: HORN, mat: 'horn', bone: 'head', k: 0.008 });
       }
       // The ring through the nose.
       s.torus([0, P.S1[1] - Hd.sr * 0.25, P.S1[2] + Hd.sr * 0.55], 0.018, 0.004, { color: '#d8b040', mat: 'gold', bone: 'head', k: 0.001, rot: [0.4, 0, 0] });

@@ -1,4 +1,4 @@
-import { cloth, hold, person, shell, strap } from './person.js';
+import { cloth, hold, mawashi, person } from './person.js';
 
 /**
  * The Sumo Apprentice: from one of the stables off Ryōgoku, enormous and
@@ -9,7 +9,6 @@ import { cloth, hold, person, shell, strap } from './person.js';
  * and as wide.
  */
 
-const TRUNK = (sh) => !/^(arm|fore|hand|thigh|shin|foot)/.test(typeof sh.bone === 'string' ? sh.bone : sh.bone[0][0]);
 const BELT = cloth('#1a1e3a', '#0e1020');
 
 export default person({
@@ -32,8 +31,11 @@ export default person({
       // Shiko: one leg up high to the side, held, and down with a stamp; the hands on the knees.
       const ph = (T * 0.6) % 2, side = ph < 1 ? 'L' : 'R', up = Math.sin((ph % 1) * Math.PI) ** 2, m = side === 'L' ? 1 : -1;
       k.move('hips', 0, -0.03, 0);
-      hold(k, `thigh${side}`, 0, 0, m * 1.2 * up);
-      hold(k, `shin${side}`, 0, 0, -m * 0.4 * up);
+      for (const [S, mm] of [['L', 1], ['R', -1]]) {
+        const u = S === side ? up : 0;
+        hold(k, `thigh${S}`, 0.04 * (1 - u), 0, mm * (0.02 + 1.18 * u));
+        hold(k, `shin${S}`, 0.08 * (1 - u), 0, -mm * 0.4 * u);
+      }
       k.turn('hips', 0, 0, -m * 0.15 * up);
       for (const [S, mm] of [['L', 1], ['R', -1]]) {
         hold(k, `arm${S}`, -0.3, 0, mm * 0.5);
@@ -44,13 +46,15 @@ export default person({
   extras(s) {
     // The mawashi: a broad band wound round the hips under the belly, its front panel down between the legs, the
     // knot at the back and the strap down from it; the stiff fringe of the sagari hanging at the front.
-    strap(s, [[0, 0.27, 0.16], [0.11, 0.275, 0.12], [0.165, 0.285, 0.0], [0.11, 0.295, -0.12], [0, 0.3, -0.15], [-0.11, 0.295, -0.12], [-0.165, 0.285, 0.0], [-0.11, 0.275, 0.12], [0, 0.27, 0.16]], { width: 0.05, thick: 0.016, color: BELT, mat: 'cloth', over: ['body', 'bottoms'], keep: TRUNK, part: 'outer', closed: true });
-    shell(s, (p) => Math.max(Math.abs(p[0]) - 0.03 - Math.max(0, p[1] - 0.23) * 0.3, p[1] - 0.27, 0.19 - p[1]), { color: BELT, mat: 'cloth', part: 'outer', thick: 0.012, lift: 0.002, over: ['body', 'bottoms'], bone: 'hips', k: 0.004 });
+    const belt = mawashi(s, { b: 1.5, belly: 2, color: BELT });
+    s.part('outer', () => s.limb([0, 0.262, belt(0, -0.02)[1]], [0, 0.212, 0.012], 0.03, 0.026, { color: BELT, mat: 'cloth', bone: 'hips', k: 0.012 }));
     s.part('outer2', () => {
-      s.box([0, 0.305, -0.17], [0.04, 0.03, 0.022], 0.012, { color: BELT, mat: 'cloth', bone: 'hips', k: 0.006 });
-      for (let i = 0; i < 9; i++) {
-        const x = -0.06 + i * 0.015;
-        s.limb([x, 0.262, 0.17 - Math.abs(x) * 0.25], [x * 1.05, 0.19, 0.172 - Math.abs(x) * 0.25], 0.0045, 0.004, { color: BELT, mat: 'cloth', bone: 'hips', k: 0.001 });
+      const [, back] = belt(Math.PI, 0.008);
+      s.box([0, 0.285, back], [0.04, 0.026, 0.02], 0.012, { color: BELT, mat: 'cloth', bone: 'hips', k: 0.006 });
+      // (Each string from the belt's face, hanging straight.)
+      for (let i = -5; i <= 5; i++) {
+        const [x, z] = belt(i * 0.085, 0.003);
+        s.limb([x, 0.27, z], [x * 1.03, 0.185, z + 0.004], 0.0045, 0.004, { color: BELT, mat: 'cloth', bone: 'hips', k: 0.001 });
       }
     });
     // The topknot, folded forward on the crown.

@@ -8,6 +8,7 @@ import { createTrappings } from './hero/mask.js';
 import { bytes, createAtlas, picture } from './hero/maps.js';
 import { FIGURES } from './human/skeleton.js';
 import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
+import { blendPose, pacer } from '../motion.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
 const loaders = {
@@ -149,9 +150,9 @@ function motion(skeleton, clips, ratio, skin) {
   const duration = (clip) => (frames(clip).length - 1) / 30;
   const cycles = new Set(['idle', 'walk', 'run', 'dance', 'guard'].map((clip) => frames(clip)));
 
-  function sample({ clip = 'idle', time = 0, t, speed = 1, attack, loop = t == null }, mix) {
+  function sample({ clip = 'idle', time = 0, t, speed = 1, drift = 0, attack, loop = t == null }) {
     const list = frames(clip, attack), end = list.length - 1;
-    const at = t == null ? ((time * 30 * speed % end) + end) % end : Math.min(1, Math.max(0, t)) * end;
+    const at = t == null ? (((time * speed + drift) * 30 % end) + end) % end : Math.min(1, Math.max(0, t)) * end;
     const i = Math.min(Math.floor(at), end - 1), left = list[i], right = list[i + 1];
     const wrap = cycles.has(list);
     const before = list[i - 1] ?? (wrap ? list[end - 1] : left);
@@ -171,16 +172,23 @@ function motion(skeleton, clips, ratio, skin) {
         let value = d === 0 ? a[c] : a[c] + d * blend
           + incoming * tangent(a[c] - before[j][c], d) - outgoing * tangent(d, after[j][c] - b[c]);
         if (close) value += close * (list[0][j][c] - list[end][j][c]);
-        channel[axis] = channel[axis] * (1 - mix) + value * (channel === bone.move ? ratio : 1) * mix;
+        channel[axis] = value * (channel === bone.move ? ratio : 1);
       }
     }
   }
 
-  function pose(state = {}) {
-    const mix = Math.min(1, Math.max(0, state.mix ?? 1));
+  const pace = pacer(0), fromPose = new Float64Array(skeleton.pose.length * 9);
+  function pose(given = {}) {
+    const state = pace(given), mix = Math.min(1, Math.max(0, state.mix ?? 1));
+    const blending = state.from && mix < 1;
     skeleton.reset();
-    if (state.from && mix < 1) sample(state.from, 1);
-    sample(state, state.from ? mix : 1);
+    if (blending) {
+      sample(state.from);
+      skeleton.pose.forEach((p, b) => { fromPose.set(p.rot, b * 9); fromPose.set(p.move, b * 9 + 3); fromPose.set(p.scale, b * 9 + 6); });
+      skeleton.reset();
+    }
+    sample(state);
+    if (blending) blendPose(skeleton, fromPose, mix);
     skin(state.after, state);
   }
 

@@ -1,4 +1,4 @@
-import { buttons, cloth, person, shell } from './person.js';
+import { buttons, cloth, person, shell, carry } from './person.js';
 import { beard } from './wardrobe.js';
 
 /**
@@ -26,8 +26,8 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The fist up, pumping; the head back, shouting.
-      k.turn('armR', -2.8 + Math.sin(T * 4.5) * 0.18, 0, -0.1);
-      k.turn('foreR', -0.5, 0, 0);
+      carry(k, clip, 'armR', -2.8 + Math.sin(T * 4.5) * 0.18, 0, 0.25);
+      carry(k, clip, 'foreR', -0.5, 0, 0);
       k.turn('head', -0.28 + Math.sin(T * 4.5) * 0.06, 0, 0);
       k.turn('chest', -0.1, 0, 0);
     },

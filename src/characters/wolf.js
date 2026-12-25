@@ -10,7 +10,7 @@ import { quadruped } from './quadruped.js';
  * either. About 0.4 tiles to the shoulder, and it keeps up.
  */
 
-const GRAY = rgb('#686a70'), SILVER = rgb('#a4a4a2'), CREAM = rgb('#ece6da'), BLACK = rgb('#26262a'), TAWNY = rgb('#a08060');
+const GRAY = rgb('#4e5056'), SILVER = rgb('#8e8e8c'), CREAM = rgb('#ece6da'), BLACK = rgb('#26262a'), TAWNY = rgb('#a08060');
 
 /**
  * The wolf's coat, as a wolf's is: agouti gray, each hair banded, so it
@@ -27,7 +27,7 @@ const COAT = (p, n) => {
   // The saddle: over the top of the back and the withers.
   const back = smooth(0.15, 0.6, n[1]) * smooth(0.12, 0.18, p[1]) * smooth(0.16, 0.06, p[2]) * smooth(-0.2, -0.1, p[2]);
   const saddle = back * (0.7 + 0.5 * (fbm(p[0] * 20, p[1] * 20, p[2] * 20, 2) - 0.5));
-  c = mix(c, mix(BLACK, GRAY, 0.3), Math.min(1, saddle * 1.25));
+  c = mix(c, mix(BLACK, GRAY, 0.3), Math.min(1, saddle * 1.6));
   // Tawny down the outsides of the legs.
   if (p[1] < 0.12 && p[1] > 0.02) c = mix(c, TAWNY, 0.3 * smooth(0.2, 0.8, Math.abs(n[0])));
   // Cream on the cheeks and the muzzle's sides and underneath it.
@@ -36,7 +36,9 @@ const COAT = (p, n) => {
     c = mix(c, CREAM, Math.min(1, cheek));
     // The mask: dark between the eyes and down the bridge.
     const bridge = smooth(0.012, 0.004, Math.abs(p[0])) * smooth(0.0, 0.6, n[1]);
-    c = mix(c, mix(GRAY, BLACK, 0.55), bridge * 0.8);
+    c = mix(c, mix(GRAY, BLACK, 0.55), bridge);
+    // Darker over the crown, down to a peak between the eyes.
+    c = mix(c, mix(GRAY, BLACK, 0.4), smooth(0.35, 0.8, n[1]) * smooth(0.24, 0.215, p[2]) * 0.7);
   }
   // A dark line down the front of each foreleg.
   if (p[2] > 0.08 && p[2] < 0.16 && p[1] < 0.1) c = mix(c, BLACK, smooth(0.6, 0.95, n[2]) * 0.7);
@@ -60,9 +62,9 @@ export default quadruped({
   stance: 0.03,
   leg: [0.026, 0.018, 0.0125],
   neck: { len: 0.065, rise: 0.62, r: 0.04 },
-  head: { r: 0.036, snout: 0.07, sr: 0.019, drop: 0.1, jaw: 0.5 },
+  head: { r: 0.039, snout: 0.05, sr: 0.02, drop: 0.16, jaw: 0.5 },
   tail: { len: 0.15, rise: -0.95, r: 0.022, tip: 0.012, curl: 0.25 },
-  ears: { kind: 'prick', size: 0.95 },
+  ears: { kind: 'prick', size: 0.8 },
   feet: 'paw',
   eye: { look: [0.42, 0.1, 0.9], size: 0.17 },
   paint: { body: COAT, head: COAT, snout: COAT, legs: COAT, feet: COAT, tail: TAIL, ears: EARS, inner: '#d8d2c6', eye: '#e0a830', rim: '#141414', countershade: 0.7, under: '#e2dccf', grain: 0.12 },
@@ -72,7 +74,7 @@ export default quadruped({
     s.ellipsoid([0, P.N0[1] + 0.004, P.N0[2] + 0.012], [N.r * 1.2, N.r * 1.18, N.r * 0.95], { color: COAT, mat: 'fur', bone: 'neck', k: 0.03, locks: [0.012, 0.0035, 1, 2.2] });
     s.ellipsoid([0, P.N0[1] - 0.026, P.N0[2] + 0.018], [N.r * 0.8, N.r * 0.8, N.r * 0.62], { color: COAT, mat: 'fur', bone: 'neck', k: 0.025, locks: [0.01, 0.003, 1, 2.2] });
     // The cheeks flaring back behind the jaw.
-    for (const m of [1, -1]) s.ellipsoid([m * Hd.r * 0.72, P.H[1] - Hd.r * 0.32, P.H[2] - Hd.r * 0.15], [Hd.r * 0.42, Hd.r * 0.52, Hd.r * 0.5], { color: COAT, mat: 'fur', bone: 'head', k: 0.012, locks: [0.008, 0.002, 1, 2] });
+    s.part('head', () => { for (const m of [1, -1]) s.ellipsoid([m * Hd.r * 0.66, P.H[1] - Hd.r * 0.34, P.H[2] - Hd.r * 0.2], [Hd.r * 0.42, Hd.r * 0.5, Hd.r * 0.55], { color: COAT, mat: 'fur', bone: 'head', k: 0.018, locks: [0.008, 0.002, 1, 2] }); });
     // The brush: full, hanging, thicker than its bones.
     s.limb(P.T0, P.T1, T.r * 1.1, T.r * 1.55, { color: TAIL, mat: 'fur', bone: 'tail', k: 0.015, locks: [0.012, 0.003, 1, 2.4] });
     s.limb(P.T1, P.T2, T.r * 1.55, T.r * 0.5, { color: TAIL, mat: 'fur', bone: 'tail2', k: 0.012, locks: [0.012, 0.003, 1, 2.4] });

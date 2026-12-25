@@ -25,7 +25,7 @@ export default person({
       // On his back, head toward the way he is going, his middle where the model's is, rocking as the hands pass him along.
       k.turn('root', -1.4 - Math.sin(T * 1.3) * 0.06, Math.PI, Math.sin(T * 0.9) * 0.12);
       k.move('root', 0, 0.08, -0.36);
-      hold(k, 'armR', -2.9, 0, -0.5); hold(k, 'armL', -2.9, 0, 0.5);
+      hold(k, 'armR', -2.9, 0, 0.45); hold(k, 'armL', -2.9, 0, -0.45);
       hold(k, 'foreR', -0.2, 0, 0); hold(k, 'foreL', -0.2, 0, 0);
       k.turn('head', -0.3, 0, 0);
     },

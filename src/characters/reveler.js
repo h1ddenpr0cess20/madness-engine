@@ -2,6 +2,7 @@ import { coat } from '../models/skins.js';
 import { cloth, hold, person, shell } from './person.js';
 import { cape, hood, robe } from './metalwear.js';
 import { tricorn } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Carnival Mask: somebody at the Carnevale in the full bauta, the
@@ -33,7 +34,7 @@ export default person({
     attack: 'slash', twist: -0.6,
     after(k, { clip, time, seed }) {
       if (clip !== 'idle') return;
-      const T = time + seed, bow = Math.max(0, Math.sin(T * 0.8)) ** 2;
+      const T = time + seed, bow = pos(Math.sin(T * 0.8)) ** 2;
       // The bow: down from the waist, one arm sweeping out, the other across.
       k.turn('spine', 0.5 * bow, 0, 0);
       k.turn('chest', 0.3 * bow, 0, 0);

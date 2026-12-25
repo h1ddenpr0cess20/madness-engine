@@ -12,7 +12,7 @@ import { mustache } from './wardrobe.js';
 
 const WHITE = cloth('#f6f4f0', '#dcd8d0');
 const DOUGH = { color: '#f0dcb0', mat: 'paper' };
-const BASE = [-0.153, 0.215, 0.024];
+const BASE = [-0.153, 0.202, 0.024];
 
 const base = person({
   name: 'pizzaiolo',
@@ -33,7 +33,7 @@ const base = person({
       // The dough up over his head on his fingertips, spinning; the other hand on his hip.
       k.turn('dough', 0, T * 9, 0);
       if (clip === 'attack' || clip === 'hit') return;
-      hold(k, 'armR', -2.95, 0, -0.15);
+      hold(k, 'armR', -2.95, 0, 0.3);
       hold(k, 'foreR', 0, 0, 0);
       hold(k, 'handR', 0, 0, 0);
       hold(k, 'armL', 0.1, 0, 0.5);

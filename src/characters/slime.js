@@ -11,6 +11,8 @@
  * attack, hit or ko, as for the sculpted models (model.js).
  */
 
+import { ease, jolt, pacer } from '../motion.js';
+
 /** The orb's palette; each slime is near one of these. */
 const STOPS = ['#38f2b6', '#37c8f7', '#8f7bff', '#ff62c8', '#ffc861'];
 
@@ -162,38 +164,43 @@ export function createSlime(GFX, { size = 0.85, hue = 0, detail = 1 } = {}) {
 
   const tint = new GFX.Color(), white = new GFX.Color('#ffffff');
   const own = ((hue % STOPS.length) + STOPS.length) % STOPS.length;
-  let shaped = -Infinity, lastClip = null;
+  const pace = pacer();
+  let shaped = -Infinity, lastClip = null, phase = 0, then = NaN;
 
   return {
     group,
     body,
     /** Wobbles, glows and moves it for `state` ({ clip, t, time, seed, speed }). */
-    pose({ clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+    pose(given) {
+      const { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 } = pace(given);
       const T = time + seed;
       // How lively, how wide and how tall it is, by what it is doing.
       let wobble = 1.15, rate = 1, sx = 1, sy = 0.72, lift = 0, glowK = 1;
       if (clip === 'walk') {
         // Oozing along: a squash and a stretch with every heave.
-        const h = Math.sin(T * 7 * Math.max(0.5, speed));
+        const h = Math.sin((T * Math.max(0.5, speed) + drift) * 7);
         wobble = 1.4; rate = 2;
         sx = 1 + h * 0.08; sy = 0.72 - h * 0.08;
       } else if (clip === 'attack') {
         // Rears up tall, then slams down flat.
-        const up = Math.min(1, t / 0.24), slam = Math.max(0, Math.min(1, (t - 0.24) / 0.1)), back = Math.max(0, Math.min(1, (t - 0.36) / 0.3));
+        const up = ease(t / 0.24), slam = ease((t - 0.23) / 0.12), back = ease((t - 0.36) / 0.3);
         const rear = up * (1 - slam), flat = slam * (1 - back);
         sy = 0.72 + rear * 0.45 - flat * 0.3;
         sx = 1 - rear * 0.18 + flat * 0.3;
         wobble = 1.2 + flat * 2; rate = 2.5; glowK = 1 + rear;
       } else if (clip === 'hit') {
-        const j = Math.sin(Math.min(1, t / 0.45) * Math.PI);
+        const j = jolt(t / 0.45);
         wobble = 1.15 + j * 3; rate = 4;
         sx = 1 + Math.sin(t * 40) * 0.08 * j; sy = 0.72 - Math.sin(t * 40) * 0.08 * j;
       } else if (clip === 'ko') {
         // Melts flat.
-        const f = Math.min(1, t / 0.6);
+        const f = ease(t / 0.6);
         sy = 0.72 * (1 - f * 0.8); sx = 1 + f * 0.45; wobble = 1.15 * (1 - f * 0.7); glowK = 1 - f * 0.85;
       }
-      const phase = T * rate;
+      // Its waves quicken and slow as what it is doing changes, and go on from where they were.
+      const passed = T - then;
+      phase = passed >= 0 && passed < 0.5 ? phase + passed * rate : T * rate;
+      then = T;
       sy *= 1 + Math.sin(phase * 1.5) * 0.035;
       // Re-shaping the jelly is the costly part: at most thirty times a second.
       if (time - shaped < 1 / 30 && time >= shaped && clip === lastClip) return;

@@ -29,11 +29,11 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The rifle at his side, the arms straight; marching with the knees up.
-      hold(k, 'armL', 0, 0, 0.06);
+      hold(k, 'armL', 0, 0, 0.2);
       hold(k, 'foreL', 0, 0, 0);
       hold(k, 'handL', 0, 0, 0);
       // The rifle upright at his side.
-      aim?.(k, 'L', 'root', [0.18, 3, 0.02]);
+      aim?.(k, 'L', 'root', [0.24, 3, 0.02]);
       hold(k, 'armR', clip === 'walk' ? Math.sin(T * 7) * 0.5 : 0, 0, -0.06);
       hold(k, 'foreR', 0, 0, 0);
       if (clip === 'walk') {
@@ -58,7 +58,7 @@ export default person({
     const G = pose.grip('L'), Wd = { color: '#5a341a', mat: 'leather', k: 0.003 }, Mt = { color: '#2a2a30', mat: 'metal', k: 0.002 };
     const side = G.out, face = [G.along[1] * side[2] - G.along[2] * side[1], G.along[2] * side[0] - G.along[0] * side[2], G.along[0] * side[1] - G.along[1] * side[0]];
     pose.hold(s, 'handL', () => s.part('kit', () => {
-      plate(s, G.at(-0.21, 0, 0.012), face, G.along, [0.024, 0.065, 0.011], 0.006, Wd);
+      plate(s, G.at(-0.185, 0, 0.012), face, G.along, [0.024, 0.055, 0.011], 0.006, Wd);
       s.limb(G.at(-0.15, 0, 0.012), G.at(0.17, 0, 0.012), 0.012, 0.009, Wd);
       s.limb(G.at(0.0, 0, 0.012), G.at(0.38, 0, 0.012), 0.0055, 0.0055, Mt);
       s.limb(G.at(0.38, 0, 0.012), G.at(0.5, 0, 0.012), 0.004, 0.0012, { ...Mt, color: '#c8ccd4' });

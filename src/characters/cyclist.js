@@ -31,9 +31,9 @@ const base = person({
   hair: { color: cloth('#3a2a1a', '#24180c'), cap: [0.104, 0.08, 0.104] },
   style: {
     attack: 'thrust', twist: 0,
-    after(k, { clip, time, seed, speed, reach, step }) {
+    after(k, { clip, time, seed, speed, drift = 0, reach, step }) {
       if (clip === 'ko') return;
-      const T = time + seed, c = T * (clip === 'walk' ? 8 * Math.max(0.5, speed) : 3);
+      const T = time + seed, c = clip === 'walk' ? (T * Math.max(0.5, speed) + drift) * 8 : T * 3;
       // In the saddle, hands on the bars, pedalling; the wheels and the cranks going round.
       k.move('hips', 0, 0.09, -0.07);
       hold(k, 'hips', 0, 0, 0);
