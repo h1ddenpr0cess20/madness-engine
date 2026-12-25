@@ -97,7 +97,7 @@ test('by default the robot is white resin with black trim', () => {
 
 import { robotParts } from '../src/people/robot-build.js';
 import { ROBOT_GEAR } from '../src/people/robot-gear.js';
-import { FINGER_NAMES, fingerJoints } from '../src/people/human/skeleton.js';
+import { FINGER_NAMES, fingerJoints, JOINTS } from '../src/people/human/skeleton.js';
 
 /** The rest-pose points bound to each bone, by material: { material: { bone: [[x, y, z], ...] } }. */
 function byBone(parts) {
@@ -194,5 +194,26 @@ test('every finger is whole: the palm reaches the knuckles, and the parts of a f
         assert.ok(ball.some((p) => p[1] > j[k][1] + 0.005) && ball.some((p) => p[1] < j[k][1] - 0.005), `${build}: no ball at the ${name}'s joint ${k}`);
       }
     }
+  }
+});
+
+test('every finger is set in the hand: a bone of it runs from inside the palm to the knuckle, and the plate is on the back', () => {
+  for (const build of ['standard', 'heavy']) for (const m of [1, -1]) {
+    const S = m > 0 ? 'L' : 'R', wrist = JOINTS.wrist, own = (material) => {
+      const part = robotParts(build).find((p) => p.material === material), out = [];
+      part.weights.forEach((w, v) => { if (w[`hand${S}`]) out.push(part.pos.slice(v * 3, v * 3 + 3)); });
+      return out;
+    };
+    const palm = own('rubber'), plate = own('plate');
+    for (const name of FINGER_NAMES) {
+      const [x, y, z] = fingerJoints(name, m)[0];
+      // All round the knuckle, not only on the side the palm is.
+      const near = palm.filter((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) < 0.017);
+      for (const [axis, at] of [[0, x], [2, z]]) assert.ok(near.some((p) => p[axis] < at - 0.004) && near.some((p) => p[axis] > at + 0.004), `${build} ${name}${S}: the hand is all round its knuckle`);
+    }
+    // At rest the palms face the thighs: the back of a hand is its outer side.
+    const middle = plate.reduce((n, p) => n + p[0] * m, 0) / plate.length, across = palm.reduce((n, p) => n + p[0] * m, 0) / palm.length;
+    assert.ok(middle > across + 0.01, `${build} ${S}: the plate is on the back of the hand`);
+    assert.ok(Math.abs(plate.reduce((n, p) => n + p[2], 0) / plate.length - wrist[2] - 0.01) < 0.004, 'and in the middle of it');
   }
 });

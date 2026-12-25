@@ -158,7 +158,7 @@ bot.setGear('football', { number: 12 });       // helmet, pads with the number i
 bot.finish;                                    // what it is made of now
 ```
 
-Its hands are whole: the palm reaches down to the knuckles, and every finger turns on a metal ball at each joint, so
+Its hands are whole: every finger is set in the palm by a bone of the hand that runs out to its knuckle, a plate of the shell covers the back, and every finger turns on a metal ball at each joint, so
 a finger stays in one piece however it bends.
 
 Gear (`ROBOT_GEAR`, `createRobot(GFX, { gear, number })` or `bot.setGear(name, { number })`, `bot.setNumber(n)`;

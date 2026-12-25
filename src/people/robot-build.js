@@ -210,14 +210,18 @@ export function robotParts(build = 'standard', { gear = null, number = 0 } = {})
     sleeve('plate', fore, add(el, scale(sub(wr, el), 0.1)), add(el, scale(sub(wr, el), 0.88)), 0.043 * L, 0.032 * L, { rm: 0.04 * L });
     for (const sx of [-1, 1]) M.cylinder('metal', fore, add(el, off(sx * 0.037, -0.02, 0.01)), add(wr, off(sx * 0.026, 0.05, 0.004)), 0.006 * L, { ch: 0.001, segs: 8 });
     M.cylinder('rubber', fore, add(el, scale(sub(wr, el), 0.87)), add(wr, V(0, -0.005, 0)), 0.033 * L, { ch: 0.005 });
-    // The hand: a black palm under a resin back-plate, reaching down to the knuckles, and five jointed fingers along his
+    // The hand: a black palm with a resin plate on its back, reaching down to the knuckles, and five jointed fingers along his
     // finger bones, each turning on a metal ball at every joint, so a finger is whole however it bends.
     const hand = `hand${S}`, down = along(wr, add(wr, V(0, -1, 0)), V(0, 0, 1));
     M.box('rubber', hand, add(wr, V(m * 0.006, -0.057, 0.01)), [0.04 * HN, 0.054, 0.017 * HN], { bevel: 0.009, f: down });
-    M.box('plate', hand, add(wr, V(m * 0.006, -0.046, 0.022)), [0.035 * HN, 0.042, 0.007], { bevel: 0.005, f: down });
+    // (The palm faces the thigh at rest, so the back of the hand is its outer side.)
+    M.box('plate', hand, add(wr, V(m * (0.006 + 0.017 * HN), -0.052, 0.01)), [0.034 * HN, 0.042, 0.007], { bevel: 0.005, f: down });
     for (const name of FINGER_NAMES) {
       const j = fingerJoints(name, m);
       const width = (k) => (name === 'thumb' ? 0.0105 : 0.0085 - k * 0.0006) * HN;
+      // What the finger is set in: a black bone of the hand, from inside the palm out to its knuckle.
+      const inner = name === 'thumb' ? add(wr, V(m * 0.004, -0.022, 0.012)) : V(wr[0] + m * 0.006, wr[1] - 0.05, wr[2] + 0.01 + (j[0][2] - wr[2] - 0.01) * 0.7);
+      M.cylinder('rubber', hand, inner, j[0], width(0) * 1.45, { r1: width(0) * 1.25, ch: 0.002, segs: 12, ref: [0, 0, 1] });
       M.sphere('metal', `${name}1${S}`, j[0], width(0) * 1.2, { segs: 10, rings: 5 });
       for (let k = 0; k < 3; k++) {
         const a = j[k], b = j[k + 1], w = width(k);
