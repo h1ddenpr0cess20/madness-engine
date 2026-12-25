@@ -72,3 +72,32 @@ test('sticks of memory share what they are made of', () => {
   assert.equal(a.children[2].material.emissiveIntensity, 2);
   ram.dispose();
 });
+
+test('a cape hangs as cloth: outside him, on the floor and not through it, and moved by the wind', async () => {
+  const hero = await createHero(GFX), body = hero.group.children[0];
+  const cape = body.children.find((m) => m.name.endsWith('Mantle')), P = cape.geometry.attributes.position.array;
+  const others = body.children.filter((m) => m.visible && /^(body|belt)/.test(m.name));
+  const ray = new GFX.Raycaster(), v = new GFX.Vector3();
+  hero.group.updateMatrixWorld(true);
+  const lowest = () => { let low = Infinity; for (let i = 1; i < P.length; i += 3) low = Math.min(low, P[i]); return low + body.position.y; };
+  for (const [name, state] of Object.entries({ kneeling: { clip: 'fly', flight: 'land', t: 0.5 }, sitting: { clip: 'sit', t: 0.6 }, standing: { clip: 'idle', time: 0 }, bowing: { clip: 'bow', bow: 'rei', t: 0.5 } })) {
+    hero.livePose(state);
+    assert.ok(finite(cape), name);
+    assert.ok(lowest() > -0.002, `${name}: through the floor by ${-lowest()}`);
+    // Seen from behind and above, all down the middle of his back, there is cape before there is him.
+    const { skeleton } = hero, at = (bone) => v.set(...skeleton.point(bone, skeleton.pivots[skeleton.index.get(bone)])).clone().applyMatrix4(body.matrixWorld), away = new GFX.Vector3(0, 0.8, -1).normalize();
+    for (const bone of ['chest', 'spine', 'hips']) for (const x of [-0.07, -0.035, 0, 0.035, 0.07]) {
+      const from = at(bone).addScaledVector(away, 2); from.x += x;
+      ray.set(from, away.clone().negate());
+      const him = ray.intersectObjects(others, false)[0]?.distance ?? Infinity, cloth = ray.intersectObject(cape, false)[0]?.distance ?? Infinity;
+      assert.ok(cloth < him, `${name}: ${bone} at ${x}, him ${him}, cape ${cloth}`);
+    }
+  }
+  const shape = (state) => { hero.livePose(state); return P.slice(); };
+  const still = shape({ clip: 'stance', stance: 'boxing', time: 1 }), blown = shape({ clip: 'stance', stance: 'boxing', time: 1, gust: 0.8 });
+  let most = 0;
+  for (let i = 0; i < P.length; i++) most = Math.max(most, Math.abs(still[i] - blown[i]));
+  assert.ok(most > 0.1, 'the wind moves it');
+  assert.deepEqual(shape({ clip: 'stance', stance: 'boxing', time: 1 }), still, 'the same moment, the same cape');
+  hero.dispose();
+});

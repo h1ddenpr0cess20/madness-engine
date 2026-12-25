@@ -613,7 +613,7 @@ The actor faces +z. Move its group to travel through the world.
   The 32 original tracks are in `hero.bakedClips`. The live driver starts automatically
   when holding a prop, applying a style or using an additional move. Use
   `hero.livePose(state)` to force the live solver, or `hero.follow(human.skeleton)`
-  to retarget an external rig. The driver also moves the cape.
+  to retarget an external rig. The cape follows either way.
 - **Equip a weapon.** In the viewer select **Holds** or **Left holds**.
   Selecting an attack, stance, dance or bow switches the animation. Set the hand
   to **Nothing** to release the item. Use two one-handed weapons for dual wielding.
@@ -671,7 +671,10 @@ hero.pose({ clip: 'attack', attack: 'hook', t, aloft: true });       // a blow s
 `hover`, `cruise`, `charge`, `dive` and `brake` are held; `launch`, `land` and `tumble` (struck out of the air) are made
 once. The pose lays him out along +z over his own spot: carrying him through the air, and pitching him up or down, is the
 game's, about his hips rather than his feet. `bank` leans him into a turn, in radians. The cape streams out behind and
-ripples with `time`; `gust` (0 to about 1) blows it in any other clip too.
+ripples with `time`.
+
+The cape hangs as cloth in every clip: over his back and legs, onto the floor when he kneels, back from him when he runs.
+`gust` (0 to about 1) sets the wind in it. It is worked out from the pose and `time` alone, so pass `time` as it goes by.
 
 ### Ram Stealin' Sam
 

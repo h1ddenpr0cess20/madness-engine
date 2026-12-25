@@ -1,5 +1,5 @@
 import { liveMotion } from './hero/live.js';
-import { ripple } from './hero/cape.js';
+import { airOf, drape, grounded } from './hero/cape.js';
 import { streamOf } from './human/flight.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './hero/creator.js';
@@ -109,9 +109,10 @@ function part(GFX, data, atlases, textures) {
     soft.receiveShadow = true;
     mesh.add(soft);
   }
-  const blow = data.swatch === 'Cape' ? ripple(rest) : null;
-  function deform(skeleton, gust) {
-    skinDual(blow && gust?.amount ? blow(gust) : rest, skeleton, position.array, normal.array);
+  let hang = null;
+  function deform(skeleton, air) {
+    skinDual(rest, skeleton, position.array, normal.array);
+    hang?.({ ...air, position: position.array, normal: normal.array, skeleton });
     position.needsUpdate = normal.needsUpdate = true;
   }
   const sculpt = sculptor(rest, data.shapes, bytes);
@@ -119,7 +120,7 @@ function part(GFX, data, atlases, textures) {
   const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
   mesh.userData.surface = surface;
   return {
-    surface, mesh, deform, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
+    surface, mesh, deform, hangOver(body, version) { hang = drape(rest, body, version); }, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
     cut: data.cut, iris: data.material.startsWith('Iris'),
     keys: Object.keys(data.shapes), sculpt(...shape) { sculpt(...shape); surface.version++; },
   };
@@ -258,10 +259,12 @@ export async function createFigure(GFX, options = {}, dress = null) {
     surfaces: () => [...parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })), ...outfit?.surfaces() ?? [], ...worn?.surfaces() ?? []],
   });
   let posed = {};
-  const gust = { amount: 0, time: 0 };
+  const air = { amount: 0, time: 0, stream: 0, ground: 1, floor: -data.offset };
+  const under = parts.filter((p) => /^(body \/ (Suit|Boots|Armor)|belt|cuffs)/.test(p.mesh.name.replace(/\s+/g, ' ')));
+  for (const p of parts) if (p.mesh.name.endsWith('Mantle')) p.hangOver(() => under.map((q) => q.surface), () => under.reduce((n, q) => n + q.surface.version, p.surface.version));
   function deform() {
     if (music.active) music.pose(posed, { L: hero.held('L'), R: hero.held('R') });
-    for (const part of parts) if (part.mesh.visible) part.deform(skeleton, gust);
+    for (const part of parts) if (part.mesh.visible) part.deform(skeleton, air);
     outfit?.deform();
     worn?.deform();
     music.lay();
@@ -269,14 +272,14 @@ export async function createFigure(GFX, options = {}, dress = null) {
 
   function skin(after, state = posed) {
     posed = state;
-    // Counter the trunk's pitch and roll so the cape still hangs down.
+    // Counter the trunk's pitch and roll so the cape still hangs down. (Bent forward, it lies along his back first.)
     const angle = (axis) => skeleton.bone('spine').rot[axis] + skeleton.bone('chest').rot[axis] + skeleton.bone('hips').rot[axis];
     const mantle = skeleton.bone('Mantle');
     // (In flight the air has it: it lies out along the back, clear of it.)
     const mix = state.from && state.from !== 'frozen' ? state.mix ?? 1 : 1, stream = streamOf(state) * mix + (mix < 1 ? streamOf(state.from) * (1 - mix) : 0);
-    mantle.rot[0] = 0.084 - 0.94 * angle(0) * (1 - stream) + 0.06 * stream;
-    gust.amount = state.gust ?? (state.clip === 'fly' ? 0.35 + 0.65 * stream : 0);
-    gust.time = state.time ?? 0;
+    mantle.rot[0] = 0.084 - (angle(0) > 0 ? 0.12 : 0.94) * angle(0) * (1 - stream) + 0.06 * stream;
+    const between = (f) => (mix < 1 ? f(state.from) * (1 - mix) : 0) + f(state) * mix;
+    Object.assign(air, { amount: between((s) => airOf(s, stream)), time: state.time ?? 0, stream, ground: between(grounded) });
     mantle.rot[2] = -0.8 * angle(2);
     after?.(skeleton);
     skeleton.compute();
