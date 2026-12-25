@@ -67,13 +67,13 @@ function faceOf(state) {
 
 /**
  * Puts a figure together. `data` is his module's ({ BONES, BOUNDS, FINGERS, PARTS }); `palette` his colors, which `look` changes;
- * `solid` the forms his arms are kept out of, the first his face, and `hat` those on his head. `drawing(GFX, colors)` gives how he is drawn: `surface(part)` its
+ * `solid` the forms his arms are kept out of, the first his face, and `hat` those on his head. `drawing(GFX, colors, VIEWS)` gives how he is drawn: `surface(part)` its
  * material, `line(part)` the material of the line round it and `stroke(part)` the one its pen strokes are drawn with (or null; drawn/line.js), `rest`
  * whether its shaders want each point's place at rest (as `color`), `held` the materials of what he has (shonen/held.js), and
- * `set({ color: [key, value], ink, boil, pixelRatio })`. `face(skeleton, { open, stern, lift, speaking, blink })` moves his face.
+ * `set({ color: [key, value], ink, boil, pixelRatio, head })`, `head` where his head is now ({ matrix, at }). `face(skeleton, { open, stern, lift, speaking, blink })` moves his face.
  */
-export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS }, palette, look = {}, outline = 1, solid, hat = [], drawing, face }) {
-  const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors);
+export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], drawing, face }) {
+  const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors, VIEWS);
   group.name = name;
 
   // One sphere round all of him, with room to be posed, to be culled by.
@@ -298,7 +298,8 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
       held[S].object.matrixWorldNeedsUpdate = true;
     }
     carrying.place(state);
-    drawn.set({ boil: Math.floor((state.time ?? 0) * BOIL) });
+    const headBone = skeleton.index.get('head');
+    drawn.set({ boil: Math.floor((state.time ?? 0) * BOIL), head: { matrix: boneMatrix(skeleton, headBone), at: skeleton.pivots[headBone] } });
     skin();
     music.lay();
     dresser.draw([...SIDES.flatMap((S) => (held[S] ? [held[S].object] : [])), ...carrying.objects, ...music.objects].map((object) => ({ object, lines: true })), drawn.held, ink > 0 ? HELD_SHELL : 0);

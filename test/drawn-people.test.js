@@ -325,6 +325,33 @@ test('Senator Burnout is black on white, turned as he was drawn, his mouth shut 
   assert.ok(Math.max(...Array.from({ length: 60 }, (_, i) => jaw({ clip: 'talk', time: i * 0.05 }))) > 0.08);
 });
 
+for (const [who, make] of [['the Accountant', createAccountant], ['Senator Burnout', createSenatorBurnout]]) test(`the mouth of ${who} opens in front of his face, not behind it`, () => {
+  const man = make(GFX), mouth = part(man, 'mouth').position.array, face = part(man, 'face').position.array;
+  const tall = (state) => { man.pose(state); let lo = Infinity, hi = -Infinity; for (let i = 1; i < mouth.length; i += 3) { lo = Math.min(lo, mouth[i]); hi = Math.max(hi, mouth[i]); } return hi - lo; };
+  const shut = tall({ clip: 'idle', time: 0 }), open = tall({ clip: 'yell', time: 0.5 });
+  assert.ok(open > shut + 0.012, `${shut} to ${open}`);
+  for (let i = 0; i < mouth.length; i += 3) {
+    for (let k = 0; k < face.length; k += 3) {
+      if (Math.hypot(face[k] - mouth[i], face[k + 1] - mouth[i + 1]) < 0.002) assert.ok(face[k + 2] < mouth[i + 2] + 0.001, `his skin is ${face[k + 2] - mouth[i + 2]} in front of it`);
+    }
+  }
+});
+
+test('what is an edge from one side only is drawn from there, wherever his head is turned, for both renderers', () => {
+  for (const make of [createAccountant, createSenatorBanhammer, createSenatorBurnout]) {
+    const man = make(GFX), { mesh } = part(man, 'jaw his left'), { uToward, uShown, uFrom } = mesh.material.uniforms, idle = { clip: 'idle', time: 0 };
+    const way = (turns) => { man.pose({ ...idle, turns }); return uToward.value.toArray(); };
+    const [ahead, left] = [way({}), way({ head: [0, Math.PI / 2, 0] })];
+    assert.ok(ahead[0] > 0.9, 'off to his left');
+    assert.ok(left[2] < -0.8, 'and behind him once he has looked that way');
+    assert.ok(uShown.value.x < uShown.value.y && uFrom.value.y > 1.4);
+    for (const { mesh: { material } } of man.parts.filter((p) => p.data.view)) {
+      assert.match(material.glsl.vertex, /shown\(\)/);
+      assert.match(material.wgsl, /shown\(\)/);
+    }
+  }
+});
+
 test('Paint Guy\'s washes, strokes and lines are written for both renderers, on him and on what he holds', () => {
   const man = createPaintGuy(GFX), rod = createRod(GFX), guitar = createClaudecaster(GFX);
   man.hold(rod);

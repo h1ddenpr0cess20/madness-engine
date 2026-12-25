@@ -192,7 +192,7 @@ export function decodePart(part, bounds = HERO.BOUNDS) {
   for (let i = 0; i < w8.length; i++) skinWeight[i] = w8[i] / 255;
   const uv = part.uv ? Float32Array.from(new Uint16Array(bytes(part.uv).buffer), (u) => u / 65535) : null;
   const delta = part.delta ? Float32Array.from(new Int16Array(bytes(part.delta).buffer), (d) => d / 500000) : null;
-  return { name: part.name, material: part.material, count: part.count, position, normal, index, skinIndex, skinWeight, uv, shape: part.shape, delta, eyes: part.eyes ?? null };
+  return { name: part.name, material: part.material, view: part.view ?? null, count: part.count, position, normal, index, skinIndex, skinWeight, uv, shape: part.shape, delta, eyes: part.eyes ?? null };
 }
 
 // Weights for Blender's relative face keys. Sampling time directly keeps seeking and crossfades deterministic.
