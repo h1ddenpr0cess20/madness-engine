@@ -101,3 +101,25 @@ test('a cape hangs as cloth: outside him, on the floor and not through it, and m
   assert.deepEqual(shape({ clip: 'stance', stance: 'boxing', time: 1 }), still, 'the same moment, the same cape');
   hero.dispose();
 });
+
+test('the straps of a cape stay fast to the clasps that hold them', async () => {
+  for (const figure of ['male', 'female']) {
+    const hero = await createHero(GFX, { figure }), meshes = hero.group.children[0].children;
+    const of = (end) => meshes.find((m) => m.name.startsWith('cape') && m.name.endsWith(end)).geometry.attributes.position.array;
+    const strap = of('Mantle'), clasp = of('Armor');
+    hero.livePose({ after: (k) => k.reset() });
+    const far = (a, b) => Math.hypot(strap[a] - clasp[b], strap[a + 1] - clasp[b + 1], strap[a + 2] - clasp[b + 2]);
+    // The point of the strap that is nearest each of a clasp's, at rest.
+    const pairs = [];
+    for (let b = 0; b < clasp.length; b += 60) {
+      let a = 0;
+      for (let i = 0; i < strap.length; i += 3) if (far(i, b) < far(a, b)) a = i;
+      pairs.push([a, b, far(a, b)]);
+    }
+    for (const state of [{ clip: 'idle', time: 1 }, { clip: 'win', t: 0.5 }, { clip: 'stance', stance: 'boxing', time: 1, gust: 0.8 }, { clip: 'fly', flight: 'charge', time: 1 }, { clip: 'fly', flight: 'land', t: 0.5 }, { clip: 'attack', attack: 'uppercut', t: 0.5, time: 1 }]) {
+      hero.livePose(state);
+      for (const [a, b, d] of pairs) assert.ok(Math.abs(far(a, b) - d) < 0.012, `${figure}, ${JSON.stringify(state)}: ${far(a, b)}, ${d} at rest`);
+    }
+    hero.dispose();
+  }
+});

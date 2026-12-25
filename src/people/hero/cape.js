@@ -77,26 +77,84 @@ function backOf(surfaces, skeleton) {
   return bones;
 }
 
-/** The net at rest, and which of its knots carry each vertex of the cape. */
-function netOf({ position: P }) {
+/** Which vertices of the cape are its straps: the pieces of it that come over to the front of him. */
+function strapsOf({ position: P }, index) {
+  const n = P.length / 3, up = Uint32Array.from({ length: n }, (_, v) => v), same = new Map();
+  const root = (v) => { while (up[v] !== v) v = up[v] = up[up[v]]; return v; };
+  for (let v = 0; v < n; v++) {
+    const key = [0, 1, 2].map((a) => Math.round(P[3 * v + a] * 1e5)).join();
+    if (same.has(key)) up[root(v)] = root(same.get(key)); else same.set(key, v);
+  }
+  for (let t = 0; t < index.length; t += 3) { up[root(index[t + 1])] = root(index[t]); up[root(index[t + 2])] = root(index[t]); }
+  const front = new Set();
+  for (let v = 0; v < n; v++) if (P[3 * v + 2] > 0.02) front.add(root(v));
+  return Uint8Array.from({ length: n }, (_, v) => (front.has(root(v)) ? 1 : 0));
+}
+
+/** Has the straps go with the suit under them, as the clasps at their ends do, and with the chest where they meet the cape. */
+function fasten({ position: P, skinIndex: I, skinWeight: W }, straps, suit, clasps, chest) {
+  const near = [];
+  let low = Infinity;
+  for (let v = 0; v < straps.length; v++) if (straps[v]) low = Math.min(low, P[3 * v + 1] - 0.05);
+  for (let u = 0; u < suit.position.length / 3; u++) if (suit.position[3 * u + 1] > low) near.push(u);
+  for (let v = 0; v < straps.length; v++) {
+    if (!straps[v]) continue;
+    // (The suit's pull all round about, not at one point of it: a strap is stiffer than what it lies on.)
+    const own = smooth(-0.09, 0.03, P[3 * v + 2]), pull = new Map();
+    let all = 0;
+    for (const u of near) {
+      const d = (suit.position[3 * u] - P[3 * v]) ** 2 + (suit.position[3 * u + 1] - P[3 * v + 1]) ** 2 + (suit.position[3 * u + 2] - P[3 * v + 2]) ** 2;
+      if (d > 0.0081) continue;
+      const w = Math.exp(-d / 0.0009);
+      all += w;
+      for (let k = 0; k < 4; k++) { const b = suit.skinIndex[4 * u + k]; pull.set(b, (pull.get(b) ?? 0) + w * suit.skinWeight[4 * u + k]); }
+    }
+    for (const [b, w] of pull) pull.set(b, own * w / all);
+    pull.set(chest, (pull.get(chest) ?? 0) + 1 - (all ? own : 0));
+    // Its end, by the clasp, goes as the clasp does.
+    let gap = Infinity, at = 0;
+    for (let c = 0; c < clasps.position.length / 3; c++) { const d = Math.hypot(clasps.position[3 * c] - P[3 * v], clasps.position[3 * c + 1] - P[3 * v + 1], clasps.position[3 * c + 2] - P[3 * v + 2]); if (d < gap) { gap = d; at = c; } }
+    const end = 1 - smooth(0.015, 0.09, gap);
+    for (const [b, w] of pull) pull.set(b, w * (1 - end));
+    for (let k = 0; k < 4; k++) { const b = clasps.skinIndex[4 * at + k]; pull.set(b, (pull.get(b) ?? 0) + end * clasps.skinWeight[4 * at + k]); }
+    const most = [...pull].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = most.reduce((t, [, w]) => t + w, 0);
+    for (let k = 0; k < 4; k++) { I[4 * v + k] = most[k]?.[0] ?? 0; W[4 * v + k] = (most[k]?.[1] ?? 0) / sum; }
+  }
+}
+
+/** The net at rest, and which of its knots carry each vertex of the cape, all but its `straps`. */
+function netOf({ position: P }, straps) {
   const n = P.length / 3;
   let top = -Infinity, hem = Infinity;
-  for (let i = 1; i < 3 * n; i += 3) { top = Math.max(top, P[i]); hem = Math.min(hem, P[i]); }
-  const long = top - hem, bands = 40, wide = new Float64Array(bands);
-  for (let v = 0; v < n; v++) { const k = Math.min(bands - 1, Math.floor((top - P[3 * v + 1]) / long * bands)); wide[k] = Math.max(wide[k], Math.abs(P[3 * v])); }
-  const even = wide.map((_, k) => { let s = 0, m = 0; for (let j = Math.max(0, k - 3); j <= Math.min(bands - 1, k + 3); j++) { s += wide[j]; m++; } return s / m; });
-  const half = (down) => { const f = clamp(down * bands - 0.5, 0, bands - 1.001), k = Math.floor(f); return even[k] + (even[k + 1] - even[k]) * (f - k); };
+  for (let v = 0; v < n; v++) if (!straps[v]) { top = Math.max(top, P[3 * v + 1]); hem = Math.min(hem, P[3 * v + 1]); }
+  // Its two edges, all the way down: it is cut fuller on one side than the other.
+  const long = top - hem, bands = 40, edge = (side) => {
+    const out = new Float64Array(bands).fill(-Infinity);
+    for (let v = 0; v < n; v++) if (!straps[v]) { const k = Math.min(bands - 1, Math.floor((top - P[3 * v + 1]) / long * bands)); out[k] = Math.max(out[k], side * P[3 * v]); }
+    const even = out.map((_, k) => { let s = 0, m = 0; for (let j = Math.max(0, k - 3); j <= Math.min(bands - 1, k + 3); j++) if (out[j] > -Infinity) { s += out[j]; m++; } return s / m; });
+    return (down) => { const f = clamp(down * bands - 0.5, 0, bands - 1.001), k = Math.floor(f); return side * (even[k] + (even[k + 1] - even[k]) * (f - k)); };
+  };
+  const right = edge(-1), left = edge(1);
   const X = new Float64Array(3 * KNOTS), near = new Float64Array(KNOTS), S = new Float64Array(2 * n);
-  for (let v = 0; v < n; v++) { const d = (top - P[3 * v + 1]) / long; S[2 * v] = clamp((P[3 * v] / half(d) + 1) / 2) * (ACROSS - 1); S[2 * v + 1] = d * (DOWN - 1); }
+  for (let v = 0; v < n; v++) { const d = (top - P[3 * v + 1]) / long; S[2 * v] = clamp((P[3 * v] - right(d)) / (left(d) - right(d))) * (ACROSS - 1); S[2 * v + 1] = d * (DOWN - 1); }
   // Each knot at the middle of the cloth round it, by weight, which is also how it is found again on the shoulders.
   const gather = [];
   for (let v = 0; v < n; v++) {
+    if (straps[v]) continue;
     const i0 = Math.round(S[2 * v]), j0 = Math.round(S[2 * v + 1]);
     for (let j = Math.max(0, j0 - 1); j <= Math.min(DOWN - 1, j0 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(ACROSS - 1, i0 + 1); i++) {
       const w = Math.exp(-1.6 * ((S[2 * v] - i) ** 2 + (S[2 * v + 1] - j) ** 2)), k = i + ACROSS * j;
       near[k] += w; gather.push(v, k, w);
       for (let a = 0; a < 3; a++) X[3 * k + a] += w * P[3 * v + a];
     }
+  }
+  // A knot at a scooped edge may have none so near: it takes the nearest there is. None may be left holding nothing.
+  for (let k = 0; k < KNOTS; k++) {
+    if (near[k]) continue;
+    let best = Infinity, at = 0;
+    for (let v = 0; v < n; v++) { const d = straps[v] ? Infinity : (S[2 * v] - k % ACROSS) ** 2 + (S[2 * v + 1] - Math.floor(k / ACROSS)) ** 2; if (d < best) { best = d; at = v; } }
+    near[k] = 1; gather.push(at, k, 1);
+    for (let a = 0; a < 3; a++) X[3 * k + a] = P[3 * at + a];
   }
   for (let k = 0; k < KNOTS; k++) for (let a = 0; a < 3; a++) X[3 * k + a] /= near[k] || 1;
   for (let i = 2; i < gather.length; i += 3) gather[i] /= near[gather[i - 1]];
@@ -106,7 +164,8 @@ function netOf({ position: P }) {
   for (let v = 0; v < n; v++) {
     const [i, a] = spread(S[2 * v], ACROSS), [j, b] = spread(S[2 * v + 1], DOWN);
     for (let q = 0; q < 3; q++) for (let p = 0; p < 3; p++) { knots[9 * v + 3 * q + p] = i + p + ACROSS * (j + q); pull[9 * v + 3 * q + p] = a[p] * b[q]; }
-    held[v] = 1 - smooth(0.4, HELD - 1, S[2 * v + 1]);
+    // (It is fast under the ends of the straps.)
+    held[v] = straps[v] ? 1 : 1 - smooth(1.1, 2.6, S[2 * v + 1]);
   }
   // How far in towards him the folds round each knot go.
   const frames = framesOf(X), folds = new Float64Array(KNOTS).fill(GAP);
@@ -119,10 +178,10 @@ function netOf({ position: P }) {
   return { X, gather: Float64Array.from(gather), knots, pull, held, frames, folds };
 }
 
-/** How the net lies at each knot: across, down and out of it, as the rows of a turn. */
+/** How the net lies at each knot: across, down and out of it, as the rows of a turn. At its edges, by the last few knots: a corner alone turns over too easily. */
 function framesOf(X, F = new Float64Array(9 * KNOTS)) {
   for (let j = 0; j < DOWN; j++) for (let i = 0; i < ACROSS; i++) {
-    const k = i + ACROSS * j, l = 3 * (Math.max(0, i - 1) + ACROSS * j), r = 3 * (Math.min(ACROSS - 1, i + 1) + ACROSS * j), u = 3 * (i + ACROSS * Math.max(0, j - 1)), d = 3 * (i + ACROSS * Math.min(DOWN - 1, j + 1));
+    const k = i + ACROSS * j, l = 3 * (Math.max(0, Math.min(i - 1, ACROSS - 4)) + ACROSS * j), r = 3 * (Math.min(ACROSS - 1, Math.max(i + 1, 3)) + ACROSS * j), u = 3 * (i + ACROSS * Math.max(0, Math.min(j - 1, DOWN - 4))), d = 3 * (i + ACROSS * Math.min(DOWN - 1, j + 1));
     let ax = X[r] - X[l], ay = X[r + 1] - X[l + 1], az = X[r + 2] - X[l + 2], bx = X[d] - X[u], by = X[d + 1] - X[u + 1], bz = X[d + 2] - X[u + 2];
     let s = 1 / (Math.hypot(bx, by, bz) || 1); bx *= s; by *= s; bz *= s;
     s = ax * bx + ay * by + az * bz; ax -= s * bx; ay -= s * by; az -= s * bz;
@@ -133,13 +192,15 @@ function framesOf(X, F = new Float64Array(9 * KNOTS)) {
 }
 
 /**
- * Hangs a cape. `rest` is its mesh at rest; `body()` gives the surfaces it lies over, at rest, and `version()` a number that
+ * Hangs a cape. `rest` is its mesh at rest, `index` its triangles, `clasps` what its straps are held by; `body()` gives the surfaces it lies over, at rest, and `version()` a number that
  * changes when his build does. Returns `hang({ position, normal, skeleton, amount, time, stream, ground, floor })`, which moves
  * the cape the skeleton has carried (`position`, `normal`) to where it would hang: `amount` is the wind in it, `stream` how
  * far it is laid out along him (0 to 1), `floor` the height of the ground and `ground` how far that is there.
  */
-export function drape(rest, body, version) {
+export function drape(rest, index, clasps, body, version) {
   let made = -1, net, back;
+  const straps = strapsOf(rest, index);
+  let fast = false;
   const X = new Float64Array(3 * KNOTS), goal = new Float64Array(3 * KNOTS), move = new Float64Array(3 * KNOTS), push = new Float64Array(3 * KNOTS), F = new Float64Array(9 * KNOTS), T = new Float64Array(12 * KNOTS);
 
   /** Keeps the net off him: whatever part of it is in front of the back of a bone goes round behind it. */
@@ -184,8 +245,10 @@ export function drape(rest, body, version) {
     for (let k = 3 * from * ACROSS; k < 3 * KNOTS; k++) X[k] += push[k];
   }
 
+  /** Before it is first skinned. */
+  hang.fasten = (skeleton) => { if (!fast) { fasten(rest, straps, body()[0], clasps, skeleton.index.get('chest')); fast = true; } };
   function hang({ position, normal, skeleton, amount = 0, time = 0, stream = 0, ground = 1, floor = 0 }) {
-    if (made !== version()) { net = netOf(rest); back = backOf(body(), skeleton); made = version(); }
+    if (made !== version()) { net = netOf(rest, straps); back = backOf(body(), skeleton); made = version(); }
     const { X: R, gather, knots, pull, held, frames } = net, M = skeleton.matrices;
     // Where the shoulders have carried it.
     goal.fill(0);
@@ -216,7 +279,7 @@ export function drape(rest, body, version) {
         const u = round ? 0.4 : 1;
         for (let c = 0; c < 3; c++) X[k + c] += u * (X[a + c] + move[k + c] - X[k + c]);
       }
-      clear(M, 1);
+      clear(M, 2);
       if (ground > 0) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] += ground * Math.max(0, floor + FLOOR + 0.012 * Math.abs(Math.sin(k * 0.7)) - X[k + 1]);
       // Across: no wider than it is cut, nor bunched to nothing, and no knot far out of line with those beside it.
       for (let j = HELD; j < DOWN; j++) {
@@ -232,7 +295,7 @@ export function drape(rest, body, version) {
         X[k] = X[a] + x * s; X[k + 1] = X[a + 1] + y * s; X[k + 2] = X[a + 2] + z * s;
       }
     }
-    clear(M, 1);
+    clear(M, 2);
     if (ground > 0) for (let k = 3 * HELD * ACROSS; k < 3 * KNOTS; k += 3) X[k + 1] += ground * Math.max(0, floor + FLOOR - X[k + 1]);
 
     // Each knot's turn and move, from the net at rest to the net as it hangs.

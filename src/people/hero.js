@@ -111,6 +111,7 @@ function part(GFX, data, atlases, textures) {
   }
   let hang = null;
   function deform(skeleton, air) {
+    hang?.fasten(skeleton);
     skinDual(rest, skeleton, position.array, normal.array);
     hang?.({ ...air, position: position.array, normal: normal.array, skeleton });
     position.needsUpdate = normal.needsUpdate = true;
@@ -120,7 +121,7 @@ function part(GFX, data, atlases, textures) {
   const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
   mesh.userData.surface = surface;
   return {
-    surface, mesh, deform, hangOver(body, version) { hang = drape(rest, body, version); }, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
+    surface, mesh, deform, hangOver(clasps, body, version) { hang = drape(rest, index, clasps, body, version); }, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
     cut: data.cut, iris: data.material.startsWith('Iris'),
     keys: Object.keys(data.shapes), sculpt(...shape) { sculpt(...shape); surface.version++; },
   };
@@ -261,7 +262,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
   let posed = {};
   const air = { amount: 0, time: 0, stream: 0, ground: 1, floor: -data.offset };
   const under = parts.filter((p) => /^(body \/ (Suit|Boots|Armor)|belt|cuffs)/.test(p.mesh.name.replace(/\s+/g, ' ')));
-  for (const p of parts) if (p.mesh.name.endsWith('Mantle')) p.hangOver(() => under.map((q) => q.surface), () => under.reduce((n, q) => n + q.surface.version, p.surface.version));
+  for (const p of parts) if (p.mesh.name.endsWith('Mantle')) p.hangOver(parts.find((q) => /^cape\s+\/\s+Armor/.test(q.mesh.name)).surface, () => under.map((q) => q.surface), () => under.reduce((n, q) => n + q.surface.version, p.surface.version));
   function deform() {
     if (music.active) music.pose(posed, { L: hero.held('L'), R: hero.held('R') });
     for (const part of parts) if (part.mesh.visible) part.deform(skeleton, air);
