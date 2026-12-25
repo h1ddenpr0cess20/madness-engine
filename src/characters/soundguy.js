@@ -1,5 +1,6 @@
 import { cloth, hold, onBody, person } from './person.js';
 import { beard, glasses, headphones } from './wardrobe.js';
+import { pos } from '../motion.js';
 
 /**
  * The Sound Engineer: a black T-shirt, big headphones, a beard, glasses, a
@@ -24,7 +25,7 @@ export default person({
     attack: 'thrust',
     after(k, { clip, time, seed, reach, aim }) {
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
-      const T = time + seed, tap = Math.max(0, Math.sin(T * 4));
+      const T = time + seed, tap = pos(Math.sin(T * 4));
       // The microphone up under his chin, its head at his mouth: check one, check two.
       hold(k, 'armR', -1.2, 0, -0.3); hold(k, 'foreR', -1.6, 0, 0);
       reach?.(k, 'R', 'head', [-0.01, 0.54 - tap * 0.012, 0.13]);

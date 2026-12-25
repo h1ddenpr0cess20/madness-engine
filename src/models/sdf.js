@@ -316,14 +316,18 @@ export class Sculpt {
    * [[x0, y0, z0], [x1, y1, z1]]. Options: `op` ('add', 'sub' or 'inter'),
    * `k` (how softly it melts in), `color` ('#rrggbb' or (p) => linear rgb),
    * `bone` (its name, or [[name, share], ...] for a shape that bends with
-   * more than one, as a tail does along its length), `mat` (which material:
+   * more than one, as a tail does along its length), `weigh` ((p) =>
+   * [[name, share], ...], p as sculpted: what moves it from point to point,
+   * for cloth that bends smoothly; `bone` is then only what it mostly goes
+   * with), `mat` (which material:
    * the model's table), `bump` ([amplitude, frequency]: lumpy surface),
    * `locks` ([size, height, axis, stretch]: fur or scales, see `shingles`).
    */
-  shape(d, box, { op = 'add', k = 0.03, color = '#c0c0c0', bone = 'root', mat = 'skin', bump = null, locks = null } = {}) {
+  shape(d, box, { op = 'add', k = 0.03, color = '#c0c0c0', bone = 'root', weigh = null, mat = 'skin', bump = null, locks = null } = {}) {
     if (this.tint) color = this.tint(color, mat, this.current);
     ({ d, box, color } = this.warped(d, box, color));
-    const s = { id: shapeId++, d, box, op, k, bone, mat, bump, part: this.current, color: typeof color === 'string' ? rgb(color) : color };
+    if (weigh && this.warp) { const w = this.warp, was = weigh; weigh = (p) => was(w.from(p)); }
+    const s = { id: shapeId++, d, box, op, k, bone, weigh, mat, bump, part: this.current, color: typeof color === 'string' ? rgb(color) : color };
     if (locks) {
       // [size, height, axis, stretch]: the surface raised in locks of fur or scales (`shingles`).
       const [size, amp, axis = 2, stretch = 1.8] = locks, inner = s.d, cell = { height: 0, id: 0, edge: 0 };
@@ -539,9 +543,10 @@ export class Sculpt {
 
   /**
    * Color only: inside `inside(p)` (a distance, negative inside) the surface
-   * is painted `color`, softened over `soft`.
+   * is painted `color`, softened over `soft`; with `on`, only that of the
+   * parts it names (a face's lips, not the mask worn over them).
    */
-  paint(inside, color, soft = 0.01) {
+  paint(inside, color, soft = 0.01, on = null) {
     if (this.tint) color = this.tint(color, null, this.current);
     if (this.warp) {
       const w = this.warp, was = inside, fn = color;
@@ -551,7 +556,7 @@ export class Sculpt {
       };
       if (typeof fn === 'function') color = (p, n) => fn(w.from(p), n);
     }
-    this.paints.push({ inside, color: typeof color === 'string' ? rgb(color) : color, soft });
+    this.paints.push({ inside, color: typeof color === 'string' ? rgb(color) : color, soft, on });
     return this;
   }
 
@@ -671,11 +676,13 @@ export class Sculpt {
       c = [c[0] + col[0] * k, c[1] + col[1] * k, c[2] + col[2] * k];
       w += k;
       const kb = Math.exp(-t / Math.max(0.012, s.k * 0.8));
-      if (typeof s.bone === 'string') weights.set(s.bone, (weights.get(s.bone) ?? 0) + kb);
-      else for (const [b, share] of s.bone) weights.set(b, (weights.get(b) ?? 0) + kb * share);
+      const bone = s.weigh ? s.weigh(p) : s.bone;
+      if (typeof bone === 'string') weights.set(bone, (weights.get(bone) ?? 0) + kb);
+      else for (const [b, share] of bone) weights.set(b, (weights.get(b) ?? 0) + kb * share);
     }
     c = c.map((v) => v / w);
     for (const pt of this.paints) {
+      if (pt.on && !pt.on.includes(this.current)) continue;
       const d = pt.inside(p);
       if (d < pt.soft) {
         const t = clamp(0.5 - d / (2 * pt.soft), 0, 1);

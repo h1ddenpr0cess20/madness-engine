@@ -1,5 +1,6 @@
 import { rgb, shingles } from '../models/sdf.js';
 import { grainy, mix, ramp } from '../models/skins.js';
+import { jolt, mag, pos, stepLeg } from '../motion.js';
 
 /**
  * The Red Dragon, at the bottom of everything. About 2.5 tiles nose to
@@ -51,16 +52,16 @@ const leg = (m) => ({
 });
 /** The wing, folded along the back: its root, elbow, wrist and the tips of four fingers. */
 const WING = (m) => ({
-  root: [m * 0.17, 0.92, 0.18], elbow: [m * 0.42, 1.22, -0.02], wrist: [m * 0.5, 1.02, -0.42],
-  tips: [[m * 0.72, 1.12, -0.82], [m * 0.6, 0.86, -0.98], [m * 0.45, 0.72, -0.9], [m * 0.32, 0.66, -0.72]],
+  root: [m * 0.17, 0.9, 0.2], elbow: [m * 0.44, 1.34, 0.02], wrist: [m * 0.56, 1.24, -0.46],
+  tips: [[m * 0.98, 1.5, -1.06], [m * 0.92, 1.1, -1.34], [m * 0.68, 0.82, -1.26], [m * 0.4, 0.7, -0.92]],
 });
 
 export default {
   name: 'dragon',
-  cell: 0.0175,
+  cell: 0.014,
   // One of it, and it's the boss: it can have more to it than the rest.
-  budget: 30000,
-  cells: { eyes: 0.004, irises: 0.003, pupils: 0.0025, teeth: 0.0045, horns: 0.008, claws: 0.007, spikes: 0.009, wings: 0.0095 },
+  budget: 48000,
+  cells: { eyes: 0.004, irises: 0.003, pupils: 0.0025, teeth: 0.0045, horns: 0.008, claws: 0.007, spikes: 0.009, wings: 0.0085 },
   ambient: 0.35,
   bones: [
     ['root', null, [0, 0, 0]],
@@ -198,10 +199,15 @@ export default {
         panel(W.wrist, W.tips[3], flank, `wb${S}`);
         panel(W.wrist, flank, W.root, `wb${S}`);
         panel(W.root, W.elbow, W.wrist, `wa${S}`);
+        // The trailing edge drawn up between the fingers in scallops.
+        for (let i = 0; i < W.tips.length - 1; i++) {
+          const a = W.tips[i], b = W.tips[i + 1], c = lerp3(a, b, 0.5), out = c.map((v, j) => v - W.wrist[j]), ol = Math.hypot(...out), half = Math.hypot(...a.map((v, j) => v - b[j])) / 2;
+          s.sphere(c.map((v, j) => v + (out[j] / ol) * half * 1.05), half * 1.33, { op: 'sub', k: 0.004 });
+        }
       }
     });
   },
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
     const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
     const breathe = Math.sin(T * 1.4);
@@ -211,24 +217,24 @@ export default {
     k.turn('head', Math.sin(T * 0.9) * 0.05, Math.sin(T * 0.6) * 0.15, 0);
     for (let i = 1; i <= 5; i++) k.turn(`tail${i}`, Math.sin(T * 1.1 - i * 0.7) * 0.03, Math.sin(T * 0.9 - i * 0.8) * 0.16, 0);
     // A shuffle of the folded wings, and smoke-breath now and then.
-    for (const m of [1, -1]) k.turn(`wa${side(m)}`, 0, 0, m * Math.max(0, Math.sin(T * 0.4)) * 0.08);
-    k.turn('jaw', Math.max(0, Math.sin(T * 0.35) - 0.8) * 1.2, 0, 0);
+    for (const m of [1, -1]) k.turn(`wa${side(m)}`, 0, 0, m * pos(Math.sin(T * 0.4)) * 0.08);
+    k.turn('jaw', pos(Math.sin(T * 0.35) - 0.8, 0.05) * 1.2, 0, 0);
 
     if (clip === 'walk') {
       // A heavy gait, the diagonal legs together.
-      const ph = T * 4.5 * Math.max(0.5, speed), g = Math.sin(ph), h = Math.sin(ph + Math.PI);
-      k.move('body', 0, Math.abs(Math.cos(ph)) * 0.03 - 0.015, 0);
+      const ph = (T * Math.max(0.5, speed) + drift) * 4.5, g = Math.sin(ph);
+      k.move('body', 0, mag(Math.cos(ph)) * 0.03 - 0.015, 0);
       k.turn('body', 0, g * 0.04, g * 0.03);
-      for (const [m, a] of [[1, g], [-1, h]]) {
-        const S = side(m);
-        k.turn(`fl1${S}`, -a * 0.35, 0, 0); k.turn(`fl2${S}`, Math.max(0, a) * 0.4, 0, 0);
-        k.turn(`hl1${S}`, a * 0.35, 0, 0); k.turn(`hl2${S}`, -Math.max(0, -a) * 0.35, 0, 0);
+      for (const [m, o] of [[1, 0.25], [-1, 0.75]]) {
+        const S = side(m), hind = stepLeg(ph / (Math.PI * 2) + o, 0.6), fore = stepLeg(ph / (Math.PI * 2) + o + 0.5, 0.6);
+        k.turn(`fl1${S}`, fore.swing * 0.35, 0, 0); k.turn(`fl2${S}`, fore.lift * 0.4, 0, 0);
+        k.turn(`hl1${S}`, hind.swing * 0.35, 0, 0); k.turn(`hl2${S}`, -hind.lift * 0.35, 0, 0);
       }
       k.turn('neck1', g * 0.05, 0, 0);
     } else if (clip === 'attack') {
       // Rears up with its wings open, then lunges and bites (or breathes).
       const up = ease(t / 0.3), lunge = ease((t - 0.3) / 0.14), back = ease((t - 0.55) / 0.3);
-      const w = up * (1 - lunge), l = lunge * (1 - back), open = Math.max(w, l * 0.8);
+      const w = up * (1 - lunge), l = lunge * (1 - back), open = w + l * 0.8;
       k.turn('body', -0.35 * w + 0.12 * l, 0, 0);
       k.move('body', 0, 0.08 * w, 0.18 * l);
       k.turn('neck1', -0.3 * w + 0.4 * l, 0, 0);
@@ -245,7 +251,7 @@ export default {
         k.turn(`fl2${S}`, 0.6 * w, 0, 0);
       }
     } else if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.turn('body', -0.12 * h, 0, Math.sin(t * 25) * 0.04 * h);
       k.move('body', 0, 0, -0.1 * h);
       k.turn('neck1', -0.35 * h, 0.2 * h, 0);

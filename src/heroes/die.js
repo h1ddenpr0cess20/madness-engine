@@ -1,5 +1,6 @@
 import { createDie } from './nat/geometry.js';
 import { rollSpin, turn } from '../physics.js';
+import { share } from '../motion.js';
 
 /**
  * The party rolls through the dungeon as Nat's d20 (`nat/geometry.js`): the
@@ -146,7 +147,7 @@ export function stepDie(die, ball, model, dt) {
   if (ball.grounded && speed < SETTLE_SPEED) {
     const top = topFace(model, die.q);
     const turnUp = between(rotate(die.q, top.normal), [0, 1, 0]);
-    slerp(die.q, multiply(turnUp, die.q), Math.min(1, SETTLE_RATE * dt));
+    slerp(die.q, multiply(turnUp, die.q), share(SETTLE_RATE, dt));
     die.spin[0] = die.spin[1] = die.spin[2] = 0;
     die.settled = top.up > 0.999;
     return die;

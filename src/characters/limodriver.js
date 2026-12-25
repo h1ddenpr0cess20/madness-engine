@@ -22,14 +22,16 @@ export default person({
   mats: { torso: 'cloth', sleeve: 'cloth', cuff: 'cloth', legs: 'cloth', boot: 'leather' },
   face: { eyeColor: '#2a1a10', brow: '#2a2a2a', mood: 1 },
   style: {
+    keeps: true,
     attack: 'shove', heavy: 0.4,
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed;
       // The sign held up in both hands by its edges, steady, turning to look for Mr. Smith.
       hold(k, 'armR', -0.5, 0, 0.15); hold(k, 'foreR', -1.15, 0, 0);
       hold(k, 'armL', -0.5, 0, -0.15); hold(k, 'foreL', -1.15, 0, 0);
       for (const m of [1, -1]) reach?.(k, m > 0 ? 'L' : 'R', 'chest', [m * 0.112, SIGN[1] - 0.012, SIGN[2] - 0.004]);
+      if (down) return;
       k.turn('head', 0.05, Math.sin(T * 0.8) * 0.5, 0);
     },
   },

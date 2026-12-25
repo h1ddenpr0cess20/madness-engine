@@ -3,13 +3,9 @@ import { buildStar, createLobes } from './geometry.js';
 import { createGrab } from './grab.js';
 import { DEAD, ENERGY_GAIN, MOODS, PALETTE, STALLED } from './moods.js';
 import { METALS } from '../../props/metalglobe.js';
+import { share, spring } from '../../motion.js';
 
 export { METALS };
-
-function spring(s, k, c, dt, to = 0) {
-  s.v += (to - s.p) * k * dt - s.v * c * dt;
-  s.p += s.v * dt;
-}
 
 /** How much of the frame is left empty around the star, and how far the goo is
  *  allowed to swell past its resting silhouette before the fit stops caring. */
@@ -122,16 +118,16 @@ export function createStar({ stage, GFX, metal = null }) {
     t += dt;
     const held = Boolean(hand?.held);
 
-    impulse = Math.max(0, impulse - impulse * Math.min(1, dt * 3.4) - dt * 0.05);
+    impulse = Math.max(0, impulse - impulse * share(3.4, dt) - dt * 0.05);
     lastEnergy = energy;
-    energy += (Math.min(1, sustain + impulse) - energy) * Math.min(1, dt * 6);
-    dead += ((broken ? 1 : 0) - dead) * Math.min(1, dt * 2.2);
+    energy += (Math.min(1, sustain + impulse) - energy) * share(6, dt);
+    dead += ((broken ? 1 : 0) - dead) * share(2.2, dt);
 
     const flying = airborne || tossed;
     const mood = broken ? STALLED : (flying ? MOODS.tossed : (MOODS[state] ?? MOODS.idle));
     for (const k in target) {
       target[k] = mood[k];
-      m[k] += (mood[k] - m[k]) * Math.min(1, dt * 3.4);
+      m[k] += (mood[k] - m[k]) * share(3.4, dt);
     }
 
     const gain = ENERGY_GAIN;
@@ -152,13 +148,13 @@ export function createStar({ stage, GFX, metal = null }) {
           }
         }
       } else {
-        y += (0 - y) * Math.min(1, dt * 8);
+        y += (0 - y) * share(8, dt);
       }
     }
 
     if (!held) {
       x += vx * dt; z += vz * dt;
-      const friction = Math.min(1, dt * (airborne ? 0.5 : 3.0));
+      const friction = share(airborne ? 0.5 : 3.0, dt);
       vx -= vx * friction; vz -= vz * friction;
 
       v.set(x, y, z);
@@ -175,10 +171,10 @@ export function createStar({ stage, GFX, metal = null }) {
     // Rolling across the floor drives the pinwheel; in the air it just bleeds
     // off. On top of that sits whatever idle drift the mood asks for.
     if ((held || !airborne) && travel > 0.02) {
-      spinRate += (-vx / 0.85 - spinRate) * Math.min(1, dt * 6);
+      spinRate += (-vx / 0.85 - spinRate) * share(6, dt);
     }
     angle += (spinRate + m.spin * 1.4) * dt;
-    spinRate -= spinRate * Math.min(1, dt * (airborne ? 1.1 : 3.2));
+    spinRate -= spinRate * share(airborne ? 1.1 : 3.2, dt);
 
     if (!airborne && !flying && !broken && !held) {
       evtT -= dt;

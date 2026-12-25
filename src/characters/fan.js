@@ -1,4 +1,5 @@
-import { bag, cloth, person, plate, strap } from './person.js';
+import { bag, cloth, person, plate, strap, carry } from './person.js';
+import { mag } from '../motion.js';
 
 /**
  * The Autograph Hunter: a fan in a T-shirt with Rock's face on it (it is
@@ -25,11 +26,11 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The book and the pen held out, shaking with excitement.
-      k.turn('armR', -1.4 + Math.sin(T * 12) * 0.04, 0, -0.1);
-      k.turn('foreR', -0.3, 0, 0);
-      k.turn('armL', -1.3 + Math.sin(T * 12 + 1) * 0.04, 0, 0.1);
-      k.turn('foreL', -0.4, 0, 0);
-      k.move('root', 0, Math.abs(Math.sin(T * 6)) * 0.01, 0);
+      carry(k, clip, 'armR', -1.4 + Math.sin(T * 12) * 0.04, 0, -0.1);
+      carry(k, clip, 'foreR', -0.3, 0, 0);
+      carry(k, clip, 'armL', -1.3 + Math.sin(T * 12 + 1) * 0.04, 0, 0.1);
+      carry(k, clip, 'foreL', -0.4, 0, 0);
+      k.move('root', 0, mag(Math.sin(T * 6)) * 0.01, 0);
     },
   },
   extras(s, J, { pose }) {

@@ -290,6 +290,15 @@ test('the robot waiter keeps the tray level in every clip he can, and his jaws a
     const z = [2, 6, 10].map((i) => k.matrices[o + i]), up = z[1] / Math.hypot(...z);
     assert.ok(up > 0.995, `${clip} ${t}: the tray is tipped (${up})`);
   }
+  // Knocked down, he loses it over the fall: no step from one sixtieth of the clip to the next, nor on going into it.
+  const cup = [k.pivots[k.index.get('handL')][0], k.pivots[k.index.get('handL')][1] - 0.03, k.pivots[k.index.get('handL')][2] + 0.03];
+  let was = null;
+  for (let i = -1; i <= 60; i++) {
+    m.pose(i < 0 ? { clip: 'idle', t: 0, time: 0, seed: 1, speed: 1 } : { clip: 'ko', t: i / 60, time: 0, seed: 1, speed: 1 });
+    const now = k.point('handL', cup);
+    if (was) assert.ok(apart(now, was) < 0.06, `ko ${i}/60: the tray jumps ${apart(now, was)}`);
+    was = now;
+  }
   // Every scrap of the mesh is a fair size: a jaw too thin for its grid came out as specks in the air.
   for (const def of [waiter, tinbot]) {
     const { position: P, index } = bake(def), root = Array.from({ length: P.length / 3 }, (_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };

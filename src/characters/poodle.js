@@ -1,5 +1,6 @@
 import { coat } from '../models/skins.js';
 import { quadruped } from './quadruped.js';
+import { pos } from '../motion.js';
 
 /**
  * The Poodle: a standard, in the full continental clip, groomed this
@@ -30,7 +31,7 @@ export default quadruped({
   paint: { body: SHAVED, nose: '#1a1214', feet: SHAVED },
   style: { rate: 12, wag: 0.5, lift: 1.0, after(k, { clip }, T) {
     // Prancing: the head held up, a toss now and then.
-    if (clip === 'idle') k.turn('head', -0.1 - Math.max(0, Math.sin(T * 0.8)) * 0.15, 0, 0);
+    if (clip === 'idle') k.turn('head', -0.1 - pos(Math.sin(T * 0.8)) * 0.15, 0, 0);
   } },
   extras(s, P, { Hd }) {
     // The mane: a cloud over the chest and shoulders and up the neck.

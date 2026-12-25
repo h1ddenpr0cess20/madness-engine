@@ -1,4 +1,4 @@
-import { bag, cloth, person, rigid } from './person.js';
+import { bag, cloth, person, rigid, carry } from './person.js';
 import { battleVest } from './metalwear.js';
 import { cap } from './wardrobe.js';
 
@@ -24,15 +24,15 @@ export default person({
   face: { eyeColor: '#2a3a2a', brow: '#2a1a10', mood: 1 },
   hair: { color: cloth('#2a1a10', '#160e08'), cap: [0.104, 0.084, 0.105], locks: [] },
   style: {
-    attack: 'shove', twist: 0,
+    attack: 'shove', twist: 0, keeps: true,
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit') return;
       const T = time + seed;
       // The camera up to the eye: the right hand on its grip, the left under the lens; and the shutter going.
-      k.turn('armR', -1.1, 0, -0.5); k.turn('foreR', -1.6, 0, 0);
-      k.turn('armL', -1.0, 0, 0.2); k.turn('foreL', -1.5, 0, 0);
+      carry(k, clip, 'armR', -1.1, 0, -0.5); carry(k, clip, 'foreR', -1.6, 0, 0);
+      carry(k, clip, 'armL', -1.0, 0, 0.2); carry(k, clip, 'foreL', -1.5, 0, 0);
       reach?.(k, 'R', 'head', [CAM[0] - 0.068, CAM[1] - 0.012, CAM[2] - 0.004]);
       reach?.(k, 'L', 'head', [CAM[0] + 0.012, CAM[1] - 0.045, CAM[2] + 0.06]);
+      if (clip === 'ko' || clip === 'hit' || clip === 'sit') return;
       k.turn('head', -0.05 + Math.sin(T * 9) * 0.015, 0, 0);
     },
   },

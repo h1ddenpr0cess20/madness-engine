@@ -1,4 +1,5 @@
 import { createMetalMorningStar, createMorningStar, SPIKES, TIP } from './morningstar.js';
+import { spring } from '../motion.js';
 
 /**
  * Metroll. The head of a morning star (morningstar.js), turned as the
@@ -8,11 +9,6 @@ import { createMetalMorningStar, createMorningStar, SPIKES, TIP } from './mornin
  *
  * `createMace` gives { group, body, mesh, material, react(), knock(), hurtTo(fraction), update(dt, frame) }.
  */
-
-const spring = (s, k, c, dt, to = 0) => {
-  s.v += (to - s.p) * k * dt - s.v * c * dt;
-  s.p += s.v * dt;
-};
 
 /** How much of the ball's spikes can be gone and it is still, just, in one piece. */
 const MOST_SNAPPED = 0.85;

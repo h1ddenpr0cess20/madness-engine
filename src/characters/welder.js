@@ -33,9 +33,11 @@ export default person({
     },
   },
   extras(s, J, { pose }) {
+    // A dark cap over the skull, under it all.
+    shell(s, (p) => 0.7 - p[1] - Math.max(0, -p[2]) * 0.35, { color: '#22252c', mat: 'cloth', part: 'hair', thick: 0.005, lift: 0.001, over: ['head'], bone: 'head', k: 0.003 });
     // The welding mask: a dark shell standing off the face, over the brow and down past the chin, round to the
     // ears; its window, the ratchet band round the back of the head.
-    shell(s, (p) => Math.max(0.585 - p[1], -p[2] + 0.01, p[1] - 0.79), { color: '#3a3e46', mat: 'plastic', part: 'outer', thick: 0.01, lift: 0.014, over: ['head', 'hair'], bone: 'head', k: 0.006 });
+    shell(s, (p) => Math.max(0.575 - p[1], -p[2] - 0.022 + Math.max(0, p[1] - 0.72) * 0.35), { color: '#3a3e46', mat: 'plastic', part: 'outer', thick: 0.01, lift: 0.014, over: ['head', 'hair'], bone: 'head', k: 0.006 });
     strap(s, [[0.1, 0.72, 0.02], [0.11, 0.72, -0.04], [0.06, 0.73, -0.1], [0, 0.735, -0.115], [-0.06, 0.73, -0.1], [-0.11, 0.72, -0.04], [-0.1, 0.72, 0.02]], { width: 0.014, thick: 0.004, color: '#1a1a1e', mat: 'plastic', over: ['head', 'hair'], bone: 'head' });
     const win = onBody(s, [0, 0.672, 0.2], ['outer']);
     s.part('kit', () => {
@@ -44,7 +46,7 @@ export default person({
       plate(s, win.p.map((v, i) => v + n[i] * 0.0055), side, upv[1] > 0 ? upv : upv.map((v) => -v), [0.036, 0.013, 0.001], 0.002, { color: '#0a1a0e', mat: 'glass', bone: 'head', k: 0 });
     });
     // The leather apron: a bib from the chest down over the thighs, its strap round the neck.
-    shell(s, (p) => Math.max(Math.abs(p[0]) - 0.085 + Math.max(0, p[1] - 0.47) * 0.6, p[1] - 0.53, 0.2 - p[1], 0.02 - p[2]), { color: '#8a5a2a', mat: 'leather', part: 'outer', thick: 0.005, lift: 0.001, over: ['top', 'bottoms'], keep: (sh) => !/^(arm|fore|hand|shin|foot)/.test(typeof sh.bone === 'string' ? sh.bone : sh.bone[0][0]), bones: { chest: (p) => 0.44 - p[1], spine: (p) => Math.max(p[1] - 0.44, 0.33 - p[1]), hips: (p) => Math.max(p[1] - 0.33, 0.28 - p[1]), thighL: (p) => Math.max(p[1] - 0.28, -p[0]), thighR: (p) => Math.max(p[1] - 0.28, p[0]) }, k: 0.003 });
+    shell(s, (p) => Math.max(Math.abs(p[0]) - 0.085 + Math.max(0, p[1] - 0.47) * 0.6, p[1] - 0.53, 0.2 - p[1], 0.02 - p[2]), { color: '#8a5a2a', mat: 'leather', part: 'outer', thick: 0.005, lift: 0.001, over: ['top', 'bottoms'], keep: (sh) => !/^(arm|fore|hand|shin|foot)/.test(typeof sh.bone === 'string' ? sh.bone : sh.bone[0][0]), drape: 1.06, k: 0.003 });
     strap(s, [[0.05, 0.525, 0.07], [0.06, 0.55, 0.0], [0, 0.556, -0.065], [-0.06, 0.55, 0.0], [-0.05, 0.525, 0.07]], { width: 0.008, thick: 0.003, color: '#5a3a1a', over: ['top', 'outer'], bone: 'chest' });
     // The electrode holder in the right fist, the rod down at the work, its tip white-hot.
     const G = pose.grip('R');

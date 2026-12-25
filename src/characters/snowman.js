@@ -1,5 +1,6 @@
 import { noise, rgb } from '../models/sdf.js';
 import { grainy, mix } from '../models/skins.js';
+import { ease, hump } from '../motion.js';
 
 /**
  * (From Blubber.)
@@ -76,13 +77,13 @@ export default {
       s.flake([0.05, 0.44, 0.07], [0.09, 0.3, 0.1], [0, 0, 1], 0.024, 0.022, 0.35, { color: scarf, mat: 'cloth', bone: 'middle', k: 0.006 });
     });
   },
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
-    const hop = (rate) => {
-      const p = (T * rate) % 1;
+    const hop = (turns) => {
+      const p = ((turns % 1) + 1) % 1;
       const up = Math.sin(p * Math.PI);
       // Squash on the ground, stretch in the air.
-      const squash = p < 0.12 || p > 0.88 ? 0.12 : -0.06 * up;
+      const down = 1 - ease(Math.min(p, 1 - p) / 0.2), squash = 0.12 * down - 0.06 * up * (1 - down);
       k.move('root', 0, up * 0.09, 0);
       k.scale('base', 1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
       return up;
@@ -91,16 +92,16 @@ export default {
     k.turn('armL', 0, 0, Math.sin(T * 1.6) * 0.15);
     k.turn('armR', 0, 0, -Math.sin(T * 1.6 + 1) * 0.15);
     if (clip === 'scared') {
-      const up = hop(3.2);
+      const up = hop(T * 3.2);
       k.turn('armL', 0, 0, 0.9 + Math.sin(T * 20) * 0.2);
       k.turn('armR', 0, 0, -0.9 - Math.sin(T * 20) * 0.2);
       k.move('hat', 0, 0.04 + up * 0.08, 0);
       k.turn('head', -0.2, 0, Math.sin(T * 25) * 0.1);
     } else if (clip === 'walk') {
-      hop(2 * Math.max(0.6, speed));
+      hop((T * Math.max(0.6, speed) + drift) * 2);
       k.turn('middle', 0.08, 0, 0);
     } else if (clip === 'attack') {
-      const g = Math.sin(Math.min(1, t / 0.5) * Math.PI);
+      const g = hump(t / 0.5);
       k.turn('middle', 0.3 * g, 0, 0);
       k.turn('armL', -1.1 * g, 0, 0);
       k.turn('armR', -1.1 * g, 0, 0);

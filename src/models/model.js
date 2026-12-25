@@ -1,5 +1,6 @@
 import { Sculpt, build } from './sdf.js';
 import { Skeleton, skin } from './rig.js';
+import { blendTurn, pacer } from '../motion.js';
 
 /**
  * A model is a definition — its bones, its materials, how it is sculpted
@@ -20,7 +21,10 @@ import { Skeleton, skin } from './rig.js';
  *   scale      how big it is stood up in the world (1 as sculpted)
  *   budget     how many vertices its board mesh may have (the tests hold it to this; 9000 if not given)
  *   sculpt(s)  adds its shapes to the Sculpt s (sdf.js)
- *   animate(skeleton, state)  poses it; state is { clip, t, time, seed, speed }
+ *   animate(skeleton, state)  poses it; state is { clip, t, time, seed, speed }, and
+ *              `drift` to add to `time * speed` for a gait that stays in step as its speed changes (see `pacer`, motion.js)
+ *   blend      how much of a clip (0..1 of its `t`) it takes to come out of the one before; 0 for at once. If not given,
+ *              a fraction of a second by `state.time`, as long as that is running on
  *   settle(skeleton, state, baked)   after the clip and any blend into it, puts it right: its feet on the floor,
  *              a person's arms out of their head; `baked` is the bake, with what `measure` made
  *   measure(sculpt)   what `settle` needs to know of the sculpt, worked out as it is baked (kept as `baked.measure`)
@@ -133,6 +137,9 @@ export function adopt(def, detail, data) {
   bakesOf(def).set(detail, data);
 }
 
+/** How long one clip takes to give way to the next, seconds, where the definition does not say (`blend: 0` for at once). */
+const BLEND = 0.12;
+
 /**
  * One of `def`, to put in a scene: `mesh` (in a `group` to move about), and
  * `pose(state)` to set it moving. `detail` as for `bake`.
@@ -158,8 +165,10 @@ export function createModel(GFX, def, { detail = 1 } = {}) {
   mesh.scale.setScalar(def.scale ?? 1);
   group.add(mesh);
   const skeleton = new Skeleton(def.bones);
-  // Going from one clip to the next (if the definition asks, over `def.blend` seconds): from where it was.
-  let clip = null, from = null;
+  // Going from one clip to the next, from where it was: over `def.blend` seconds of the new clip, or if the definition says
+  // nothing of it over `BLEND` seconds of the clock (`time`), when that is running on from the last pose.
+  const pace = pacer();
+  let clip = null, from = null, last = NaN, since = 0;
   const snapshot = () => skeleton.pose.map((p) => ({ rot: [...p.rot], move: [...p.move], scale: [...p.scale] }));
   return {
     def,
@@ -168,22 +177,26 @@ export function createModel(GFX, def, { detail = 1 } = {}) {
     skeleton,
     materials: mesh.material,
     /** Poses it for `state` ({ clip, t, time, seed, … }) and moves the skin to match. */
-    pose(state) {
-      if (def.blend && state.clip !== clip) {
-        from = clip === null ? null : snapshot();
+    pose(given) {
+      const state = pace(given);
+      const byClock = def.blend === undefined, passed = state.time - last;
+      if (state.clip !== clip) {
+        from = clip === null || def.blend === 0 || (byClock && !(passed > 0 && passed < 0.25)) ? null : snapshot();
         clip = state.clip;
-      }
+        since = last;
+      } else if (byClock && !(passed >= 0 && passed < 0.25)) from = null;
+      last = state.time;
       skeleton.reset();
       def.animate?.(skeleton, state);
       if (from) {
-        const x = Math.min(1, Math.max(0, (state.t ?? 1) / def.blend));
+        const x = Math.min(1, Math.max(0, byClock ? (state.time - since) / BLEND : (state.t ?? 1) / def.blend));
         const k = x * x * (3 - 2 * x);
         if (k >= 1) from = null;
         else {
           skeleton.pose.forEach((p, b) => {
             const f = from[b];
+            blendTurn(f.rot, p.rot, k, p.rot);
             for (let i = 0; i < 3; i++) {
-              p.rot[i] = f.rot[i] + (p.rot[i] - f.rot[i]) * k;
               p.move[i] = f.move[i] + (p.move[i] - f.move[i]) * k;
               p.scale[i] = f.scale[i] + (p.scale[i] - f.scale[i]) * k;
             }

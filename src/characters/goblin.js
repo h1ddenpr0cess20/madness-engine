@@ -1,6 +1,7 @@
 import { shell } from './humanoid.js';
 import { band } from './quadruped.js';
 import { coat, grainy, ramp } from '../models/skins.js';
+import { jolt, mag, pos, stepLeg } from '../motion.js';
 
 /**
  * The goblin: a sneaky little thing, hunched over on bent knees, with a big
@@ -243,14 +244,14 @@ export default {
    * clip: 'idle' (shifty), 'walk' (a scamper; `speed` 0–1), 'attack' (a
    * stabbing lunge over 0.6 s), 'hit' (a flinch over 0.4 s), 'ko' (falls flat).
    */
-  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1 }) {
+  animate(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed = 1, drift = 0 }) {
     const T = time + seed;
     const sway = (amp, f, ph = 0) => amp * Math.sin(T * f + ph);
     const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
     const span = (a, b) => ease((t - a) / (b - a));
     k.scale('chest', 1 + sway(0.015, 3.4), 1 + sway(0.02, 3.4), 1 + sway(0.015, 3.4));
     // The ears never keep still.
-    const twitch = Math.max(0, Math.sin(T * 1.9) * Math.sin(T * 6.1) - 0.6) * 2.5;
+    const twitch = pos(Math.sin(T * 1.9) * Math.sin(T * 6.1) - 0.6) * 2.5;
     k.turn('earL', sway(0.06, 2.3), twitch * 0.4, sway(0.08, 1.7) - 0.05);
     k.turn('earR', sway(0.06, 2.1, 1), -twitch * 0.25, sway(0.08, 1.5, 2) + 0.05);
     // A crouch, always: knees bent, the dagger held low and ready.
@@ -263,19 +264,19 @@ export default {
 
     if (clip === 'idle') {
       // Shifty: glancing left and right, a nervous bob, the dagger turned in the hand.
-      const look = Math.sin(T * 0.8) > 0.3 ? 0.5 : Math.sin(T * 0.8) < -0.3 ? -0.5 : 0;
+      const to = Math.sin(T * 0.8), look = 0.5 * (ease((to - 0.2) / 0.2) - ease((-to - 0.2) / 0.2));
       k.turn('head', sway(0.06, 1.3), look + sway(0.06, 3), sway(0.05, 0.9));
       k.move('hips', 0, sway(0.006, 4), 0);
       k.turn('haR', sway(0.3, 2.2), 0, 0);
-      k.turn('jaw', Math.max(0, sway(0.15, 0.7)), 0, 0);
+      k.turn('jaw', pos(sway(0.15, 0.7), 0.02), 0, 0);
     } else if (clip === 'walk') {
       // A quick, low scamper.
-      const ph = T * 13 * Math.max(0.5, speed), g = Math.sin(ph);
-      k.move('hips', 0, Math.abs(Math.cos(ph)) * 0.02 - 0.005, 0);
+      const ph = (T * Math.max(0.5, speed) + drift) * 13, g = Math.sin(ph), L = stepLeg(ph / (Math.PI * 2) + 0.75), R = stepLeg(ph / (Math.PI * 2) + 0.25);
+      k.move('hips', 0, mag(Math.cos(ph)) * 0.02 - 0.005, 0);
       k.turn('hips', 0, g * 0.15, g * 0.04);
       k.turn('chest', 0.15, -g * 0.2, 0);
-      k.turn('thL', -g * 0.65, 0, 0); k.turn('knL', Math.max(0, g) * 0.8, 0, 0);
-      k.turn('thR', g * 0.65, 0, 0); k.turn('knR', Math.max(0, -g) * 0.8, 0, 0);
+      k.turn('thL', L.swing * 0.65, 0, 0); k.turn('knL', L.lift * 0.9, 0, 0);
+      k.turn('thR', R.swing * 0.65, 0, 0); k.turn('knR', R.lift * 0.9, 0, 0);
       k.turn('shL', g * 0.6, 0, 0);
       k.turn('shR', -g * 0.3, 0, 0);
       k.turn('head', 0.1, g * 0.1, 0);
@@ -295,7 +296,7 @@ export default {
       k.turn('jaw', 0.35 * (w + s2), 0, 0);
       k.turn('earL', -0.4 * (w + s2), 0, 0); k.turn('earR', -0.4 * (w + s2), 0, 0);
     } else if (clip === 'hit') {
-      const h = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      const h = jolt(t / 0.4);
       k.move('root', 0, 0, -0.06 * h);
       k.turn('chest', -0.35 * h, 0, 0.12 * h);
       k.turn('head', -0.35 * h, 0.25 * h, 0);

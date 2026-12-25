@@ -33,7 +33,7 @@ export default person({
       const T = time + seed;
       // The board hanging from the right hand by its rail, the other hand on the hip, looking out past you to the
       // break.
-      hold(k, 'armR', 0.05, 0, -0.22);
+      hold(k, 'armR', 0.05, 0, -0.36);
       hold(k, 'foreR', -0.15, 0, 0);
       if (clip === 'idle') {
         hold(k, 'armL', 0.1, 0, 0.5);

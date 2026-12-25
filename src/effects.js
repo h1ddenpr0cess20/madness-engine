@@ -292,8 +292,8 @@ export function createEffects(GFX, scene, { gravity = 18, ground = null } = {}) 
         }
         const m = b.mesh;
         b.vy -= gravity * b.floaty * dt;
-        const k = Math.max(0, 1 - b.drag * dt);
-        b.vx *= k; b.vy *= b.drag ? Math.max(0, 1 - b.drag * 0.5 * dt) : 1; b.vz *= k;
+        const k = Math.exp(-(b.drag || 0) * dt);
+        b.vx *= k; b.vy *= Math.sqrt(k); b.vz *= k;
         m.position.x += b.vx * dt;
         m.position.y += b.vy * dt;
         m.position.z += b.vz * dt;

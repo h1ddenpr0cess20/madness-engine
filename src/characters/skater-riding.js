@@ -36,7 +36,7 @@ function flatten(k, S, to, tilt = 0) {
   };
   for (let i = 0; i < 6; i++) {
     const e = slope();
-    if (Math.abs(e) < 0.005) break;
+    if (Math.abs(e) < 1e-5) break;
     const was = r[0];
     r[0] = was + 0.02;
     const d = (slope() - e) / 0.02;
@@ -156,18 +156,14 @@ const base = person({
         const strength = clip === 'run' ? 1.3 : 1;
         const onDeck = [0, DECK_Y + 0.022, -0.09];
         const plantAt = [0.17, 0.006, 0.04];
-        const away = [0.17, 0.006, -0.2];
+        const away = [0.17, 0.006, -0.17];
         const lerp = (p, q, u) => p.map((v, i) => v + (q[i] - v) * u);
         // Moving between the deck and the ground, the foot lifts clear of the
         // board first and only then moves sideways past its edge.
         const hop = (from, to, u) => {
-          const side = smoothstep(0.25, 0.75, u);
-          const t = lerp(from, to, u);
-          t[0] = from[0] + (to[0] - from[0]) * side;
-          t[1] = Math.max(t[1], DECK_Y + 0.06 * Math.sin(Math.PI * Math.min(1, u * 1.15)));
-          if (u > 0.8) t[1] = lerp(from, to, u)[1] + (t[1] - lerp(from, to, u)[1]) * (1 - smoothstep(0.8, 1, u));
-          // Over the board, never lower than its top.
-          if (Math.abs(t[0]) < 0.11) t[1] = Math.max(t[1], DECK_Y + 0.022);
+          const high = DECK_Y + 0.055, t = lerp(from, to, u);
+          t[0] = from[0] + (to[0] - from[0]) * smoothstep(0.25, 0.75, u);
+          t[1] = from[1] + (high - from[1]) * smoothstep(0, 0.35, u) + (to[1] - high) * smoothstep(0.65, 1, u);
           return t;
         };
         let target;

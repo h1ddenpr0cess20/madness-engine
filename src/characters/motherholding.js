@@ -29,14 +29,16 @@ export default person({
   hair: longHair(cloth('#6a4428', '#442810'), { length: 0.7, fringe: false }),
   cells: graftCells(babyboy, SCALE, BABY),
   style: {
+    keeps: true,
     attack: 'shove',
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed;
       // Both hands round the baby, one at each side of his chest.
       reach?.(k, 'R', 'chest', [-0.075, 0.4, 0.19]);
       reach?.(k, 'L', 'chest', [0.075, 0.4, 0.19]);
       // A gentle rock, her head bent to him.
+      if (down) return;
       k.turn('hips', 0, 0, Math.sin(T * 1.6) * 0.03);
       k.turn('head', 0.22 + Math.sin(T * 0.8) * 0.03, 0.1, 0.06);
     },

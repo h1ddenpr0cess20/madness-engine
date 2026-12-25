@@ -34,7 +34,7 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The basket on the left arm, hanging; the list up in the right hand, read with the head down to it.
-      hold(k, 'armL', 0.05, 0, 0.08);
+      hold(k, 'armL', 0.05, 0, 0.32);
       hold(k, 'foreL', -0.25, 0, 0);
       hold(k, 'armR', -0.45, 0, -0.12);
       hold(k, 'foreR', -1.35, 0.3, 0);

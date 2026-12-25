@@ -1,5 +1,6 @@
 import { grainy } from '../models/skins.js';
 import { bones, joints, moveHumanoid, side } from './humanoid.js';
+import { stepped } from '../motion.js';
 
 /**
  * The Robot Waiter: from the robot restaurant in Shinjuku, which is a man
@@ -16,8 +17,10 @@ const TIN = grainy('#b8bcc4', 0.08, 50);
 const HOSE = grainy('#9aa0aa', 0.05, 30);
 
 /** Holds the left forearm out in front and turns the hand so the tray on it (whose top is +z, as sculpted) is level. */
-function carry(k, { clip }) {
-  if (clip === 'ko') return;
+function carry(k, { clip, t = 0 }) {
+  // (Knocked down, he loses it over the start of the fall, not at a stroke.)
+  const fall = clip === 'ko' ? Math.min(1, t / 0.3) : 0, lost = fall * fall * (3 - 2 * fall), arm = ['armL', 'foreL', 'handL'].map((b) => k.bone(b).rot), clips = arm.map((v) => [...v]);
+  if (lost >= 1) return;
   Object.assign(k.bone('armL').rot, [-0.2, 0, 0.3]);
   Object.assign(k.bone('foreL').rot, [-1.4, 0, 0]);
   Object.assign(k.bone('handL').rot, [0, 0, 0]);
@@ -29,6 +32,7 @@ function carry(k, { clip }) {
   // That turn as the forearm sees it, and as angles about x, then y, then z.
   const R = F.map((f) => [dot(f, x), dot(f, y), dot(f, z)]);
   Object.assign(k.bone('handL').rot, [Math.atan2(R[2][1], R[2][2]), -Math.asin(Math.max(-1, Math.min(1, R[2][0]))), Math.atan2(R[1][0], R[0][0])]);
+  arm.forEach((v, b) => v.forEach((a, i) => { v[i] = a + (clips[b][i] - a) * lost; }));
 }
 
 /** The robot: with the tray and the teapot on its left pincer, or (`tray: false`) its hands free. */
@@ -135,13 +139,17 @@ export function tinRobot({ name = 'robot', tray = true } = {}) {
         if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
         const T = time + seed;
         // Stiff: the arms bent at right angles, the head turning in jerks.
-        kk.turn('armR', -0.2, 0, -0.25);
-        kk.turn('armL', -0.2, 0, 0.25);
-        kk.turn('foreR', -1.5, 0, 0);
-        // (Not past a right angle or so, with what the clip has bent it already.)
-        const fore = kk.bone('foreR').rot; fore[0] = Math.max(fore[0], -1.7);
-        kk.turn('foreL', -1.5, 0, 0);
-        kk.turn('head', 0, Math.round(Math.sin(T * 0.6) * 3) * 0.2, 0);
+        // (Bent outright in the clips that throw the arms up, or the tray in the left hand would go over its head.)
+        // (And the tray is kept level at a walk or a run.)
+        const up = clip === 'jump' || clip === 'leap' || clip === 'cast' || clip === 'win';
+        for (const [S, m] of [['R', -1], ['L', 1]]) {
+          if (up || (tray && S === 'L' && (clip === 'walk' || clip === 'run'))) for (const b of [`arm${S}`, `fore${S}`]) kk.bone(b).rot.fill(0);
+          kk.turn(`arm${S}`, -0.2, 0, m * 0.25);
+          kk.turn(`fore${S}`, -1.5, 0, 0);
+          // (Not much past a right angle, with what the clip has bent it already.)
+          const fore = kk.bone(`fore${S}`).rot; fore[0] = Math.max(fore[0], -1.7);
+        }
+        kk.turn('head', 0, stepped(Math.sin(T * 0.6), 3) * 0.2, 0);
       },
     });
   },

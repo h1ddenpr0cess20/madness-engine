@@ -1,4 +1,4 @@
-import { buttons, cloth, hang, onBody, person, shell } from './person.js';
+import { buttons, cloth, hang, onBody, person, shell, carry } from './person.js';
 import { suitFront, topHat } from './wardrobe.js';
 
 /**
@@ -32,11 +32,11 @@ export default person({
         k.turn('thighR', -Math.max(0, -tap) * 0.4, 0, -0.05); k.turn('shinR', Math.max(0, -tap) * 0.6, 0, 0); k.turn('footR', -Math.max(0, -tap) * 0.4, 0, 0);
         k.move('hips', 0, Math.abs(tap) * 0.008, 0);
       }
-      k.turn('armR', -0.6, 0, -0.5);
-      k.turn('foreR', -0.4, 0, 0);
+      carry(k, clip, 'armR', -0.6, 0, -0.5);
+      carry(k, clip, 'foreR', -0.4, 0, 0);
       k.turn('handR', 0, T * 6, 0);
-      k.turn('armL', -0.3, 0, 0.9 + Math.sin(T * 4.5) * 0.15);
-      k.turn('foreL', -0.3, 0, 0);
+      carry(k, clip, 'armL', -0.3, 0, 0.9 + Math.sin(T * 4.5) * 0.15);
+      carry(k, clip, 'foreL', -0.3, 0, 0);
       k.turn('head', -0.08, 0, Math.sin(T * 4.5) * 0.08);
     },
   },
@@ -48,7 +48,7 @@ export default person({
     // The tails: two long flaps down the back from the waist to behind the knee, split up the middle.
     hang(s, (p) => Math.max(p[1] - 0.37, 0.16 - p[1], Math.abs(p[0]) - 0.062, 0.006 - Math.abs(p[0]) + (0.37 - p[1]) * 0.02, p[2] + 0.0), {
       side: -1, thick: 0.005, lift: 0.002, flare: 0.08, from: 0.33, color: black, x: [-0.12, 0.12], y: [0.14, 0.4], over: ['top', 'bottoms'],
-      bones: { spine: (p) => 0.34 - p[1], hips: (p) => p[1] - 0.36 },
+      drape: 0.98,
     });
     // A red carnation in the buttonhole.
     const hole = onBody(s, [0.064, 0.49, 0.09], ['outer2', 'top']);
