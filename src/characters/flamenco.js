@@ -32,11 +32,11 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The arms up and curving over the head, the wrists turning; the heels stamping.
-      hold(k, 'armL', -0.3, 0, 2.5 + Math.sin(T * 2) * 0.1);
-      hold(k, 'foreL', 0, 0, 0.9);
+      hold(k, 'armL', 0.05, 0, 2.3 + Math.sin(T * 2) * 0.1);
+      hold(k, 'foreL', 0, 0, 0.6);
       hold(k, 'handL', 0, Math.sin(T * 4) * 0.8, 0);
-      hold(k, 'armR', -0.3, 0, -2.5 + Math.sin(T * 2) * 0.1);
-      hold(k, 'foreR', 0, 0, -0.9);
+      hold(k, 'armR', 0.05, 0, -2.3 + Math.sin(T * 2) * 0.1);
+      hold(k, 'foreR', 0, 0, -0.6);
       hold(k, 'handR', 0, -Math.sin(T * 4) * 0.8, 0);
       if (clip === 'idle') {
         const stamp = Math.max(0, Math.sin(T * 8)) ** 1.5;

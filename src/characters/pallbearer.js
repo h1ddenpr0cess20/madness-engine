@@ -11,7 +11,7 @@ import { suitFront } from './wardrobe.js';
  */
 
 /** The coffin's middle, as it rests on the left shoulder (carried by the chest). */
-const COFFIN = [0.17, 0.598, 0.01];
+const COFFIN = [0.2, 0.592, 0.01];
 const SUIT = cloth('#14141a', '#08080c');
 
 export default person({
@@ -24,15 +24,17 @@ export default person({
   mats: { torso: 'cloth', sleeve: 'cloth', cuff: 'cloth', hand: 'cloth', legs: 'cloth', boot: 'leather' },
   face: { eyeColor: '#2a1a10', brow: '#14100c', mood: -1 },
   style: {
+    keeps: true,
     attack: 'smash',
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed;
       // The coffin up on the left shoulder, the hand up on its handle steadying it; the other arm at the side; the
       // head bowed away from it; a measured, rolling step.
       hold(k, 'armL', -1.2, 0, 0.6); hold(k, 'foreL', -1.6, 0, 0);
       reach?.(k, 'L', 'chest', [COFFIN[0] - 0.052, COFFIN[1] - 0.012, COFFIN[2] + 0.1]);
       hold(k, 'armR', 0.05, 0, -0.1); hold(k, 'foreR', -0.15, 0, 0);
+      if (down) return;
       k.turn('chest', 0, 0, Math.sin(T * 1.5) * 0.03);
       k.turn('head', 0.18, 0, -0.14);
     },

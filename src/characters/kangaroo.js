@@ -111,12 +111,13 @@ export default {
       // out through a hole in the back), cut off at the legs, a gold waistband at the top.
       const SH = { color: SHORTS, mat: 'cloth', k: 0.012 };
       s.ellipsoid([0, 0.24, 0.0], [0.09, 0.11, 0.09], { ...SH, bone: 'hips' });
+      s.ellipsoid([0, 0.285, 0.05], [0.066, 0.12, 0.053], { ...SH, bone: 'hips', k: 0.03 });
       for (const m of [1, -1]) s.ellipsoid([m * 0.065, 0.19, 0.02], [0.054, 0.084, 0.079], { ...SH, bone: `thigh${m > 0 ? 'L' : 'R'}`, rot: [0.5, 0, 0] });
       s.limb([0, 0.21, -0.06], [0, 0.17, -0.13], 0.06, 0.054, { ...SH, bone: 'tail' });
       s.limb([0, 0.175, -0.12], [0, 0.1, -0.3], 0.047, 0.047, { op: 'sub', k: 0.004 });
       s.box([0, 0.08, 0.0], [0.2, 0.07, 0.2], 0.01, { op: 'sub', k: 0.004, rot: [-0.35, 0, 0] });
       s.box([0, 0.38, 0.0], [0.2, 0.075, 0.2], 0.01, { op: 'sub', k: 0.003 });
-      s.torus([0, 0.297, 0.0], 0.082, 0.01, { color: '#f0c020', mat: 'cloth', bone: 'hips', k: 0.004 });
+      s.torus([0, 0.297, 0.014], 0.08, 0.011, { color: '#f0c020', mat: 'cloth', bone: 'hips', k: 0.004 });
       // The gloves: big and red, a white cuff, laced.
       for (const m of [1, -1]) {
         const S = m > 0 ? 'L' : 'R';

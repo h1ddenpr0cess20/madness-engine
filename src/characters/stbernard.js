@@ -53,12 +53,12 @@ export default quadruped({
       // The mask: dark round each eye, painted on, not stuck on.
       const e = [m * Hd.r * 0.55, P.H[1] + Hd.r * 0.2, P.H[2] + Hd.r * 0.6];
       s.paint((p) => Math.hypot(p[0] - e[0], (p[1] - e[1]) * 1.2, p[2] - e[2]) - Hd.r * 0.34, '#3a1e10', Hd.r * 0.1);
-      s.ellipsoid([m * 0.03, P.S1[1] - 0.036, P.S1[2] - 0.024], [0.02, 0.028, 0.026], { color: WHITE, mat: 'fur', bone: 'jaw', k: 0.014 });
+      s.part('head', () => s.ellipsoid([m * 0.027, P.S1[1] - 0.03, P.S1[2] - 0.022], [0.021, 0.03, 0.032], { color: WHITE, mat: 'fur', bone: 'head', k: 0.02 }));
     }
     // A ruff of white down the chest.
     s.ellipsoid([0, 0.25, 0.22], [0.07, 0.08, 0.05], { color: WHITE, mat: 'fur', bone: 'front', k: 0.03, bump: [0.003, 70] });
     // A broad leather collar with a brass buckle-plate at the front, and the cask hanging from its ring under the chin.
-    const { front } = collar(s, P, { at: 0.28, color: '#5a2a14', width: 0.02, thick: 0.006, tag: null, studs: '#c8a050' });
+    const { front } = collar(s, P, { at: 0.28, color: '#5a2a14', width: 0.028, thick: 0.009, tag: null, studs: '#c8a050' });
     s.part('kit', () => {
       const ring = [front.p[0], front.p[1] - 0.012, front.p[2] + 0.012];
       s.torus(ring, 0.009, 0.0022, { color: '#c8a050', mat: 'gold', bone: 'neck', k: 0.001, rot: [0, 0, Math.PI / 2] });

@@ -34,7 +34,7 @@ export default person({
       // The axe up and brandished out to the side, the shield held up across the chest; a roar every few seconds.
       hold(k, 'armR', -1.6 + Math.sin(T * 1.7) * 0.12, 0, -0.55); hold(k, 'foreR', -0.6, 0, 0);
       aim?.(k, 'R', 'chest', [-0.4, 1.3, 0.2]);
-      hold(k, 'armL', -0.7, 0, 0.45); hold(k, 'foreL', -1.4, 0, 0);
+      hold(k, 'armL', -0.55, 0, 0.7); hold(k, 'foreL', -1.15, 0, 0);
       k.turn('head', pos(Math.sin(T * 1.2)) * -0.3, 0, 0);
     },
   },

@@ -13,7 +13,7 @@ export default {
   name: 'drum',
   scale: 1.5,
   cell: 0.0075,
-  cells: { fine: 0.0034 },
+  cells: { fine: 0.0034, sticks: 0.0034 },
   budget: 18000,
   bones: [
     ['root', null, [0, 0, 0]],
@@ -37,6 +37,9 @@ export default {
         const a = (i / 8) * Math.PI * 2;
         s.box([Math.cos(a) * 0.246, 0.15, Math.sin(a) * 0.246], [0.012, 0.09, 0.012], 0.004, { color: '#d6d9e0', mat: 'chrome', k: 0.002 });
       }
+    });
+    // A mesh of their own, so that they are stiff and lift clear of the head rather than drawing it up with them.
+    s.part('sticks', () => {
       // The sticks: from the butt, up over the back of the drum, down to a bead at the tip that rests on the head.
       for (const m of [1, -1]) {
         const bone = m > 0 ? 'stickL' : 'stickR';

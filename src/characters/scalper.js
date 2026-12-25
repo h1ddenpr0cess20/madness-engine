@@ -1,4 +1,4 @@
-import { cloth, hold, person, plate, shell } from './person.js';
+import { cloth, hold, person, plate, shell, carry } from './person.js';
 import { cap, shades, suitFront } from './wardrobe.js';
 
 /**
@@ -25,8 +25,8 @@ export default person({
       const T = time + seed;
       // Holding the tickets out in a fan, a little hunched, the other hand in the coat pocket; looking about.
       if (clip !== 'attack') {
-        k.turn('armR', -0.95, 0, -0.2);
-        k.turn('foreR', -1.0, 0, 0);
+        carry(k, clip, 'armR', -0.95, 0, -0.2);
+        carry(k, clip, 'foreR', -1.0, 0, 0);
         hold(k, 'armL', 0.15, 0, 0.12); hold(k, 'foreL', -0.25, 0, 0);
       }
       k.turn('chest', 0.12, 0, 0);

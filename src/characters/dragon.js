@@ -52,16 +52,16 @@ const leg = (m) => ({
 });
 /** The wing, folded along the back: its root, elbow, wrist and the tips of four fingers. */
 const WING = (m) => ({
-  root: [m * 0.17, 0.92, 0.18], elbow: [m * 0.42, 1.22, -0.02], wrist: [m * 0.5, 1.02, -0.42],
-  tips: [[m * 0.72, 1.12, -0.82], [m * 0.6, 0.86, -0.98], [m * 0.45, 0.72, -0.9], [m * 0.32, 0.66, -0.72]],
+  root: [m * 0.17, 0.9, 0.2], elbow: [m * 0.44, 1.34, 0.02], wrist: [m * 0.56, 1.24, -0.46],
+  tips: [[m * 0.98, 1.5, -1.06], [m * 0.92, 1.1, -1.34], [m * 0.68, 0.82, -1.26], [m * 0.4, 0.7, -0.92]],
 });
 
 export default {
   name: 'dragon',
-  cell: 0.0175,
+  cell: 0.014,
   // One of it, and it's the boss: it can have more to it than the rest.
-  budget: 30000,
-  cells: { eyes: 0.004, irises: 0.003, pupils: 0.0025, teeth: 0.0045, horns: 0.008, claws: 0.007, spikes: 0.009, wings: 0.0095 },
+  budget: 48000,
+  cells: { eyes: 0.004, irises: 0.003, pupils: 0.0025, teeth: 0.0045, horns: 0.008, claws: 0.007, spikes: 0.009, wings: 0.0085 },
   ambient: 0.35,
   bones: [
     ['root', null, [0, 0, 0]],
@@ -199,6 +199,11 @@ export default {
         panel(W.wrist, W.tips[3], flank, `wb${S}`);
         panel(W.wrist, flank, W.root, `wb${S}`);
         panel(W.root, W.elbow, W.wrist, `wa${S}`);
+        // The trailing edge drawn up between the fingers in scallops.
+        for (let i = 0; i < W.tips.length - 1; i++) {
+          const a = W.tips[i], b = W.tips[i + 1], c = lerp3(a, b, 0.5), out = c.map((v, j) => v - W.wrist[j]), ol = Math.hypot(...out), half = Math.hypot(...a.map((v, j) => v - b[j])) / 2;
+          s.sphere(c.map((v, j) => v + (out[j] / ol) * half * 1.05), half * 1.33, { op: 'sub', k: 0.004 });
+        }
       }
     });
   },

@@ -1,5 +1,5 @@
 import { bands } from '../models/skins.js';
-import { axisRot, cloth, person, shell, strap } from './person.js';
+import { axisRot, cloth, person, shell, strap, carry } from './person.js';
 import { mustache } from './wardrobe.js';
 
 /**
@@ -34,8 +34,8 @@ export default person({
       k.turn('head', 0.1 + Math.sin(T * 0.9) * 0.1, Math.sin(T * 0.8) * 0.4, -sway * 0.12);
       // The pint held up, toasting nobody.
       if (clip !== 'attack') {
-        k.turn('armR', -1.0 + Math.sin(T * 2.2) * 0.12, 0, -0.15);
-        k.turn('foreR', -1.0, 0, 0);
+        carry(k, clip, 'armR', -1.0 + Math.sin(T * 2.2) * 0.12, 0, -0.15);
+        carry(k, clip, 'foreR', -1.0, 0, 0);
         aim?.(k, 'R', 'chest', [-0.12, 2.5, 0.3]);
       }
     },

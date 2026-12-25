@@ -29,7 +29,7 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The pose: sword up over the shoulder, the other arm out, the feet apart; holding it for the camera.
-      hold(k, 'armR', -2.4, 0, -0.4);
+      hold(k, 'armR', -2.4, 0, 0.35);
       hold(k, 'foreR', -0.5, 0, 0);
       hold(k, 'handR', 0, 0, 0);
       hold(k, 'armL', -0.6, 0, 1.1);

@@ -1,4 +1,4 @@
-import { cloth, hang, person } from './person.js';
+import { cloth, hang, person, carry } from './person.js';
 import { suitFront } from './wardrobe.js';
 
 /**
@@ -28,10 +28,10 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = (time + seed) * 2.6;
       // Conducting: the baton hand beating time out in front of him, the other palm up and imperious.
-      k.turn('armR', -0.85 + Math.sin(T) * 0.3, Math.cos(T) * 0.25, -0.45);
-      k.turn('foreR', -0.75 + Math.sin(T * 2) * 0.3, 0, 0);
-      k.turn('armL', -0.55, 0, 0.4);
-      k.turn('foreL', -1.0 + Math.sin(T) * 0.15, 0, 0);
+      carry(k, clip, 'armR', -0.85 + Math.sin(T) * 0.3, Math.cos(T) * 0.25, -0.45);
+      carry(k, clip, 'foreR', -0.75 + Math.sin(T * 2) * 0.3, 0, 0);
+      carry(k, clip, 'armL', -0.55, 0, 0.4);
+      carry(k, clip, 'foreL', -1.0 + Math.sin(T) * 0.15, 0, 0);
       k.turn('handL', 0, 0, 1.2);
       // Nose in the air.
       k.turn('head', -0.22 + Math.sin(T * 0.5) * 0.06, Math.sin(T * 0.5) * 0.25, 0);
@@ -57,7 +57,7 @@ export default person({
     const tails = (p) => Math.max(Math.abs(Math.abs(p[0]) - 0.046) - (0.04 - (0.38 - p[1]) * 0.07), 0.13 - p[1], p[1] - 0.395);
     hang(s, tails, {
       side: -1, thick: 0.006, lift: 0.004, flare: 0.14, from: 0.36, color: black, mat: 'cloth', part: 'outer', x: [-0.12, 0.12], y: [0.11, 0.42],
-      over: ['bottoms', 'top'], bones: { hips: (p) => 0.27 - p[1], thighL: (p) => Math.max(p[1] - 0.27, -p[0]), thighR: (p) => Math.max(p[1] - 0.27, p[0]) },
+      over: ['bottoms', 'top'], drape: 1.05,
     });
     // The baton: a cork bulb in the fist and the long white stick out past the thumb.
     const G = pose.grip('R');

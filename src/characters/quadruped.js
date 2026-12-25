@@ -179,7 +179,7 @@ export function quadruped({
         const Hc = { color: C.head, mat: M.head, bone: 'head', k: k * 0.7 };
         s.part('head', () => {
           // The top of the neck, so the head grows out of it; the skull; the cheekbones; the stop between the eyes.
-          s.limb(add(P.N1, P.N1.map((v, i) => (P.N0[i] - v) * 0.25)), P.N1, N.r * 0.85, N.r * 0.8, { ...Hc, bone: 'neck' });
+          s.limb(add(P.N1, P.N1.map((v, i) => (P.N0[i] - v) * 0.45)), P.N1, N.r * 0.62, N.r * 0.82, { ...Hc, bone: 'neck' });
           s.ellipsoid(P.H, [Hd.r * 0.92, Hd.r * 0.85, Hd.r], Hc);
           for (const m of [1, -1]) s.ellipsoid(add(P.H, [m * Hd.r * 0.58, -Hd.r * 0.22, Hd.r * 0.22]), [Hd.r * 0.42, Hd.r * 0.4, Hd.r * 0.55], { ...Hc, k: k * 0.5 });
           s.ellipsoid(add(P.S0, [0, Hd.sr * 0.55, 0]), [Hd.sr * 0.9, Hd.sr * 0.55, Hd.sr * 0.9], { ...Hc, k: k * 0.5 });
@@ -246,13 +246,18 @@ function earShapes(s, P, Hd, kind, size, o, inner) {
   for (const m of [1, -1]) {
     const base = add(P.H, [m * Hd.r * 0.55, Hd.r * 0.6, -Hd.r * 0.15]);
     if (kind === 'prick') {
-      const tip = add(base, [m * r * 0.35, r * 1.1, -r * 0.1]);
-      s.flake(base, tip, [0, 0, 1], r * 0.42, r * 0.05, 0.3, { ...o, bone: 'head', k: 0.008 });
+      const tip = add(base, [m * r * 0.3, r * 0.98, -r * 0.1]), half = base.map((v, i) => v + (tip[i] - v) * 0.5);
+      // Broad to halfway up and then drawn in to a rounded tip: a leaf, not a spike.
+      s.flake(add(base, [0, -r * 0.12, 0]), half, [0, 0, 1], r * 0.46, r * 0.35, 0.3, { ...o, bone: 'head', k: 0.008 });
+      s.flake(half, tip, [0, 0, 1], r * 0.35, r * 0.1, 0.3, { ...o, bone: 'head', k: r * 0.1 });
       // The hollow inside, toward the front, and the color in it.
       const front = [0, r * 0.06, r * 0.075];
-      s.flake(add(base, front), add(tip, [0, -r * 0.16, r * 0.04]), [0, 0, 1], r * 0.3, r * 0.03, 0.22, { op: 'sub', k: r * 0.02 });
+      const top = add(tip, [0, -r * 0.14, r * 0.07]), mid = add(half, [0, 0, r * 0.1]);
+      s.flake(add(base, front), mid, [0, 0, 1], r * 0.34, r * 0.25, 0.24, { op: 'sub', k: r * 0.02 });
+      const lower = s.shapes.at(-1).d;
+      s.flake(mid, top, [0, 0, 1], r * 0.25, r * 0.06, 0.24, { op: 'sub', k: r * 0.02 });
       // Painted only on the front of the ear: the far side of the plane through its base and tip is its back.
-      const hollow = s.shapes.at(-1).d, lean = (tip[2] - base[2]) / (tip[1] - base[1]);
+      const upper = s.shapes.at(-1).d, hollow = (p) => Math.min(lower(p), upper(p)), lean = (tip[2] - base[2]) / (tip[1] - base[1]);
       s.paint((p) => Math.max(hollow(p) - r * 0.01, base[2] + (p[1] - base[1]) * lean - p[2]), inner, r * 0.02);
     } else if (kind === 'flop') s.flake(add(base, [m * r * 0.2, -r * 0.1, 0]), add(base, [m * r * 0.55, -r * 1.0, r * 0.1]), [m, 0, 0], r * 0.36, r * 0.3, 0.35, { ...o, bone: 'head', k: 0.01 });
     else if (kind === 'small') s.flake(add(base, [0, -r * 0.2, 0]), add(base, [m * r * 0.75, -r * 0.05, -r * 0.1]), [0, 1, 0.3], r * 0.2, r * 0.12, 0.4, { ...o, bone: 'head', k: 0.006 });

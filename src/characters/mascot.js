@@ -1,4 +1,4 @@
-import { person } from './person.js';
+import { person, carry } from './person.js';
 
 /**
  * The Mascot: a huge, soft, round blue bird in a foam costume, with a head
@@ -24,9 +24,9 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed, flap = Math.sin(T * 4);
       // The wings out and flapping, the whole bird rocking side to side with it.
-      k.turn('armL', -0.2, 0, 1.0 + flap * 0.25);
-      k.turn('armR', -0.2, 0, -1.0 - flap * 0.25);
-      k.turn('foreL', -0.2, 0, 0); k.turn('foreR', -0.2, 0, 0);
+      carry(k, clip, 'armL', -0.2, 0, 1.0 + flap * 0.25);
+      carry(k, clip, 'armR', -0.2, 0, -1.0 - flap * 0.25);
+      carry(k, clip, 'foreL', -0.2, 0, 0); carry(k, clip, 'foreR', -0.2, 0, 0);
       k.turn('hips', 0, 0, Math.sin(T * 2) * 0.06);
       k.turn('head', 0, Math.sin(T * 2) * 0.2, -Math.sin(T * 2) * 0.08);
     },

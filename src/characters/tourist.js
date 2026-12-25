@@ -1,5 +1,5 @@
 import { bands } from '../models/skins.js';
-import { axisRot, bag, cloth, cuffBand, person, strap } from './person.js';
+import { axisRot, bag, cloth, cuffBand, person, strap, carry } from './person.js';
 import { sunHat } from './wardrobe.js';
 import { ease } from '../motion.js';
 
@@ -26,14 +26,16 @@ export default person({
   mats: { torso: 'cloth', sleeve: 'cloth', cuff: 'skin', legs: 'cloth', boot: 'cloth' },
   face: { eyeColor: '#3a5a7a', brow: '#8a6a4a', blush: 0.9, jaw: 1.06 },
   style: {
+    keeps: true,
     attack: 'smite', heavy: 0.2, twist: 0,
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed;
       // The map held open in front in both hands, the head going from it to the street and back.
-      k.turn('armR', -0.8, 0.3, -0.2); k.turn('foreR', -1.2, 0, 0);
-      k.turn('armL', -0.8, -0.3, 0.2); k.turn('foreL', -1.2, 0, 0);
+      carry(k, clip, 'armR', -0.8, 0.3, -0.2); carry(k, clip, 'foreR', -1.2, 0, 0);
+      carry(k, clip, 'armL', -0.8, -0.3, 0.2); carry(k, clip, 'foreL', -1.2, 0, 0);
       for (const m of [1, -1]) reach?.(k, m > 0 ? 'L' : 'R', 'chest', [m * 0.12, MAP[1] - 0.01, MAP[2]]);
+      if (down) return;
       k.turn('head', 0.35 * ease(0.5 + Math.sin(T * 0.8) / 0.4) - 0.1, Math.sin(T * 0.5) * 0.3, 0);
     },
   },

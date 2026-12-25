@@ -1,4 +1,4 @@
-import { cloth, MATERIALS, onBody, person, strap } from './person.js';
+import { cloth, MATERIALS, onBody, person, strap, carry } from './person.js';
 
 /**
  * The Dame: walked in out of the rain. A satin gown to the calf, long black
@@ -27,8 +27,8 @@ const dame = person({
       const T = time + seed;
       // One hand on the hip; the other up by her shoulder with the holder; a slow look round.
       reach?.(k, 'L', 'hips', [0.105, 0.34, 0.01]);
-      k.turn('armR', -0.6, 0, -0.35);
-      k.turn('foreR', -1.9, 0, 0);
+      carry(k, clip, 'armR', -0.6, 0, -0.35);
+      carry(k, clip, 'foreR', -1.9, 0, 0);
       k.turn('handR', 0.3, 0, 0);
       k.turn('hips', 0, 0, Math.sin(T * 0.8) * 0.04);
       k.turn('head', -0.06, Math.sin(T * 0.35) * 0.4, 0.08);

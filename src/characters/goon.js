@@ -1,4 +1,4 @@
-import { buttons, cloth, person, shell, skirt, trunk } from './person.js';
+import { buttons, cloth, person, shell, skirt, trunk, carry } from './person.js';
 import { cap } from './wardrobe.js';
 import { pos } from '../motion.js';
 
@@ -26,10 +26,10 @@ export default person({
       const T = time + seed;
       // Cracking his knuckles: one fist in the other palm in front of him, again and again.
       const crack = pos(Math.sin(T * 2.4)) ** 4;
-      k.turn('armR', -0.75, 0.5, 0.2);
-      k.turn('foreR', -1.2 - crack * 0.2, 0, 0);
-      k.turn('armL', -0.75, -0.5, -0.2);
-      k.turn('foreL', -1.2, 0, 0);
+      carry(k, clip, 'armR', -0.75, 0.5, 0.2);
+      carry(k, clip, 'foreR', -1.2 - crack * 0.2, 0, 0);
+      carry(k, clip, 'armL', -0.75, -0.5, -0.2);
+      carry(k, clip, 'foreL', -1.2, 0, 0);
       k.turn('head', 0.08 - crack * 0.05, Math.sin(T * 0.3) * 0.15, 0);
     },
   },

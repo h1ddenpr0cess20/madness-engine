@@ -12,12 +12,12 @@ import { person } from './person.js';
  * teen (fifteen) 0.88.
  */
 export const AGES = {
-  baby: { scale: 0.67, b: 0.9, shape: { legs: 0.55, torso: 0.78, head: 1.4, girth: 1.12 }, belly: 0.5, face: { jaw: 0.8, blush: 0.9 } },
-  toddler: { scale: 0.77, b: 0.9, shape: { legs: 0.64, torso: 0.82, head: 1.3, girth: 1.06 }, belly: 0.4, face: { jaw: 0.84, blush: 0.8 } },
-  child: { scale: 0.88, b: 0.9, shape: { legs: 0.76, torso: 0.88, head: 1.2, girth: 0.98 }, belly: 0.2, face: { jaw: 0.9, blush: 0.6 } },
+  baby: { scale: 0.67, b: 0.9, shape: { legs: 0.55, torso: 0.78, head: 1.4, girth: 1.12 }, belly: 0.5, face: { mood: -0.8, jaw: 0.8, blush: 0.9 } },
+  toddler: { scale: 0.77, b: 0.9, shape: { legs: 0.64, torso: 0.82, head: 1.3, girth: 1.06 }, belly: 0.4, face: { mood: -0.8, jaw: 0.84, blush: 0.8 } },
+  child: { scale: 0.88, b: 0.9, shape: { legs: 0.76, torso: 0.88, head: 1.2, girth: 0.98 }, belly: 0.2, face: { mood: -0.8, jaw: 0.9, blush: 0.6 } },
   // The Little Brother's build: eight or nine, a bit taller.
-  preteen: { scale: 1.06, b: 0.92, shape: { head: 1.12, legs: 0.86, torso: 0.94 }, belly: 0, face: { jaw: 1.0, blush: 0.4 } },
-  teen: { scale: 1.29, b: 0.94, shape: { legs: 0.98, torso: 0.98, head: 1.04, girth: 0.92 }, belly: 0, face: { jaw: 0.96, blush: 0.3 } },
+  preteen: { scale: 1.06, b: 0.92, shape: { head: 1.12, legs: 0.86, torso: 0.94 }, belly: 0, face: { mood: -0.5, jaw: 1.0, blush: 0.4 } },
+  teen: { scale: 1.29, b: 0.94, shape: { legs: 0.98, torso: 0.98, head: 1.04, girth: 0.92 }, belly: 0, face: { mood: -0.3, jaw: 0.96, blush: 0.3 } },
 };
 
 /**

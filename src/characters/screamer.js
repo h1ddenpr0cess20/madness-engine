@@ -34,7 +34,7 @@ export default person({
       hold(k, 'armR', -1.2, 0, -0.35); hold(k, 'foreR', -1.6, 0, 0);
       reach?.(k, 'R', 'head', [-0.01, 0.545, 0.12]);
       aim?.(k, 'R', 'head', [0, 0.615, 0.13]);
-      hold(k, 'armL', -0.3, 0, 2.55); hold(k, 'foreL', -0.2, 0, 0);
+      hold(k, 'armL', -0.15, 0, 2.25); hold(k, 'foreL', -0.2, 0, 0);
       k.turn('chest', -0.2 - b * 0.15, 0, 0);
       k.turn('head', -0.35 - b * 0.15, 0, 0);
       k.move('root', 0, b * 0.012, 0);

@@ -162,6 +162,10 @@ export default {
     if (clip === 'idle' || clip === 'walk') {
       k.turn('armL', -0.45, 0.3, 0.25);
       k.turn('foreL', -0.9, 0, 0);
+    } else if (clip === 'jump' || clip === 'leap' || clip === 'cast' || clip === 'win') {
+      // Kept out in front, and not swung up through the skull.
+      k.bone('armL').rot = [-0.45, 0.3, 0.45];
+      k.bone('foreL').rot = [-0.9, 0, 0];
     }
   },
 };

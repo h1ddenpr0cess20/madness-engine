@@ -1,6 +1,6 @@
 import { rotation } from '../models/sdf.js';
 import { bands } from '../models/skins.js';
-import { cloth, person, strap, tube } from './person.js';
+import { cloth, person, strap, tube, carry } from './person.js';
 import { mustache } from './wardrobe.js';
 import { pos } from '../motion.js';
 
@@ -48,11 +48,11 @@ export default person({
       const T = time + seed;
       // The pyramid held up at you and given a little shake; the other hand steadying the tray; nodding, beaming.
       const shake = Math.sin(T * 9) * pos(Math.sin(T * 1.3));
-      k.turn('armR', -0.85, 0.15, 0.05);
-      k.turn('foreR', -0.25 + shake * 0.1, 0, 0);
+      carry(k, clip, 'armR', -0.85, 0.15, 0.05);
+      carry(k, clip, 'foreR', -0.25 + shake * 0.1, 0, 0);
       k.turn('handR', 0, shake * 0.3, 0);
-      k.turn('armL', -0.3, 0, 0.12);
-      k.turn('foreL', -0.95, 0.2, 0);
+      carry(k, clip, 'armL', -0.3, 0, 0.12);
+      carry(k, clip, 'foreL', -0.95, 0.2, 0);
       k.turn('chest', 0.06, Math.sin(T * 0.7) * 0.1, 0);
       k.turn('head', 0.05 + Math.sin(T * 2.6) * 0.05, Math.sin(T * 0.5) * 0.2, Math.sin(T * 1.3) * 0.08);
     },

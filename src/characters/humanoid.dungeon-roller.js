@@ -394,7 +394,7 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     const lift = up * (1 - back);
     k.turn('chest', -0.12 * lift + 0.08 * go * (1 - back), 0, 0);
     k.turn('head', -0.15 * lift, 0, 0);
-    k.turn('armR', -1.9 * lift - 0.35 * (1 - lift), 0, -0.25 * lift - 0.1);
+    k.turn('armR', -1.9 * lift - 0.35 * (1 - lift), 0, 0.25 * lift - 0.1 * (1 - lift));
     k.turn('foreR', -0.3 * lift - 0.7 * (1 - lift), 0, 0);
     k.turn('armL', -1.2 * lift - 0.5 * go * (1 - back), 0, 0.5 * lift);
     k.turn('foreL', -0.5 * lift, 0, 0);
@@ -430,7 +430,7 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     const up = window_(t, 0, 0.3);
     const hop = Math.max(0, Math.sin(Math.min(1, t / 0.5) * Math.PI)) * 0.03;
     k.move('root', 0, hop, 0);
-    k.turn('armR', -2.6 * up - 0.35 * (1 - up), 0, -0.25 * up);
+    k.turn('armR', -2.6 * up - 0.35 * (1 - up), 0, 0.25 * up);
     k.turn('foreR', -0.2 * up, 0, 0);
     k.turn('armL', 0, 0, 0.5 * up);
     k.turn('foreL', -0.9 * up, 0, 0);
@@ -465,7 +465,7 @@ function attack(k, t, style) {
     case 'slash':
       // From high on the right across and down to the left.
       k.turn('chest', -0.1 * w + 0.15 * s, 0.6 * w - 0.55 * s, 0);
-      k.turn('armR', -2.1 * w - 1.1 * s - 0.35 * (1 - w - s), 0, -0.6 * w + 0.25 * s);
+      k.turn('armR', -2.1 * w - 1.1 * s - 0.35 * (1 - w - s), 0, 0.3 * w + 0.25 * s);
       k.turn('foreR', -0.4 * w - 0.2 * s - 0.6 * (1 - w - s), 0, 0);
       k.turn('handR', 0.3 * w - 0.5 * s, 0, 0);
       k.turn('armL', 0.3 * s, 0, 0.3 * w);
@@ -491,7 +491,7 @@ function attack(k, t, style) {
     default:
       // Raised high on the right, brought straight down.
       k.turn('chest', -0.2 * w + 0.25 * s, 0.25 * w, 0);
-      k.turn('armR', -2.9 * w - 0.9 * s - 0.35 * (1 - w - s), 0, -0.3 * w);
+      k.turn('armR', -2.9 * w - 0.9 * s - 0.35 * (1 - w - s), 0, 0.3 * w);
       k.turn('foreR', -0.2 * w - 0.3 * s - 0.6 * (1 - w - s), 0, 0);
       k.turn('armL', -0.5 * w, 0, 0.4 * w);
       break;

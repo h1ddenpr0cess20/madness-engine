@@ -1,4 +1,4 @@
-import { axisRot, bag, cloth, onBody, person, plate, strap } from './person.js';
+import { axisRot, bag, cloth, onBody, person, plate, strap, carry } from './person.js';
 import { baseballCap } from './metalwear.js';
 import { headphones } from './wardrobe.js';
 import { pos } from '../motion.js';
@@ -27,10 +27,10 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed, talk = pos(Math.sin(T * 0.9));
       // The clipboard up in front, being checked; the walkie up to the mouth now and then: copy that.
-      k.turn('armL', -0.75, 0, 0.15);
-      k.turn('foreL', -1.3, 0, 0);
-      k.turn('armR', -0.35 - talk * 0.7, 0, -0.25 - talk * 0.1);
-      k.turn('foreR', -1.0 - talk * 0.9, 0, 0);
+      carry(k, clip, 'armL', -0.55, 0, 0.15);
+      carry(k, clip, 'foreL', -1.3, 0, 0);
+      carry(k, clip, 'armR', -0.35 - talk * 0.7, 0, -0.25 - talk * 0.1);
+      carry(k, clip, 'foreR', -1.0 - talk * 0.9, 0, 0);
       k.turn('head', 0.2 - talk * 0.1, Math.sin(T * 1.4) * 0.12, 0.08);
     },
   },

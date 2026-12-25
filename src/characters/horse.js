@@ -16,11 +16,22 @@ import { ease, hump, jolt, mag, pos, stepLeg } from '../motion.js';
 const HIDE = coat({ over: '#8a5a32', under: '#5a3a1e', vary: 0.12, freq: 10 });
 const YARN = coat({ over: '#2a1a10', under: '#140a06', vary: 0.2, freq: 40 });
 const Y = 0.42;
+const PALE = rgb('#e8d8c0');
+/** The patches: [which side, height, along, radius]. */
+const PATCHES = [[1, Y + 0.05, 0.12, 0.05], [-1, Y + 0.06, -0.19, 0.06], [1, Y + 0.01, -0.13, 0.042]];
 const FELT = (p, n) => {
-  const c = HIDE(p, n);
+  let c = HIDE(p, n);
   // The seam round the middle, stitched.
   const seam = smooth(0.006, 0.003, Math.abs(p[2] + 0.005));
   const stitch = seam * smooth(0.3, 0.6, Math.sin(p[1] * 260) * 0.5 + 0.5);
+  // Pale patches, sewn on: round, each with its stitches just inside the edge.
+  for (const [x, y, z, r] of PATCHES) {
+    if (p[0] * x < 0) continue;
+    const d = Math.hypot(p[1] - y, p[2] - z) - r;
+    if (d < 0) c = mix(c, PALE, smooth(0, -0.003, d));
+    const round = Math.atan2(p[1] - y, p[2] - z) * r;
+    c = mix(c, rgb('#2a180c'), smooth(0.0022, 0.0008, Math.abs(d + 0.007)) * smooth(0.3, 0.6, Math.sin(round * 330) * 0.5 + 0.5) * 0.8);
+  }
   return mix(c, rgb('#2a180c'), Math.max(seam * 0.5, stitch * 0.85));
 };
 
@@ -74,8 +85,8 @@ export default {
     // The ears: felt, cupped forward, a paler lining inside.
     s.part('ears', () => {
       for (const m of [1, -1]) {
-        const base = [m * 0.028, Y + 0.322, 0.33], tip = [m * 0.042, Y + 0.405, 0.322];
-        s.flake(base, tip, [0, 0, 1], 0.019, 0.004, 0.4, { ...Hh, k: 0.006 });
+        const base = [m * 0.028, Y + 0.322, 0.33], tip = [m * 0.046, Y + 0.39, 0.322];
+        s.flake(base, tip, [0, 0, 1], 0.026, 0.009, 0.4, { ...Hh, k: 0.006 });
         s.flake([base[0], base[1] + 0.01, base[2] + 0.008], [tip[0], tip[1] - 0.01, tip[2] + 0.006], [0, 0, 1], 0.013, 0.003, 0.3, { op: 'sub', k: 0.002 });
         s.paint((p) => Math.max(Math.hypot((p[0] - base[0] - (tip[0] - base[0]) * 0.5) * 2, p[1] - (base[1] + tip[1]) / 2) - 0.035, base[2] + 0.002 - p[2], 0.02 - Math.abs(p[0])), '#e0c8a8', 0.003);
       }
@@ -95,18 +106,15 @@ export default {
         s.box([x, -0.02, z], [0.08, 0.02, 0.08], 0, { op: 'sub', k: 0.001 });
         if (n[0] === 'B') s.limb([x, 0.068, z], [x, 0.1, z], 0.036, 0.035, { color: '#f0eee8', mat: 'felt', bone: `shin${n}`, k: 0.004, bump: [0.0012, 140] });
       }
-      // Pale patches sewn on.
-      for (const [x, y, z, r] of [[0.13, Y + 0.05, 0.12, 0.05], [-0.12, Y + 0.08, -0.18, 0.06], [0.11, Y + 0.0, -0.1, 0.04]]) {
-        s.ellipsoid([x, y, z], [0.012, r * 0.8, r], { color: '#e8d8c0', mat: 'felt', bone: z > 0 ? 'front' : 'rear', k: 0.01 });
-      }
       // The mane down the crest of the neck, and the forelock.
-      for (let i = 0; i < 9; i++) {
-        const t = i / 8, at = [0, Y + 0.15 + t * 0.17, 0.235 + t * 0.09];
-        s.flake(at, [i % 2 ? 0.035 : -0.035, at[1] - 0.06, at[2] - 0.035], [0, 1, -1], 0.018, 0.01, 0.4, { color: YARN, mat: 'yarn', bone: i < 5 ? 'neck' : 'head', k: 0.006 });
+      for (let i = 0; i < 17; i++) {
+        // (Out of the crest, falling to one side and the other, down the back of the neck.)
+        const t = i / 16, at = [0, Y + 0.145 + t * 0.185, 0.224 + t * 0.074], m = i % 2 ? 1 : -1;
+        s.flake(at, [m * 0.05, at[1] - 0.055, at[2] - 0.018], [m * 0.6, 0.4, -0.7], 0.026, 0.013, 0.42, { color: YARN, mat: 'yarn', bone: i < 10 ? 'neck' : 'head', k: 0.006 });
       }
       s.flake([0, Y + 0.33, 0.34], [0, Y + 0.3, 0.4], [0, 1, 0.4], 0.018, 0.012, 0.4, { color: YARN, mat: 'yarn', bone: 'head', k: 0.006 });
       // The tail: a hank of yarn.
-      for (const m of [-1, 0, 1]) s.flake([0, Y + 0.08, -0.32], [m * 0.04, Y - 0.14, -0.4], [m, 0, -1], 0.025, 0.018, 0.4, { color: YARN, mat: 'yarn', bone: 'tail', k: 0.01 });
+      for (const m of [-1, 0, 1]) s.flake([0, Y + 0.08, -0.325], [m * 0.035, Y - 0.17, -0.41], [m, 0, -1], 0.03, 0.024, 0.45, { color: YARN, mat: 'yarn', bone: 'tail', k: 0.01 });
     });
     // The bridle: a noseband round the face above the muzzle, a browband under the ears, a strap down each cheek between them.
     const strap = { color: '#a82a20', width: 0.012, thick: 0.004, bone: 'head', tag: null };

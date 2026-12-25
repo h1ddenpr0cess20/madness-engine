@@ -23,9 +23,10 @@ export default person({
   face: { eyeColor: '#3a6a9a', brow: '#c8a060', blush: 0.9 },
   hair: { color: cloth('#e8c878', '#c8a050'), locks: [[[0.07, 0.68, -0.05], [0.09, 0.6, -0.08], 0.028], [[-0.07, 0.68, -0.05], [-0.09, 0.6, -0.08], 0.028]] },
   style: {
+    keeps: true,
     attack: 'thrust', twist: 0,
     after(k, { clip, time, seed }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed;
       // The skis on the left shoulder, the hand up in front holding them; the pole planted with the right;
       // stamping the cold out of the boots.
@@ -33,6 +34,7 @@ export default person({
       hold(k, 'foreL', -1.9, 0.2, 0);
       hold(k, 'armR', -0.15, 0, -0.2);
       hold(k, 'foreR', -0.3, 0, 0);
+      if (down) return;
       if (clip === 'idle') k.turn(Math.sin(T * 2) > 0 ? 'thighL' : 'thighR', -0.15 * mag(Math.sin(T * 4)), 0, 0);
     },
   },

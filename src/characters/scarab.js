@@ -25,7 +25,7 @@ export default {
   name: 'scarab',
   scale: 1.5,
   cell: 0.0055,
-  cells: { kit: 0.0035, eyes: 0.0022, fine: 0.0022 },
+  cells: { kit: 0.0035, ball: 0.0035, eyes: 0.0022, fine: 0.0022 },
   budget: 18000,
   bones: [
     ['root', null, [0, 0, 0]],
@@ -67,6 +67,9 @@ export default {
         s.limb([m * 0.025, 0.06, 0.13], [m * 0.05, 0.085, 0.16], 0.003, 0.003, { ...LEG, bone: 'head', k: 0.002 });
         s.ellipsoid([m * 0.055, 0.09, 0.165], [0.008, 0.012, 0.006], { color: '#c8901e', mat: 'gold', bone: 'head', k: 0.002, rot: [0, 0, m * 0.5] });
       }
+    });
+    // Its own mesh, so it rolls free of the feet on it.
+    s.part('ball', () => {
       // The ball: dung, rolled round, with bits in it.
       s.sphere([0, 0.065, 0.22], 0.065, { color: DUNG, mat: 'dung', bone: 'ball', k: 0.01, bump: [0.004, 60] });
       for (const [x, y, z] of [[0.03, 0.11, 0.2], [-0.05, 0.08, 0.25], [0.01, 0.03, 0.28]]) s.limb([x, y, z], [x + 0.02, y + 0.01, z + 0.015], 0.003, 0.002, { color: '#c8a050', mat: 'dung', bone: 'ball', k: 0.001 });

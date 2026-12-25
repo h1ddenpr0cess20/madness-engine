@@ -85,17 +85,14 @@ export default person({
     },
   },
   extras(s, J, { pose }) {
-    // The coat's skirts, from the belt to above the knee: fuller than the Flatfoot's and taking nearly all of each leg's
-    // swing, so the trousers stay inside them in a stride. Their top goes up under the belt.
-    skirt(s, trunk(1.28, 1.7), { top: 0.345, hem: 0.2, flare: 1.14, color: RED, part: 'outer', b: 1.28, follow: 0.95 });
+    // The coat's skirts, from the belt to above the knee, fuller than the Flatfoot's. Their top goes up under the belt.
+    skirt(s, trunk(1.28, 1.7), { top: 0.345, hem: 0.2, flare: 1.14, color: RED, part: 'outer', b: 1.28 });
     // White fur: down the front of the coat above the belt, down the skirts below it, round the hem and at the collar.
-    // The skirts' fur is in two halves, one for each leg, that move as the skirt halves do (not rigid on the hips, which
-    // would leave it behind when he steps).
+    // The skirts' fur moves as the skirts do.
     const fur = { color: FUR, mat: 'cloth', part: 'outer2', thick: 0.008, lift: 0.0015, k: 0.004 };
-    const legs = { thighL: (p) => -p[0], thighR: (p) => p[0] };
     shell(s, (p) => Math.max(Math.abs(p[0]) - 0.02, 0.376 - p[1], p[1] - 0.545, 0.02 - p[2]), { ...fur, over: ['top', 'outer'], bone: 'chest' });
-    shell(s, (p) => Math.max(Math.abs(p[0]) - 0.02, 0.2 - p[1], p[1] - 0.332, 0.02 - p[2]), { ...fur, over: ['top', 'outer'], bones: legs });
-    shell(s, (p) => Math.max(0.2 - p[1], p[1] - 0.236), { ...fur, over: ['outer'], bones: legs });
+    shell(s, (p) => Math.max(Math.abs(p[0]) - 0.02, 0.2 - p[1], p[1] - 0.332, 0.02 - p[2]), { ...fur, over: ['top', 'outer'], drape: 1.28 });
+    shell(s, (p) => Math.max(0.2 - p[1], p[1] - 0.236), { ...fur, over: ['outer'], drape: 1.28 });
     shell(s, (p) => Math.max(Math.abs(p[1] - 0.536) - 0.014, -p[2] - 0.045), { ...fur, over: ['top', 'head'], bone: 'neck' });
     // The beard to the belt, its edge low on the cheeks so they show rosy, and a bushy mustache over the mouth.
     beard(s, { color: '#f6f6f8', long: 1.7, thick: 0.01, high: 0.64 });

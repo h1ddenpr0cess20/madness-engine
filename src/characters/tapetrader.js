@@ -24,14 +24,16 @@ export default person({
   face: { eyeColor: '#4a6a3a', brow: '#4a3a22', mood: 0, blush: 0.5 },
   hair: longHair(cloth('#6a4a28', '#44301a'), { length: 0.9, fringe: true }),
   style: {
+    keeps: true,
     attack: 'shove',
     after(k, { clip, time, seed, reach }) {
-      if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed, jig = mag(Math.sin(T * 4)) * 0.004;
       // The shoebox held out in both hands, jiggled: want to trade?
       hold(k, 'armR', -0.15, 0, 0.25); hold(k, 'foreR', -1.1, 0, 0);
       hold(k, 'armL', -0.15, 0, -0.25); hold(k, 'foreL', -1.1, 0, 0);
       for (const m of [1, -1]) reach?.(k, m > 0 ? 'L' : 'R', 'chest', [m * (BOX[0] + 0.1), BOX[1] - 0.012 + jig, BOX[2]]);
+      if (down) return;
       k.turn('head', 0.1, Math.sin(T * 0.7) * 0.3, 0);
     },
   },

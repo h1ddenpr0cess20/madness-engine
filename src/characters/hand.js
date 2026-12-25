@@ -51,8 +51,8 @@ export default {
       s.sphere(tip, 0.006, { color: NAIL, mat: 'skin', bone: `f${i}`, k: 0.004 });
     });
     s.limb([-0.04, 0.32, 0.02], [-0.075, 0.37, 0.035], 0.012, 0.008, { ...K, bone: 'thumb', k: 0.01 });
-    // A ragged cuff of a sleeve round the forearm.
-    s.limb([0, 0.08, 0], [0, 0.18, 0], 0.048, 0.044, { color: cuff, mat: 'cloth', bone: 'root', k: 0.01 });
+    // A ragged sleeve round the forearm, on down into the earth.
+    s.limb([0, -0.02, 0], [0, 0.18, 0], 0.05, 0.044, { color: cuff, mat: 'cloth', bone: 'root', k: 0.01 });
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2;
       s.flake([Math.sin(a) * 0.044, 0.18, Math.cos(a) * 0.044], [Math.sin(a) * 0.05, 0.21 + (i % 2) * 0.02, Math.cos(a) * 0.05], [Math.sin(a), 0, Math.cos(a)], 0.016, 0.006, 0.3, { color: cuff, mat: 'cloth', bone: 'root', k: 0.005 });

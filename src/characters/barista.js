@@ -46,7 +46,7 @@ export default person({
     const front = (sh) => !/^(arm|fore|hand|head|neck)/.test(typeof sh.bone === 'string' ? sh.bone : sh.bone[0][0]);
     shell(s, (p) => Math.max(0.2 - p[1], p[1] - 0.5, -p[2] + 0.02, Math.abs(p[0]) - 0.1 - Math.max(0, 0.38 - p[1]) * 0.25), {
       color: CANVAS, mat: 'cloth', thick: 0.005, lift: 0.004, over: ['body', 'top', 'bottoms', 'belt'], keep: front,
-      bones: { chest: (p) => 0.42 - p[1], spine: (p) => Math.abs(p[1] - 0.36) - 0.06, hips: (p) => p[1] - 0.3 },
+      drape: 0.98,
     });
     strap(s, [[0.07, 0.5, 0.075], [0.06, 0.56, 0.02], [0, 0.585, -0.06], [-0.06, 0.56, 0.02], [-0.07, 0.5, 0.075]], { width: 0.012, thick: 0.004, color: CANVAS, mat: 'cloth' });
     // The ties: a band round the waist from the apron's sides to the back, lying on him, and a bow at the small of the back.

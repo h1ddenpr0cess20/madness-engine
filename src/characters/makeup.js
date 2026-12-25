@@ -1,4 +1,4 @@
-import { bag, cloth, person, plate } from './person.js';
+import { bag, cloth, person, plate, carry } from './person.js';
 
 /**
  * The Make-up Artist: black from head to foot, a tool belt of brushes, a
@@ -24,11 +24,11 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The brush up and flicking, ready for the next face; the palette open in the other hand, held to the light.
-      k.turn('armR', -0.75 + Math.sin(T * 5) * 0.08, 0, -0.15);
-      k.turn('foreR', -1.25, 0, 0);
+      carry(k, clip, 'armR', -0.75 + Math.sin(T * 5) * 0.08, 0, -0.15);
+      carry(k, clip, 'foreR', -1.25, 0, 0);
       aim?.(k, 'R', 'chest', [-0.12 + Math.sin(T * 5) * 0.03, 1.2, 0.5]);
-      k.turn('armL', -0.45, 0, 0.25);
-      k.turn('foreL', -1.35, 0, 0);
+      carry(k, clip, 'armL', -0.45, 0, 0.25);
+      carry(k, clip, 'foreL', -1.35, 0, 0);
       k.turn('head', 0.1, Math.sin(T * 0.8) * 0.2, 0.1);
     },
   },

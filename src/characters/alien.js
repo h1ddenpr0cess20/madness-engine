@@ -1,4 +1,4 @@
-import { cloth, person, shell, strap } from './person.js';
+import { cloth, person, shell, strap, carry } from './person.js';
 
 /**
  * The Rubber Alien: a green rubber suit with a head too big for it, three
@@ -26,8 +26,8 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The ray gun out at arm's length; the other hand up beside the head, out to the side, palm out: take me to your leader.
-      k.turn('armR', -1.45, 0, -0.1);
-      k.turn('foreR', -0.15, 0, 0);
+      carry(k, clip, 'armR', -1.45, 0, -0.1);
+      carry(k, clip, 'foreR', -0.15, 0, 0);
       reach?.(k, 'L', 'chest', [0.2, 0.64, 0.06]);
       k.turn('handL', 0, 0.9, 0);
       k.turn('head', Math.sin(T * 1.7) * 0.05, Math.sin(T * 0.8) * 0.3, Math.sin(T * 1.1) * 0.1);

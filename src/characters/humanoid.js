@@ -95,7 +95,65 @@ export function bones(b = 1, warp = null) {
       [`foot${s}`, `shin${s}`, [m * 0.06 * b, 0.05, 0]],
     );
   }
+  list.push(...drapes(b));
   return list;
+}
+
+/**
+ * The bones cloth hangs on (a skirt, a robe, the skirts of a coat, an apron, a cape): panels down the front (`frontL`,
+ * `frontM` in the middle, `frontR`) and the back (`backL` ...) from the hips, and from the knees down the front
+ * (`fallL` ...). `drape` turns them so that they stay outside the legs, whatever the legs do; `worn` shares cloth among them.
+ */
+function drapes(b) {
+  const list = [];
+  for (const [n, x, kx] of [['L', 0.055, 0.06], ['M', 0, 0], ['R', -0.055, -0.06]]) {
+    list.push([`front${n}`, 'hips', [x * b, 0.31, 0]], [`back${n}`, 'hips', [x * b, 0.31, 0]], [`fall${n}`, `front${n}`, [kx * b, 0.172, 0.006]]);
+  }
+  return list;
+}
+
+const eased = (lo, hi, v) => { const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
+
+/** What carries the trunk, and whatever is worn on it, at the height `y` (as sculpted): the hips at the waistband, on up into the spine and the chest, each easing into the next, so that a shirt bends rather than parting from the trousers. */
+function trunkBones(y) {
+  const up = eased(0.345, 0.41, y), top = eased(0.41, 0.475, y);
+  return [['hips', 1 - up], ['spine', up * (1 - top)], ['chest', up * top]].filter(([, v]) => v > 0);
+}
+
+/**
+ * What carries hanging cloth at p (as sculpted), for a person of breadth `b`: above the waist what carries the trunk
+ * there; below it, the panels (`drapes`) it lies among.
+ */
+export const worn = (b = 1) => (p) => {
+  if (p[1] >= 0.345) return trunkBones(p[1]);
+  const down = 1 - eased(0.29, 0.345, p[1]), front = eased(-0.045, 0.045, p[2]), low = 1 - eased(0.13, 0.2, p[1]);
+  const S = p[0] >= 0 ? 'L' : 'R', own = eased(0, 0.055 * b, Math.abs(p[0]));
+  const out = [];
+  if (down < 1) out.push(['hips', 1 - down]);
+  for (const [n, share] of [[S, own], ['M', 1 - own]]) {
+    if (share <= 0) continue;
+    if (front > 0) out.push([`front${n}`, down * share * front * (1 - low)], [`fall${n}`, down * share * front * low]);
+    if (front < 1) out.push([`back${n}`, down * share * (1 - front)]);
+  }
+  return out.filter(([, v]) => v > 0);
+};
+
+/** What carries trousers or shorts at p (as sculpted): the hips at the waist, easing into the two thighs below the joint, so that a lifted leg takes its cloth with it. */
+const seated = (p) => {
+  const down = 1 - eased(0.285, 0.345, p[1]), l = eased(-0.022, 0.022, p[0]);
+  return [['hips', 1 - down], ['thighL', down * l], ['thighR', down * (1 - l)]].filter(([, v]) => v > 0);
+};
+
+/** Whether a bone is one the trunk's clothes hang from. */
+const onTrunk = (name) => name === 'hips' || name === 'spine' || name === 'chest';
+
+/** What is worn on the trunk (a vest, a coat's front, a strap: the parts laid over the body) moves as the shirt under it does at each height, so neither comes through the other. */
+export function settleOn(s) {
+  for (const sh of s.shapes) {
+    if (sh.weigh || sh.held || sh.op !== 'add' || !['outer', 'outer2', 'straps'].includes(sh.part) || typeof sh.bone !== 'string' || !onTrunk(sh.bone)) continue;
+    const w = s.warp, own = [[sh.bone, 1]];
+    sh.weigh = (p) => { const y = w ? w.from(p)[1] : p[1]; return y < 0.345 && sh.bone === 'hips' ? own : trunkBones(y); };
+  }
 }
 
 /** Where the joints are at rest, for building clothes and gear round them. */
@@ -331,13 +389,12 @@ export const isCore = (part, core = CORE) => core.includes(part) || part.startsW
 /**
  * A skirt (or a robe, to the floor) in part 'bottoms': a bell from the
  * waist at `top` to the hem at `hem`, `flare` times as wide at the hem as a
- * straight drop from the hips, with a rolled hem. Each half moves with its
- * leg as well as the hips, so a stride swings it rather than coming through
- * it. `slit` opens it down the front (a coat's skirts); `follow` is how much of each leg's swing its half takes (0 to 1; 0.45
- * if not given). `at` is the trunk's
- * section at a height.
+ * straight drop from the hips, with a rolled hem, hollow at the foot. It
+ * hangs on panels that keep outside the legs (`worn`, `drape`). `slit`
+ * opens it down the front (a coat's skirts). `at` is the trunk's section at
+ * a height.
  */
-export function skirt(s, at, { top = 0.372, hem = 0.16, flare = 1.25, color, mat = 'cloth', b = 1, k = 0.004, part = 'bottoms', slit = 0, bump = null, follow = null }) {
+export function skirt(s, at, { top = 0.372, hem = 0.16, flare = 1.25, color, mat = 'cloth', b = 1, k = 0.004, part = 'bottoms', slit = 0, bump = null }) {
   // Over the hips, clear of the tops of the thighs (which stand out past the hips a little), then out to the hem:
   // wide enough there to hold the legs (at ±0.06, about 0.035 round) with room to stride.
   const hip = at(0.3), hw = Math.max(hip[0], 0.1 * Math.sqrt(b)) + 0.008, hd = Math.max(hip[1], 0.064) + 0.008;
@@ -358,14 +415,15 @@ export function skirt(s, at, { top = 0.372, hem = 0.16, flare = 1.25, color, mat
     const t = Math.min(1, (0.3 - y) / Math.max(0.01, 0.3 - hem)), f = Math.sin((t * Math.PI) / 2) ** 0.8;
     return [hw + (hx - hw) * f, hd + (hz - hd) * f, hip[2] * (1 - f), 2.2];
   };
-  for (const m of [1, -1]) {
-    const S = side(m);
-    // (`follow`: how much of the leg's swing it takes, 0.45 if not said; a longer coat keeps clear of the legs by taking more.)
-    const bone = follow === null ? [['hips', 0.55], [`thigh${S}`, 0.45]] : [['hips', 1 - follow], [`thigh${S}`, follow]];
-    // This half only (the other is the other leg's), meeting it down the middle.
-    // This half only, and (a coat's skirts) open down the front by `slit` either side of the middle.
-    s.part(part, () => loft(s, section, hem, top, { color, mat, bone, k, bump }, 0, 0.004, (p) => Math.max(-m * p[0], slit ? Math.min(slit - Math.abs(p[0]), p[2] - 0.02) : -1)));
-  }
+  const o = { color, mat, bone: 'hips', weigh: worn(b), k, bump };
+  s.part(part, () => {
+    loft(s, section, hem, top, o, 0, 0.004, slit ? (p) => Math.min(slit - Math.abs(p[0]), p[2] - 0.02) : null);
+    // Open underneath: hollowed up from the hem, in shadow inside.
+    const deep = Math.min(0.045, (0.3 - hem) * 0.3), wall = 0.011;
+    if (deep > 0.015) {
+      loft(s, (y) => { const [w, d, zc, e] = section(Math.max(hem, y)), g = wall + Math.max(0, y - hem) * 0.25; return [w - g, d - g, zc, e]; }, hem - 0.02, hem + deep, { op: 'sub', k: 0.004 });
+    }
+  });
 }
 
 /**
@@ -414,17 +472,18 @@ export function body(s, { look, mats = {}, b = 1, k = 0.03, belly = 0 }) {
 
   // The trousers (or shorts, or what is under a skirt): the trunk from the crotch to the waist, lofted, in
   // one with the legs, on the hips.
-  s.part(skirted ? legPart(shinMat, shin) : lower, () => loft(s, inside ? at : under(0.334, 0.348, 0.002, true), 0.258, 0.37, { ...(skirted ? { color: shin, mat: shinMat } : L), bone: 'hips', k: k * 0.15 }));
-  if (skirted) skirt(s, at, { ...look.skirt, color: c('legs'), mat: m('legs'), b });
+  if (!skirted) s.part(lower, () => loft(s, inside ? at : under(0.334, 0.348, 0.002, true), 0.258, 0.37, { ...L, bone: 'hips', weigh: seated, k: k * 0.15 }));
+  else skirt(s, at, { ...look.skirt, color: c('legs'), mat: m('legs'), b });
 
-  // The shirt, from its hem to the neck, in two pieces (the belly, the chest) so that it bends. Bare, it is the
+  // The shirt, from its hem to the neck, carried by the hips, the spine and the chest in turn so that it bends. Bare, it is the
   // skin, in one with the arms. Loose, its tail stands out over the trousers; tucked (under a belt), it goes
   // into them. A bare chest above trousers meets them at their waistband.
   const topPart = topBare ? 'body' : 'top';
   const hem = inside ? 0.35 : 0.326;
   s.part(topPart, () => {
-    loft(s, inside ? under(0.372, 0.386, 0.002, false) : at, hem, 0.445, { ...T, bone: inside ? 'spine' : [['spine', 0.6], ['hips', 0.4]], k: 0.003 }, inside ? 0 : 0.0055, inside ? 0 : 0.003);
-    loft(s, at, 0.425, 0.548, { ...T, bone: 'chest', k: 0.003 });
+    // (A broad body: the slope from the neck out to the shoulders, filled in, so they don't stand up out of it.)
+    if (b > 1.2) for (const S of ['L', 'R']) { const [x, y, z] = J[`shoulder${S}`]; s.limb([x * 0.3, y + 0.03, z - 0.004], [x * 0.86, y + 0.006, z], 0.02, 0.031, { ...T, bone: 'chest', k: 0.03 }); }
+    loft(s, inside && !(topBare && legsBare) ? under(0.372, 0.386, 0.002, false) : at, hem, 0.548, { ...T, bone: 'chest', weigh: ([, y]) => trunkBones(y), k: 0.003 }, inside ? 0 : 0.0055, inside ? 0 : 0.003);
   });
   // The trousers' waistband, under a bare chest.
   if (topBare && !legsBare && !skirted) s.part(lower, () => band(s, 0.364, 0.0072, 0.0032, { ...L, bone: 'hips' }));
@@ -451,7 +510,7 @@ export function body(s, { look, mats = {}, b = 1, k = 0.03, belly = 0 }) {
     const armPart = !sleeved || shortSleeve ? (topBare ? 'body' : 'hands') : c('sleeve') === c('torso') && !topBare ? 'top' : 'sleeves';
     const U = shortSleeve ? { color: c('skin'), mat: 'skin', bone: `arm${S}` } : { color: c('sleeve'), mat: m('sleeve'), bone: `arm${S}` };
     // (Under a short sleeve only the part of the arm that shows: no bare shoulder to come up through it.)
-    s.part(armPart, () => s.limb(shortSleeve ? along(sh, el, 0.3) : [sh[0] - mm * 0.006, sh[1] + 0.004, sh[2]], el, shortSleeve ? 0.031 : sleeved ? 0.036 : 0.0345, 0.0245, { ...U, k: 0.016 }));
+    s.part(armPart, () => s.limb(shortSleeve ? along(sh, el, 0.3) : [sh[0] - mm * 0.006, sh[1] + 0.004, sh[2]], el, shortSleeve ? 0.031 : sleeved ? 0.036 : 0.0345, 0.0245, { ...U, k: b > 1.2 ? 0.032 : 0.016 }));
     if (shortSleeve) {
       s.part(c('sleeve') === c('torso') && !topBare ? 'top' : 'sleeves', () => {
         // Grown out of the shirt's shoulder, open halfway to the elbow, the arm coming out of it.
@@ -478,11 +537,15 @@ export function body(s, { look, mats = {}, b = 1, k = 0.03, belly = 0 }) {
     const hip = J[`hip${S}`], kn = J[`knee${S}`], a = J[`ankle${S}`];
     const thighColor = short ? shin : c('legs'), thighMat = short ? shinMat : m('legs');
     s.part(short ? legPart(shinMat, shin) : lower, () => {
-      s.limb([hip[0] * 0.92, hip[1] - 0.008, hip[2]], kn, 0.046 * Math.sqrt(b), 0.0335, { color: thighColor, mat: thighMat, bone: `thigh${S}`, k: 0.014 });
+      // (Under shorts or a skirt only what can show: nothing up at the hip to come out through them.)
+      const p = [hip[0] * 0.92, hip[1] - 0.008, hip[2]], q = kn, r1 = 0.046 * Math.sqrt(b), r2 = 0.0335;
+      const from = skirted ? 0.25 : (look.shorts ?? 0.62) - 0.14;
+      if (short) tube(s, q, along(p, q, from), r2, r2 + (r1 - r2) * (1 - from), { color: thighColor, mat: thighMat, bone: `thigh${S}`, k: 0.014 });
+      else s.limb(p, q, r1, r2, { color: thighColor, mat: thighMat, bone: `thigh${S}`, weigh: seated, k: 0.014 });
     });
     // Shorts: a leg of cloth a little wider than the thigh, open above the knee.
     if (short && !skirted) {
-      s.part('bottoms', () => tube(s, [hip[0] * 1.02, 0.3, hip[2]], along(hip, kn, look.shorts ?? 0.62), 0.054 * Math.sqrt(b), 0.0465 * Math.sqrt(b), { ...L, bone: `thigh${S}`, k: 0.01 }));
+      s.part('bottoms', () => tube(s, [hip[0] * 1.02, 0.3, hip[2]], along(hip, kn, look.shorts ?? 0.62), 0.054 * Math.sqrt(b), 0.0465 * Math.sqrt(b), { ...L, bone: `thigh${S}`, weigh: seated, k: 0.01 }));
     }
     const calf = { color: shin, mat: shinMat, bone: `shin${S}` };
     s.part(legPart(shinMat, shin), () => {
@@ -490,7 +553,7 @@ export function body(s, { look, mats = {}, b = 1, k = 0.03, belly = 0 }) {
       s.limb([a[0], a[1] + 0.07, a[2] - 0.004], [a[0], a[1] + 0.012, a[2]], 0.0305, 0.0245, { ...calf, k: 0.006 });
     });
     // Trousers hang straight from the knee to the shoe, rather than wrap the calf like tights, and stop on it.
-    if (!short && !look.boots && !legsBare && shinMat !== 'skin' && look.shoeless !== S) {
+    if (!short && !look.boots && !legsBare && shinMat !== 'skin') {
       s.part('bottoms', () => {
         // (Flares, `flare` times as wide at the hem.)
         s.limb([kn[0], kn[1] - 0.008, kn[2]], [a[0], 0.072, a[2] - 0.002], 0.0362, 0.0372 * (look.flare ?? 1), { ...L, bone: `shin${S}`, k: 0.006 });
@@ -498,7 +561,15 @@ export function body(s, { look, mats = {}, b = 1, k = 0.03, belly = 0 }) {
         s.box([a[0], 0.04, a[2]], [0.06, 0.018, 0.06], 0, { op: 'sub', k: 0.003 });
       });
     }
-    if (look.shoeless === S) continue;
+    // A shoe gone: the foot that was in it, and the end of the shin over it, out of the trouser leg.
+    if (look.shoeless === S) {
+      s.part('hands', () => {
+        const B = { color: c('hand'), mat: m('hand') };
+        s.limb([a[0], a[1] + 0.05, a[2] - 0.003], [a[0], a[1] + 0.004, a[2]], 0.024, 0.0225, { ...B, bone: `shin${S}`, k: 0.01 });
+        bareFoot(s, a, mm, { ...B, bone: `foot${S}` });
+      });
+      continue;
+    }
     // Bare feet: a foot, melted into the leg, with its toes; no shoe. In sandals (`sandals`, their color), the
     // bare foot on a flat sole, a thong from between the first two toes over the top of the foot to either side.
     if (bare('boot') && (look.sandals || (!look.sole && !look.boots))) {
@@ -525,8 +596,10 @@ export function body(s, { look, mats = {}, b = 1, k = 0.03, belly = 0 }) {
       // A boot's leg over the calf, the trousers tucked in, and a band round its top.
       if (look.boots) {
         const top = look.boots === true ? 0.15 : look.boots;
-        s.limb([a[0], 0.05, a[2]], [a[0], top, a[2] - 0.004], 0.034, 0.0398, { ...F, bone: `shin${S}`, k: 0.012 });
-        s.torus([a[0], top, a[2] - 0.004], 0.0398, 0.0055, { ...F, bone: `shin${S}`, k: 0.003 });
+        // (One over the knee bends with it.)
+        const leg = { bone: `shin${S}`, weigh: top > 0.165 ? ([, y]) => { const t = eased(0.15, 0.194, y); return [[`shin${S}`, 1 - t], [`thigh${S}`, t]].filter(([, v]) => v > 0); } : null };
+        s.limb([a[0], 0.05, a[2]], [a[0], top, a[2] - 0.004], 0.034, 0.0398, { ...F, ...leg, k: 0.012 });
+        s.torus([a[0], top, a[2] - 0.004], 0.0398, 0.0055, { ...F, ...leg, k: 0.003 });
         s.cylinder([a[0], top + 0.004, a[2] - 0.004], 0.033, 0.006, { op: 'sub', k: 0.002 });
       }
       s.box([a[0], 0.034, a[2] + 0.02], [0.028, 0.024, 0.046], 0.02, { ...F, k: 0.016 });
@@ -647,6 +720,8 @@ export function onBody(s, p, over = CORE, keep = () => true) {
  * its front and a buckle on it. Returns its middle and the way out of it.
  */
 export function bag(s, p, { size = [0.04, 0.035, 0.015], color = '#6a4a2a', flap = null, buckle: metal = '#c8b070', over = CORE, keep = () => true, bone = null, part = 'kit' } = {}) {
+  // (Never thinner than the grid it is meshed on can hold, or its edges come out torn.)
+  size = [size[0], size[1], Math.max(size[2], 0.0028)];
   const at = onBody(s, p, over, keep);
   const n = at.n, up0 = [0, 1, 0], d = up0[0] * n[0] + up0[1] * n[1] + up0[2] * n[2];
   let up = up0.map((v, i) => v - n[i] * d);
@@ -842,10 +917,11 @@ export function strap(s, path, { width = 0.014, thick = 0.004, lift = 0.0008, co
  * a distance, or near enough): a vest, a waistcoat, a coat's body, a bib,
  * an apron, a tabard. Below `hang` it hangs straight down from the most
  * that stands out above it, rather than following the legs in. In part
- * `part`, on the bones of what it lies on (or `bone`). With `taper` it thins to
+ * `part`, on the bones of what it lies on (or `bone`); with `drape` (their
+ * breadth) it hangs clear of the legs, as a skirt does. With `taper` it thins to
  * nothing over that distance in from its edge (hair growing out of skin).
  */
-export function shell(s, region, { thick = 0.006, lift = 0.001, color, mat = 'cloth', part = 'outer', over = CORE, keep = () => true, bone = null, k = 0.003, bones = null, taper = 0 } = {}) {
+export function shell(s, region, { thick = 0.006, lift = 0.001, color, mat = 'cloth', part = 'outer', over = CORE, keep = () => true, bone = null, k = 0.003, bones = null, taper = 0, drape = null } = {}) {
   const field = bodyField(s, over, keep);
   built(s, (w) => {
     const from = (p) => (w ? w.from(p) : p);
@@ -858,7 +934,8 @@ export function shell(s, region, { thick = 0.006, lift = 0.001, color, mat = 'cl
         return roundMax(field.field(p) - lift - thick * t * t * (3 - 2 * t), r, Math.min(0.004, thick * 0.6));
       }
       : (p) => roundMax(field.field(p) - lift - thick, region(from(p)), Math.min(0.004, thick * 0.6));
-    if (bones) {
+    if (drape) s.part(part, () => s.shape(d, [lo, hi], { color, mat, bone: 'hips', weigh: worn(drape), k }));
+    else if (bones) {
       // One shape for each bone it moves with, each where `bones[name](p)` (as sculpted) is negative.
       for (const [bn, where] of Object.entries(bones)) s.part(part, () => s.shape((p) => Math.max(d(p), where(from(p))), [lo, hi], { color, mat, bone: bn, k }));
     } else s.part(part, () => s.shape(d, [lo, hi], { color, mat, bone: bone ?? 'chest', k }));
@@ -871,9 +948,10 @@ export function shell(s, region, { thick = 0.006, lift = 0.001, color, mat = 'cl
  * (p as sculpted), and falling straight down from whatever stands out most
  * above it rather than following the body in (over the seat, down past the
  * calves), `flare` further out for each tile it falls below `from`. `thick`
- * thick, in `part`, moving with `bones` ({ name: where(p) negative }) or `bone`.
+ * thick, in `part`, moving with `bones` ({ name: where(p) negative }) or `bone`, or with
+ * `drape` (their breadth) as a skirt does, clear of the legs.
  */
-export function hang(s, region, { side = -1, thick = 0.006, lift = 0.002, flare = 0, from = 0.5, color, mat = 'cloth', part = 'outer', over = CORE, keep = () => true, bone = 'chest', bones = null, k = 0.003, step = 0.006, smooth = 2, x = [-0.3, 0.3], y = [0, 0.62] } = {}) {
+export function hang(s, region, { side = -1, thick = 0.006, lift = 0.002, flare = 0, from = 0.5, color, mat = 'cloth', part = 'outer', over = CORE, keep = () => true, bone = 'chest', bones = null, drape = null, k = 0.003, step = 0.006, smooth = 2, x = [-0.3, 0.3], y = [0, 0.62] } = {}) {
   const field = bodyField(s, over, keep);
   built(s, (w) => {
     const to = (p) => (w ? w.to(p) : p), from_ = (p) => (w ? w.from(p) : p);
@@ -897,6 +975,13 @@ export function hang(s, region, { side = -1, thick = 0.006, lift = 0.002, flare 
         if (a > -1 && c > -1) out[i + nx * j] = Math.max(b, (a + 2 * b + c) / 4);
       }
     }
+    // And past the edge of what it lies on, it goes on round rather than stopping: cloth never turns in more steeply than
+    // this, so its edge is one clean line however narrow the body is there.
+    const steep = 1.4 * step;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 1; i < nx; i++) out[i + nx * j] = Math.max(out[i + nx * j], out[i - 1 + nx * j] - steep);
+      for (let i = nx - 2; i >= 0; i--) out[i + nx * j] = Math.max(out[i + nx * j], out[i + 1 + nx * j] - steep);
+    }
     const surf = (px, py) => {
       const fi = Math.max(0, Math.min(nx - 1.001, (px - A[0]) / step)), fj = Math.max(0, Math.min(ny - 1.001, (py - A[1]) / step));
       const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
@@ -906,12 +991,30 @@ export function hang(s, region, { side = -1, thick = 0.006, lift = 0.002, flare 
     const fromY = to([0, from, 0])[1];
     const d = (p) => {
       const o = surf(p[0], p[1]) + lift + Math.max(0, fromY - p[1]) * flare;
-      return roundMax(Math.abs(p[2] * side - o - thick / 2) - thick / 2, region(from_(p)), Math.min(0.004, thick * 0.6));
+      // (As thick where it turns in at the sides as across the middle.)
+      const lean = Math.hypot(1, Math.min(1.5, Math.abs(surf(p[0] + step, p[1]) - surf(p[0] - step, p[1])) / (2 * step)));
+      return roundMax(Math.abs(p[2] * side - o - thick / 2) / lean - thick / 2, region(from_(p)), Math.min(0.004, thick * 0.6));
     };
     const lo = [A[0], A[1], side > 0 ? -0.05 : -0.4], hi = [B[0], B[1], side > 0 ? 0.4 : 0.05];
-    if (bones) for (const [bn, where] of Object.entries(bones)) s.part(part, () => s.shape((p) => Math.max(d(p), where(from_(p))), [lo, hi], { color, mat, bone: bn, k }));
+    if (drape) s.part(part, () => s.shape(d, [lo, hi], { color, mat, bone: 'hips', weigh: worn(drape), k }));
+    else if (bones) for (const [bn, where] of Object.entries(bones)) s.part(part, () => s.shape((p) => Math.max(d(p), where(from_(p))), [lo, hi], { color, mat, bone: bn, k }));
     else s.part(part, () => s.shape(d, [lo, hi], { color, mat, bone, k }));
   });
+}
+
+/**
+ * A wrestler's belt: a broad band of cloth round the hips of a body of build
+ * `b` and `belly`, straight up and down, the belly folding over its top; in
+ * part `outer`. Returns its outline `at(a, out)`: the point `out` off its
+ * face at angle `a` (0 at the front, toward +x), for what hangs from it.
+ */
+export function mawashi(s, { b, belly, color, y0 = 0.248, y1 = 0.332 }) {
+  const [w, d, zc, e] = trunk(b, belly)(y1 - 0.02), W = w + 0.005, D = d + 0.005;
+  s.part('outer', () => loft(s, () => [W, D, zc, e], y0, y1, { color, mat: 'cloth', bone: 'hips', k: 0.004 }, 0, 0.008));
+  return (a, out = 0) => {
+    const x = Math.sin(a), z = Math.cos(a), r = (Math.abs(x / (W + out)) ** e + Math.abs(z / (D + out)) ** e) ** (-1 / e);
+    return [x * r, zc + z * r];
+  };
 }
 
 /**
@@ -975,11 +1078,14 @@ function outside(p, c, R, r) {
   return (Math.hypot(...q) - 1) * Math.min(...r);
 }
 
+/** The parts an eye is made of: what its lashes, its rim and its catch-lights are painted on. */
+const EYES = ['head', 'eyes', 'irises', 'pupils'];
+
 /**
  * A head: skull and cheeks, a nose, ears, big eyes (white, a colored iris,
  * a black pupil and a catch-light) under lids, a mouth, brows. `brow` is
  * the brows' color; `ears` false hides them (under a hood or a helmet);
- * `mood` 1 sets the brows in a frown and the mouth firm. The head and the
+ * `mood` 1 sets the brows in a frown and the mouth firm, and -1 lifts them, open and mild. The head and the
  * neck are a mesh of their own, finer than the body's, so the face is
  * crisp, and the neck goes into the collar on a clean line.
  */
@@ -987,7 +1093,7 @@ export function head(s, { skin, brow = '#3a2a20', ears = true, eyeColor = '#3a5a
   const H = { color: skin, mat: 'skin', bone: 'head' };
   const tone = (p, n) => (typeof skin === 'function' ? skin(p, n) : rgb(skin));
   const eyes = [];
-  const curve = mood ? -2.5 : 3;
+  const curve = mood > 0 ? -2.5 : 3;
   s.part('head', () => {
     s.ellipsoid([0, 0.67, 0.006], [0.098, 0.104, 0.098], { ...H, k: 0.03 });
     s.ellipsoid([0, 0.63, 0.03], [0.082 * jaw, 0.064, 0.076], { ...H, k: 0.05 });
@@ -1034,11 +1140,11 @@ export function head(s, { skin, brow = '#3a2a20', ears = true, eyeColor = '#3a5a
   });
   // The lips a little rosier than the face, and the line between them dark.
   const lips = rgb('#b25a52');
-  s.paint((p) => Math.max(Math.hypot(p[0] / 1.6, (p[1] - 0.6085 - p[0] * p[0] * curve) * 1.4) - 0.0125, 0.08 - p[2]), (p, n) => mix(tone(p, n), lips, 0.32), 0.004);
-  s.paint((p) => Math.max(Math.abs(p[1] - (0.611 + p[0] * p[0] * curve)) - 0.0014, Math.abs(p[0]) - 0.0215, 0.08 - p[2]), '#4a1e1c', 0.0012);
+  s.paint((p) => Math.max(Math.hypot(p[0] / 1.6, (p[1] - 0.6085 - p[0] * p[0] * curve) * 1.4) - 0.0125, 0.08 - p[2]), (p, n) => mix(tone(p, n), lips, 0.32), 0.004, ['head']);
+  s.paint((p) => Math.max(Math.abs(p[1] - (0.611 + p[0] * p[0] * curve)) - 0.0014, Math.abs(p[0]) - 0.0215, 0.08 - p[2]), '#4a1e1c', 0.0012, ['head']);
   // Rosy cheeks: a warm flush in the skin, not a disc painted on it.
   const rose = rgb('#e07a6e');
-  if (blush) s.paint((p) => Math.hypot(Math.abs(p[0]) - 0.056, (p[1] - 0.634) * 1.3, Math.max(0, 0.06 - p[2])) - 0.019, (p, n) => mix(tone(p, n), rose, Math.min(0.55, blush * 1.6)), 0.016);
+  if (blush) s.paint((p) => Math.hypot(Math.abs(p[0]) - 0.056, (p[1] - 0.634) * 1.3, Math.max(0, 0.06 - p[2])) - 0.019, (p, n) => mix(tone(p, n), rose, Math.min(0.55, blush * 1.6)), 0.016, ['head']);
   // Eyes, set into the face.
   for (const m of [1, -1]) {
     const d = [m * 0.3, 0.02, 0.95];
@@ -1063,26 +1169,26 @@ export function head(s, { skin, brow = '#3a2a20', ears = true, eyeColor = '#3a5a
       const r = Math.hypot(x, y);
       // Only on the iris: a ring from three quarters of the way out to its edge.
       return Math.max((0.76 - r) * 0.0145, (r - 1.05) * 0.0145, Math.abs(outside(p, iris, R, [0.0145, 0.0185, 0.0068])) - 0.0015);
-    }, rim, 0.0012);
+    }, rim, 0.0012, EYES);
     // The upper lid over the top of the eye (lower in a frown), and a softer lower one.
-    const lid = eyeAt(0, 0.0245 - mood * 0.002, -0.0008), lidR = [0.0222, 0.011, 0.0165];
+    const lid = eyeAt(0, 0.0245 - Math.max(0, mood) * 0.002, -0.0008), lidR = [0.0222, 0.011, 0.0165];
     s.part('head', () => s.ellipsoid(lid, lidR, { ...H, k: 0.004, rot }));
     s.part('head', () => s.ellipsoid(eyeAt(0, -0.0255, -0.0008), [0.0215, 0.0065, 0.016], { ...H, k: 0.004, rot }));
     // The lashes: a bold dark line along the lid's edge, thickening to the outer corner.
     s.paint((p) => {
       const out = Math.max(0, (p[0] - c[0]) * m) / E[0];
       return Math.max(Math.abs(outside(p, lid, R, lidR)) - 0.0011 - out * 0.0016, Math.abs(outside(p, c, R, E)) - 0.002 - out * 0.0016);
-    }, '#140e0c', 0.0006);
+    }, '#140e0c', 0.0006, EYES);
     // Catch-lights: a big one up toward the light, a little one below.
     const hl = at(0.0172).map((v, i) => v + [m * -0.004, 0.0055, 0][i]), lo = at(0.0168).map((v, i) => v + [m * 0.0042, -0.0058, 0][i]);
-    s.paint((p) => Math.hypot(p[0] - hl[0], p[1] - hl[1], p[2] - hl[2]) - 0.0042, '#ffffff', 0.0011);
-    s.paint((p) => Math.hypot(p[0] - lo[0], p[1] - lo[1], p[2] - lo[2]) - 0.0017, '#ffffff', 0.0008);
+    s.paint((p) => Math.hypot(p[0] - hl[0], p[1] - hl[1], p[2] - hl[2]) - 0.0042, '#ffffff', 0.0011, EYES);
+    s.paint((p) => Math.hypot(p[0] - lo[0], p[1] - lo[1], p[2] - lo[2]) - 0.0017, '#ffffff', 0.0008, EYES);
     eyes.push(c);
   }
   // Brows: arched strokes of hair, thick at the inner end and tapering out; pulled down at the middle in a frown.
   for (const m of [1, -1]) {
     const on = (x, y) => [m * x, y, faceAt(s, m * x, y, 0.095) + 0.0005];
-    const inner = on(0.02, 0.704 - mood * 0.008), peak = on(0.045, 0.711 - mood * 0.002), outer = on(0.069, 0.703);
+    const inner = on(0.02, 0.7075 - mood * (mood > 0 ? 0.0115 : 0.005)), peak = on(0.045, 0.7115 - mood * 0.0025), outer = on(0.069, 0.703);
     s.part('brows', () => {
       s.flake(inner, peak, [0, 1, 0.45], 0.0058, 0.005, 0.55, { color: brow, mat: 'hair', bone: 'head', k: 0.002 });
       s.flake(peak, outer, [0, 1, 0.3], 0.005, 0.0026, 0.55, { color: brow, mat: 'hair', bone: 'head', k: 0.002 });
@@ -1415,15 +1521,15 @@ export function jump(k, t, { leap = false, weapon = false } = {}) {
   k.turn('spine', 0.3 * bent + (leap ? 0.18 : -0.05) * tuck, 0, 0);
   k.turn('chest', 0.12 * bent - 0.08 * tuck, 0, 0);
   k.turn('head', -0.2 * bent - 0.12 * tuck, 0, 0);
-  // The arms: swung back for the crouch, up and out in the air (against the legs, leaping), forward to balance the landing.
+  // The arms (an arm that is up goes out by turning in, so to speak: the other way about z than one that hangs): swung back for the crouch, up and out in the air (against the legs, leaping), forward to balance the landing.
   const back = bent * (1 - give) , fwd = give * 0.75;
-  k.turn('armL', 0.9 * back - 0.55 * fwd + (leap ? -1.4 : -2.5) * tuck, 0, 0.35 * tuck);
+  k.turn('armL', 0.9 * back - 0.55 * fwd + (leap ? -1.4 : -2.5) * tuck, 0.4 * tuck, (leap ? 0.35 : -0.3) * tuck);
   k.turn('foreL', -0.3 * back - 0.5 * fwd - 0.2 * tuck, 0, 0);
   if (weapon) {
     k.turn('armR', -0.35 + 0.3 * back - 0.5 * tuck, 0, -0.1);
     k.turn('foreR', -0.6, 0, 0);
   } else {
-    k.turn('armR', 0.9 * back - 0.55 * fwd + (leap ? 0.9 : -2.5) * tuck, 0, -0.35 * tuck);
+    k.turn('armR', 0.9 * back - 0.55 * fwd + (leap ? 0.9 : -2.5) * tuck, (leap ? 0 : -0.4) * tuck, (leap ? -0.35 : 0.3) * tuck);
     k.turn('foreR', -0.3 * back - 0.5 * fwd - 0.2 * tuck, 0, 0);
   }
 }
@@ -1570,10 +1676,10 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     const lift = up * (1 - back);
     k.turn('chest', -0.12 * lift + 0.08 * go * (1 - back), 0, 0);
     k.turn('head', -0.15 * lift, 0, 0);
-    k.turn('armR', -1.9 * lift - 0.35 * (1 - lift), 0, -0.25 * lift - 0.1);
+    k.turn('armR', -1.9 * lift - 0.35 * (1 - lift), -0.4 * lift, 0.25 * lift - 0.1);
     k.turn('foreR', -0.3 * lift - 0.7 * (1 - lift), 0, 0);
-    k.turn('armL', -1.2 * lift - 0.5 * go * (1 - back), 0, 0.5 * lift);
-    k.turn('foreL', -0.5 * lift, 0, 0);
+    k.turn('armL', -1.6 * lift - 0.4 * go * (1 - back), 0.55 * lift, 0);
+    k.turn('foreL', -0.3 * lift, 0, 0);
     k.move('hips', 0, 0.01 * lift, 0);
   } else if (clip === 'hit') {
     const h = jolt(t / 0.4);
@@ -1606,15 +1712,16 @@ export function moveHumanoid(k, { clip = 'idle', t = 0, time = 0, seed = 0, spee
     const up = window_(t, 0, 0.3);
     const hop = Math.max(0, Math.sin(Math.min(1, t / 0.5) * Math.PI)) * 0.03;
     k.move('root', 0, hop, 0);
-    k.turn('armR', -2.6 * up - 0.35 * (1 - up), 0, -0.25 * up);
+    k.turn('armR', -2.6 * up - 0.35 * (1 - up), -0.3 * up, 0.25 * up);
     k.turn('foreR', -0.2 * up, 0, 0);
     k.turn('armL', 0, 0, 0.5 * up);
     k.turn('foreL', -0.9 * up, 0, 0);
     k.turn('chest', -0.1 * up, 0, 0);
     k.turn('head', -0.2 * up, 0, 0);
   }
-  // Whatever is particular to this one, on top of all that (a sitter just sits: no hands full of cup or wrench).
-  if (clip !== 'sit') style.after?.(k, { clip, t, time, seed, speed, drift }, T);
+  // Whatever is particular to this one, on top of all that (a sitter just sits: no hands full of cup or wrench, unless
+  // it `keeps` hold of what it carries through everything).
+  if (clip !== 'sit' || style.keeps) style.after?.(k, { clip, t, time, seed, speed, drift }, T);
 }
 
 /** Where a posed point `q` was in the rest pose, as bone `name` carries it (the inverse of `Skeleton.point`). */
@@ -1650,7 +1757,11 @@ export function measure(s) {
   // Near the head only: not a staff or a sign that happens to be carried on it.
   const headAt = s.warp ? s.warp.to([0, 0.67, 0.01]) : [0, 0.67, 0.01];
   const nearHead = (sh) => sh.box[0].every((v, i) => v > headAt[i] - 0.3) && sh.box[1].every((v, i) => v < headAt[i] + 0.3);
+  // How low their cloth hangs, as sculpted (`drape`).
+  const hung = s.shapes.filter((sh) => sh.op === 'add' && sh.weigh && sh.bone === 'hips');
+  const low = hung.length ? Math.min(...hung.map((sh) => (s.warp ? s.warp.from(sh.box[0]) : sh.box[0])[1])) : null;
   return {
+    hem: low !== null && low < 0.29 ? low : null,
     head: grid((sh) => one(sh) === 'head' && sh.part !== 'eyes' && nearHead(sh), 0.012),
     trunk: grid((sh) => ['hips', 'spine', 'chest'].includes(one(sh)) && !sh.held, 0.012),
   };
@@ -1726,8 +1837,10 @@ export function clearance({ warp = null, b = 1, belly = 0, head = [[0, 0.668, 0.
     }
     return sum;
   };
+  const hangCloth = drape({ warp, b });
   return (k, state, data) => {
     const m = data?.measure;
+    hangCloth(k, state, data);
     k.compute();
     for (const arm of arms) {
       let now = into(k, arm, m);
@@ -1735,7 +1848,7 @@ export function clearance({ warp = null, b = 1, belly = 0, head = [[0, 0.668, 0.
       const out = arm.S === 'L' ? 1 : -1;
       const A = k.bone(`arm${arm.S}`).rot, F = k.bone(`fore${arm.S}`).rot;
       // The turns it may make: the upper arm forward or back and out or in, and the elbow.
-      const knobs = [[A, 0], [A, 2], [F, 0]];
+      const knobs = [[A, 0], [A, 2], [F, 0], [A, 1]];
       for (let it = 0; it < 24 && now > 1e-7; it++) {
         const grad = knobs.map(([r, i]) => {
           const was = r[i];
@@ -1752,13 +1865,64 @@ export function clearance({ warp = null, b = 1, belly = 0, head = [[0, 0.668, 0.
         knobs.forEach(([r, i], j) => {
           let dv = (-grad[j] / gl) * stepBy;
           // Out from the body rather than across it.
-          if (r === A && i === 2) dv = out > 0 ? Math.max(dv, -0.02) : Math.min(dv, 0.02);
+          // (Which way that is about z turns over once the arm is up.)
+          if (r === A && i === 2) dv = out * Math.cos(A[0]) > 0 ? Math.max(dv, -0.02) : Math.min(dv, 0.02);
           r[i] += dv;
         });
         k.compute();
         now = into(k, arm, m);
       }
     }
+  };
+}
+
+/**
+ * Hangs a person's cloth (`drapes`) once the legs are posed (part of `settle`): down the front, each side's panel goes
+ * forward with its thigh and falls straight from the knee, or lies on the shin if that is out further; down the back
+ * it is pushed out by whichever of the thigh and the calf is furthest behind. A leg going the other way leaves it
+ * hanging. `hem` is how low it hangs (as built).
+ */
+export function drape({ warp = null, b = 1 } = {}) {
+  const J = joints(b), to = (p) => (warp ? warp.to(p) : p);
+  const legs = ['L', 'R'].map((S) => {
+    const hip = to(J[`hip${S}`]), knee = to(J[`knee${S}`]), ankle = to(J[`ankle${S}`]);
+    return { S, thigh: minus(knee, hip), shin: minus(ankle, knee) };
+  });
+  const fwd = (v) => Math.atan2(v[2], -v[1]);
+  // The part of an angle above nothing, without a corner in it as it starts.
+  const past = (a) => (a + Math.sqrt(a * a + 0.0036) - 0.06) / 2;
+  return (k, state, data) => {
+    const hem = data?.measure ? data.measure.hem : 0.1;
+    if (hem === null) return;
+    const F = [0, 0], B = [0, 0], D = [0, 0], out = [0, 0];
+    legs.forEach((leg, i) => {
+      const { S, thigh, shin } = leg, T = k.bone(`thigh${S}`), N = k.bone(`shin${S}`);
+      const q = turned(T.rot, thigh), c = turned(T.rot, turned(N.rot, shin));
+      // Lifted past the level a leg reads as behind: it is still out in front.
+      const front = (v, rest) => { let a = fwd(v) - fwd(rest); if (a < -2.2) a += Math.PI * 2; return a; };
+      const a = front(q, thigh), low = front(c, shin);
+      F[i] = past(a) * 1.04;
+      // From the knee, straight down (as the hips stand), or along the shin if it is out in front of that.
+      D[i] = Math.min(F[i], past(low));
+      let back = Math.max(0, past(-a));
+      const long = to([0, 0.31, 0])[1] - to([0, hem, 0])[1];
+      for (const s of [0.35, 0.7, 1]) {
+        const p = [0, 1, 2].map((j) => q[j] + c[j] * s), r = [0, 1, 2].map((j) => thigh[j] + shin[j] * s), d = Math.hypot(p[1], p[2]);
+        // Only as much of the calf as is up inside it. (Over and behind: no further than level.)
+        const inside = 1 - eased(long, long + 0.03, d);
+        if (inside > 0 && p[2] < 0) back = Math.max(back, past(Math.min(1.5, fwd(r) - fwd(p))) * inside);
+      }
+      B[i] = back;
+      out[i] = i ? Math.min(0, T.rot[2]) : Math.max(0, T.rot[2]);
+    });
+    const mid = ([l, r]) => Math.max(l, r) * 0.8 + Math.min(l, r) * 0.2;
+    [['L', 0], ['R', 1], ['M', 2]].forEach(([n, i]) => {
+      const f = i < 2 ? F[i] : mid(F), d = i < 2 ? D[i] : mid(D), z = i < 2 ? out[i] : (out[0] + out[1]) / 2;
+      const front = k.bone(`front${n}`).rot, fall = k.bone(`fall${n}`).rot, back = k.bone(`back${n}`).rot;
+      front[0] = -f; front[1] = 0; front[2] = z;
+      fall[0] = f - d; fall[1] = fall[2] = 0;
+      back[0] = i < 2 ? B[i] : mid(B); back[1] = 0; back[2] = z;
+    });
   };
 }
 
@@ -1893,10 +2057,10 @@ export function movePerson(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
     const lift = up * (1 - back);
     k.turn('chest', -0.12 * lift + 0.08 * go * (1 - back), 0, 0);
     k.turn('head', -0.15 * lift, 0, 0);
-    k.turn('armR', -1.9 * lift - 0.35 * (1 - lift), 0, -0.25 * lift - 0.1);
+    k.turn('armR', -1.9 * lift - 0.35 * (1 - lift), -0.4 * lift, 0.25 * lift - 0.1);
     k.turn('foreR', -0.3 * lift - 0.7 * (1 - lift), 0, 0);
-    k.turn('armL', -1.2 * lift - 0.5 * go * (1 - back), 0, 0.5 * lift);
-    k.turn('foreL', -0.5 * lift, 0, 0);
+    k.turn('armL', -1.6 * lift - 0.4 * go * (1 - back), 0.55 * lift, 0);
+    k.turn('foreL', -0.3 * lift, 0, 0);
     k.move('hips', 0, 0.01 * lift, 0);
   } else if (clip === 'hit') {
     const h = jolt(t / 0.4);
@@ -1929,15 +2093,16 @@ export function movePerson(k, { clip = 'idle', t = 0, time = 0, seed = 0, speed 
     const up = window_(t, 0, 0.3);
     const hop = Math.max(0, Math.sin(Math.min(1, t / 0.5) * Math.PI)) * 0.03;
     k.move('root', 0, hop, 0);
-    k.turn('armR', -2.6 * up - 0.35 * (1 - up), 0, -0.25 * up);
+    k.turn('armR', -2.6 * up - 0.35 * (1 - up), -0.3 * up, 0.25 * up);
     k.turn('foreR', -0.2 * up, 0, 0);
     k.turn('armL', 0, 0, 0.5 * up);
     k.turn('foreL', -0.9 * up, 0, 0);
     k.turn('chest', -0.1 * up, 0, 0);
     k.turn('head', -0.2 * up, 0, 0);
   }
-  // Whatever is particular to this one, on top of all that (a sitter just sits: no hands full of cup or wrench).
-  if (clip !== 'sit') style.after?.(k, { clip, t, time, seed, speed, drift, aim, reach, step }, T);
+  // Whatever is particular to this one, on top of all that (a sitter just sits: no hands full of cup or wrench, unless
+  // it `keeps` hold of what it carries through everything).
+  if (clip !== 'sit' || style.keeps) style.after?.(k, { clip, t, time, seed, speed, drift, aim, reach, step }, T);
 }
 
 /**
@@ -1966,7 +2131,7 @@ function attack(k, t, style) {
     case 'slash':
       // From high on the right across and down to the left.
       k.turn('chest', -0.1 * w + 0.15 * s, 0.6 * w - 0.55 * s, 0);
-      k.turn('armR', -2.1 * w - 1.1 * s - 0.35 * (1 - w - s), 0, -0.6 * w + 0.25 * s);
+      k.turn('armR', -2.1 * w - 1.1 * s - 0.35 * (1 - w - s), 0, 0.3 * w + 0.25 * s);
       k.turn('foreR', -0.4 * w - 0.2 * s - 0.6 * (1 - w - s), 0, 0);
       k.turn('handR', 0.3 * w - 0.5 * s, 0, 0);
       k.turn('armL', 0.3 * s, 0, 0.3 * w);
@@ -1974,9 +2139,9 @@ function attack(k, t, style) {
     case 'chop':
       // Both hands up over the head, and down.
       k.turn('chest', -0.25 * w + 0.35 * s, 0.2 * w, 0);
-      k.turn('armR', -2.8 * w - 1.0 * s - 0.35 * (1 - w - s), 0, -0.1);
+      k.turn('armR', -2.8 * w - 1.0 * s - 0.35 * (1 - w - s), 0, 0.2 * w - 0.1 * (1 - w));
       k.turn('foreR', -0.5 * w - 0.2 * s - 0.6 * (1 - w - s), 0, 0);
-      k.turn('armL', -2.6 * w - 0.9 * s, 0, -0.35 * (w + s));
+      k.turn('armL', -2.6 * w - 0.9 * s, 0, -0.3 * w - 0.35 * s);
       k.turn('foreL', -0.6 * w - 0.4 * s, 0, 0);
       k.turn('handR', 0.4 * w - 0.6 * s, 0, 0);
       break;
@@ -2006,8 +2171,8 @@ function attack(k, t, style) {
     case 'flail': {
       // Both arms going round like windmills.
       const a = (t * 22) % (Math.PI * 2);
-      k.turn('armR', -a, 0, -0.5);
-      k.turn('armL', a, 0, 0.5);
+      k.turn('armR', -a, 0, -0.5 * Math.cos(a));
+      k.turn('armL', a, 0, 0.5 * Math.cos(a));
       k.turn('foreR', -0.4, 0, 0);
       k.turn('foreL', -0.4, 0, 0);
       k.turn('chest', 0, Math.sin(a) * 0.3, 0);
@@ -2025,7 +2190,7 @@ function attack(k, t, style) {
     default:
       // Raised high on the right, brought straight down.
       k.turn('chest', -0.2 * w + 0.25 * s, 0.25 * w, 0);
-      k.turn('armR', -2.9 * w - 0.9 * s - 0.35 * (1 - w - s), 0, -0.3 * w);
+      k.turn('armR', -2.9 * w - 0.9 * s - 0.35 * (1 - w - s), 0, 0.3 * w);
       k.turn('foreR', -0.2 * w - 0.3 * s - 0.6 * (1 - w - s), 0, 0);
       k.turn('armL', -0.5 * w, 0, 0.4 * w);
       break;

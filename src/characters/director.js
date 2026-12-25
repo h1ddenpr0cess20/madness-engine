@@ -1,4 +1,4 @@
-import { axisRot, bag, cloth, person, rigid, shell, strap, tube } from './person.js';
+import { axisRot, bag, cloth, person, rigid, shell, strap, tube, carry } from './person.js';
 import { beret, glasses, suitFront } from './wardrobe.js';
 
 /**
@@ -32,10 +32,10 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The megaphone at his mouth, the hand under it on its grip; the other hand up framing the shot.
-      k.turn('armR', -0.9, 0, -0.3); k.turn('foreR', -1.6, 0, 0);
+      carry(k, clip, 'armR', -0.9, 0, -0.3); carry(k, clip, 'foreR', -1.6, 0, 0);
       reach?.(k, 'R', 'head', [HORN[0], HORN[1] - 0.05, HORN[2] + 0.035]);
-      k.turn('armL', -1.5 + Math.sin(T * 0.8) * 0.12, 0, 0.55);
-      k.turn('foreL', -0.4, 0, 0);
+      carry(k, clip, 'armL', -1.5 + Math.sin(T * 0.8) * 0.12, 0, 0.55);
+      carry(k, clip, 'foreL', -0.4, 0, 0);
       k.turn('handL', 0, 0, 0.9);
       k.turn('chest', -0.05, Math.sin(T * 0.6) * 0.15, 0);
       k.turn('head', -0.06, Math.sin(T * 0.6) * 0.2, 0);

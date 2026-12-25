@@ -29,7 +29,7 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // The board hanging from the right hand by its edge; slouched, nodding to something only he can hear.
-      hold(k, 'armR', 0.05, 0, -0.2);
+      hold(k, 'armR', 0.05, 0, -0.34);
       hold(k, 'foreR', -0.15, 0, 0);
       k.turn('spine', 0.1, 0, 0);
       k.turn('head', pos(Math.sin(T * 4)) * 0.15, 0, 0);

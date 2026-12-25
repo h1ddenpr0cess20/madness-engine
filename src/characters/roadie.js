@@ -22,13 +22,15 @@ export default person({
   mats: { torso: 'cloth', sleeve: 'skin', cuff: 'skin', legs: 'cloth', boot: 'leather' },
   face: { eyeColor: '#2a1a10', brow: '#2a1c12', mood: 1, jaw: 1.2 },
   style: {
+    keeps: true,
     attack: 'smite', heavy: 1,
     after(k, { clip, time, seed, reach }) {
-      if (clip !== 'idle' && clip !== 'walk') return;
+      const down = clip === 'ko' || clip === 'hit' || clip === 'attack' || clip === 'sit';
       const T = time + seed;
       // The case up on his right shoulder, the hand up on its front handle steadying it; the other arm free.
       hold(k, 'armR', -1.5, 0, -0.2); hold(k, 'foreR', -1.2, 0, 0);
       reach?.(k, 'R', 'chest', [CASE[0] + 0.035, CASE[1] - 0.052, CASE[2] + 0.13]);
+      if (down) return;
       k.turn('head', 0.05, Math.sin(T * 0.5) * 0.2, 0.1);
     },
   },

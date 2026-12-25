@@ -1,4 +1,4 @@
-import { cloth, person, strap, tube } from './person.js';
+import { cloth, person, strap, tube, carry } from './person.js';
 import { glasses, suitFront } from './wardrobe.js';
 import { pos } from '../motion.js';
 
@@ -33,10 +33,10 @@ export default person({
       const T = time + seed;
       // Jabbing the cigar at you to make the point; the statuette held up, upright, in the other fist.
       const jab = pos(Math.sin(T * 2.2)) ** 3;
-      k.turn('armR', -0.7 - jab * 0.45, 0.1, -0.25);
-      k.turn('foreR', -1.2 + jab * 0.6, 0, 0);
-      k.turn('armL', -0.8, 0, 0.35);
-      k.turn('foreL', -1.3, 0, 0);
+      carry(k, clip, 'armR', -0.7 - jab * 0.45, 0.1, -0.25);
+      carry(k, clip, 'foreR', -1.2 + jab * 0.6, 0, 0);
+      carry(k, clip, 'armL', -0.8, 0, 0.35);
+      carry(k, clip, 'foreL', -1.3, 0, 0);
       aim?.(k, 'L', 'chest', [0.3, 1.6, 0.3]);
       k.turn('head', 0.04 - jab * 0.05, Math.sin(T * 0.4) * 0.2, 0);
       k.turn('hips', 0, 0, Math.sin(T * 1.1) * 0.02);

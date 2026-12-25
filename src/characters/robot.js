@@ -112,10 +112,14 @@ export function tinRobot({ name = 'robot', tray = true } = {}) {
         if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
         const T = time + seed;
         // Stiff: the arms bent at right angles, the head turning in jerks.
-        kk.turn('armR', -0.2, 0, -0.25);
-        kk.turn('armL', -0.2, 0, 0.25);
-        kk.turn('foreR', -1.5, 0, 0);
-        kk.turn('foreL', -1.5, 0, 0);
+        // (Bent outright in the clips that throw the arms up, or the tray in the left hand would go over its head.)
+        // (And the tray is kept level at a walk or a run.)
+        const up = clip === 'jump' || clip === 'leap' || clip === 'cast' || clip === 'win';
+        for (const [S, m] of [['R', -1], ['L', 1]]) {
+          if (up || (tray && S === 'L' && (clip === 'walk' || clip === 'run'))) for (const b of [`arm${S}`, `fore${S}`]) kk.bone(b).rot.fill(0);
+          kk.turn(`arm${S}`, -0.2, 0, m * 0.25);
+          kk.turn(`fore${S}`, -1.5, 0, 0);
+        }
         kk.turn('head', 0, stepped(Math.sin(T * 0.6), 3) * 0.2, 0);
       },
     });

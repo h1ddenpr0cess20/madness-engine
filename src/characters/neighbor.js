@@ -1,5 +1,5 @@
 import { coat } from '../models/skins.js';
-import { cloth, person, strap } from './person.js';
+import { cloth, person, strap, carry } from './person.js';
 import { mustache, suitFront } from './wardrobe.js';
 import { pos } from '../motion.js';
 
@@ -40,9 +40,9 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed, shake = Math.sin(T * 9) * pos(Math.sin(T * 1.3));
       // Out on the step in his dressing gown, the broom upright in one hand and the other fist shaken at you.
-      k.turn('armR', -0.25, 0, -0.1); k.turn('foreR', -0.6, 0, 0);
+      carry(k, clip, 'armR', -0.25, 0, -0.1); carry(k, clip, 'foreR', -0.6, 0, 0);
       aim?.(k, 'R', 'chest', [-0.2, 1.5, 0.15]);
-      k.turn('armL', -1.15, 0, 0.55 + shake * 0.12); k.turn('foreL', -1.0 + shake * 0.2, 0, 0);
+      carry(k, clip, 'armL', -1.15, 0, 0.55 + shake * 0.12); carry(k, clip, 'foreL', -1.0 + shake * 0.2, 0, 0);
       k.turn('head', -0.08, -0.15, Math.sin(T * 1.1) * 0.06);
     },
   },

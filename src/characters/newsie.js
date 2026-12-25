@@ -1,4 +1,4 @@
-import { bag, cloth, person, plate, strap } from './person.js';
+import { bag, cloth, person, plate, strap, carry } from './person.js';
 import { cap } from './wardrobe.js';
 import { mag } from '../motion.js';
 
@@ -30,8 +30,8 @@ export default person({
       if (clip === 'ko' || clip === 'hit' || clip === 'attack') return;
       const T = time + seed;
       // Extra! The paper up over his head, waving, and a bounce on his toes.
-      k.turn('armR', -2.5 + Math.sin(T * 6) * 0.2, 0, -0.25);
-      k.turn('foreR', -0.3, 0, 0);
+      carry(k, clip, 'armR', -2.5 + Math.sin(T * 6) * 0.2, 0, 0.42);
+      carry(k, clip, 'foreR', -0.3, 0, 0);
       k.turn('head', -0.15, Math.sin(T * 1.1) * 0.3, 0);
       if (clip === 'idle') k.move('root', 0, mag(Math.sin(T * 6)) * 0.012, 0);
     },
