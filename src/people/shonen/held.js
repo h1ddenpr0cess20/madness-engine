@@ -171,7 +171,7 @@ function shellOf(GFX, geometry) {
 /**
  * Keeps what he has with him drawn as he is. `draw(objects, look, ink)` is called every time he is posed, as an instrument is
  * rebuilt or refinished under him: `objects` is all that is to be drawn so, `look` the drawing's materials ({ sketch, heldLine }),
- * and `ink` how thick its lines are, of their own (0 for none). Whatever was drawn before and is not among them is put back as it was.
+ * and `ink` how thick its lines are, of their own (0 for none); a mesh's `userData.ink` is how many times that its own are (more on something big). Whatever was drawn before and is not among them is put back as it was.
  */
 export function createDresser(GFX) {
   const dressed = new Map();
@@ -211,7 +211,7 @@ export function createDresser(GFX) {
     draw(objects, look, ink) {
       lap++;
       const found = [];
-      for (const { object, lines } of objects) object.traverse((o) => { if (o.isMesh) found.push([o, lines ? ink : 0]); });
+      for (const { object, lines } of objects) object.traverse((o) => { if (o.isMesh) found.push([o, lines ? ink * (o.userData.ink ?? 1) : 0]); });
       const inks = new Set([...dressed.values()].map((d) => d.line));
       for (const [mesh, thick] of found) if (!inks.has(mesh)) dress(mesh, look, thick);
       for (const [mesh, d] of dressed) if (d.lap !== lap) strip(mesh, d);

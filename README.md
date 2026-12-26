@@ -27,6 +27,7 @@ The engine also collects reusable content created across the games. Assets are o
 |---|---|
 | **Characters and people** | Human characters, creatures, monsters, rigs, body definitions, clothing, and character variants. |
 | **Heroes and props** | Playable rolling characters, dice, weapons, pickups, furniture, and general-purpose props. |
+| **The semi** | A highway tractor with its engine, cab and sleeper, and a van, refrigerated or flatbed trailer, customizable and drivable ([guide](docs/semi.md)). |
 | **Boats and fishing** | Eight fishing boats with a choice of motors, rods and reels, lures, freshwater fish, and an angler ([guide](docs/fishing.md)). |
 | **Buildings and scenery** | Building models, streets, vehicles, flora, environmental pieces, and other world geometry. |
 | **Textures and materials** | Surface painters, floors and walls, foliage, venue materials, reflective rooms, and skies. |
