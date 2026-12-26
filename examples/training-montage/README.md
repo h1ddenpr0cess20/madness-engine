@@ -1,7 +1,7 @@
 # Training Montage
 
-Captain Claude trains from midnight to morning: a minute of film with one hero, one heavy bag and an empty page, printed like a
-fight poster in cream, clay and black.
+Captain Claude trains from midnight to sunrise, printed like a fight poster in cream, clay and black. It is played and cut live, and it
+has no end: when the sun is up another night is made up, with other drills, other combos, other views and another key.
 
 ```bash
 npm install
@@ -11,25 +11,42 @@ npm install
 npm run dev
 ```
 
-The strip in the corner pauses it, turns the sound on, and changes how much is done to the ink (`clean`, `lines`, `fried`).
-`?at=20.04` holds one moment, and `?stream` plays with no strip. It needs WebGL 2.
+## Playing
 
-- `src/score.js`: the scenes, the page's colors, and everything that lands. The poses, cuts, marks, jolts and sound are all read from here.
-- `src/captain.js`: Captain Claude, the bag and the rope, and his drills. Each blow is placed so that it touches the bag on its beat.
-- `src/limbs.js`: puts a hand or a foot of an engine skeleton where it is wanted (push-ups, the rope).
-- `src/scenes.js`: the director: which views are on the page, and where.
-- `src/press.js`: draws engine meshes as a screen print, in plates a hair out of register, with a key line.
-- `src/marks.js`: bursts, sweeps, sweat, and the sun behind him. `src/sound.js`: the music and the blows, made from nothing.
-- `src/film.js`: `seek(t)` draws any moment from the clock alone.
+- **Space** or the round button starts and stops him. The arrows go through the workouts; a new one comes in at the next bar.
+- **Write a combo** opens the grid: two bars, in half beats, one blow to a step. Press or drag to write, and press the same again to rub out. He throws it on the beat, and the camera cuts on it. With nothing on the grid he makes up his own.
+- **Save** keeps a workout, with its tempo, in your browser.
+- **Camera** holds one angle in place of the montage. **Ink** is Clean (nothing drawn over him), Lines, or Fried (out of register).
 
-## Making the film
+**Stream mode** (or opening the page at `#live`) shows only him, and goes from workout to workout for as long as it is left on. If the sound
+or the graphics die, the page starts itself again. **Escape** leaves it. In OBS, add the built page as a Browser source with `#live` on the end.
 
-With the page being served, and Playwright with Chromium and ffmpeg installed:
+It needs a browser with WebGL 2.
+
+## How it is made
+
+| File | What it does |
+| --- | --- |
+| `src/workouts.js` | The blows, the combos he makes up, the workouts |
+| `src/score.js` | The one list of scenes and of everything that lands, night after night, from a seed |
+| `src/captain.js`, `limbs.js` | Captain Claude, the bag, the rope and his drills; each blow is placed so that it touches the bag on its beat |
+| `src/scenes.js` | The director: which views are on the page, and where |
+| `madness-engine/print` | Draws him as a screen print, in plates a hair out of register, with a key line |
+| `src/marks.js` | Bursts, sweeps, sweat, and the sun behind him |
+| `src/sound.js`, `player.js` | The music and the blows, made from nothing, and the clock it is all drawn to |
+| `src/ui.js`, `main.js` | The controls, stream mode and the frame loop |
+
+## Making a film
+
+`film.seek(t)` draws any moment from the clock alone. With the page being served, and Playwright with Chromium and ffmpeg installed:
 
 ```bash
 node scripts/training-montage/film.mjs sheet http://localhost:5173/ sheet.png
 ```
 
 ```bash
-node scripts/training-montage/film.mjs video http://localhost:5173/ montage.mp4
+node scripts/training-montage/film.mjs video http://localhost:5173/ montage.mp4 --size 1080x1920
 ```
+
+That is a night directed by hand. For another, add `?seed=7&for=60` to the address, and `&workout=2` for one of the other workouts.
+

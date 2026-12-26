@@ -35,7 +35,7 @@ export function drawMarks(g, { to, beat, seed, lands, state, captain, colors, am
         const way = captain.path(e.move), end = way.at(-1), n = Math.max(3, Math.round(way.length * (1 + Math.min(0, s) / 0.12)));
         g.fillStyle = cream; taper(g, bend(way.slice(0, n).map((w) => to(w.map((v, i) => v - end[i] + p[i])))), 0.075 * q[2] * e.force, 0.75);
       }
-      if (s < 0 || s > (big ? 0.8 : 0.3)) continue;
+      if (e.air || s < 0 || s > (big ? 0.8 : 0.3)) continue;
       const life = big ? 0.8 : 0.3, u = s / life, r = Math.min(q[2] * (big ? 1.15 : 0.5) * (0.5 + 0.5 * e.force), (big ? 1200 : 420) * unit) * (0.55 + 0.45 * u ** 0.4), turn = seed * 1.3;
       // Slivers of cut paper, three sheets of it, flying out from where it landed: pointed at both ends.
       // (None across his face.)
@@ -58,7 +58,7 @@ export function drawMarks(g, { to, beat, seed, lands, state, captain, colors, am
       }
     } else if (s >= 0 && s < 0.32) {
       // A foot, a fist or the rope on a floor that is not there: rings going out along it.
-      const u = s / 0.32, spots = e.kind === 'push' ? (state.one ? ['fistR'] : ['fistL', 'fistR']) : e.kind === 'rope' ? [null] : [Math.round(e.beat * 2) % 2 ? 'footR' : 'footL'];
+      const u = s / 0.32, spots = e.kind === 'push' ? (state.one ? ['fistR'] : ['fistL', 'fistR']) : e.kind === 'rope' ? [null] : e.kind === 'squat' ? ['footL', 'footR'] : [Math.round(e.beat * 2) % 2 ? 'footR' : 'footL'];
       for (const spot of spots) {
         const c = spot ? captain.where(spot) : [0, 0, 0]; c[1] = 0;
         if (e.kind === 'foot') { c[0] = spot === 'footL' ? 0.09 : -0.09; c[2] = 0.12; }
@@ -82,7 +82,7 @@ export function drawMarks(g, { to, beat, seed, lands, state, captain, colors, am
 export function drawBehind(g, W, H, plan, beat, colors) {
   const long = Math.hypot(W, H);
   if (plan.rays) {
-    const s = (beat % 8) * SECOND, life = Math.min(1, s / 0.09), n = 26; g.save(); g.translate(W * (plan.rays === 1 ? 0.36 : 0.5), H * 0.46); g.rotate(s * 0.05); g.fillStyle = colors.ray;
+    const s = (beat - plan.at.from) * SECOND, life = Math.min(1, s / 0.09), n = 26; g.save(); g.translate(W * (plan.rays === 1 ? 0.36 : 0.5), H * 0.46); g.rotate(s * 0.05); g.fillStyle = colors.ray;
     for (let i = 0; i < n; i++) { const a = ((i + 0.5 * hash(i)) / n) * TAU, w = 0.05 + 0.05 * hash(i + 9), from = mix(1, 0.16 + 0.1 * hash(i + 4), life) * long * 0.6; g.beginPath(); g.moveTo(Math.cos(a) * from, Math.sin(a) * from); g.lineTo(Math.cos(a - w) * long, Math.sin(a - w) * long); g.lineTo(Math.cos(a + w) * long, Math.sin(a + w) * long); g.fill(); }
     g.restore();
   }

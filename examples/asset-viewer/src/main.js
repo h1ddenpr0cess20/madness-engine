@@ -16,6 +16,7 @@ import { paintRoom } from '../../../src/textures/rooms/studio.js';
 import { MOODS } from '../../../src/moods/index.js';
 import { diverse } from '../../../src/characters/person.js';
 import { GLASS_PLANET_NAMES } from '../../../src/props/glass-planets.js';
+import { ART, createArt, PAGE_NAMES } from './art.js';
 import { boundsOf, loadCatalog, METAL_CHOICES } from './catalog.js';
 import { randomBowlingBallPalette } from './bowling-ball-palettes.js';
 import { GifEncoder } from './gif.js';
@@ -980,6 +981,17 @@ function poseNow() {
   view.built.pose({ clip: view.clip, t: own ? t % own : view.clip === 'idle' || view.clip === 'walk' || view.clip === 'run' ? t : t % 1.6, time: view.clock, seed: 1, speed: 1, paused: view.paused });
 }
 
+const art = createArt(host);
+/** Whether the model is being printed. (A sky, a room or a mood is the stage's own light, so it is always shown in that.) */
+const printing = () => $('art').value !== 'studio' && view.built !== null && view.item?.kind === 'object';
+/** Draws it as the art style has it, and gives the canvas it is on. */
+function render() {
+  art.show(printing());
+  if (!printing()) { stage.render(); return renderer.domElement; }
+  camera.updateMatrixWorld();
+  return art.print(view.built.object, { camera, target: controls.target, center: view.center, radius: view.radius, sun: stage.keyFrom, page: $('page').value, ink: $('ink').value, boil: $('art').value === 'boil', time: performance.now() / 1000 });
+}
+
 /** Moves the camera and lights as they follow what is looked at, and draws. */
 function drawScene() {
   sizeCamera();
@@ -992,7 +1004,7 @@ function drawScene() {
     fill.target.position.copy(controls.target);
     fill.target.updateMatrixWorld();
   }
-  stage.render();
+  render();
 }
 
 let last = null, capturing = false;
@@ -1149,12 +1161,11 @@ function contactSheet() {
   for (const [name, az, el_] of VIEWS) {
     frame(az, el_);
     controls.update();
-    stage.render();
+    const src = render();
     // Read the picture in the same task it was drawn in.
     const tile = el('canvas');
     tile.width = tile.height = 512;
     const g = tile.getContext('2d');
-    const src = renderer.domElement;
     const side = Math.min(src.width, src.height);
     g.drawImage(src, (src.width - side) / 2, (src.height - side) / 2, side, side, 0, 0, 512, 512);
     const fig = el('figure', {}, tile, el('figcaption', {}, name));
@@ -1181,8 +1192,7 @@ const save = (blob, name) => {
 
 /** The picture on screen, as a canvas `width` wide (the canvas's own size if not said), read in the task it was drawn in. */
 function grab(width = 0) {
-  stage.render();
-  const src = renderer.domElement;
+  const src = render();
   const w = width || src.width, h = Math.max(2, Math.round((w * src.height) / src.width));
   const c = el('canvas');
   c.width = w;
@@ -1304,6 +1314,9 @@ $('mood').onchange = () => {
   if (name) { stage.setMood(MOODS[name]); syncLights(); }
 };
 $('lightreset').onclick = resetDress;
+$('art').replaceChildren(...Object.entries(ART).map(([value, name]) => el('option', { value }, name)));
+$('page').replaceChildren(...Object.entries(PAGE_NAMES).map(([value, name]) => el('option', { value }, name)));
+$('art').onchange = () => { for (const id of ['pagerow', 'inkrow']) $(id).hidden = $('art').value === 'studio'; $('bg').disabled = $('art').value !== 'studio'; };
 $('bg').onchange = () => { if (view.item?.kind === 'object' || view.item?.kind === 'mood') stage.setSky(solid($('bg').value)); };
 
 const flash = (button, text) => { const was = button.dataset.was ?? button.textContent; button.dataset.was = was; button.textContent = text; setTimeout(() => { button.textContent = was; }, 1500); };

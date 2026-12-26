@@ -6,7 +6,7 @@ import * as GFX from 'madness-engine/gfx';
 import { createHero } from 'madness-engine/people/hero';
 import { reach } from './limbs.js';
 import { mix, hash } from './montage.js';
-import { KIND } from './press.js';
+import { KIND } from 'madness-engine/print';
 
 const TAU = 2 * Math.PI, clamp = (t) => Math.min(1, Math.max(0, t)), smooth = (a, b, t) => { const u = clamp((t - a) / (b - a)); return u * u * (3 - 2 * u); };
 const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k), sub = (a, b) => a.map((v, i) => v - b[i]);
@@ -169,6 +169,16 @@ export async function createCaptain({ textureSize = 2048 } = {}) {
           if (one && S === 'L') reach(sk, 'arm', S, sk.point('spine', [0.06, 1.17, -0.2]), [1, 0.5, 0], { down: [-1, 0, 0.2], across: [0, 0, 1] });
           else reach(sk, 'arm', S, [m * (one ? 0.1 : 0.31), floor + 0.105, across], [m * 1, 0.1, -0.9], { down: [0, -1, 0], across: [1, 0, 0] });
         }
+      } });
+      return {};
+    },
+    /** Down on the event, up between, his fists at his chin and his feet where they are. */
+    squat({ beat, rate = 1 }) {
+      stand(); const low = (0.5 + 0.5 * Math.cos(beat * rate * TAU * 0.5)) ** 0.8;
+      hero.pose({ ...FISTS, after: (sk) => {
+        bare(sk); face(sk, 0.9, 0.5 * (1 - low));
+        sk.move('hips', 0, -0.02 - 0.4 * low, -0.2 * low); sk.turn('spine', 0.05 + 0.4 * low); sk.turn('chest', 0.1 * low); sk.turn('neck', -0.2 * low); sk.turn('head', -0.24 * low); sk.compute();
+        for (const S of ['L', 'R']) { const m = S === 'L' ? 1 : -1, on = pivot(`foot${S}`), c = sk.point('chest', [m * 0.13, 1.44, 0.34]); reach(sk, 'leg', S, [m * 0.2, on[1], on[2]], [m * 0.5, 0, 1], { down: [m * 0.12, -0.92, 0.32], across: [1, 0, 0] }); reach(sk, 'arm', S, c, [m * 0.7, -1, 0.1], { down: [-m * 0.25, 1, 0.2], across: [0, 0.2, 1] }); }
       } });
       return {};
     },
