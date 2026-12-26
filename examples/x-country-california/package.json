@@ -1,0 +1,21 @@
+{
+  "name": "x-country-california",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A sequel to Capital Adventures: Nicky Porter is fired, and drives a truck across California",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@fontsource/patrick-hand": "^5.3.1",
+    "madness-engine": "file:../.."
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

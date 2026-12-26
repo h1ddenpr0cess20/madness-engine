@@ -68,6 +68,7 @@ The repository includes working projects that demonstrate different parts of the
 
 - **[Starter game](examples/starter/)** — A small playable project with a board, marble, moving character, collectibles, effects, and sound. It is the best starting point for a new game.
 - **[Showdown](examples/showdown/)** — Captain Claude vs. Ram Stealin' Sam: a one-minute film played by the engine and finished in Blender.
+- **[X Country California](examples/x-country-california/)** — An educational trucking game drawn in ink: work out which California town makes what, type where to go, and drive it there. The story is about losing your job to an AI trained on you.
 - **[Training Montage](examples/training-montage/)** — Captain Claude trains to a beat with no end, printed as a three-ink poster. Write his combos, change his workout, or leave it streaming.
 - **[Human world](examples/human-world/)** — A test environment for the human character and animation systems.
 - **[Asset viewer](examples/asset-viewer/)** — A browser-based way to inspect the engine's assets.
