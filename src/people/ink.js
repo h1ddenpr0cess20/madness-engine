@@ -18,6 +18,7 @@
 import { Skeleton, skinDual } from '../models/rig.js';
 import { singing, speech, yelling } from './human.js';
 import { armDepth, clearArms, measure } from './human/clearance.js';
+import { onHands } from './human/dance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import { createKeeper, pointsOf } from './human/keep.js';
 import { CLIPS, moveHuman } from './human/motion.js';
@@ -200,7 +201,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       reachHand(skeleton, O, compose(heldMatrix(holder), invert(heldRest(h.fist, O, h.second, h.scale))), grip);
     }
     const fighting = state.clip === 'stance' || state.clip === 'attack';
-    const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling;
+    const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling || onHands(state, style);
     for (const S of ['L', 'R']) {
       const h = placed(S), other = gripped(S === 'R' ? 'L' : 'R');
       const shape = h ? wrapShape(FINGERS, h.fist, h.slant) : other && grip > 0.5 ? wrapShape(FINGERS, other.fist)

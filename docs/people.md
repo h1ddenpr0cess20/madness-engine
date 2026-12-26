@@ -1858,14 +1858,16 @@ the thigh at a time, as the shonen does from his trousers); a human is taken to 
   the beat), `sprinkler` (a hand behind the head, the other arm ticked round and swept back), `charleston`,
   `running-man`, `vogue` (sharp poses framing the face), `swim`, `headbang` (with air guitar), `salsa` (the basic
   step), `cabbage-patch`, `shimmy`, `cossack` (squatting, kicking out), `can-can`, `chicken` and `jig`.
-- Breaking: `toprock` (crossing over, kicking out and stepping wide), `six-step` (down low on one hand, the legs
-  stepping round it, once round in the loop), `windmill` (the legs in a V swung round over him as he rolls across
-  his back and chest), `headspin` and `worm` (face down, a ripple going up him).
+- Breaking (`people/human/breaking.js`): `toprock` (the Indian step: a foot crossed in front as the arms are flung
+  wide, and home as they cross on his chest), `six-step` (the feet running a circle round his hands), `coffee-grinder`
+  (squatting, one leg swept right round him), `flare` (up on his hands, the legs swung round in a wide V), `windmill`
+  (rolled round over his back and chest by the swing of his legs), `backspin`, `headspin`, `worm`, and two freezes,
+  `baby-freeze` and `air-freeze` (upside down on one arm), each changing its legs over twice in its loop.
 
 Each loops in exactly its own `period` of the clip's `time` (`speed` plays it faster or slower). Standing dances keep
-their feet on the floor; the ones done down on it (`ground: 'body'`: the windmill, the headspin and the worm) are laid
-on the floor by whatever of him is lowest (back, shoulders, head or chest) and kept over the spot, and the six-step's
-hand is reached down to the floor. Longer dances are routines of parts cross-faded into each other.
+their feet on the floor; those done on his back, head or chest (`ground: 'body'`) are laid on the floor by whatever of
+him is lowest and kept over the spot; and the rest of the breaking (`ground: 'spots'`) is made from the floor up, his
+hands and feet put at spots on it and the arms and legs bent to reach, so that what his weight is on does not slide. Longer dances are routines of parts cross-faded into each other.
 
 Feet stay on the floor whatever the legs do (`plant` in martial.js): the hips are lowered or raised to put
 the lowest sole on the ground, and a foot that is nearly down has its leg straightened to meet it, less and less

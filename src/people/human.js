@@ -11,6 +11,7 @@ import { BONES as BAKED_BONES } from './human/data/base.js';
 import { DEFAULT_OUTFIT, GARMENTS, GARMENTS_FEMALE, garmentsFor, OUTFIT_HANGS, TAIL_GARMENTS } from './human/outfits.js';
 import { humanTextures } from './human/textures.js';
 import { CLIPS, moveHuman, TEMPO } from './human/motion.js';
+import { onHands } from './human/dance.js';
 import { BLADE_MOVES, fightHands, MOVES, stanceTakesBoth } from './human/martial.js';
 import { BUILDS, checkFeatures, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES } from './human/features.js';
 import { BEARDS, BROWS, buildBeard, buildBrows, buildHair, hairTexture, HAIRSTYLES } from './human/hair.js';
@@ -431,6 +432,8 @@ export const HAND_POSES = Object.freeze({
   point: { curl: [1.0, 1.0, 0.4], thumb: 0.9, spread: 0, straight: ['index'] },
   // The hand held flat, edge on, the thumb tucked in beside it (a knife-hand).
   blade: { curl: [0, 0.03, 0.02], thumb: 0.55, spread: 0 },
+  // Laid on the floor with his weight on it, the fingers a little apart.
+  flat: { curl: [0, 0.03, 0.02], thumb: 0.05, spread: 0.45 },
   // The fingers hooked and spread, as a tiger's claw.
   claw: { curl: [0.45, 0.6, 0.35], thumb: 0.35, spread: 0.7 },
   // A ball on the palm: the fingers round under it.
@@ -1871,7 +1874,8 @@ export function createHuman(GFX, options = {}) {
     // grip, done above, before the left takes it).
     // (Not an arm carrying something: it is where it carries it.)
     // (An arm carrying on its own hand is kept clear too; only the hands on an open book stay where it is.)
-    const free = ['L', 'R'].filter((S) => !carrying(S) || (held.R?.how !== 'book' && held[S]?.how !== 'book'));
+    // (Nor those he is dancing on: their palms are on the floor where the dance has put them.)
+    const free = onHands(state, style) ? [] : ['L', 'R'].filter((S) => !carrying(S) || (held.R?.how !== 'book' && held[S]?.how !== 'book'));
     // (With the second hand part way on to a grip, its arm kept clear as much as it is not on it: so the arm does not
     // jump as the grip comes or goes. The holding arm was kept clear above.)
     const clearing = grip ? free.filter((S) => S !== holder) : free;
