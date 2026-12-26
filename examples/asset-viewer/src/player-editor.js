@@ -112,7 +112,8 @@ export function editPlayer(player, root, { el, focus }, { teams, positions, spor
     Body: () => [
       ...BODY.map(range), color('Skin'),
       heading('Face'), menu('Iris', player.choices.eyes, player.design.eyes, (v) => player.customize({ eyes: v })), ...FACE.map(range),
-      heading(skater ? 'Hair' : `Hair (${sport === 'football referee' ? 'cap' : 'helmet'} off)`), menu('Cut', player.choices.hairStyle, player.design.hairStyle, (v) => player.customize({ hairStyle: v })), color('Hair'),
+      heading(skater ? 'Hair' : `Hair (${sport === 'football referee' ? 'cap' : 'helmet'} off)`), menu('Cut', player.choices.hairStyle, player.design.hairStyle, (v) => player.customize({ hairStyle: v })),
+      ...(player.choices.beard ? [menu('Beard', player.choices.beard, player.design.beard, (v) => player.customize({ beard: v }))] : []), color('Hair'),
     ],
   };
 

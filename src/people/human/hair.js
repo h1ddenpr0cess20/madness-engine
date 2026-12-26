@@ -140,6 +140,19 @@ let headSurface = null;
 function surface() {
   if (headSurface) return headSurface;
   const { pos, faces, weights } = bodyLevel(1);
+  headSurface = headOf(pos, faces, (v, p) => {
+    const w = {};
+    for (const [b, x] of Object.entries(weights[v])) w[BAKED_BONES[b]] = (w[BAKED_BONES[b]] ?? 0) + x;
+    return withLipCorners(w, p);
+  });
+  return headSurface;
+}
+
+/**
+ * A head for hair to grow on and lie on: its points `pos`, its quads `faces` (a triangle has its last corner twice), and
+ * `weigh(v, p)`, the bones a point rides on ({ name: share }).
+ */
+export function headOf(pos, faces, weigh) {
   const count = pos.length / 3;
   const P = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
   const n = new Float32Array(pos.length);
@@ -177,21 +190,14 @@ function surface() {
     }
     return best;
   };
-  const named = (v) => {
-    const w = {};
-    for (const [b, x] of Object.entries(weights[v])) w[BAKED_BONES[b]] = (w[BAKED_BONES[b]] ?? 0) + x;
-    return withLipCorners(w, P(v));
-  };
-  headSurface = { pos, faces, n, P, N: (v) => [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]], nearest, named };
-  return headSurface;
+  return { pos, faces, n, P, N: (v) => [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]], nearest, named: (v) => weigh(v, P(v)) };
 }
 
 /**
  * Roots scattered over the head where `cover` says hair grows, about
  * `count` of them, thicker where it grows thicker: [position, normal].
  */
-function scatter(cover, count, rnd, density = null) {
-  const S = surface();
+function scatter(cover, count, rnd, density = null, S = surface()) {
   const quads = [];
   let total = 0;
   for (let f = 0; f < S.faces.length; f += 4) {
@@ -230,8 +236,7 @@ function scatter(cover, count, rnd, density = null) {
  * style's field, bent by its weight, and kept on the hair under it. Each
  * lies a layer out from the head (`layer` 0 against it, 1 at the outside).
  */
-function grow(style, [root, n0], L, layer, steps) {
-  const S = surface();
+function grow(style, [root, n0], L, layer, steps, S = surface()) {
   const ds = L / steps;
   const comb = style.comb(root, n0);
   let dir = norm([n0[0] * style.rise + comb[0], n0[1] * style.rise + comb[1], n0[2] * style.rise + comb[2]]);
@@ -239,6 +244,7 @@ function grow(style, [root, n0], L, layer, steps) {
   let p = [root[0] - n0[0] * 0.0012, root[1] - n0[1] * 0.0012, root[2] - n0[2] * 0.0012];
   const pts = [p], normals = [n0];
   const thick = (typeof style.volume === 'function' ? style.volume(root) : style.volume) * L;
+  const floor = typeof style.floor === 'function' ? style.floor(root) : style.floor;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const c = style.comb(p, normals[normals.length - 1]);
@@ -259,7 +265,7 @@ function grow(style, [root, n0], L, layer, steps) {
       if (to !== d) p = [p[0] + n[0] * (to - d), p[1] + n[1] * (to - d), p[2] + n[2] * (to - d)];
     }
     // Trimmed level underneath (a beard's bottom line): what would hang lower lies along it.
-    if (style.floor !== undefined && p[1] < style.floor) p = [p[0], style.floor, p[2]];
+    if (floor !== undefined && p[1] < floor) p = [p[0], floor, p[2]];
     const prev = pts[pts.length - 1];
     dir = norm(sub(p, prev));
     pts.push(p);
@@ -464,21 +470,20 @@ function card(part, strand, width, column, weights, shade, rootFade = 0) {
   }, { flip: true });
 }
 
-/** Builds a style's cards as one part in `material`, `fine` (detail 0.8 and up) or not. */
-function cards(style, material, fine, rigid) {
-  const S = surface();
+/** Builds a style's cards as one part in `material`, `fine` (detail 0.8 and up) or not, on the head `S` (this one, unless said). */
+function cards(style, material, fine, rigid, S = surface()) {
   const rnd = random(style.seed);
   const part = new Part(style.name, material);
   // More of them out at the top of the hair, where they make its outline; built from the inside out,
   // so the soft edges drawn over them (blended, in the order they come) lie the right way.
   // (Coarse, fewer: long falling hair the fewest, its cards being long; it would be most of the figure's drawing.)
-  const roots = scatter(style.cover, Math.round(style.cards * (fine ? 1 : style.fall ? 0.4 : 0.55)), rnd, style.density?.bind(style))
+  const roots = scatter(style.cover, Math.round(style.cards * (fine ? 1 : style.fall ? 0.4 : 0.55)), rnd, style.density?.bind(style), S)
     .map((r) => ({ r, layer: rnd() ** 0.7, k: rnd() })).sort((a, b) => a.layer - b.layer);
   for (const { r, layer, k } of roots) {
     const L = style.length(r[0], r[1]) * (0.85 + 0.3 * k);
     if (L < style.shortest) continue;
     const steps = Math.max(2, Math.min(fine ? 9 : 5, Math.round(L / (fine ? 0.0055 : 0.01))));
-    const strand = style.fall ? fall(style, r, L, layer, fine, rnd) : grow(style, r, L, layer, steps);
+    const strand = style.fall ? fall(style, r, L, layer, fine, rnd) : grow(style, r, L, layer, steps, S);
     if (strand.pts.length < 3) continue;
     const weights = style.weightsAt ? style.weightsAt : rigid ? { head: 1 } : S.named(S.nearest(r[0]));
     // Darker at the root and deep in the hair, where less light gets in.
@@ -1359,6 +1364,22 @@ export function buildBeard(name, detail = 1) {
   const key = `beard:${name}@${detail >= 0.8}`;
   if (!builds.has(key)) builds.set(key, cards(style, 'hair', detail >= 0.8, false));
   return builds.get(key);
+}
+
+/**
+ * The beard `name` grown on somebody else's face: `S` is their head (`headOf`), and `here(p)` where on this one a point of
+ * theirs is, so the same outline, lengths and combing serve both; `there(y)` how high on theirs a height of this one is;
+ * `clear(p)` how much of it (0 to 1) is let grow at a point of theirs: none on the ears.
+ */
+export function growBeard(name, S, here, there, clear) {
+  const style = BEARDS[name], on = {};
+  if (!style) throw new Error(`no beard called ${name}; choose ${Object.keys(BEARDS).join(', ')}`);
+  for (const [key, v] of Object.entries(style)) on[key] = typeof v === 'function' ? (p, n) => v.call(style, here(p), n) : v;
+  on.cover = (p, n) => clear(p) * style.cover(here(p), n);
+  // A barber's beard is level underneath; a long one is left to end where it will, rounded and ragged.
+  const level = there(style.floor);
+  const ragged = ([x, y, z]) => level - 0.018 + Math.min(0.05, 9 * x * x) + 0.022 * Math.abs(Math.sin(x * 5000 + y * 9000 + z * 7000));
+  return cards({ ...on, floor: name === 'long' ? ragged : level }, 'hair', true, false, S);
 }
 
 /**

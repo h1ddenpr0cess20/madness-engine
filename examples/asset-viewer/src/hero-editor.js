@@ -94,7 +94,7 @@ export function editHero(hero, root, { el, focus }) {
       ...['Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile', 'Nose tip', 'Half smile'].filter((k) => k in hero.limits).map(range),
     ],
     Hair: () => [
-      toggle('hair'), choose('hairStyle', 'Cut'), color('Hair'),
+      toggle('hair'), choose('hairStyle', 'Cut'), ...(hero.choices.beard ? [choose('beard', 'Beard')] : []), color('Hair'),
       buttons(...['#f1efec', '#271815', '#6d3824', '#b76534', '#e7c892', '#eae3dc', '#376592', '#981554'].map((hex) => {
         const b = button('', () => { set({ colors: { Hair: hex } }); render(); });
         b.className = 'zen-dye';

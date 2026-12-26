@@ -405,11 +405,11 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
     for (const k of Object.keys(given)) oneOf(k, [...Object.keys(lamps), 'beams'], 'lamp');
     if (given.turn) oneOf(given.turn, ['left', 'right', 'hazard'], 'turn');
     if (given.beams && !beams.length) for (const s of [1, -1]) {
-      const spot = new GFX.SpotLight('#fff1d6', 0, 90, 0.5, 0.6, 1.4);
-      spot.position.set(s * 0.86, 0.95, 6.75);
-      spot.target.position.set(s * 1.1, -0.3, 30);
-      cab.add(spot, spot.target);
-      beams.push(spot);
+      // (A lamp out ahead of each headlamp, where its beam falls.)
+      const pool = new GFX.PointLight(new GFX.Color('#fff1d6'), 0, 34, 1.2);
+      pool.position.set(s * 1.0, 1.5, 12.5);
+      cab.add(pool);
+      beams.push(pool);
     }
     for (const k of Object.keys(lamps)) if (k in given) lamps[k] = given[k];
     glow();
@@ -421,7 +421,7 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
     lit('low beam', lamps.low ? 4 : 0); lit('high beam', lamps.high ? 5 : 0); lit('daylight', on ? 2.5 : 0); lit('fog lamp', lamps.fog ? 3 : 0); lit('marker lamp', on ? 2 : 0.05);
     lit('turn lamp left', turning('left') ? 3.5 : on ? 0.8 : 0.05); lit('turn lamp right', turning('right') ? 3.5 : on ? 0.8 : 0.05);
     lit('tail lamp', (s?.brake ?? 0) > 0.05 ? 3.5 : on ? 1.1 : 0.05); lit('reverse lamp', s?.reversing && s.speed < 0 ? 2.5 : 0); lit('cab lamp', lamps.cabin ? 3 : 0); lit('dash mark', on ? 0.8 : 0.1); lit('screen green', 0.8);
-    for (const spot of beams) spot.intensity = lamps.high ? 260 : lamps.low ? 140 : 0;
+    for (const pool of beams) pool.intensity = lamps.high ? 14 : lamps.low ? 8 : 0;
   }
   function instruments(s) {
     const tach = joints['tach needle'], speed = joints['speed needle'], mph = Math.abs(s.speed) * 2.23694;
