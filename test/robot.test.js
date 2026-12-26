@@ -95,9 +95,12 @@ test('by default the robot is white resin with black trim', () => {
 
 // ——— gear, and the hands
 
+import { bake, createModel } from '../src/models/model.js';
+import waiter from '../src/characters/robot.js';
+import tinbot from '../src/characters/tinbot.js';
 import { robotParts } from '../src/people/robot-build.js';
 import { ROBOT_GEAR } from '../src/people/robot-gear.js';
-import { FINGER_NAMES, fingerJoints } from '../src/people/human/skeleton.js';
+import { FINGER_NAMES, fingerJoints, JOINTS } from '../src/people/human/skeleton.js';
 
 /** The rest-pose points bound to each bone, by material: { material: { bone: [[x, y, z], ...] } }. */
 function byBone(parts) {
@@ -194,5 +197,115 @@ test('every finger is whole: the palm reaches the knuckles, and the parts of a f
         assert.ok(ball.some((p) => p[1] > j[k][1] + 0.005) && ball.some((p) => p[1] < j[k][1] - 0.005), `${build}: no ball at the ${name}'s joint ${k}`);
       }
     }
+  }
+});
+
+test('every finger is set in the hand: a bone of it runs from inside the palm to the knuckle, and the plate is on the back', () => {
+  for (const build of ['standard', 'heavy']) for (const m of [1, -1]) {
+    const S = m > 0 ? 'L' : 'R', wrist = JOINTS.wrist, own = (material) => {
+      const part = robotParts(build).find((p) => p.material === material), out = [];
+      part.weights.forEach((w, v) => { if (w[`hand${S}`]) out.push(part.pos.slice(v * 3, v * 3 + 3)); });
+      return out;
+    };
+    const palm = own('rubber'), plate = own('plate');
+    for (const name of FINGER_NAMES) {
+      const [x, y, z] = fingerJoints(name, m)[0];
+      // All round the knuckle, not only on the side the palm is.
+      const near = palm.filter((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) < 0.017);
+      for (const [axis, at] of [[0, x], [2, z]]) assert.ok(near.some((p) => p[axis] < at - 0.004) && near.some((p) => p[axis] > at + 0.004), `${build} ${name}${S}: the hand is all round its knuckle`);
+    }
+    // At rest the palms face the thighs: the back of a hand is its outer side.
+    const middle = plate.reduce((n, p) => n + p[0] * m, 0) / plate.length, across = palm.reduce((n, p) => n + p[0] * m, 0) / palm.length;
+    assert.ok(middle > across + 0.01, `${build} ${S}: the plate is on the back of the hand`);
+    assert.ok(Math.abs(plate.reduce((n, p) => n + p[2], 0) / plate.length - wrist[2] - 0.01) < 0.004, 'and in the middle of it');
+  }
+});
+
+/** The robot of `build` posed: its skeleton, once `state` is on it. */
+const posed = (bot, state) => { bot.pose({ time: state.t, ...state }); return bot.skeleton; };
+const spot = (sk, bone, p) => sk.point(bone, p);
+const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+test('a shoulder stays on the body however high it is shrugged: its strut starts deep in the chest', () => {
+  for (const build of ['standard', 'heavy']) {
+    const b = byBone(robotParts(build)), bot = createRobot(GFX, { build, detail: 0.5 });
+    for (const [S, m] of [['L', 1], ['R', -1]]) {
+      const strut = b.rubber[`clavicle${S}`], inner = strut.reduce((a, p) => (p[0] * m < a[0] * m ? p : a));
+      assert.ok(inner[0] * m < 0.07, `${build} ${S}: starts well inside the chest`);
+      assert.ok(strut.some((p) => apart(p, [JOINTS.shoulder[0] * m, JOINTS.shoulder[1], JOINTS.shoulder[2]]) < 0.045), 'and reaches the shoulder');
+      for (const clip of ['win', 'wave', 'leap', 'run', 'dance']) for (const t of [0.1, 0.3, 0.5, 0.7]) {
+        const sk = posed(bot, { clip, t });
+        assert.ok(apart(spot(sk, `clavicle${S}`, inner), spot(sk, 'chest', inner)) < 0.045, `${build} ${clip} ${t}: the strut has come out of the chest`);
+      }
+    }
+  }
+});
+
+test('nothing that is under the shell comes through it: the waist under the chest, the pistons under a referee', () => {
+  for (const build of ['standard', 'heavy']) {
+    const b = byBone(robotParts(build)), low = b.plate.chest.filter((p) => p[1] < 1.17);
+    const front = Math.max(...low.filter((p) => Math.abs(p[0]) < 0.03).map((p) => p[2])), waist = [...b.rubber.spine, ...b.metal.spine].filter((p) => p[1] > 1.13);
+    assert.ok(waist.length && waist.every((p) => p[2] < front), `${build}: the waist is out in front of the chest`);
+  }
+  const ref = byBone(robotParts('standard', { gear: 'referee' }));
+  for (const bone of ['armL', 'armR', 'thighL', 'thighR']) assert.ok(!ref.metal[bone]?.some((p) => Math.abs(p[2]) > 0.07), `${bone}: a piston through the cloth`);
+});
+
+test('the chest panel lies round the chest, facing out', () => {
+  for (const build of ['standard', 'heavy']) {
+    const part = robotParts(build).find((p) => p.material === 'rubber'), at = (v) => part.pos.slice(v * 3, v * 3 + 3), b = byBone(robotParts(build));
+    const mine = (v) => part.weights[v].chest;
+    let out = 0, all = 0;
+    for (let i = 0; i < part.idx.length; i += 3) {
+      const t = part.idx.slice(i, i + 3);
+      if (!t.every(mine)) continue;
+      const [A, B, C] = t.map(at), u = B.map((v, k) => v - A[k]), w = C.map((v, k) => v - A[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const mid = [0, 1, 2].map((k) => (A[k] + B[k] + C[k]) / 3 - [0, 1.4, -0.02][k]);
+      all++;
+      if (n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2] > 0) out++;
+    }
+    assert.ok(all > 60 && out === all, `${build}: ${out} of ${all} of its faces look out`);
+    // Its ends go back with the curve, where a flat panel's stood out.
+    const mid = Math.max(...b.rubber.chest.map((p) => p[2])), edge = Math.max(...b.rubber.chest.map((p) => p[0])), end = Math.max(...b.rubber.chest.filter((p) => p[0] > edge - 0.004).map((p) => p[2]));
+    assert.ok(end < mid - 0.008, `${build}: it does not follow the chest round`);
+  }
+});
+
+test('the toes bend with his: what is ahead of the ball of the foot is on them, and the soles are on the floor', () => {
+  for (const build of ['standard', 'heavy']) {
+    const b = byBone(robotParts(build));
+    for (const S of ['L', 'R']) {
+      const toes = pointsOn(b, `toes${S}`), foot = pointsOn(b, `foot${S}`), far = (pts) => Math.max(...pts.map((p) => p[2])), low = (pts) => Math.min(...pts.map((p) => p[1]));
+      assert.ok(far(toes) > far(foot) + 0.03, `${build}: toes ahead of the foot`);
+      assert.ok(Math.abs(low(toes) - low(foot)) < 0.002 && low(foot) > 0 && low(foot) < 0.01, `${build}: flat on the floor`);
+    }
+  }
+});
+
+test('the robot waiter keeps the tray level in every clip he can, and his jaws are whole', () => {
+  const m = createModel(GFX, waiter), k = m.skeleton, o = k.index.get('handL') * 12;
+  for (const clip of ['idle', 'walk', 'run', 'sit', 'win', 'attack', 'dance', 'hit']) for (const t of [0, 0.3, 0.6, 1]) {
+    m.pose({ clip, t, time: t * 2, seed: 1, speed: 1 });
+    // (What is up for the tray is +z as sculpted.)
+    const z = [2, 6, 10].map((i) => k.matrices[o + i]), up = z[1] / Math.hypot(...z);
+    assert.ok(up > 0.995, `${clip} ${t}: the tray is tipped (${up})`);
+  }
+  // Knocked down, he loses it over the fall: no step from one sixtieth of the clip to the next, nor on going into it.
+  const cup = [k.pivots[k.index.get('handL')][0], k.pivots[k.index.get('handL')][1] - 0.03, k.pivots[k.index.get('handL')][2] + 0.03];
+  let was = null;
+  for (let i = -1; i <= 60; i++) {
+    m.pose(i < 0 ? { clip: 'idle', t: 0, time: 0, seed: 1, speed: 1 } : { clip: 'ko', t: i / 60, time: 0, seed: 1, speed: 1 });
+    const now = k.point('handL', cup);
+    if (was) assert.ok(apart(now, was) < 0.06, `ko ${i}/60: the tray jumps ${apart(now, was)}`);
+    was = now;
+  }
+  // Every scrap of the mesh is a fair size: a jaw too thin for its grid came out as specks in the air.
+  for (const def of [waiter, tinbot]) {
+    const { position: P, index } = bake(def), root = Array.from({ length: P.length / 3 }, (_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+    for (let i = 0; i < index.length; i += 3) { root[find(index[i])] = find(index[i + 1]); root[find(index[i + 1])] = find(index[i + 2]); }
+    const size = new Map();
+    root.forEach((_, i) => { const r = find(i); size.set(r, (size.get(r) ?? 0) + 1); });
+    const specks = [...size.values()].filter((n) => n < 24).length;
+    assert.equal(specks, 0, `${def.name}: ${specks} loose specks`);
   }
 });

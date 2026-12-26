@@ -16,6 +16,25 @@ const B = 1.12;
 const TIN = grainy('#b8bcc4', 0.08, 50);
 const HOSE = grainy('#9aa0aa', 0.05, 30);
 
+/** Holds the left forearm out in front and turns the hand so the tray on it (whose top is +z, as sculpted) is level. */
+function carry(k, { clip, t = 0 }) {
+  // (Knocked down, he loses it over the start of the fall, not at a stroke.)
+  const fall = clip === 'ko' ? Math.min(1, t / 0.3) : 0, lost = fall * fall * (3 - 2 * fall), arm = ['armL', 'foreL', 'handL'].map((b) => k.bone(b).rot), clips = arm.map((v) => [...v]);
+  if (lost >= 1) return;
+  Object.assign(k.bone('armL').rot, [-0.2, 0, 0.3]);
+  Object.assign(k.bone('foreL').rot, [-1.4, 0, 0]);
+  Object.assign(k.bone('handL').rot, [0, 0, 0]);
+  k.compute();
+  const o = k.index.get('foreL') * 12, M = k.matrices, col = (c) => { const v = [M[o + c], M[o + 4 + c], M[o + 8 + c]], l = Math.hypot(...v); return v.map((x) => x / l); };
+  const F = [col(0), col(1), col(2)], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // The way the hand is to go in the world: its fingers (−y at rest) on along the forearm, flat, and +z straight up.
+  const along = Math.hypot(F[1][0], F[1][2]) || 1, y = [F[1][0] / along, 0, F[1][2] / along], z = [0, 1, 0], x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]];
+  // That turn as the forearm sees it, and as angles about x, then y, then z.
+  const R = F.map((f) => [dot(f, x), dot(f, y), dot(f, z)]);
+  Object.assign(k.bone('handL').rot, [Math.atan2(R[2][1], R[2][2]), -Math.asin(Math.max(-1, Math.min(1, R[2][0]))), Math.atan2(R[1][0], R[0][0])]);
+  arm.forEach((v, b) => v.forEach((a, i) => { v[i] = a + (clips[b][i] - a) * lost; }));
+}
+
 /** The robot: with the tray and the teapot on its left pincer, or (`tray: false`) its hands free. */
 export function tinRobot({ name = 'robot', tray = true } = {}) {
   return {
@@ -51,7 +70,7 @@ export function tinRobot({ name = 'robot', tray = true } = {}) {
           const t = j / n;
           const c = a.map((v, i) => v + (b[i] - v) * t);
           const d = b.map((v, i) => v - a[i]);
-          s.torus(c, r, 0.006, { color: HOSE, mat: 'hose', bone, k: 0.003, rot: [Math.atan2(Math.hypot(d[0], d[1]), d[2]) - Math.PI / 2, 0, -Math.atan2(d[0], d[1])] });
+          s.torus(c, r, 0.006, { color: HOSE, mat: 'hose', bone, k: 0.003, rot: [Math.PI / 2 - Math.atan2(Math.hypot(d[0], d[1]), d[2]), 0, -Math.atan2(d[0], d[1])] });
         }
       };
       hose(J[`shoulder${S}`], J[`elbow${S}`], 0.026, `arm${S}`, 4);
@@ -64,7 +83,6 @@ export function tinRobot({ name = 'robot', tray = true } = {}) {
       const w = J[`wrist${S}`], piv = [h[0], h[1] + 0.006, h[2]];
       s.limb(w, piv, 0.016, 0.014, { color: TIN, mat: 'tin', bone: `hand${S}`, k: 0.006 });
       s.cylinder(piv, 0.012, 0.022, { color: '#8a8e96', mat: 'tin', bone: `hand${S}`, k: 0.003, round: 0.004, rot: [0, 0, Math.PI / 2] });
-      for (const z of [1, -1]) s.flake([h[0], h[1] + 0.006, h[2] + z * 0.008], [h[0], h[1] - 0.045, h[2] + z * 0.024], [0, 0, z], 0.012, 0.007, 0.4, { color: TIN, mat: 'tin', bone: `hand${S}`, k: 0.006 });
       hose([J[`hip${S}`][0], 0.3, 0], J[`knee${S}`], 0.032, `thigh${S}`, 4);
       s.sphere(J[`knee${S}`], 0.036, { color: TIN, mat: 'tin', bone: `shin${S}`, k: 0.006 });
       hose(J[`knee${S}`], J[`ankle${S}`].map((v, i) => (i === 1 ? v + 0.03 : v)), 0.03, `shin${S}`, 4);
@@ -78,6 +96,15 @@ export function tinRobot({ name = 'robot', tray = true } = {}) {
     s.torus([0, 0.735, 0.005], 0.08, 0.008, { color: TIN, mat: 'tin', bone: 'head', k: 0.003 });
     for (const m of [1, -1]) s.cylinder([m * 0.09, 0.67, 0.005], 0.02, 0.012, { color: TIN, mat: 'tin', bone: 'head', k: 0.003, rot: [0, 0, Math.PI / 2] });
     s.part('kit', () => {
+      // The pincers: two jaws each, out from the hinge and in again to the tips. (On the finer grid: they are too thin for the body's.)
+      for (const m of [1, -1]) {
+        const S = side(m), h = J[`hand${S}`], jaw = { color: TIN, mat: 'tin', bone: `hand${S}`, k: 0.004 };
+        for (const z of [1, -1]) {
+          const hinge = [h[0], h[1] + 0.004, h[2] + z * 0.006], bow = [h[0], h[1] - 0.022, h[2] + z * 0.027], tip = [h[0], h[1] - 0.052, h[2] + z * 0.009];
+          s.limb(hinge, bow, 0.0085, 0.0085, jaw);
+          s.limb(bow, tip, 0.0085, 0.0055, jaw);
+        }
+      }
       // Dials and a grille on the front, rivets round the edge.
       for (const x of [-0.05, 0.0, 0.05]) s.cylinder([x, 0.48, 0.082], 0.016, 0.005, { color: '#e8e4d8', mat: 'glass', bone: 'chest', k: 0.002, rot: [Math.PI / 2, 0, 0] });
       for (let i = 0; i < 4; i++) s.box([0, 0.41 + i * 0.012, 0.08], [0.05, 0.003, 0.004], 0.002, { color: '#2a2c30', mat: 'dark', bone: 'chest', k: 0.001 });
@@ -119,11 +146,15 @@ export function tinRobot({ name = 'robot', tray = true } = {}) {
           if (up || (tray && S === 'L' && (clip === 'walk' || clip === 'run'))) for (const b of [`arm${S}`, `fore${S}`]) kk.bone(b).rot.fill(0);
           kk.turn(`arm${S}`, -0.2, 0, m * 0.25);
           kk.turn(`fore${S}`, -1.5, 0, 0);
+          // (Not much past a right angle, with what the clip has bent it already.)
+          const fore = kk.bone(`fore${S}`).rot; fore[0] = Math.max(fore[0], -1.7);
         }
         kk.turn('head', 0, stepped(Math.sin(T * 0.6), 3) * 0.2, 0);
       },
     });
   },
+  // The waiter carries the tray whatever else he does, level, so the tea stays on it; until he is knocked down.
+  ...(tray && { settle: carry }),
 };
 }
 

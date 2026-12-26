@@ -158,7 +158,10 @@ bot.setGear('football', { number: 12 });       // helmet, pads with the number i
 bot.finish;                                    // what it is made of now
 ```
 
-Its hands are whole: the palm reaches down to the knuckles, and every finger turns on a metal ball at each joint, so
+It holds together in any pose: each shoulder hangs on a strut that starts deep in the chest, so a shrug never parts it from the body, and
+the toes are a part of their own, bending at the ball of the foot.
+
+Its hands are whole: every finger is set in the palm by a bone of the hand that runs out to its knuckle, a plate of the shell covers the back, and every finger turns on a metal ball at each joint, so
 a finger stays in one piece however it bends.
 
 Gear (`ROBOT_GEAR`, `createRobot(GFX, { gear, number })` or `bot.setGear(name, { number })`, `bot.setNumber(n)`;
@@ -171,7 +174,7 @@ Gear (`ROBOT_GEAR`, `createRobot(GFX, { gear, number })` or `bot.setGear(name, {
   the robot's `number` (0 to 99) in LEDs set into them front and back, lit in its accent and following the pads round,
   and metal cleats under the feet.
 - `referee`: a shirt striped in the shell and the trim (in a white shell with black trim, the referee's), with a black
-  collar and hem and short striped sleeves over the shoulders; black pants (the pelvis and thighs made of the trim); a
+  collar and hem and short striped sleeves over the shoulders, the actuators they would cover left off; black pants (the pelvis and thighs made of the trim); a
   ball cap of the shell piped in the trim; a whistle of the frame's metal on a lanyard; and a penalty flag tucked in the
   belt, in the accent (make it yellow).
 

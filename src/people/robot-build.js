@@ -68,22 +68,17 @@ export function robotParts(build = 'standard', { gear = null, number = 0 } = {})
   // ———————————————————————————————— the trunk
   if (angular) {
     // The chest shell: a V-shaped torso, broad and flat across the shoulders and cut in to the waist, its front a hard plane.
-    const front = () => 0.1 * T * (D / 0.62) - 0.01;
+    // (No wider at the shoulders than leaves the arms room to swing beside it: the pauldrons give it its breadth.)
     const chest = [
       { y: 1.12, w: 0.085 * T, d: 0.07 * T * (D / 0.62), cz: -0.01, n: 2.6 },
-      { y: 1.22, w: 0.12 * T, d: 0.082 * T * (D / 0.62), cz: -0.01, n: 3 },
-      { y: 1.32, w: 0.175 * T, d: 0.095 * T * (D / 0.62), cz: -0.01, n: 3.6 },
-      { y: 1.41, w: 0.222 * T, d: 0.1 * T * (D / 0.62), cz: -0.01, n: 4.6 },
-      { y: 1.465, w: 0.232 * T, d: 0.088 * T * (D / 0.62), cz: -0.012, n: 6 },
-      { y: 1.49, w: 0.15 * T, d: 0.065 * T * (D / 0.62), cz: -0.015, n: 5 },
+      { y: 1.22, w: 0.11 * T, d: 0.082 * T * (D / 0.62), cz: -0.01, n: 2.8 },
+      { y: 1.32, w: 0.138 * T, d: 0.095 * T * (D / 0.62), cz: -0.01, n: 3 },
+      { y: 1.41, w: 0.156 * T, d: 0.1 * T * (D / 0.62), cz: -0.01, n: 3.2 },
+      { y: 1.465, w: 0.156 * T, d: 0.088 * T * (D / 0.62), cz: -0.012, n: 3.6 },
+      { y: 1.49, w: 0.12 * T, d: 0.065 * T * (D / 0.62), cz: -0.015, n: 3.6 },
     ];
     M.loft('plate', 'chest', chest, { segs: 32 });
     torso = sections(chest);
-    // A black panel across the upper chest, with a status light (under gear, which covers the chest, none).
-    if (!gear) {
-      M.box('rubber', 'chest', V(0, 1.4, front() + 0.001), [0.1 * T, 0.02, 0.006], { bevel: 0.004 });
-      M.box('glow', 'chest', V(0, 1.4, front() + 0.0075), [0.012, 0.003, 0.002], { bevel: 0.001 });
-    }
     // Trim: a hard band at the base of the chest, and a collar.
     M.loft('trim', 'chest', [
       { y: 1.125, w: 0.09 * T, d: 0.075 * T * (D / 0.62), cz: -0.01, n: 2.6 },
@@ -97,18 +92,21 @@ export function robotParts(build = 'standard', { gear = null, number = 0 } = {})
     M.lathe('plate', 'chest', V(0, 1.12, -0.02), V(0, 1.5, -0.02), egg, { segs: 32, squash: dep(0.62) });
     // (Its sections: ellipses, from the profile's points between the flat ends.)
     torso = sections(egg.slice(1, -1).map(([s, r]) => ({ y: 1.12 + s, w: r, d: r * dep(0.62), cz: -0.02, n: 2 })));
-    // A black panel across the upper chest, with a status light (under gear, which covers the chest, none).
-    if (!gear) {
-      M.box('rubber', 'chest', V(0, 1.4, 0.083 * T * (D / 0.62)), [0.1 * T, 0.02, 0.006], { bevel: 0.004 });
-      M.box('glow', 'chest', V(0, 1.4, 0.0895 * T * (D / 0.62)), [0.012, 0.003, 0.002], { bevel: 0.001 });
-    }
-    // Trim: a collar ring.
-    M.lathe('trim', 'chest', V(0, 1.425, -0.02), V(0, 1.445, -0.02), [[0, 0.09 * T], [0, 0.118 * T], [0.02, 0.118 * T], [0.02, 0.09 * T]], { segs: 28, squash: dep(0.62) });
+    // Trim: a collar, the socket the neck stands in.
+    M.lathe('trim', 'chest', V(0, 1.468, 0.004), V(0, 1.498, 0.007), [[0, 0.03], [0, 0.044], [0.02, 0.044], [0.027, 0.041], [0.03, 0.036], [0.028, 0.028]], { segs: 28 });
   }
-  // The waist: a black bellows over a metal spine of actuators.
-  M.cylinder('rubber', 'spine', V(0, 1.06, 0.0), V(0, 1.2, 0.0), 0.083 * (1 + (T - 1) * 0.7), { ch: 0.004, squash: dep(0.72), segs: 22 });
-  for (let i = 0; i < 6; i++) M.cylinder('metal', 'spine', V(0, 1.075 + i * 0.022, 0.0), V(0, 1.083 + i * 0.022, 0.0), 0.088 * (1 + (T - 1) * 0.7), { ch: 0.002, squash: dep(0.72), segs: 22 });
-  for (const m of [1, -1]) actuator('spine', V(m * 0.07 * T, 1.07, -0.045 * T), V(m * 0.085 * T, 1.22, -0.03 * T), 0.012 * L);
+  // A black panel across the upper chest, laid round its curve, with a status light (under gear, which covers the chest, none).
+  if (!gear) {
+    M.strip('rubber', 'chest', torso, { y: 1.4, half: 0.019, reach: 0.1 * T, out: 0.006 });
+    const { cz, d } = torso.at(1.4);
+    M.box('glow', 'chest', V(0, 1.4, cz + d + 0.0065), [0.012, 0.003, 0.002], { bevel: 0.001 });
+  }
+  // The waist: a black bellows over a metal spine of actuators, going up just inside the chest, which it never comes out of the
+  // front of: slimmer than the shell's own bottom edge, and set as far back.
+  const waist = angular ? { w: 0.083 * (1 + (T - 1) * 0.7), flat: dep(0.72), z: 0 } : { w: 0.073 * T, flat: dep(0.6), z: -0.017 };
+  M.cylinder('rubber', 'spine', V(0, 1.05, waist.z), V(0, 1.137, waist.z), waist.w, { ch: 0.004, squash: waist.flat, segs: 22 });
+  for (let i = 0; i < 3; i++) M.cylinder('metal', 'spine', V(0, 1.075 + i * 0.019, waist.z), V(0, 1.082 + i * 0.019, waist.z), waist.w + 0.004, { ch: 0.002, squash: waist.flat, segs: 22 });
+  for (const m of [1, -1]) actuator('spine', V(m * 0.062 * T, 1.06, -0.052 * T), V(m * 0.066 * T, 1.165, -0.04 * T), 0.011 * L);
   if (angular) {
     // The pelvis shell: a tapered block, wide at the belt and narrowing to the thighs.
     M.loft(pants, 'hips', [
@@ -167,7 +165,8 @@ export function robotParts(build = 'standard', { gear = null, number = 0 } = {})
     // (HEAD_TILT.smooth: forward and to the side, in radians).
     const H = 0.21 * (1 + (HD - 1) * 0.5), A = 0.077 * HD;
     const oval = [];
-    for (let i = 0; i <= 14; i++) { const t = i / 14, e = 2 * t - 1; oval.push([H * t, A * Math.sqrt(Math.max(0, 1 - e * e))]); }
+    // (Rings closer together toward the poles, so its crown and chin are round, not cut to a point.)
+    for (let i = 0; i <= 18; i++) { const t = (i / 18) * Math.PI; oval.push([(H / 2) * (1 - Math.cos(t)), A * Math.sin(t)]); }
     const [fwd, side] = HEAD_TILT.smooth;
     const base = V(0, 1.595, 0.03);
     const up = [Math.sin(side), Math.cos(side) * Math.cos(fwd), Math.sin(fwd)];
@@ -181,6 +180,9 @@ export function robotParts(build = 'standard', { gear = null, number = 0 } = {})
     const S = m > 0 ? 'L' : 'R';
     const sh = mirror(J.shoulder, m), el = mirror(J.elbow, m), wr = mirror(J.wrist, m);
     const arm = `arm${S}`, fore = `fore${S}`, clav = `clavicle${S}`;
+    // The collarbone: a black strut from where the shoulder hinges, deep in the chest, out to the joint, so a shrug or a raised
+    // arm never parts the shoulder from the body.
+    M.cylinder(gear === 'referee' ? 'trim' : 'rubber', clav, V(m * 0.05, 1.432, -0.014), sh, 0.028 * SH, { ch: 0.004, ref: [0, 1, 0] });
     if (angular) {
       // The shoulder: a black joint under a flat armored pauldron.
       M.sphere('rubber', arm, sh, 0.057 * SH, { segs: 20, rings: 10 });
@@ -191,33 +193,42 @@ export function robotParts(build = 'standard', { gear = null, number = 0 } = {})
       M.box('plate', clav, add(sh, V(m * 0.058 * SH, 0.0, 0)), [0.014 * SH, 0.04 * SH, 0.06 * SH], { bevel: 0.006 });
     
     } else {
-      // The shoulder: a black joint under a smooth resin cap, an actuator across the top of it (under a referee's
-      // sleeve, which covers the shoulder, the joint alone).
-      M.sphere('rubber', arm, sh, 0.057 * SH, { segs: 20, rings: 10 });
+      // The shoulder: a black joint under a smooth resin cap (under a referee's sleeve, which covers the shoulder, the joint
+      // alone), and an actuator behind, from the cap in to the chest. The cap is a dome with a clean rim, well clear of the joint.
+      M.sphere('rubber', arm, sh, 0.052 * SH, { segs: 20, rings: 10 });
       if (gear !== 'referee') {
-        M.sphere('plate', clav, add(sh, V(m * 0.008 * SH, 0.012 * SH, 0)), 0.062 * SH, { segs: 24, rings: 12 });
-        actuator(clav, add(sh, V(m * 0.045 * SH, 0.045 * SH, -0.04 * SH)), add(sh, V(-m * 0.04, 0.085 * SH, -0.045 * SH)), 0.013 * L);
+        const ax = norm(V(m * 0.55, 0.835, 0)), R = 0.066 * SH, RIM = 1.75, dome = [];
+        for (let i = 0; i <= 8; i++) { const t = RIM * (1 - i / 8); dome.push([R * Math.cos(t), R * Math.sin(t)]); }
+        const low = dome[0], inner = [low[0] + 0.002, low[1] - 0.012 * SH];
+        // (Set from the cap's own middle: its rim turned in to the joint, then up over it.)
+        M.lathe('plate', clav, sh, add(sh, ax), [inner, [low[0] - 0.0005, low[1] - 0.0035], ...dome], { segs: 24, ref: [0, 0, 1] });
+        actuator(clav, add(sh, V(m * 0.006, 0.042 * SH, -0.053 * SH)), V(m * 0.088, 1.448, -0.058), 0.012 * L);
       }
     }
     // The upper arm: a tapered resin sleeve, a metal actuator along its front.
     sleeve('plate', arm, add(sh, scale(sub(el, sh), 0.12)), add(sh, scale(sub(el, sh), 0.93)), 0.047 * L, 0.04 * L, { rm: 0.045 * L });
-    actuator(arm, add(sh, off(m * 0.012, -0.05, 0.05)), add(el, off(m * 0.002, 0.04, 0.043)), 0.012 * L);
+    // (Not under a referee's sleeve, which it would come through.)
+    if (gear !== 'referee') actuator(arm, add(sh, off(m * 0.012, -0.05, 0.05)), add(el, off(m * 0.002, 0.04, 0.043)), 0.012 * L);
     // The elbow: a black joint ring over a metal hub.
     M.sphere('metal', fore, el, 0.036 * L, { segs: 16, rings: 8 });
     M.cylinder('rubber', fore, add(el, V(m * -0.005, 0.022, 0)), add(el, V(m * 0.005, -0.02, 0)), 0.046 * L, { ch: 0.006, squash: 0.95 });
     // The forearm: a resin sleeve, fuller at the elbow, a metal rod along each side, a black cuff.
     sleeve('trim', arm, add(sh, scale(sub(el, sh), 0.76)), add(sh, scale(sub(el, sh), 0.82)), 0.0425 * L, 0.0415 * L, { ch: 0.002 });
     sleeve('plate', fore, add(el, scale(sub(wr, el), 0.1)), add(el, scale(sub(wr, el), 0.88)), 0.043 * L, 0.032 * L, { rm: 0.04 * L });
-    for (const sx of [-1, 1]) M.cylinder('metal', fore, add(el, off(sx * 0.037, -0.02, 0.01)), add(wr, off(sx * 0.026, 0.05, 0.004)), 0.006 * L, { ch: 0.001, segs: 8 });
+    for (const sx of [-1, 1]) M.cylinder('metal', fore, add(el, off(sx * 0.0445, -0.045, 0.002)), add(wr, off(sx * 0.0355, 0.05, 0.001)), 0.006 * L, { ch: 0.001, segs: 10 });
     M.cylinder('rubber', fore, add(el, scale(sub(wr, el), 0.87)), add(wr, V(0, -0.005, 0)), 0.033 * L, { ch: 0.005 });
-    // The hand: a black palm under a resin back-plate, reaching down to the knuckles, and five jointed fingers along his
+    // The hand: a black palm with a resin plate on its back, reaching down to the knuckles, and five jointed fingers along his
     // finger bones, each turning on a metal ball at every joint, so a finger is whole however it bends.
     const hand = `hand${S}`, down = along(wr, add(wr, V(0, -1, 0)), V(0, 0, 1));
     M.box('rubber', hand, add(wr, V(m * 0.006, -0.057, 0.01)), [0.04 * HN, 0.054, 0.017 * HN], { bevel: 0.009, f: down });
-    M.box('plate', hand, add(wr, V(m * 0.006, -0.046, 0.022)), [0.035 * HN, 0.042, 0.007], { bevel: 0.005, f: down });
+    // (The palm faces the thigh at rest, so the back of the hand is its outer side.)
+    M.box('plate', hand, add(wr, V(m * (0.006 + 0.017 * HN), -0.052, 0.01)), [0.034 * HN, 0.042, 0.007], { bevel: 0.005, f: down });
     for (const name of FINGER_NAMES) {
       const j = fingerJoints(name, m);
       const width = (k) => (name === 'thumb' ? 0.0105 : 0.0085 - k * 0.0006) * HN;
+      // What the finger is set in: a black bone of the hand, from inside the palm out to its knuckle.
+      const inner = name === 'thumb' ? add(wr, V(m * 0.004, -0.022, 0.012)) : V(wr[0] + m * 0.006, wr[1] - 0.05, wr[2] + 0.01 + (j[0][2] - wr[2] - 0.01) * 0.7);
+      M.cylinder('rubber', hand, inner, j[0], width(0) * 1.45, { r1: width(0) * 1.25, ch: 0.002, segs: 12, ref: [0, 0, 1] });
       M.sphere('metal', `${name}1${S}`, j[0], width(0) * 1.2, { segs: 10, rings: 5 });
       for (let k = 0; k < 3; k++) {
         const a = j[k], b = j[k + 1], w = width(k);
@@ -236,21 +247,34 @@ export function robotParts(build = 'standard', { gear = null, number = 0 } = {})
     M.sphere('rubber', thigh, hip, 0.062 * L, { segs: 20, rings: 10 });
     M.sphere('metal', thigh, add(hip, V(m * -0.01, 0, 0)), 0.042 * L, { segs: 16, rings: 8 });
     sleeve(pants, thigh, add(hip, scale(sub(kn, hip), 0.1)), add(hip, scale(sub(kn, hip), 0.92)), 0.073 * L, 0.052 * L, { rm: 0.068 * L, ref: [0, 0, 1], squash: 0.95 });
-    actuator(thigh, add(hip, off(m * 0.01, -0.03, 0.075)), add(kn, off(m * 0.003, 0.06, 0.05)), 0.014 * L);
-    actuator(thigh, add(hip, off(m * 0.035, -0.07, -0.06)), add(kn, off(m * 0.01, 0.11, -0.045)), 0.013 * L);
+    // (Under a referee's pants, neither shows.)
+    if (gear !== 'referee') {
+      actuator(thigh, add(hip, off(m * 0.01, -0.03, 0.075)), add(kn, off(m * 0.003, 0.06, 0.05)), 0.014 * L);
+      actuator(thigh, add(hip, off(m * 0.022, -0.07, -0.078)), add(kn, off(m * 0.006, 0.09, -0.063)), 0.013 * L);
+    }
     // The knee: a black joint over a metal hub, a resin cap.
     M.sphere('metal', shin, kn, 0.042 * L, { segs: 16, rings: 8 });
     M.cylinder('rubber', shin, add(kn, V(m * -0.012, 0.0, 0)), add(kn, V(m * 0.012, 0.0, 0)), 0.05 * L, { ch: 0.005, ref: [0, 1, 0], squash: 1 });
-    M.sphere('trim', shin, add(kn, V(0, 0.005, 0.045 * L)), 0.036 * L, { segs: 16, rings: 8 });
+    if (!G.plated) {
+      const cap = [[0, 0], [0, 0.036 * L]];
+      for (let i = 0; i <= 6; i++) { const t = (i / 6) * (Math.PI / 2); cap.push([(0.012 + 0.026 * Math.sin(t)) * L, 0.038 * L * Math.cos(t)]); }
+      M.lathe('trim', shin, add(kn, V(0, 0.002, 0.026 * L)), add(kn, V(0, 0.002, 0.07 * L)), cap, { segs: 24, squash: 1.3 });
+    }
     // The shin: a resin sleeve with the calf behind it, an actuator down the front, a black ankle.
     sleeve('plate', shin, add(kn, scale(sub(an, kn), 0.09)), add(kn, scale(sub(an, kn), 0.9)), 0.05 * L, 0.036 * L, { rm: 0.05 * L, ref: [0, 0, 1] });
     actuator(shin, add(kn, off(m * 0.006, -0.06, 0.058)), add(an, off(m * 0.002, 0.085, 0.036)), 0.011 * L);
     M.cylinder('rubber', shin, add(an, V(0, 0.07, 0)), add(an, V(0, 0.02, 0)), 0.04 * L, { ch: 0.005 });
-    // The ankle and a foot like a person's: a black body, a resin instep and heel cap.
-    M.sphere('metal', foot, an, 0.036 * FT, { segs: 14, rings: 7 });
-    M.box('rubber', foot, V(an[0], 0.04, 0.07), [0.056 * FT, 0.036, 0.115 * (1 + (FT - 1) * 0.6)], { bevel: 0.024 });
-    M.box('plate', foot, V(an[0], 0.062, 0.03), [0.04 * FT, 0.026, 0.05 * FT], { bevel: 0.018 });
-    M.box('rubber', foot, V(ball[0], 0.02, ball[2] + 0.012), [0.05 * FT, 0.016, 0.042 * FT], { bevel: 0.012 });
+    // The ankle and a foot like a person's: a black sole, a resin upper over the instep and heel, and black toes that bend at the
+    // ball as his do.
+    const toes = `toes${S}`, FL = 1 + (FT - 1) * 0.6, lerp = (a, b, t) => a + (b - a) * t;
+    M.sphere('metal', foot, an, 0.036 * FT, { segs: 16, rings: 8 });
+    /** A section of the foot at height `y` from `back` to `front` along it, `w` half as wide. */
+    const slice = (y, back, front, w, n = 3) => ({ y, w: w * FT, d: ((front - back) / 2) * FL, cx: lerp(an[0], ball[0], 0.35), cz: 0.06 + ((front + back) / 2 - 0.06) * FL, n });
+    M.loft('rubber', foot, [slice(0.004, -0.043, 0.16, 0.041, 4), slice(0.01, -0.05, 0.166, 0.0455, 4), slice(0.03, -0.051, 0.167, 0.0465, 4), slice(0.036, -0.048, 0.164, 0.044, 4)], { segs: 32 });
+    M.loft('plate', foot, [slice(0.03, -0.047, 0.162, 0.0445, 3.6), slice(0.048, -0.046, 0.146, 0.043), slice(0.066, -0.043, 0.112, 0.041, 2.6), slice(0.083, -0.036, 0.074, 0.035, 2.3), slice(0.092, -0.028, 0.054, 0.029, 2.2)], { segs: 32 });
+    const toe = (y, back, front, w, n = 2.6) => ({ ...slice(y, back, front, w, n), cx: ball[0] });
+    M.cylinder('rubber', toes, add(ball, V(-0.041 * FT, -0.004, 0)), add(ball, V(0.041 * FT, -0.004, 0)), 0.02, { ch: 0.006, ref: [0, 1, 0] });
+    M.loft('rubber', toes, [toe(0.004, 0.136, 0.212, 0.041, 2.8), toe(0.01, 0.13, 0.219, 0.0455, 2.8), toe(0.024, 0.13, 0.217, 0.045, 2.8), toe(0.034, 0.134, 0.202, 0.04, 2.6), toe(0.039, 0.14, 0.186, 0.031, 2.4)], { segs: 28 });
   }
   if (G.plated) plating(M, J, G);
   if (gear === 'football') footballGear(M, J, G, { head, num: number });
@@ -275,7 +299,8 @@ function plating(M, J, G) {
     band(`thigh${S}`, hip, kn, 0.45, 0.075 * L);
     band(`shin${S}`, kn, an, 0.7, 0.048 * L);
     // A heavy knee guard in front, and a plate on the hip's outer side.
-    M.box('plate', `shin${S}`, add(kn, V(0, 0.01, 0.055 * L)), [0.042 * L, 0.05, 0.02], { bevel: 0.012 });
+    M.box('plate', `shin${S}`, add(kn, V(0, 0.004, 0.052 * L)), [0.043 * L, 0.054, 0.022], { bevel: 0.014 });
+    M.box('trim', `shin${S}`, add(kn, V(0, 0.004, 0.052 * L + 0.0215)), [0.024 * L, 0.034, 0.003], { bevel: 0.002 });
     M.box('plate', `hips`, V(m * 0.13 * HP, 1.0, 0.005), [0.02, 0.06, 0.08 * HP], { bevel: 0.01 });
   }
 }

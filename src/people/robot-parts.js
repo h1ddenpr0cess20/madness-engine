@@ -133,6 +133,28 @@ export class Mech {
     if (capBottom) cap(rings[0], -1);
   }
 
+  /**
+   * A flat strip laid round the front of a shell (its `sections`, robot-gear.js), so it lies on it however it curves: about height
+   * `y`, `half` as tall, reaching `reach` either side, its face `out` off the shell and its edges going down into it.
+   */
+  strip(material, bone, shell, { y, half, reach, out, cols = 16 }) {
+    const part = this.part(material), { w } = shell.at(y), a = Math.acos(Math.min(1, reach / w));
+    const at = (h, j, o) => {
+      const th = a + (Math.PI - 2 * a) * (j / cols), p = shell.point(th, h), e = 1e-3, q0 = shell.point(th - e, h), q1 = shell.point(th + e, h);
+      const n = norm(cross([0, 1, 0], sub(q1, q0)));
+      return { p: add(p, scale(n, o)), n };
+    };
+    const lo = y - half, hi = y + half, sunk = -0.004, face = [[lo, 0], [y, 0], [hi, 0]];
+    const lay = (rows) => part.grid(rows.length - 1, cols, (i, j) => {
+      const [h, o, up] = rows[i], { p, n } = at(h, j, o);
+      return { p, n: up ? [0, up, 0] : n, w: { [bone]: 1 }, uv: [p[0] * 3, p[1] * 3] };
+    });
+    lay(face.map(([h]) => [h, out, 0]));
+    lay([[lo, sunk, -1], [lo, out, -1]]);
+    lay([[hi, out, 1], [hi, sunk, 1]]);
+    for (const [j, s] of [[0, 1], [cols, -1]]) this.quad(material, bone, at(lo, j, sunk).p, at(hi, j, sunk).p, at(lo, j, out).p, at(hi, j, out).p, norm([s, 0, 0.2]));
+  }
+
   /** A cylinder from `p0` to `p1`, radius `r` (to `r1` if given), the ends chamfered `ch`. */
   cylinder(material, bone, p0, p1, r, { r1 = r, ch = 0.003, segs = 18, ref, squash = 1, rm = null } = {}) {
     const L = Math.hypot(...sub(p1, p0));
