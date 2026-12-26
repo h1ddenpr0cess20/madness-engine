@@ -60,7 +60,7 @@ async function open() {
   if (params.get('test')) return;
   await director.ending(await tell(director, trip, (t) => slot.write(t)));
   slot.write(null);
-  location.search = '';
+  if (location.search) location.search = ''; else location.reload();
 }
 open().catch((err) => {
   console.error(err);

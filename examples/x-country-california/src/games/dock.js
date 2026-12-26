@@ -32,7 +32,7 @@ export async function play({ game, GFX, ui, sound, add, begin, change }) {
   }
   game.eye = () => {
     // (From the door to the bumper, and no more: it comes down as he backs in. The panel is over the top of it, so the door is let down a bit.)
-    const cam = stage.camera, s = truck.state, b = tail(), far = DOOR.z - 9, near = Math.max(s.z, b.z) + 13, x = (s.x + b.x + DOOR.x) / 3, z = (far + near) / 2;
+    const cam = stage.camera, s = truck.state, b = tail(), far = DOOR.z - 9, near = Math.max(s.z, b.z) + (ui.touch && innerHeight > innerWidth ? 24 : 13), x = (s.x + b.x + DOOR.x) / 3, z = (far + near) / 2;
     cam.fov = 40; cam.aspect = innerWidth / innerHeight;
     const high = Math.max((near - far) * 1.32, 24 / cam.aspect * 1.37);
     cam.position.set(x, high, z + high * 0.3); stage.target.set(x, 0, z);

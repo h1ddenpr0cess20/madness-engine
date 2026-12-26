@@ -30,7 +30,7 @@ export function createDirector(game, trip) {
       game.sound.mood(more.mood ?? 'lobby');
       // (All of it drawn once before the page is turned.)
       await settled();
-      ui.uncard(); ui.hud.classList.remove('driving'); ui.stats(kind !== 'curb'); ui.set(trip); needles();
+      ui.uncard(); ui.hud.classList.remove('driving', 'talking'); ui.stats(kind !== 'curb'); ui.set(trip); needles();
       ui.night(more.night, true);
       await uncover();
     },
@@ -46,7 +46,7 @@ export function createDirector(game, trip) {
     },
     /** They have finished talking: the whole place again, without `who`, if they are off. */
     leave(...who) { game.talkTo(null); for (const w of who) { const a = game.actor(w); a.goal = [a.x + (a.x < 0 ? -9 : 9), a.z + 0.4]; const gone = setInterval(() => { if (!a.goal) { clearInterval(gone); a.group.visible = false; } }, 200); } },
-    choose: async (options) => { ui.undeck(); return ui.choose(options); },
+    choose: async (options) => { ui.undeck(); ui.hud.classList.add('talking'); return ui.choose(options); },
     async message(from, lines) { ui.undeck(); game.talkTo(null); await ui.message(from, lines); },
     tell: (words) => ui.tell(words), hush: () => ui.hush(),
     command: (options) => { game.talkTo(null); return ui.command(options); },

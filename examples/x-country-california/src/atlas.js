@@ -46,7 +46,7 @@ export function readMap(ui, trip) {
   side.append(el('p', { textContent: 'You can go to any town with a ring round it. Nothing on here says what grows where. That would be the answer.' }));
   const close = el('button', { className: 'close pen', textContent: 'close', tabIndex: -1 }), over = ui.show(el('div', { id: 'atlas', className: 'over', innerHTML: drawing(trip) }, side, close));
   const towns = [...over.querySelectorAll('.town.to')];
-  return ui.pickOne([...towns, close], { start: towns.length }).then((i) => { over.remove(); return i < towns.length ? towns[i].dataset.to : null; });
+  return ui.pickOne([...towns, close], { start: towns.length, shut: towns.length }).then((i) => { over.remove(); return i < towns.length ? towns[i].dataset.to : null; });
 }
 
 /** Lets the truck go along `road` on the map by itself, with something to read. */

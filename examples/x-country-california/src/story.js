@@ -317,7 +317,7 @@ async function act(d, trip, line) {
       if (!id) { trip.guessed += 0.25; d.tell(FROM[trip.city] && !trip.want.includes(FROM[trip.city]) ? `They have ${CARGO[FROM[trip.city]].name} here. It is not on your list. They look a little hurt.` : `Nothing on your list is from ${here.name}.`); return null; }
       if (await beat(d, trip, 'load')) d.log('detention');
       const p = CARGO[id];
-      d.sound('slam'); d.tell([p.got, `Paid today, for $${trip.pay}. (${trip.got.length} of ${trip.want.length})`]); d.change({ cash: 0 }); d.log(p.fact); d.sound('coin');
+      d.sound('slam'); d.tell([p.got, `Paid today, for $${trip.pay}. (${trip.got.length} of ${trip.want.length})`]); trip.cash -= trip.pay; d.change({ cash: trip.pay }); d.log(p.fact); d.sound('coin');
       if (ready(trip)) d.tell('That is everything. DELIVER it to San Francisco. There is a crate back there that hums when you think about it.');
       d.refresh();
     }
