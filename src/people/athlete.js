@@ -15,7 +15,7 @@ export const ATHLETE_FIGURES = Object.freeze(Object.keys(FIGURES));
 
 const HEX = /^#?[\da-f]{6}$/i;
 /** What the body takes, of a design: the hero under the gear is customized with these. */
-const BODY = ['callsign', 'features', 'hairStyle', 'eyes'];
+const BODY = ['callsign', 'features', 'hairStyle', 'beard', 'eyes'];
 
 /**
  * @param {object} sport What sport he plays: `name` ('football'), `who` he is in it (its player, unless said), the `figures` he comes in (both, unless said), its `gear` (each choice's list, the default first), the
@@ -59,7 +59,7 @@ export async function createAthlete(GFX, sport, options = {}) {
     features: { ...under.defaults.features, ...build },
     gear: Object.fromEntries(Object.entries(GEAR).map(([k, v]) => [k, v[0]])),
     colors: { ...under.defaults.colors, ...teams[team] },
-    hairStyle: figure === 'male' ? 'crop' : under.defaults.hairStyle, eyes: under.defaults.eyes,
+    hairStyle: figure === 'male' ? 'crop' : under.defaults.hairStyle, ...(under.choices.beard && { beard: 'none' }), eyes: under.defaults.eyes,
   };
   const clone = (d) => ({ ...d, features: { ...d.features }, gear: { ...d.gear }, colors: { ...d.colors } });
   let current = clone(initial), changed = () => {};
@@ -71,7 +71,7 @@ export async function createAthlete(GFX, sport, options = {}) {
       if (k === 'number') return Number.isInteger(v) && v >= 0 && v <= 99;
       if (k === 'nameplate') return typeof v === 'string' && v.length <= 14;
       if (k === 'callsign') return typeof v === 'string' && v.trim().length > 0 && v.length <= 48;
-      if (k === 'hairStyle' || k === 'eyes') return under.choices[k].includes(v);
+      if (k === 'hairStyle' || k === 'beard' || k === 'eyes') return under.choices[k].includes(v);
       return settings[k]?.[1](v) ?? true;
     });
     next.nameplate = next.nameplate.toUpperCase();
@@ -83,7 +83,7 @@ export async function createAthlete(GFX, sport, options = {}) {
     }
     outfit.dress(next);
     under.customize({
-      ...Object.fromEntries(BODY.map((k) => [k, next[k]])),
+      ...Object.fromEntries(BODY.filter((k) => k in next).map((k) => [k, next[k]])),
       colors: { Skin: next.colors.Skin, Hair: next.colors.Hair },
       parts: { hair: hair(next.gear) },
     });
@@ -102,7 +102,7 @@ export async function createAthlete(GFX, sport, options = {}) {
     colors: { get: () => ({ ...current.colors }), enumerable: true },
     gear: { get: () => ({ ...current.gear }), enumerable: true },
     number: { get: () => current.number, enumerable: true },
-    choices: { value: Object.freeze({ gear: GEAR, hairStyle: under.choices.hairStyle, eyes: under.choices.eyes }), enumerable: true },
+    choices: { value: Object.freeze({ gear: GEAR, hairStyle: under.choices.hairStyle, ...(under.choices.beard && { beard: under.choices.beard }), eyes: under.choices.eyes }), enumerable: true },
   });
   Object.assign(player, {
     customize,

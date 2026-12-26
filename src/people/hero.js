@@ -3,6 +3,7 @@ import { airOf, drape, grounded } from './hero/cape.js';
 import { streamOf } from './human/flight.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './hero/creator.js';
+import { createBeard } from './hero/beard.js';
 import { prepareHair } from './hero/hair.js';
 import { createTrappings } from './hero/mask.js';
 import { bytes, createAtlas, picture } from './hero/maps.js';
@@ -263,6 +264,9 @@ export async function createFigure(GFX, options = {}, dress = null) {
   const worn = outfit ? null : createTrappings(GFX, { skin: surface(/^body\s+\/\s+Skin/), face: parts.find((p) => /^body\s+\/\s+Skin/.test(p.mesh.name)).mesh, suit: surface(/^body\s+\/\s+Suit/), crest: surface(/^crest\s+\/\s+Armor/).position.slice(), skeleton, body });
   if (data.wardrobe) worn?.offWhen((design) => design.Top !== data.wardrobe.defaults.Top);
 
+  // A beard is the man's.
+  const beards = figure === 'male' ? createBeard(GFX, { skin: surface(/^body\s+\/\s+Skin/), skeleton, body }) : null;
+
   const music = createMusic(GFX, {
     skeleton, root: group, parent: body, scale: () => body.scale.x,
     surfaces: () => [...parts.filter((p) => p.mesh.visible).map((p) => ({ ...p.surface })), ...outfit?.surfaces() ?? [], ...worn?.surfaces() ?? []],
@@ -278,6 +282,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
     for (const part of parts) if (part.mesh.visible) part.deform(skeleton, blown);
     outfit?.deform();
     worn?.deform();
+    beards?.deform();
     music.lay();
   }
 
@@ -312,10 +317,11 @@ export async function createFigure(GFX, options = {}, dress = null) {
     for (const atlas of Object.values(atlases)) atlas.dispose();
     outfit?.dispose();
     worn?.dispose();
+    beards?.dispose();
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); }, worn);
+  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); }, worn, beards);
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   await hero.painted();
   animation.pose();

@@ -701,6 +701,19 @@ the world, contact events, hit detection and damage.
   to be sure they are on.
   Use `hero.dispose()` when finished to detach it and release its resources.
 
+### Beards
+
+Captain Claude can grow a beard, in the color of his `Hair`. `beard` is `'none'` (the default) or any of the
+[human's](#hair): `'full'`, `'stubble'`, `'goatee'`, `'long'` and the rest, listed in `hero.choices.beard`.
+
+```js
+const hero = await createHero(GFX, { beard: 'long', colors: { Hair: '#d8d5ce' } });
+hero.customize({ beard: 'full' });
+```
+
+It is grown on his own face, so it follows the face sliders, his jaw and his lips. The man's football player, hockey player
+and referee take `beard` too. The female figures have no such choice.
+
 ### Masks
 
 `mask` is `'none'` (the default), `'domino'`, `'wing'` or `'cowl'`, and `lens` is `'open'`, showing his own eyes, or `'lit'`.
