@@ -45,7 +45,7 @@ export function perform({ ctx, master, room, hiss }, score, a, b, when, SECOND, 
   const pad = (b, notes, beats, k = 1) => notes.forEach((n, i) => { for (const d of [-7, 6]) tone(when(b), note(n), beats * SECOND * 1.15, 0.04 * k, { cut: 500, open: 500, attack: 0.25, detune: d, pan: (i - 1) * 0.5, send: 0.6 }); });
 
 
-  const kit = { when, SECOND, note, tone, noise }, style = STYLES[music];
+  const kit = { when, SECOND, note, tone, noise }, style = STYLES.get(music);
   const thing = score.near((a + b) / 2, (b - a) / 2 + 1.5);
   if (music !== 'none') for (let bar = Math.max(0, Math.floor(a / BEATS) - 2); bar <= Math.floor((b + 1) / BEATS); bar++) {
     const b = bar * BEATS, scene = score.sceneAt(b), { night, phase, name } = scene, n = bar - night.from / BEATS, start = b === scene.from, up = night.key + (phase === 3 && name !== 'hush' ? 2 : 0), [low, chord] = SONGS[night.song][n % 8], dice = (i) => hash(night.seed + n * 3.1 + i * 17.3);

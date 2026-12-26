@@ -19,7 +19,7 @@ const keys = ({ when, tone, note }, at, n, k = 1) => { tone(when(at), note(n), 0
 /** A bass that small speakers have something of too. */
 const sub = ({ when, tone, note, SECOND }, at, n, beats, k = 1, to = 0) => { const more = to ? { fall: note(to), over: beats * SECOND * 0.7 } : {}; tone(when(at), note(n), beats * SECOND, 0.62 * k, { type: 'sine', ...more }); tone(when(at), note(n + 12), beats * SECOND, 0.17 * k, { type: 'triangle', cut: 420, open: 500, ...(to && { fall: note(to + 12), over: more.over }) }); };
 
-export const STYLES = {
+const PLAY = {
   boombap(kit, bar) {
     const { b, n, song, up, full, phase, dice, chords: [low, chord] } = bar, { tone, when, note } = kit;
     bapDrums(kit, bar);
@@ -49,4 +49,8 @@ export const STYLES = {
     if (full) for (const [i, k] of [[3, 1], [6, 0.7], [11, 0.9], [14, 0.5]]) for (const q of chord) tone(when(b + i / 4), note(q + up + 12), 0.16, 0.055 * k, { cut: 700, open: 2200, send: 0.6, pan: i % 2 ? -0.3 : 0.3 });
   },
 };
+/** The styles by name. (A Map, so that a name out of the address finds one of these or nothing.) */
+export const STYLES = new Map(Object.entries(PLAY));
+/** `name` if it is music that is made here, or the first there is. */
+export const musicOf = (name) => Object.keys(MUSIC).find((k) => k === name && k !== 'own') ?? FIRST;
 export const roundOf = (song, n) => ROUNDS[song][n % 4];

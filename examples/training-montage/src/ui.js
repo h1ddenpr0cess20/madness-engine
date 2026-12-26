@@ -1,5 +1,5 @@
 /** The controls along the bottom, and the grid a combo is written on. */
-import { FIRST, MUSIC } from './music.js';
+import { MUSIC, musicOf } from './music.js';
 import { byTaps, openTrack } from './track.js';
 import { makeWorkout, MOVES, STEPS, tidy, WORKOUTS } from './workouts.js';
 
@@ -11,7 +11,7 @@ function load() { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } ca
 export function createControls({ angles, player, ...on }) {
   const kept = load(), mine = (Array.isArray(kept.mine) ? kept.mine : []).map(makeWorkout), option = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
   const of = (id) => (id[0] === 'p' ? WORKOUTS : mine)[Number(id.slice(1))];
-  let from = typeof kept.from === 'string' && of(kept.from) ? kept.from : 'p0', now = makeWorkout(kept.now ?? of(from)), touched = Boolean(kept.now && kept.touched), lit = -1, saying = 0, synth = Object.hasOwn(MUSIC, kept.music ?? '') && kept.music !== 'own' ? kept.music : FIRST;
+  let from = typeof kept.from === 'string' && of(kept.from) ? kept.from : 'p0', now = makeWorkout(kept.now ?? of(from)), touched = Boolean(kept.now && kept.touched), lit = -1, saying = 0, synth = musicOf(kept.music);
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ mine, from, now, touched, music: synth, ink: $('ink').value, angle: $('angle').value, volume: Number($('volume').value) })); return true; } catch { return false; } };
   const HINT = () => (now.steps ? 'He goes round these two bars.' : 'With nothing on the grid, he makes up his own.');
   const say = (text) => { $('say').textContent = text; clearTimeout(saying); saying = setTimeout(() => { $('say').textContent = HINT(); }, 3500); };

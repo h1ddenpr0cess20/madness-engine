@@ -9,7 +9,7 @@
  */
 import './style.css';
 import { createFilm } from './film.js';
-import { FIRST, STYLES } from './music.js';
+import { musicOf } from './music.js';
 import { Player } from './player.js';
 import { ANGLES } from './scenes.js';
 import { createScore, LENGTH, BPM } from './score.js';
@@ -23,7 +23,7 @@ let dpr = Math.min(still ? 2 : 1.5, devicePixelRatio || 1);
 const size = () => { const { clientWidth: w, clientHeight: h } = stage; if (w && h) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } };
 size();
 const film = await createFilm(canvas, {
-  music: params.get('music') in STYLES || ['eighties', 'none'].includes(params.get('music')) ? params.get('music') : FIRST,
+  music: musicOf(params.get('music')),
   textureSize: Math.min(innerWidth, innerHeight) < 600 && !still ? 1024 : 2048,
   score: createScore({ seed: Number(params.get('seed') ?? 0), workout: partOf(WORKOUTS[Number(params.get('workout') ?? 0)] ?? WORKOUTS[0]) }), seconds: Number(params.get('for')) || (LENGTH * 60) / BPM,
 }).catch((e) => {

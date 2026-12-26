@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { musicOf, STYLES } from '../examples/training-montage/src/music.js';
 import { byTaps, findBeat, fold } from '../examples/training-montage/src/track.js';
 
 const RATE = 22050;
@@ -27,3 +28,8 @@ test('tapping moves the beat, and changes the speed only when it is really anoth
 });
 
 test('very fast and very slow songs are taken at half and twice the speed', () => { assert.equal(fold(170), 85); assert.equal(fold(60), 120); assert.equal(findBeat(new Float32Array(100), RATE).bpm, 120); });
+
+test('only a name of music that is made here is taken from the address', () => {
+  for (const name of ['trap', 'eighties', 'none']) assert.equal(musicOf(name), name);
+  for (const name of [null, '', 'own', 'constructor', 'toString', '__proto__']) { assert.equal(musicOf(name), 'boombap'); assert.equal(STYLES.get(name), undefined); }
+});
