@@ -15,9 +15,10 @@ float across(float own, float most, float z) {
   float reach = (projectionMatrix[2][3] != 0.0 ? -z : 1.0) / projectionMatrix[1][1];
   return clamp(${LEAST} * reach, own, own * most);
 }`;
+// (`abs`: a WebGPU pass is drawn upside down, so its projection's y is negative.)
 const WGSL_WIDTH = `
 fn across(own: f32, most: f32, z: f32) -> f32 {
-  let reach = select(1.0, -z, object.projectionMatrix[2][3] != 0.0) / object.projectionMatrix[1][1];
+  let reach = select(1.0, -z, object.projectionMatrix[2][3] != 0.0) / abs(object.projectionMatrix[1][1]);
   return clamp(${LEAST} * reach, own, own * most);
 }`;
 const GLSL_VIEW = `
