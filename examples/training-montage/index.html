@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Captain Claude: Training Montage</title>
+    <meta name="claude:search" content="A one-minute animated film that plays in the browser: Captain Claude, an orange-suited superhero, trains from midnight to morning with a heavy bag and a jump rope. Drawn live in 3D as a three-ink screen-printed fight poster, cut to synth music. Buttons pause it, turn the sound on and change the ink. A music video, training montage or visualizer." />
+    <style>
+      html, body { margin: 0; height: 100%; background: #12163a; overflow: hidden; }
+      #page { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      #strip { position: fixed; left: 0; bottom: 0; display: none; gap: 1px; opacity: 0.35; transition: opacity 0.2s; }
+      #wait { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #f7edda; font: 700 18px/1.3 system-ui, sans-serif; }
+      .ready #wait { display: none; }
+      .ready #strip { display: flex; }
+      #strip:hover, #strip:focus-within { opacity: 1; }
+      #strip button { min-height: 44px; padding: 0 18px; border: 0; background: #0e0b16; color: #f7edda; font: 700 14px/1 system-ui, sans-serif; cursor: pointer; }
+      #strip button:hover, #strip button:focus-visible { background: #e2683c; color: #0e0b16; outline: 0; }
+      @media (hover: none) { #strip { opacity: 0.8; } }
+    </style>
+  </head>
+  <body>
+    <canvas id="page" role="img" aria-label="Captain Claude training through the night"></canvas>
+    <p id="wait" role="status">Wrapping his hands&hellip;</p>
+    <div id="strip"><button type="button"></button><button type="button"></button><button type="button"></button></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
