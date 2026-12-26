@@ -158,3 +158,27 @@ for (const [name, design] of Object.entries(FULL)) {
 }
 
 test('there is a trailer for every kind it says', () => assert.deepEqual(Object.keys(TRAILERS), ['van', 'reefer', 'flatbed', 'none']));
+
+test('every mirror looks back, toward whoever drives it', async () => {
+  const semi = await createSemi(GFX, { trailer: { kind: 'none' }, apart: true }), glass = {}, housing = {};
+  semi.group.updateMatrixWorld(true);
+  semi.group.traverse((o) => {
+    const [, which, of] = (o.isMesh && o.name.match(/^((?:hood )?mirror)s?( glass| heads)?$/)) || [];
+    if (!which || !(of || o.material === semi.materials['mirror cap'])) return;
+    const z = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld).z;
+    if (of === ' glass') glass[which] = z; else if (o.material === semi.materials['mirror cap']) housing[which] = z;
+  });
+  assert.deepEqual(Object.keys(glass).sort(), ['hood mirror', 'mirror']);
+  for (const [which, z] of Object.entries(glass)) assert.ok(z < housing[which] - 0.02, `${which}: glass at ${z}, housing at ${housing[which]}`);
+});
+
+test('its headlamps light the road when they are told to', async () => {
+  const semi = await createSemi(GFX, { trailer: { kind: 'none' } }), lit = () => { let sum = 0; semi.group.traverse((o) => { if (o.isPointLight) sum += o.intensity; }); return sum; };
+  semi.lights({ low: true, beams: true });
+  const low = lit();
+  assert.ok(low > 0);
+  semi.lights({ high: true });
+  assert.ok(lit() > low);
+  semi.lights({ low: false, high: false });
+  assert.equal(lit(), 0);
+});

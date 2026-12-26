@@ -88,14 +88,13 @@ def hood(m):
             d = (t - 0.5) * 0.09
             m.ribbon('hood vent', 'black gloss', HOOD, [tuple(a + (b - a) * q + np.array([0, d * (0.35 + q)])) for q in np.linspace(0.06, 0.94, 8)], 0.012, 0.012, lift=-0.022)
         m.ribbon('hood vent trim', 'trim', HOOD, flank([(1.13, 1.606), (1.40, 1.69), (1.70, 1.807)]), 0.010, 0.004)
-        # The hood's own mirror, on its long arm.
+        # The hood's own mirror, on its long arm, its glass back toward the driver.
         foot = HOOD.at(*[np.array([v]) for v in hood_find(f=1.00, y=1.545)])[0]
         head = np.array([1.10, 1.875, Z(0.62)])
-        m.tube('hood mirrors', 'black', [foot - (0.02, 0.05, 0), foot + (0.015, 0.025, 0.02), foot + (head - foot) * (0.5, 0.36, 0.5), head + (-0.02, -0.12, -0.05), head + (0.0, -0.06, -0.01)], [0.036, 0.034, 0.024, 0.018, 0.018], smooth_path=18, around=12, flat=0.7)
-        m.lathe('hood mirrors', 'mirror cap', [(0.0, -0.058), (0.05, -0.055), (0.085, -0.036), (0.098, 0.0), (0.098, 0.022), (0.088, 0.03)], at=tuple(head), axis='z', around=28, squash=(1.0, 0.82), angle=60)
-        m.lathe('hood mirrors glass', 'mirror', [(0.087, 0.0285), (0.05, 0.036), (0.0, 0.039)], at=tuple(head), axis='z', around=28, squash=(1.0, 0.82), angle=70)
+        m.tube('hood mirrors', 'black', [foot - (0.02, 0.05, 0), foot + (0.015, 0.025, 0.02), foot + (head - foot) * (0.5, 0.36, 0.5), head + (-0.02, -0.12, 0.05), head + (0.0, -0.06, 0.01)], [0.036, 0.034, 0.024, 0.018, 0.018], smooth_path=18, around=12, flat=0.7)
+        m.lathe('hood mirrors', 'mirror cap', [(0.088, -0.03), (0.098, -0.022), (0.098, 0.0), (0.085, 0.036), (0.05, 0.055), (0.0, 0.058)], at=tuple(head), axis='z', around=28, squash=(1.0, 0.82), angle=60)
+        m.lathe('hood mirrors glass', 'mirror', [(0.0, -0.039), (0.05, -0.036), (0.087, -0.0285)], at=tuple(head), axis='z', around=28, squash=(1.0, 0.82), angle=70)
         headlamp(m, lamp)
-    # (The mirrors look back: turned about where they stand.)
     grill(m)
 
 
