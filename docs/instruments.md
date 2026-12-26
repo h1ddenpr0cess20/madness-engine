@@ -133,7 +133,7 @@ It stands on y = 0, its front to +z. `kit.pose({ clip: 'play', time })` works it
 | `hardware` | `setHardware` | any of `METALS` |
 | `seat` | `setSeat` | the throne's height in meters (set for whoever sits down) |
 
-**Sitting at it.** Every person has `sitAt(kit)`, `getUp()` and `kit` (what is sat at, or null). The throne is set to the length of
+**Sitting at it.** Every person has `sitAt(kit)`, `getUp()` and `kit` (what is sat at, or null); they are how a [truck](semi.md#who-drives-it) is driven too. The throne is set to the length of
 their legs, their feet go on the pedals and their fingers round the sticks. `play` plays four bars: eighths on the hi-hat, a bar on
 the ride, and a fill round the drums into the crash, each stick on its drum when the note falls. One person has the seat at a time,
 and plays one instrument at a time. The kit and the person need a common parent, such as the scene.

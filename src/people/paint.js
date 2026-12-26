@@ -34,5 +34,5 @@ function face(skeleton, { open, stern, lift }) {
 
 /** Paint Guy. `look` changes his colors (PAINT_LOOK), `outline` scales the line round him (0 for none). See drawn.js for all he does. */
 export function createPaintGuy(GFX, { look = {}, outline = 1 } = {}) {
-  return createDrawnFigure(GFX, { name: 'paint guy', data, palette: PAINT_LOOK, look, outline, solid: SOLID, drawing: (gfx, colors) => watercolor(gfx, colors, data.PAINT, PAINT_LOOK), face });
+  return createDrawnFigure(GFX, { name: 'paint guy', data, palette: PAINT_LOOK, look, outline, solid: SOLID, art: 'watercolor', drawing: (gfx, colors) => watercolor(gfx, colors, data.PAINT, PAINT_LOOK), face });
 }

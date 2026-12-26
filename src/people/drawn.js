@@ -17,7 +17,7 @@ import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import { createKeeper, pointsOf, ROOM } from './human/keep.js';
 import { CLIPS, moveHuman } from './human/motion.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './music.js';
+import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { decodePart } from './shonen.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
@@ -73,7 +73,7 @@ function faceOf(state) {
  * whether its shaders want each point's place at rest (as `color`), `held` the materials of what he has (shonen/held.js), and
  * `set({ color: [key, value], ink, boil, pixelRatio, head })`, `head` where his head is now ({ matrix, at }). `face(skeleton, { open, stern, lift, speaking, blink })` moves his face.
  */
-export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], drawing, face }) {
+export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], art = 'pen', drawing, face }) {
   const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors, VIEWS);
   group.name = name;
 
@@ -133,7 +133,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   };
   const insideHim = (p, r = 0) => inBody(skeleton, body, p, r);
   const music = createMusic(GFX, {
-    skeleton, root: group, parent: group, drawn: true,
+    skeleton, root: group, parent: group, art: () => art,
     surfaces: () => parts.filter((p) => solid.includes(p.name) || /^(sole|shoe)/.test(p.name)).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.data.index, posed: p.position.array })),
   });
   const dresser = createDresser(GFX);
@@ -429,9 +429,9 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     },
     /** The instrument he wears, or null. */
     get instrument() { return music.thing; },
-    /** Sits him down at a drum kit, a stick in each hand (what they held put down), until he gets up. */
+    /** Sits him down at a drum kit, a stick in each hand (what they held put down), or in a truck (vehicles/semi.js) or one of its `seats`, until he gets up. */
     sitAt(kit) {
-      check(isDrumKit(kit), 'sitAt takes a drum kit (from madness-engine/instruments)');
+      check(isSeat(kit), 'sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
       api.remove(music.thing).getUp().leaveMic();
       SIDES.forEach(letGo);
       music.sit(kit, () => pose(last));

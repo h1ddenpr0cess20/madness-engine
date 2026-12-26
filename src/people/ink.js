@@ -24,7 +24,7 @@ import { CLIPS, moveHuman } from './human/motion.js';
 import { CARRIES, carriedAs, createCarrier } from './carrier.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from './ink/data.js';
 import { penMaterials } from './ink/held.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './music.js';
+import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { decodePart } from './shonen.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
@@ -113,7 +113,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
   const store = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
   const carrier = createCarrier(GFX, { skeleton, parent: group }), pen = penMaterials(GFX), dresser = createDresser(GFX);
   const music = createMusic(GFX, {
-    skeleton, root: group, parent: group, drawn: true,
+    skeleton, root: group, parent: group, art: () => 'ink',
     surfaces: () => parts.filter((p) => p.line && p.mesh.visible).map(({ data, position }) => ({ ...data, posed: position.array, version: 0 })),
   });
   // What each hand holds by a grip: { thing, object, y (where up its grip the fist is), second (where another hand takes it), hands, fist, radius, scale, slant }, or a shield on that forearm (`how` 'strap'), or what it carries (carrier.js's `take`). All have a `how`.
@@ -341,9 +341,9 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       pose(last);
       return api;
     },
-    /** Sits him down at a drum kit (from instruments/), a stick in each hand, until `getUp`. */
+    /** Sits him down at a drum kit (from instruments/), a stick in each hand, or in a truck (vehicles/semi.js) or one of its `seats`, until `getUp`. */
     sitAt(kit) {
-      if (!isDrumKit(kit)) throw new Error('ink man: sitAt takes a drum kit (from madness-engine/instruments)');
+      if (!isSeat(kit)) throw new Error('ink man: sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
       music.sit(kit, () => pose(last));
       pose(last);
       return api;

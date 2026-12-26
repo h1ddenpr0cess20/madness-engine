@@ -17,7 +17,7 @@ const ARMS = 0.93, LEGS = 0.965;
 const round = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-export function createRider(GFX, { skeleton, root, parent, surfaces, drawn = false }) {
+export function createRider(GFX, { skeleton, root, parent, surfaces, art = () => null }) {
   const sitting = createSitting(GFX, { skeleton, root, parent, surfaces }), { pivot } = sitting;
   let at = null, fit = null, lastOn = null, frozenOn = null;
 
@@ -216,7 +216,7 @@ export function createRider(GFX, { skeleton, root, parent, surfaces, drawn = fal
       at = { bike, was: { position: root.position.clone(), quaternion: root.quaternion.clone() } };
       fit = null;
       // (It is drawn as its rider is: shonen/held.js.)
-      bike.drawn?.(drawn);
+      bike.drawn?.(Boolean(art()));
     },
     off,
     pose,

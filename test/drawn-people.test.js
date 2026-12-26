@@ -7,6 +7,7 @@ import { programSources } from '../src/gfx/shaders/glsl.js';
 import { moduleSource } from '../src/gfx/shaders/wgsl.js';
 import { createClaudecaster, createClaudegear, createDrumKit, createMicrophone } from '../src/instruments/index.js';
 import { atHelm, createAngling } from '../src/people/angling.js';
+import { outline, stroke } from '../src/people/drawn/line.js';
 import { armDepth, measure } from '../src/people/human/clearance.js';
 import { bones } from '../src/people/human/skeleton.js';
 import { ACCOUNTANT_LOOK, BLADE_MOVES, BOWS, BURNOUT_DRAWN, BURNOUT_LOOK, CLIPS, DANCES, DRAWN_HANDS, MOVES, PAINT_LOOK, SENATOR_DRAWN, SENATOR_LOOK, STANCES, createAccountant, createPaintGuy, createSenatorBanhammer, createSenatorBurnout } from '../src/people/index.js';
@@ -370,4 +371,9 @@ test('Paint Guy\'s washes, strokes and lines are written for both renderers, on 
     // The uniforms are the same in each: every one named in the one is in the other.
     for (const u of Object.keys(m.uniforms).filter((u) => m.uniforms[u].value !== null && !m.uniforms[u].value?.isTexture)) assert.equal(new RegExp(`\\b${u}\\b`).test(m.glsl.vertex + m.glsl.fragment), new RegExp(`\\b${u}\\b`).test(m.wgsl), `${m.name}: ${u}`);
   }
+});
+
+test('the pen line is as wide on WebGPU, where a pass is drawn upside down and its projection\'s y is negative', () => {
+  const color = new GFX.Color('#000000');
+  for (const material of [outline(GFX, { color, width: 0.004 }), stroke(GFX, { color })]) assert.match(material.wgsl, /abs\(object\.projectionMatrix\[1\]\[1\]\)/, material.name);
 });

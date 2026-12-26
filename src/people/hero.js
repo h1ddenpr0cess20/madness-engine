@@ -7,7 +7,7 @@ import { prepareHair } from './hero/hair.js';
 import { createTrappings } from './hero/mask.js';
 import { bytes, createAtlas, picture } from './hero/maps.js';
 import { FIGURES } from './human/skeleton.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './music.js';
+import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { blendPose, pacer } from '../motion.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
@@ -332,9 +332,9 @@ export async function createFigure(GFX, options = {}, dress = null) {
       music.put(thing);
       return hero.repose();
     },
-    /** Sits down at a drum kit (from instruments/), a stick in each hand, until `getUp`. */
+    /** Sits down at a drum kit (from instruments/), a stick in each hand, or in a truck (vehicles/semi.js) or one of its `seats`, until `getUp`. */
     sitAt(kit) {
-      if (!isDrumKit(kit)) throw new TypeError('Hero: sitAt takes a drum kit (from madness-engine/instruments)');
+      if (!isSeat(kit)) throw new TypeError('Hero: sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
       music.sit(kit, () => hero.repose());
       return hero.repose();
     },

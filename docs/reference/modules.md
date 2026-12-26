@@ -27,7 +27,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/props` | Shared props and prop factories. |
 | `madness-engine/props/dice` | Dice definitions and constructors. |
 | `madness-engine/buildings` | Procedural building models and footprints. |
-| `madness-engine/vehicles` | Drivable vehicle models, [motorcycles](../motorcycles.md), and fishing boats. |
+| `madness-engine/vehicles` | Drivable vehicle models, a customizable [semi and its trailers](../semi.md), [motorcycles](../motorcycles.md), and fishing boats. |
 | `madness-engine/fishing` | Rods and reels, lures, fish, and fishing line. |
 | `madness-engine/sketch` | Draws a whole scene in pencil. |
 | `madness-engine/moods` | Reusable scene and lighting moods. |

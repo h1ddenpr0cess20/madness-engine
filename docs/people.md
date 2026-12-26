@@ -1746,7 +1746,7 @@ man.remove(guitar);
 ```
 
 The robot, the shonen figures and the heroes have the same `putOn`, `remove` and `instrument`. It hangs on its strap over whatever he has on, his left hand fretting chords and his
-right strumming with a pick; a `createClaudegear` bass goes on the same way, and `man.sitAt(kit)` and `man.getUp()` are for a `createDrumKit` drum kit, `man.singAt(mic)` and `man.leaveMic()` for a `createMicrophone` microphone. See [Instruments](instruments.md#worn-and-played).
+right strumming with a pick; a `createClaudegear` bass goes on the same way, and `man.sitAt(kit)` and `man.getUp()` are for a `createDrumKit` drum kit or a [truck](semi.md#who-drives-it), `man.singAt(mic)` and `man.leaveMic()` for a `createMicrophone` microphone. See [Instruments](instruments.md#worn-and-played).
 
 ## Fighting
 
