@@ -64,7 +64,7 @@ const SCENES = {
   hall: ({ t, side }) => ({ effect: 'hall', side, fog: 0.004, views: [{ at: [-side * 8, mix(1.2, 2.4, t), 15], look: [0, 1.9, 2], fov: 40, x: -side * mix(0.34, 0.12, t), y: -0.12, k: 0.95, tall: { x: -side * 0.1, k: 0.55 } }] }),
   // There was never a road, so nothing keeps him on it.
   lift: ({ t, b, side }) => ({ nose: 0.30 * ease(t), up: 5.5 * ease(t) ** 1.4, bank: side * 0.16 * step(2, 8, b), fog: 0.005, lifting: step(0, 3, b), views: [flip({ at: [mix(10, 12, t), mix(0.6, 1.0, t), mix(15, 17, t)], look: [0, mix(1.9, 6.4, ease(t)), 1], fov: mix(50, 58, t), roll: mix(0.04, 0.12, t), x: mix(-0.05, 0.05, t), k: 1.1, tall: { x: 0, k: 0.6 } }, side)] }),
-  moon: ({ t }) => ({ paper: NIGHT, dark: 1, moon: t, nose: 0.12, fog: 0, views: [{ at: [52, -6, 8], look: [0, 2, -4], fov: 30, x: mix(-0.72, 0.6, t), y: mix(-0.16, 0.30, t), roll: 0.02, k: 0.50, tall: { x: mix(-0.7, 0.6, t), k: 0.32 } }] }),
+  moon: ({ t }) => ({ paper: NIGHT, dark: 1, moon: t, nose: 0.12, fog: 0, views: [{ at: [52, -6, 8], look: [0, 2, -4], fov: 30, x: mix(0.72, -0.6, t), y: mix(-0.16, 0.30, t), roll: 0.02, k: 0.50, tall: { x: mix(0.7, -0.6, t), k: 0.32 } }] }),
   gone: ({ t }) => ({ fog: mix(0.012, 0.13, ease(t)), views: [{ at: [-3.4, 1.6, -31], look: [0, 1.9, -8], fov: 26, x: mix(0.40, 0.46, t), y: mix(-0.16, -0.05, t), k: mix(0.62, 0.30, ease(t)), tall: { x: 0.1, k: mix(0.5, 0.25, t) } }] }),
 };
 
