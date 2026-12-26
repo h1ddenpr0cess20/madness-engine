@@ -999,7 +999,7 @@ function jacketCut(p, z, open, part) {
     const d = armDistance(p, p[0] >= 0 ? 1 : -1);
     if (part === 'band') return { f: -1, at: null };
     if (part === 'cuffs') {
-      const top = d - (J.cuff - J.cuffBand), end = J.cuff - d;
+      const top = d - (J.cuff - J.cuffBand - 0.014), end = J.cuff - d;
       return top < end ? { f: top, at: 'top' } : { f: end, at: 'cuff' };
     }
     return { f: J.cuff - J.cuffBand + 0.022 - d, at: 'cuff' };
@@ -1619,8 +1619,16 @@ export function bomber(open, c = MENS_CUT, o = {}) {
         return z.z < SHIRT_Z || Math.abs(z.sx) > gapAt(z.y) + FRONT_CLEAR;
       }
       const on = z.on ?? z.zone;
-      if (on === 'arm') return z.d < j.cuff - OPEN;
-      // (Fitted over a fitted t-shirt, it hides the shirt nearly to its hem, so the shirt never shows through the knit.)
+      if (on === 'arm') return z.d < j.cuff - (j.cuffBand ? 0.035 : OPEN);
+      // The shoulder cap lies above the collar's height at the side.
+      // It stays inside the sleeve, even with the arm overhead.
+      if (on === 'trunk' && z.y > 1.36 && Math.abs(z.sx) > 0.105) return true;
+      if (z.zone === 'sweater' || z.zone === 'hoodie') {
+        // The ribbed band is a separate strip, without a skin zone.
+        // Keep only its hanging edge and what shows in the opening.
+        if (z.y < 1.18) return inside(z, 0.016);
+      }
+      // A fitted t-shirt needs less overlap at the hem.
       if (z.zone === 'tshirt' && c.fitted) {
         // The cropped denim hem curves up at the hip. Keep the base layer
         // visible until the jacket overlaps it there.

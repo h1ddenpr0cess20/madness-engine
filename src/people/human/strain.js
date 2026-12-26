@@ -17,7 +17,7 @@ function build(data, index, pattern) {
   for (let t = 0; t < index.length; t++) {
     const a = index[t], b = index[t % 3 === 2 ? t - 2 : t + 1];
     const waist = pattern[3 * a + 1] > 0.72 && pattern[3 * a + 1] < 1.12;
-    if (waist || bones[4 * a] !== bones[4 * b] || Math.abs(weights[4 * a] - weights[4 * b]) > 0.034) {
+    if ((data.skirt && a >= data.skirt.start) || waist || bones[4 * a] !== bones[4 * b] || Math.abs(weights[4 * a] - weights[4 * b]) > 0.034) {
       flexible[a] = flexible[b] = 1;
     }
   }
@@ -68,9 +68,18 @@ function build(data, index, pattern) {
     if (strength.has(a) || strength.has(b)) shoulders.push(a, b, limit * limit);
   }
   const patch = Array.from(rings, ([i, near]) => ({ i, near, k: strength.get(i), faces: [] }));
+  // A skirt can change curvature across the whole lap without stretching
+  // a single edge. Shade its final surface, including both sides of a UV
+  // seam, without applying the underarm smoothing to the pleats.
+  const shade = patch.slice();
+  if (data.skirt) {
+    for (let v = data.skirt.start; v < data.count; v++) {
+      if (canonical[v] === v * 3) shade.push({ i: v * 3, k: 1, faces: [] });
+    }
+  }
   // Cache oriented pairs for the triangles touching each welded vertex.
-  if (patch.length) {
-    const byPoint = new Map(patch.map(v => [v.i, v.faces]));
+  if (shade.length) {
+    const byPoint = new Map(shade.map(v => [v.i, v.faces]));
     for (let t = 0; t < index.length; t += 3) {
       const a = canonical[index[t]], b = canonical[index[t + 1]], c = canonical[index[t + 2]];
       byPoint.get(a)?.push(b, c);
@@ -78,7 +87,7 @@ function build(data, index, pattern) {
       byPoint.get(c)?.push(a, b);
     }
   }
-  return { data, patch, shoulders: Float32Array.from(shoulders), work: new Float32Array(patch.length * 3), edges: Float32Array.from(edges), seams: Uint32Array.from(seams) };
+  return { data, patch, shade, shoulders: Float32Array.from(shoulders), work: new Float32Array(patch.length * 3), edges: Float32Array.from(edges), seams: Uint32Array.from(seams) };
 }
 
 // Smooth the small patch in posed space. Include both sides of the UV
@@ -105,8 +114,8 @@ function settleSleeves({ patch, work }, p) {
 
 // Reconstruct the outward normal after all edge corrections. A smoothed
 // bind-pose normal can point into the sleeve when the arm is overhead.
-function shadeSleeves({ patch }, p, n) {
-  for (const { i, faces, k } of patch) {
+function shadeCloth({ shade }, p, n) {
+  for (const { i, faces, k } of shade) {
     let x = 0, y = 0, z = 0;
     for (let j = 0; j < faces.length; j += 2) {
       const a = faces[j], b = faces[j + 1];
@@ -159,16 +168,16 @@ export function relaxStretch(mesh) {
       changed = true;
     }
     if (!changed) {
-      if (!pass && !cached.patch.length) return;
+      if (!pass && !cached.shade.length) return;
       break;
     }
   }
-  if (cached.patch.length) shadeSleeves(cached, p, mesh.normal.array);
+  if (cached.shade.length) shadeCloth(cached, p, mesh.normal.array);
   for (let i = 0; i < seams.length; i += 2) {
     const a = seams[i], b = seams[i + 1];
     for (let k = 0; k < 3; k++) {
       p[a + k] = p[b + k];
-      if (cached.patch.length && b < mesh.data.sleeveShell * 3) mesh.normal.array[a + k] = mesh.normal.array[b + k];
+      if (mesh.data.skirt || b < mesh.data.sleeveShell * 3) mesh.normal.array[a + k] = mesh.normal.array[b + k];
     }
   }
 }

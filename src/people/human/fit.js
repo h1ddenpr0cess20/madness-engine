@@ -1,3 +1,4 @@
+import { SHIRT_Z, table } from './clothes.js';
 import { baseMesh, bodyLevel } from './basemesh.js';
 import { BONES as BAKED_BONES } from './data/base.js';
 import { smooth } from './kit.js';
@@ -777,4 +778,71 @@ export function fitWaist(data, hips) {
     }
   }
   return { ...data, position, skinIndex, skinWeight, normal: reshade(data, position, moved) };
+}
+
+/**
+ * Fit the final cut over the actual shirt and knit. The skin's lift map
+ * doesn't include separate rib bands, hems or the way cloth bridges the
+ * chest after fitting. Measure in rings on the torso, then move the shell,
+ * facings, pockets and fasteners by the same smooth field. Done per cut,
+ * never per frame. Leave the sleeves and collar at their own radii.
+ */
+export function fitLayers(data, under, sex) {
+  if (!under.length) return data;
+  const top = figureOf(sex).joints.shoulder[1] + 0.095, low = top - 0.72;
+  const rows = 48, cols = 64, step = (top - low) / rows;
+  const field = () => table(low, top, rows, cols, () => 0);
+  const inside = field(), ease = field();
+  function sample(mesh, write) {
+    const p = mesh.position;
+    for (let v = 0; v < mesh.count; v++) {
+      const i = v * 3, x = p[i], y = p[i + 1], z = p[i + 2] - SHIRT_Z;
+      if (y < low || y > top || mesh.zones[v].on === 'arm') continue;
+      const r = Math.hypot(x, z), a = Math.atan2(x, z);
+      if (r < 0.065 || r > 0.26) continue;
+      // Ignore inward-facing returns. Moving them independently would
+      // flatten the fold and add its entire width to the outer layer.
+      if (mesh.normal[i] * x + mesh.normal[i + 2] * z < 0.25 * r) continue;
+      const row = Math.round((y - low) / step);
+      const col = Math.round(cols * a / (2 * Math.PI)) + cols;
+      write(row, col, r, y, a);
+    }
+  }
+  // Bridge sparse rows of the mesh without inflating each fold into a
+  // bump. A point contributes less to the neighboring cells than its own.
+  function spread(grid, row, col, value) {
+    for (let dy = -2; dy <= 2; dy++) {
+      if (row + dy < 0 || row + dy > rows) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const n = (row + dy) * cols + (col + dx) % cols;
+        grid.R[n] = Math.max(grid.R[n], value - 0.002 * (dx * dx + dy * dy));
+      }
+    }
+  }
+  for (const mesh of under) sample(mesh, (i, j, r) => spread(inside, i, j, r));
+  sample(data, (i, j, r, y, a) => {
+    const gap = inside.at(y, a) + 0.009 - r;
+    if (gap > 0) spread(ease, i, j, Math.min(0.045, gap));
+  });
+  // Filter the displacement, not the garment, so seams retain their depth.
+  for (let pass = 0; pass < 4; pass++) {
+    const p = ease.R.slice();
+    for (let i = 1; i < rows; i++) for (let j = 0; j < cols; j++) {
+      const k = i * cols + j;
+      ease.R[k] = (2 * p[k] + p[k - cols] + p[k + cols] +
+        p[i * cols + (j + 1) % cols] + p[i * cols + (j + cols - 1) % cols]) / 6;
+    }
+  }
+  const position = data.position.slice(), moved = new Float32Array(data.count);
+  for (let v = 0; v < data.count; v++) {
+    const i = v * 3, x = position[i], y = position[i + 1], z = position[i + 2] - SHIRT_Z;
+    if (data.zones[v].on === 'arm' || y >= top) continue;
+    const d = ease.at(y, Math.atan2(x, z)) * smooth(top, top - 0.072, y)
+      * smooth(0.21, 0.163, Math.abs(x) * smooth(top - 0.23, top - 0.12, y));
+    const k = d / Math.max(0.065, Math.hypot(x, z));
+    position[i] += k * x;
+    position[i + 2] += k * z;
+    moved[v] = d;
+  }
+  return { ...data, position, normal: reshade(data, position, moved) };
 }

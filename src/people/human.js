@@ -1,9 +1,10 @@
 import { wrapBelt } from './human/belt.js';
+import { drapeSkirt } from './human/skirt.js';
 import { relaxStretch } from './human/strain.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { assemble, cross, len, Part, smooth, sub } from './human/kit.js';
 import { bones, figureOf, FIGURES, FINGER_NAMES, HEIGHT, mirror, sideOf } from './human/skeleton.js';
-import { fairChest, fitWaist, fitData, fitPoint, hang, wrap } from './human/fit.js';
+import { fairChest, fitLayers, fitWaist, fitData, fitPoint, hang, wrap } from './human/fit.js';
 import { buildEyes, buildLashes, buildMouth, withLipCorners } from './human/head.js';
 import { bodyLevel } from './human/basemesh.js';
 import { zoneOf } from './human/body.js';
@@ -256,7 +257,7 @@ const HANGS = {
 /**
  * A garment's mesh data at `detail`, made once and shared. One that is
  * fitted over what is under it (`fits`) is made for each set of garments
- * under it: `below` is those, as { names, lift }.
+ * under it. `below` holds their names, skin-relative lift and top meshes.
  */
 function garmentData(name, garment, detail, below, sex = 'male') {
   const over = garment.fits && below.names.length;
@@ -265,6 +266,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
   const parts = garment.build(detail, { under: over ? below.lift : null, layers: below.names, sex });
   let data = assemble(parts, NAMES, garment.materials);
   if (parts[0]?.band) data.band = { ...parts[0].band, position: data.position, normal: data.normal };
+  if (parts.at(-1)?.zones[0]?.on === 'skirtPanel') data.skirt = { start: data.count - parts.at(-1).count };
   if (parts[0]?.sleeves) data.sleeveShell = parts[0].count;
   // Made on him, worn by her: carried onto her, and hung from her bust.
   if (sex !== 'male') {
@@ -281,6 +283,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
     const tucked = name === 'tank' && below.names.some((n) => n === 'skirt' || n === 'miniSkirt');
     if (tucked || ['skirt', 'miniSkirt', 'dress', 'miniDress'].includes(name)) data = fitWaist(data, NAMES.indexOf('hips'));
   }
+  if (over && (garment.slot === 'outer' || garment.slot === 'mid')) data = fitLayers(data, below.tops, sex);
   // How far off the skin it stands, by skin vertex, for what goes over it.
   for (const part of parts) {
     if (!part.lift) continue;
@@ -880,6 +883,8 @@ export function createHuman(GFX, options = {}) {
       const k = kind === 'glasses' ? 24 : kind === 'hair' ? 6 : 4;
       m.data = { ...src, position: fitSurface(src, start, { k, trunk: kind === 'hair' }) };
     }
+    // Authoring tools read these shared buffers before posing and coverage.
+    options.onBind?.(m.mesh, m.data);
     m.position.array.set(m.data.position);
     m.normal.array.set(m.data.normal);
     m.position.needsUpdate = m.normal.needsUpdate = true;
@@ -1024,7 +1029,9 @@ export function createHuman(GFX, options = {}) {
       const l = w.mesh.data.lift;
       for (let v = 0; v < l.length; v++) if (l[v] > lift[v]) lift[v] = l[v];
     }
-    return { names: under.map(([n]) => n), lift };
+    const tops = under.filter(([, w]) => ['top', 'mid'].includes(w.garment.slot))
+      .map(([, w]) => w.mesh.source);
+    return { names: under.map(([n]) => n), lift, tops };
   }
 
   /** Makes the mesh for garment `g` as it fits over what he has on under it. */
@@ -1508,21 +1515,11 @@ export function createHuman(GFX, options = {}) {
   }
   const drawnOf = new WeakMap();
 
-  /** Cloth spanning both legs is pulled up on the side of a high knee.
-   * Keep the waistband fixed and leave the seated drape alone. */
-  function liftHem(m) {
-    const left = -skeleton.bone('thighL').rot[0], right = -skeleton.bone('thighR').rot[0];
-    const lift = 0.065 * smooth(0.55, 1.28, Math.max(left, right)) * smooth(0.22, 0.94, Math.abs(left - right));
-    if (!lift) return;
-    const side = left > right ? 1 : -1;
-    const up = turnBy(boneAt(skeleton, 'hips'), [0, 1, 0]);
-    const rest = m.data.position, p = m.position.array;
-    for (let v = 0; v < m.data.count; v++) {
-      if (m.data.zones[v]?.on !== 'skirtPanel') continue;
-      const i = 3 * v;
-      const d = lift * smooth(0.85, 0.49, rest[i + 1]) * smooth(-0.19, 0.19, side * rest[i]);
-      for (let a = 0; a < 3; a++) p[i + a] += up[a] * d;
-    }
+  function measureOutfit() {
+    const meshes = [body.data, ...[...worn.values()].map(w => w.mesh.data)];
+    // Flared panels extend past the palms, into the path of the fingers.
+    const fingers = ['skirt', 'miniSkirt', 'dress', 'miniDress'].some(name => worn.has(name));
+    return measure(meshes, skeleton.names, skeleton.pivots, shape?.scale, { fingers, fingerRoom: 0.006, lateralFirst: true });
   }
 
   /**
@@ -1545,12 +1542,13 @@ export function createHuman(GFX, options = {}) {
     // The rib knit is a separate, turned strip. Its inner and outer faces
     // must travel together when the shirt underneath is lifted by a thigh.
     const jacket = worn.get('jacket') ?? worn.get('jacketZipped');
-    if (jacket && worn.has('tshirt')) {
+    const knit = worn.has('sweater') || worn.has('hoodie');
+    if (jacket && (worn.has('tshirt') || knit)) {
       const m = jacket.mesh, P = m.position.array, rest = m.data.position;
       const hip = skeleton.pivots[skeleton.index.get('hips')], M = boneAt(skeleton, 'hips');
       for (const v of tailOf(m)) {
         const i = v * 3, h = rest[i + 1] - hip[1];
-        const ease = 0.007 * strength * smooth(0.18, 0.085, h);
+        const ease = (knit ? 0.013 : 0.007) * strength * smooth(0.18, 0.085, h);
         const x = rest[i], z = rest[i + 2] - hip[2], k = ease / Math.max(0.08, Math.hypot(x, z));
         P[i] += k * (M[0] * x + M[2] * z);
         P[i + 1] += k * (M[4] * x + M[6] * z);
@@ -1722,10 +1720,9 @@ export function createHuman(GFX, options = {}) {
   const standsOf = new WeakMap();
   /**
    * For vertex `v` (at `P`, facing `N`), the nearest vertex of each layer under it facing the same way out, within reach,
-   * into `at` (−1 none): followed on from where it was found last (`near`, from `base`: at first, where it is at rest),
-   * over the layer's own cloth (`graphs`), a step at a time to whichever vertex round it is nearer, till none is. The
-   * cloth moves little from one frame to the next, so a step or two finds it, where searching all the cloth round it
-   * every frame cost more than all the rest of posing him did.
+   * into `at` (−1 none). Walk the cached adjacency from the rest match
+   * every time. A seed left over from another pose can get trapped on the
+   * opposite face of a folded hem, causing a jump when seeking a clip.
    */
   function follow(graphs, Ps, Ns, P, N, v, near, base, at) {
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
@@ -1747,7 +1744,6 @@ export function createHuman(GFX, options = {}) {
         if (next < 0) break;
         u = next;
       }
-      near[base + l] = u;
       at[l] = d < reach && faces(u) ? u : -1;
     }
   }
@@ -1829,7 +1825,7 @@ export function createHuman(GFX, options = {}) {
     const flight = flipping(state) ? coinFlight(state.t ?? 0) : null;
     if (flight) skeleton.turn('head', 0.18 - 0.9 * flight.up, 0, 0);
     carryPose(state);
-    clearance ??= measure([body.data, ...[...worn.values()].map((w) => w.mesh.data)], skeleton.names, skeleton.pivots, shape?.scale);
+    clearance ??= measureOutfit();
     if (grip) {
       // The swinging arm kept out of his body first, then the other hand put on the grip where that leaves it.
       // The holding hand brought over first, if the other could not reach the grip where it is.
@@ -1926,7 +1922,7 @@ export function createHuman(GFX, options = {}) {
     }
     for (const name of ['dress', 'miniDress', 'skirt', 'miniSkirt']) {
       const w = worn.get(name);
-      if (w) liftHem(w.mesh);
+      if (w?.mesh.data.skirt) drapeSkirt(w.mesh, skeleton, shape?.scale ?? 1);
     }
     clearTails();
     relaxStretch(body);
@@ -2433,7 +2429,7 @@ export function createHuman(GFX, options = {}) {
       return api;
     },
     /** How far each arm is inside his body (or what he wears) as he is posed now, by side, in meters: 0 when clear. */
-    armDepth: (o) => armDepth(skeleton, clearance ??= measure([body.data, ...[...worn.values()].map((w) => w.mesh.data)], skeleton.names, skeleton.pivots, shape?.scale), o),
+    armDepth: (o) => armDepth(skeleton, clearance ??= measureOutfit(), o),
     /** About how much he weighs, in kilograms, in the shape he has been given (from the volume his skin closes round). */
     get weight() { return shape?.mass ?? (baseMass[sex] ??= massOf(sex)); },
     /** How tall he stands, in meters, in the shape he has been given. */
