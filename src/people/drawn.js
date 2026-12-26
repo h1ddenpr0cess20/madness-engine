@@ -14,6 +14,7 @@ import { createCarrying, holdOf, HOLDS } from './drawn/carry.js';
 import { strokeGeometry } from './drawn/line.js';
 import { singing, speech, yelling } from './human.js';
 import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
+import { onHands } from './human/dance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import { createKeeper, pointsOf, ROOM } from './human/keep.js';
 import { CLIPS, moveHuman } from './human/motion.js';
@@ -263,7 +264,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     const grips = (typeof state.grips === 'function' ? state.grips((bone, p) => skeleton.point(bone, p), insideHim) : state.grips) ?? {};
     for (const S of ['R', 'L']) if (grips[S]) closed[S] = takeGrip(S, grips[S]);
     const fighting = state.clip === 'stance' || state.clip === 'attack';
-    const kneeling = state.clip === 'stance' ? Boolean(STANCE_DATA[state.stance ?? style.stance]?.kneeling) : state.clip === 'bow' && Boolean(BOWS[state.bow ?? style.bow]?.kneeling);
+    const kneeling = state.clip === 'stance' ? Boolean(STANCE_DATA[state.stance ?? style.stance]?.kneeling) : state.clip === 'bow' && Boolean(BOWS[state.bow ?? style.bow]?.kneeling) || onHands(state, style);
     for (const S of SIDES) {
       const shape = closed[S] ?? (held[S] ? wrapShape(FINGERS, held[S].fist, held[S].slant) : carrying.shape(S) ?? style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed'));
       curlFingers(skeleton, FINGERS, shape, S);

@@ -1,4 +1,5 @@
 import { ease, hump, mag, pos, stepLeg } from '../../motion.js';
+import { BREAKING } from './breaking.js';
 import { plant } from './martial.js';
 
 /**
@@ -66,14 +67,6 @@ function armsBetween(k, A, B, f) {
     for (let j = 0; j < 3; j++) { k.bone(`arm${S}`).rot[j] = a[j]; k.bone(`fore${S}`).rot[j] = fo[j]; }
   }
 }
-/**
- * The keyframes `frames` (arrays of numbers, all as long), gone round once as `u` goes 0..1, eased from each to the
- * next and from the last back to the first.
- */
-function cycle(u, frames) {
-  const n = frames.length, v = (((u % 1) + 1) % 1) * n, i = Math.floor(v) % n;
-  return lerp(frames[i], frames[(i + 1) % n], ease(v - Math.floor(v)));
-}
 /** A copy of every bone's pose. */
 const snapshot = (k) => k.pose.map((p) => [...p.rot, ...p.move, ...p.scale]);
 function restore(k, shot) {
@@ -108,50 +101,38 @@ const at = (k, name, off = [0, 0, 0]) => { const p = k.pivots[k.index.get(name)]
  * Points on the outside of him that could be what he is on when he is down on the floor: the soles, knees, hips and
  * backside, back and chest, shoulders, elbows, hands and the head (top, back and face), each where it is now.
  */
-export function bodyPoints(k) {
-  const head = k.pivots[k.index.get('head')][1], s = head / 1.58;
+export function bodyPoints(k, arms = true) {
+  const head = k.pivots[k.index.get('head')][1], s = head / 1.58, shoulder = k.pivots[k.index.get('armL')];
   const P = [
     at(k, 'head', [0, 0.22 * s, 0]), at(k, 'head', [0, 0.1 * s, -0.1 * s]), at(k, 'head', [0, 0.08 * s, 0.11 * s]),
     at(k, 'head', [0.08 * s, 0.1 * s, 0]), at(k, 'head', [-0.08 * s, 0.1 * s, 0]),
     at(k, 'chest', [0, 0.1 * s, 0.13 * s]), at(k, 'chest', [0, 0.1 * s, -0.13 * s]), at(k, 'spine', [0, 0, 0.12 * s]), at(k, 'spine', [0, 0, -0.12 * s]),
     at(k, 'hips', [0, -0.05 * s, -0.14 * s]), at(k, 'hips', [0, -0.05 * s, 0.12 * s]),
+    // (The front and back of the rib cage, under the shoulders whatever height a figure's chest bends at.)
+    ...[1, 0, -1].flatMap((m) => [0.15, -0.15].map((z) => k.point('chest', [m * 0.1 * s, shoulder[1] - 0.09 * s, shoulder[2] + z * s]))),
   ];
   for (const S of ['L', 'R']) {
     const m = S === 'L' ? 1 : -1;
     const foot = k.pivots[k.index.get(`foot${S}`)], toes = k.pivots[k.index.get(`toes${S}`)];
     P.push(
-      at(k, `arm${S}`, [m * 0.04 * s, 0.05 * s, 0]), at(k, `arm${S}`, [m * 0.07 * s, -0.02 * s, 0]), at(k, `fore${S}`, [0, 0, -0.04 * s]),
-      at(k, `hand${S}`), at(k, `middle3${S}`), at(k, `shin${S}`, [0, 0, 0.06 * s]), at(k, `thigh${S}`, [m * 0.06 * s, -0.1 * s, 0]),
+      at(k, `arm${S}`, [m * 0.04 * s, 0.05 * s, 0]), at(k, `arm${S}`, [m * 0.07 * s, -0.02 * s, 0]), at(k, `arm${S}`, [m * 0.03 * s, -0.03 * s, 0.075 * s]), at(k, `arm${S}`, [m * 0.03 * s, -0.03 * s, -0.075 * s]),
+      ...(arms ? [at(k, `fore${S}`, [0, 0, -0.04 * s]), at(k, `hand${S}`), at(k, `middle3${S}`)] : []), at(k, `shin${S}`, [0, 0, 0.06 * s]), at(k, `thigh${S}`, [m * 0.06 * s, -0.1 * s, 0]),
       k.point(`foot${S}`, [foot[0], 0, foot[2] - 0.05]), k.point(`toes${S}`, [toes[0], 0, toes[2] + 0.045]),
     );
   }
   return P;
 }
 /** How high the lowest of those points is. */
-export const lowest = (k) => Math.min(...bodyPoints(k).map((p) => p[1]));
-/** Lays him on the floor by whatever of him is lowest (not only the feet), with bone `center` kept over the spot he dances on. */
-function groundBody(k, center = 'chest') {
+export const lowest = (k, arms = true) => Math.min(...bodyPoints(k, arms).map((p) => p[1]));
+/**
+ * Lays him on the floor by whatever of him is lowest (not only the feet), with bone `center` kept over the
+ * spot he dances on. `arms` false: not by his arms, which are put where they go after. */
+function groundBody(k, center = 'chest', arms = true) {
   k.compute();
   const c = at(k, center);
-  k.move('root', -c[0], -lowest(k), -c[2]);
+  k.move('root', -c[0], -lowest(k, arms), -c[2]);
   k.compute();
 }
-/**
- * Puts hand `S`'s palm on the floor (at `y`), by turning the arm about its axis `axis` (0: forward and back, 2: out
- * and in) as little as it takes; a hand that cannot get there gets as near as it can.
- */
-function reach(k, S, axis = 0, y = 0.03) {
-  const r = k.bone(`arm${S}`).rot;
-  const palm = () => { k.compute(); const a = at(k, `hand${S}`), b = at(k, `middle3${S}`); return Math.min(a[1], b[1]); };
-  // A set number of damped steps (none skipped), so where the hand ends up moves smoothly as the dance does.
-  for (let i = 0; i < 10; i++) {
-    const here = palm() - y, r0 = r[axis];
-    r[axis] = r0 + 0.02; const slope = (palm() - y - here) / 0.02;
-    r[axis] = r0 - Math.max(-0.3, Math.min(0.3, (here * slope) / (slope * slope + 0.05)));
-  }
-  k.compute();
-}
-
 export const DANCE_DATA = {
   // Disco, the full strut under the mirror ball, in four parts: the famous point (the right hand thrown up high to the
   // sky and slung down across to the floor, the left on the hip, the hip cocked); rolling the forearms round each other
@@ -448,62 +429,6 @@ export const DANCE_DATA = {
       arms(k, [[-0.25, 0.1, 0.75], [-0.6, -0.2, 0]]);
     },
   },
-  // Toprock, the breaker's upright opening: the right foot crossed over in front and kicked out, stepped back wide, then
-  // the left, bouncing on every beat, the arms flung open as the foot steps out and crossed shut as it crosses over.
-  toprock: {
-    period: 2, hands: 'loose',
-    move(k, b) {
-      // Per foot, [thigh forward, knee, out]: crossed over, kicked out, stepped wide behind, back home.
-      const HOME = [0.05, 0.3, 0.08];
-      const STEP = [HOME, [0.3, 0.35, -0.3], [0.75, 0.15, 0.05], [-0.15, 0.3, 0.35]];
-      for (const [S, off] of [['R', 0], ['L', 0.5]]) {
-        const u = round(b, -off);
-        const [c, knee, out] = u < 0.5 ? cycle(u * 2, STEP) : HOME;
-        leg(k, S, { c, knee: knee + 0.1 * (1 - Math.cos(b * 4)) / 2, out, yaw: -0.3 * ease(-out / 0.3) });
-      }
-      const s = Math.sin(b), open = 0.5 - 0.5 * Math.cos(b * 2);
-      k.turn('hips', 0.05, -0.25 * s, 0); k.turn('spine', 0.1, 0.1 * s, 0); k.turn('chest', 0.05, 0.15 * s, 0);
-      k.turn('head', 0.08 * (1 - Math.cos(b * 4)) / 2, -0.15 * s, 0);
-      arms(k, [[-0.9 + 0.3 * open, -0.6 + 0.9 * open, 0.3 + 0.9 * open], [-1.5 + 0.7 * open, -0.6, 0]]);
-    },
-  },
-  // The six-step, breaking's footwork: down low on one hand, the legs stepping round it (one swung through under the
-  // other, then out straight), so he goes once round his own hands in the loop, the free hand thrown out for balance.
-  'six-step': {
-    period: 2.4, hands: 'open',
-    move(k, b) {
-      // [thigh forward, knee, out] for left and right, at each of the six steps.
-      const STEPS = [
-        [1.5, 2.4, 0.3, 1.3, 0.1, 0.9],
-        [1.6, 2.4, -0.2, 1.6, 2.4, 0.35],
-        [1.3, 0.1, 0.9, 1.6, 2.4, 0.3],
-        [1.6, 2.4, 0.35, 1.6, 2.4, -0.2],
-        [1.6, 2.4, 0.3, 1.3, 0.1, 0.9],
-        [1.6, 2.4, 0.25, 1.5, 2.4, 0.1],
-      ];
-      const v = cycle(round(b), STEPS);
-      leg(k, 'L', { c: v[0], knee: v[1], out: v[2] }); leg(k, 'R', { c: v[3], knee: v[4], out: v[5] });
-      k.turn('root', 0, -b, 0);
-      k.turn('spine', 0.55, 0.15, -0.8); k.turn('chest', 0.3, 0, -0.4); k.turn('head', -0.8, -0.2, 0);
-      const w = Math.sin(b * 3);
-      aim(k, 'L', [0.5, -1, -0.2], 0.05);
-      aim(k, 'R', [0.8, 0.1 + 0.3 * w, 0.4], 0.4);
-    },
-    // (The chest and the shoulder he leans on are held still, not breathing, so the hand stays put on the floor.)
-    after(k) { k.bone('clavicleL').rot.fill(0); k.bone('chest').scale.fill(1); reach(k, 'L', 2); reach(k, 'L', 0); },
-  },
-  // The windmill: on his back with the hips up, the legs flung wide in a V and swung round and round over him while he
-  // rolls across his shoulders and chest, the arms tucked in.
-  windmill: {
-    period: 1.2, hands: 'fist', ground: 'body', center: 'chest',
-    move(k, b) {
-      k.turn('root', -2.0, -b, 0);
-      k.turn('hips', 0, b, 0);
-      leg(k, 'L', { c: 0.15, knee: 0.05, out: 0.75 }); leg(k, 'R', { c: 0.15, knee: 0.05, out: 0.75 });
-      k.turn('spine', 0.15, 0, 0); k.turn('chest', 0.1, 0, 0); k.turn('head', 0.4, 0, 0);
-      arms(k, [[-1.2, -0.5, 0.3], [-2.0, -0.4, 0]]);
-    },
-  },
   // The headspin: upside down on the crown of his head, the legs straight up in a wide V, spun round twice a loop, the
   // arms out for balance.
   headspin: {
@@ -514,24 +439,6 @@ export const DANCE_DATA = {
       leg(k, 'L', { c: 0, knee: 0.04, out: 0.45, toe: 0.6 }); leg(k, 'R', { c: 0, knee: 0.04, out: 0.45, toe: 0.6 });
       k.turn('head', 0.2, 0, 0); k.turn('neck', 0.1, 0, 0);
       arms(k, [[-0.3, 0, 1.2], [-0.3, 0, 0]]);
-    },
-  },
-  // The worm: face down on the floor, a ripple going up him from the feet to the head, the hips and then the chest
-  // lifting and dropping in turn, the hands under the shoulders pushing.
-  worm: {
-    period: 1.6, hands: 'open', ground: 'body', center: 'chest',
-    move(k, b) {
-      k.turn('root', Math.PI / 2, 0, 0);
-      // The ripple, coming up him: the feet flicked up, then the hips jacked up off the floor, then the chest thrown up
-      // and back on the arms as the hips come down.
-      const wave = (lag) => pos(Math.sin(b - lag));
-      const feet = wave(0), hips = wave(0.9), chest = wave(1.9);
-      leg(k, 'L', { c: 0.55 * hips - 0.15 * feet, knee: 0.9 * feet + 0.1, out: 0.05, toe: 0.6 });
-      leg(k, 'R', { c: 0.55 * hips - 0.15 * feet, knee: 0.9 * feet + 0.1, out: 0.05, toe: 0.6 });
-      k.turn('spine', 0.35 * hips - 0.45 * chest, 0, 0);
-      k.turn('chest', 0.1 * hips - 0.4 * chest, 0, 0);
-      k.turn('head', -0.5 - 0.3 * chest, 0, 0);
-      for (const S of ['L', 'R']) aim(k, S, [0.35, -0.1 - 0.4 * chest, 0.9], 2.0 - 1.4 * chest);
     },
   },
   // The Cossack (the prisiadka): squatting right down on his heels, kicking one leg out straight in front and then the
@@ -594,7 +501,11 @@ export const DANCE_DATA = {
       arms(k, [[0, 0, 0.06], [0, 0, 0]]);
     },
   },
+  ...BREAKING,
 };
+
+/** Whether, in `state`, he is dancing with his weight on his palms: they are where the dance has put them, and to be left there. */
+export const onHands = (state, style = {}) => state.clip === 'dance' && DANCE_DATA[state.dance ?? style.dance]?.hands === 'flat';
 
 export const DANCES = Object.freeze(Object.keys(DANCE_DATA));
 
@@ -603,7 +514,11 @@ export function dance(k, name, T, speed = 1, drift = 0) {
   const data = DANCE_DATA[name] ?? DANCE_DATA.bounce;
   const b = ((T * Math.max(0, speed) + drift) * TAU) / data.period % TAU + (T * Math.max(0, speed) + drift < 0 ? TAU : 0);
   data.move(k, b);
-  if (data.ground === 'body') groundBody(k, data.center);
+  if (data.ground === 'body') groundBody(k, data.center, data.arms);
+  // (Danced on spots on the floor, his hands and feet are on them already.)
+  else if (data.ground === 'spots') k.compute();
   else plant(k);
   data.after?.(k, b);
+  // (Moving his arms rolls his shoulders, which he may be lying on: down again, and the hands put back.)
+  if (data.arms === false) { groundBody(k, data.center, false); data.after(k, b); }
 }

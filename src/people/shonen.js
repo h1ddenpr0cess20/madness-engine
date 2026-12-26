@@ -16,6 +16,7 @@ import { Skeleton, skinDual } from '../models/rig.js';
 import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { singing } from './human.js';
+import { onHands } from './human/dance.js';
 import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } from './human/martial.js';
 import {
   COLORS, HAIR_PARTS, LINKS, PIECES, SHONEN_BUILDS, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES,
@@ -826,9 +827,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const closed = {};
     for (const S of ['R', 'L']) if (grips[S]) closed[S] = takeGrip(S, grips[S]);
     const fighting = state.clip === 'stance' || state.clip === 'attack';
-    // Kneeling, the hands are laid flat on his thighs, or on the floor in the kneeling bow.
+    // Kneeling, the hands are laid flat on his thighs, or on the floor in the kneeling bow (and dancing on them, on the floor).
     const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling
-      : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling;
+      : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling || onHands(state, style);
     for (const S of ['L', 'R']) {
       const O = S === 'R' ? 'L' : 'R';
       const shape = closed[S] ? closed[S] : held[S] ? wrapShape(joints, held[S].fist, held[S].slant)
