@@ -4,7 +4,7 @@ import { legOf } from './sling/reach.js';
 const SIDES = ['L', 'R'];
 
 /**
- * Sitting somebody on something of its own in the scene: a drum kit's throne (drummer.js) or a motorcycle's saddle (rider.js). It works
+ * Sitting somebody on something of its own in the scene: a drum kit's throne (drummer.js), a seat in a truck (driver.js) or a motorcycle's saddle (rider.js). It works
  * from a figure's skeleton and the surfaces of its skin and clothes alone.
  */
 export function createSitting(GFX, { skeleton, root, parent, surfaces }) {

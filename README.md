@@ -29,6 +29,7 @@ The engine also collects reusable content created across the games. Assets are o
 | **Heroes and props** | Playable rolling characters, dice, weapons, pickups, furniture, and general-purpose props. |
 | **The semi** | A highway tractor with its engine, cab and sleeper, and a van, refrigerated or flatbed trailer, customizable and drivable ([guide](docs/semi.md)). |
 | **Boats and fishing** | Eight fishing boats with a choice of motors, rods and reels, lures, freshwater fish, and an angler ([guide](docs/fishing.md)). |
+| **Motorcycles** | A classic V-twin cruiser and a custom chopper, with their parts, paint and engines to choose, that every character can ride ([guide](docs/motorcycles.md)). |
 | **Buildings and scenery** | Building models, streets, vehicles, flora, environmental pieces, and other world geometry. |
 | **Textures and materials** | Surface painters, floors and walls, foliage, venue materials, reflective rooms, and skies. |
 | **Moods and music** | Reusable visual themes, color palettes, lighting and weather presets, film treatments, bands, and music systems. |

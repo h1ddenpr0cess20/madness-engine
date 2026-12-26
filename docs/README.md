@@ -20,6 +20,7 @@ The guides explain how the systems fit together. The reference pages describe th
 - [Instruments](instruments.md) — the Claudecaster guitar, the Claudegear bass, the Claudewig drum kit and the Claudiophone microphone: their measurements, finishes, woods and pickups, and how people play them.
 - [The semi](semi.md) — a highway tractor with its engine and interior, its trailers, their customization and how they drive.
 - [Boats and fishing](fishing.md) — fishing boats and their motors, rods, lures, fish, and the angler.
+- [Motorcycles](motorcycles.md) — a classic cruiser and a custom chopper, their parts and paint, and riding them.
 - [Venue kit](venue.md) — tile-based rolling-game venues and their simulation and rendering modules.
 
 ## Assets and materials

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import * as GFX from '../src/gfx/index.js';
 import { customFields } from '../src/gfx/shaders/wgsl.js';
 import { customUniform } from '../src/gfx/webgl.js';
+import { fights } from './helpers/surfaces.js';
 import { BOATS, BOAT_GEAR, BOAT_PALETTES, BOAT_SCHEMES, MOTOR_MAKES, createBoat } from '../src/vehicles/boats.js';
 
 const KINDS = Object.keys(BOATS);
@@ -68,3 +69,14 @@ test('a hand-written material is given its Vector4 uniforms, on both backends', 
   assert.deepEqual(customUniform(uniforms.four.value), [[1, 2, 3, 4], 'v4']);
   assert.deepEqual(customUniform(uniforms.two.value), [[5, 6], 'v2']);
 });
+
+for (const kind of KINDS) {
+  test(`${kind}: no paint, lettering or rail fights with the hull for the same place, in any scheme`, async () => {
+    const boat = await createBoat(GFX, kind, { name: 'Reel Talk' });
+    for (const scheme of BOAT_SCHEMES) {
+      boat.set({ scheme });
+      const found = fights(boat.group, { wanted: (o) => /^(hull|paint|boat name|rub rail|gunwale|fence|stern deck|frame)/.test(o.name) });
+      assert.deepEqual(found.map((f) => `${f.parts}: ${(f.area * 1e4).toFixed(1)} cm² at ${f.at.map((v) => v.toFixed(2))}`), [], scheme);
+    }
+  });
+}

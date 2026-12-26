@@ -21,7 +21,7 @@ import { guardArm, hasStraps, shieldPoints, shieldUp, STRAP, strapPlace } from '
 import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, handFrame, norm as normV, reach, sub as subV, turn as turnBy } from './human/carry.js';
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
-import { createMusic, isSeat, isInstrument, isMicrophone } from './music.js';
+import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { blendPose, ease, pacer } from '../motion.js';
 
 /**
@@ -2341,6 +2341,20 @@ export function createHuman(GFX, options = {}) {
     /** Gets him up from it, back to where he was. */
     getUp() {
       if (music.up() && last) pose(last);
+      return api;
+    },
+    /** The motorcycle he is on, or null. */
+    get riding() { return music.bike; },
+    /** Puts him on a motorcycle (from vehicles/motorcycles.js), his hands on its bars and his feet up. He stays on it, wherever it goes, until he gets off. */
+    ride(bike) {
+      if (!isMotorcycle(bike)) throw new Error('human: ride takes a motorcycle (from madness-engine/vehicles/motorcycles)');
+      music.ride(bike, () => { if (last) pose(last); });
+      if (last) pose(last);
+      return api;
+    },
+    /** Gets him off it, back to where he was. */
+    getOff() {
+      if (music.off() && last) pose(last);
       return api;
     },
     /** The microphone he sings into, or null. */

@@ -72,7 +72,7 @@ export async function createHockeyPlayer(GFX, options = {}) {
       const { how = 'ready' } = options;
       if (!HOCKEY_HOLDS.includes(how)) throw new RangeError(`hockey player: no way to hold a stick called ${how}; choose ${HOCKEY_HOLDS.join(', ')}`);
       if (handling.stick !== thing) clear();
-      player.leaveMic(); player.getUp();
+      player.leaveMic(); player.getUp(); player.getOff();
       if (player.instrument) hero.remove(player.instrument);
       for (const S of handling.wants(thing, how)) hero.release(S);
       handling.take(thing, how);
@@ -118,7 +118,7 @@ export async function createHockeyPlayer(GFX, options = {}) {
     pullGloves() { player.setGear({ Gloves: gloves, ...(mask && { Helmet: mask }) }); mask = null; return player; },
     dispose() { handling.dropPuck(); clear(); hero.dispose(); },
   });
-  for (const key of ['putOn', 'sitAt', 'singAt']) player[key] = (...args) => { clear(); hero[key](...args); return player; };
+  for (const key of ['putOn', 'sitAt', 'ride', 'singAt']) player[key] = (...args) => { clear(); hero[key](...args); return player; };
   Object.defineProperties(player, {
     stick: { get: () => handling.stick, enumerable: true },
     puck: { get: () => handling.puck, enumerable: true },

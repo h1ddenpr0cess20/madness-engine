@@ -522,6 +522,7 @@ man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossf
   shonen fighter's do.
 - `hold(thing, { hand, how, open })` takes all the human's does: a weapon by its grip, a ball on his `palm`, a coin in a `pinch` (the
   `flip` clip flips it), a `bowl`ing ball, a `book` open in both hands or (`open: false`) shut in one (`people/carrier.js`). A shield goes on that forearm (`strap`).
+- `ride(bike)` and `getOff()` are everybody's: see [Motorcycles](motorcycles.md).
 - `putOn(guitar)`, `remove(guitar)`, `sitAt(kit)`, `getUp()`, `singAt(mic)` and `leaveMic()` are everybody's: see
   [instruments](instruments.md#worn-and-played).
 - What he has is drawn as he is while he has it: paper, solid ink or hatching by how light it is, with a line round each part
@@ -1899,6 +1900,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/motion.js` | The clips. |
 | `people/sling.js`, `people/sling/` | An instrument worn on a strap: where it hangs, the hands on it, the strap. |
 | `people/drummer.js`, `people/singer.js`, `people/music.js` | Sitting at a drum kit and playing it; singing into a microphone; whichever of these somebody has. |
+| `people/rider.js`, `people/sitting.js` | Riding a motorcycle ([Motorcycles](motorcycles.md)); what a rider and a drummer share. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
 | `people/athlete.js` | What the players and the referee share: the design and what changes it, on the heroes' bodies. |

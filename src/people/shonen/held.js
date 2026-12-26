@@ -1,5 +1,5 @@
 /**
- * What a shonen figure has with him (what he holds, plays, sits at or sings into) drawn by the hand that draws him.
+ * What a shonen figure has with him (what he holds, plays, sits at, rides or sings into) drawn by the hand that draws him.
  *
  * An instrument is made to look real: varnish, chrome, wood grain. Beside a figure in flat tones and ink that is a photograph
  * stuck on a drawing. So while he has it each of its surfaces is given a material of his drawing's, which keeps its color,
@@ -192,7 +192,7 @@ export function createDresser(GFX) {
     if (!Array.isArray(own) || !Array.isArray(d.shown) || next.some((m, i) => m !== d.shown[i])) d.shown = next;
     mesh.material = d.shown;
     // Nothing is drawn round what is glass, printed or woven.
-    const one = Array.isArray(own) ? own[0] : own, lined = ink > 0 && !one.transparent && !one.isShaderMaterial;
+    const one = Array.isArray(own) ? own[0] : own, lined = ink > 0 && !one.transparent && !one.isShaderMaterial && !mesh.userData.fine;
     const shell = lined ? shellOf(GFX, mesh.geometry) : null;
     if (!shell) { if (d.line) d.line.visible = false; return; }
     if (!d.line) {
@@ -211,7 +211,7 @@ export function createDresser(GFX) {
     draw(objects, look, ink) {
       lap++;
       const found = [];
-      for (const { object, lines } of objects) object.traverse((o) => { if (o.isMesh) found.push([o, lines ? ink * (o.userData.ink ?? 1) : 0]); });
+      for (const { object, lines } of objects) object.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) found.push([o, lines ? ink * (o.userData.ink ?? 1) : 0]); });
       const inks = new Set([...dressed.values()].map((d) => d.line));
       for (const [mesh, thick] of found) if (!inks.has(mesh)) dress(mesh, look, thick);
       for (const [mesh, d] of dressed) if (d.lap !== lap) strip(mesh, d);

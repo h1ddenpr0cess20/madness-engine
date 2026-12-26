@@ -7,7 +7,7 @@ import { prepareHair } from './hero/hair.js';
 import { createTrappings } from './hero/mask.js';
 import { bytes, createAtlas, picture } from './hero/maps.js';
 import { FIGURES } from './human/skeleton.js';
-import { createMusic, isSeat, isInstrument, isMicrophone } from './music.js';
+import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { blendPose, pacer } from '../motion.js';
 
 // Keep the Blender data out of the initial bundle, even on a page that lists both heroes.
@@ -273,7 +273,9 @@ export async function createFigure(GFX, options = {}, dress = null) {
   for (const p of parts) if (p.mesh.name.endsWith('Mantle')) p.hangOver(parts.find((q) => /^cape\s+\/\s+Armor/.test(q.mesh.name)).surface, () => under.map((q) => q.surface), () => under.reduce((n, q) => n + q.surface.version, p.surface.version));
   function deform() {
     if (music.active) music.pose(posed, { L: hero.held('L'), R: hero.held('R') });
-    for (const part of parts) if (part.mesh.visible) part.deform(skeleton, air);
+    // (On a motorcycle the cape has the wind of that, and the machine under it.)
+    const blown = music.air ? { ...air, ...music.air } : air;
+    for (const part of parts) if (part.mesh.visible) part.deform(skeleton, blown);
     outfit?.deform();
     worn?.deform();
     music.lay();
@@ -321,6 +323,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
   const live = liveMotion(GFX, hero, body, animation, data.height / FIGURES[data.sex].height);
   Object.defineProperty(hero, 'instrument', { get: () => music.thing, enumerable: true });
   Object.defineProperty(hero, 'kit', { get: () => music.kit, enumerable: true });
+  Object.defineProperty(hero, 'riding', { get: () => music.bike, enumerable: true });
   Object.defineProperty(hero, 'microphone', { get: () => music.microphone, enumerable: true });
   return Object.assign(hero, live.api, {
     /** Puts on an instrument (from instruments/), on its strap, the hands on it. */
@@ -338,6 +341,16 @@ export async function createFigure(GFX, options = {}, dress = null) {
     /** Gets up from it, back to where the hero was. */
     getUp() {
       return music.up() ? hero.repose() : hero;
+    },
+    /** Gets on a motorcycle (from vehicles/motorcycles.js), the hands on its bars and the feet up, until `getOff`. */
+    ride(bike) {
+      if (!isMotorcycle(bike)) throw new TypeError('Hero: ride takes a motorcycle (from madness-engine/vehicles/motorcycles)');
+      music.ride(bike, () => hero.repose());
+      return hero.repose();
+    },
+    /** Gets off it, back to where the hero was. */
+    getOff() {
+      return music.off() ? hero.repose() : hero;
     },
     /** Takes a loose microphone (from instruments/) in the `hand`, or steps up to one on a stand, which is set to the hero's mouth. */
     singAt(mic, { hand } = {}) {

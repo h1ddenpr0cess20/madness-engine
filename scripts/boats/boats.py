@@ -100,19 +100,22 @@ class Hull:
             ring = half + [(-x, y, zz) for x, y, zz in half[::-1]]
             m.raw('hull side', side, [(0, (self.yk(z) + self.ys(z)) / 2, z)] + ring, [(0, (i + 1) % len(ring) + 1, i + 1) for i in range(len(ring))], outward=False, angle=20)
 
-    def band(self, m, part, mat, a, b, lo, hi, out=0.004, n=40, rows=5):
-        """Paint on both topsides from station a to b, between heights lo(t) and hi(t)."""
+    def band(self, m, part, mat, a, b, lo, hi, out=0.006, rows=5):
+        """
+        Paint on both topsides from station a to b, between heights lo(t) and hi(t): on the hull's own stations, so that its flats
+        lie along the hull's and are `out` off them all the way (across them, they would cut through).
+        """
+        ts = [a, *[t for t in self.ts() if a + 1e-3 < t < b - 1e-3], b]
         for s in (1, -1):
             g = []
-            for i in range(n):
-                t = lerp(a, b, i / (n - 1))
-                u = i / (n - 1)
+            for t in ts:
+                u = (t - a) / (b - a)
                 r = [self.topside(self.z(t), lerp(lo(u), hi(u), j / (rows - 1)), out) for j in range(rows)]
                 r = [(x * s, y, z) for x, y, z in r]
                 g.append(r if s == 1 else r[::-1])
             m.grid(part, mat, g, angle=180, outward=False)
 
-    def letter(self, a, b, lo, hi, out=0.006):
+    def letter(self, a, b, lo, hi, out=0.012):
         """Where a name is painted on the port side: rows of points, foot to head, bow to stern (as it is read)."""
         return [[list(map(float, self.topside(self.z(lerp(b, a, i / 24)), lerp(lo, hi, j / 4), out))) for i in range(25)] for j in range(5)]
 
@@ -132,11 +135,13 @@ class Hull:
             for t in ts:
                 z = self.z(t)
                 x, y = self.bs(z), self.ys(z)
+                # (Its end stands a little out from the transom, not in the plane of it.)
+                end = z - (0.004 if t == 0 else 0)
                 w = min(width, x * 0.98)
                 prof = [(x + 0.012, y - 0.03), (x + 0.010, y - 0.005), (x - 0.005, y + rise * 0.6), (x - w * 0.3, y + rise), (x - w * 0.75, y + rise), (x - w, y + rise * 0.6), (x - w - 0.004, y - down)]
                 g.append([(s * max(0, px), py, z) for px, py in prof][::s])
                 if rail:
-                    r.append([(s * (x + 0.008 + 0.022 * math.cos(q)), y - 0.035 + 0.020 * math.sin(q), z + 0.0) for q in [i / 8 * TAU for i in range(8)]][::s])
+                    r.append([(s * (x + 0.008 + 0.022 * math.cos(q)), y - 0.035 + 0.020 * math.sin(q), end) for q in [i / 8 * TAU for i in range(8)]][::s])
             m.grid('gunwale', mat, g, angle=50, outward=False)
             if rail:
                 m.grid('rub rail', rail, r, closed=True, caps=True, angle=70)
@@ -283,7 +288,7 @@ def bass():
     top = lambda add: lambda x, zz: h.ys(zz) - 0.035 + add
     m.slab('deck', 'cap', h.outline(c1, 0.985, lip, 30), top(-0.05), top(0))
     m.slab('carpet', 'carpet', h.outline(c1 + 0.004, 0.955, lip + 0.03, 30), top(-0.002), top(0.008), bevel=0.004)
-    m.slab('deck', 'cap', h.outline(0.0, c0, lip, 12), top(-0.05), top(0))
+    m.slab('deck', 'cap', h.outline(0.002, c0, lip, 12), top(-0.05), top(0))
     m.slab('carpet', 'carpet', h.outline(0.075, c0 - 0.004, lip + 0.03, 12), top(-0.002), top(0.008), bevel=0.004)
     m.slab('floor', 'carpet', h.outline(c0 - 0.01, c1 + 0.01, 0.13, 10), floor - 0.04, floor)
     for s in (1, -1):
@@ -295,7 +300,7 @@ def bass():
         m.grid('liner', 'liner', g, outward=False, angle=60)
     for t, d in ((c0, 1), (c1, -1)):
         w = h.bs(z(t)) - lip
-        m.box('liner', 'liner', (0, (floor + 0.35) / 2 + 0.01, z(t) - d * 0.012), (2 * w, 0.36, 0.024), bevel=0.004)
+        m.box('liner', 'liner', (0, (floor + 0.35) / 2 + 0.01, z(t) - d * 0.009), (2 * w, 0.36, 0.024), bevel=0.004)
     y = h.ys(z(0.75)) - 0.027
     # Front deck hatches: rod lockers either side, tackle down the middle, a recessed pan at the bow.
     yf = lambda t: h.ys(z(t)) - 0.027
@@ -353,7 +358,7 @@ def bass():
         m.lathe('hardware', 'chrome', [(0.02, 0), (0.022, 0.006), (0.010, 0.012)], at=(s * 0.80, 0.18, z(0) - 0.012), axis='z', around=12)
     h.eye(m, 0.16)
     pedestal_seat(m, 0, yf(0.80), z(0.80), 'bow seat', post=0.42)
-    pedestal_seat(m, 0, ya, z(0.17), 'stern seat', post=0.42)
+    pedestal_seat(m, 0, ya + 0.015, z(0.17), 'stern seat', post=0.405)
     straps = []
     for i in range(3):
         for s in (1,):
@@ -390,7 +395,7 @@ def jon():
         m.raw('ends', 'hull', [(-bs, ys, q - 0.012), (bs, ys, q - 0.012), (bc, yk - 0.01, q - 0.012), (-bc, yk - 0.01, q - 0.012), (-bs, ys, q + 0.012), (bs, ys, q + 0.012), (bc, yk - 0.01, q + 0.012), (-bc, yk - 0.01, q + 0.012)], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], bevel=0.004)
     m.box('ends', 'wood', (0, 0.26, z(0) + 0.045), (0.50, 0.30, 0.045), bevel=0.006)
     for s in (1, -1):
-        m.tube('gunwale', 'trim', [(s * h.bs(z(u)), h.ys(z(u)), z(u)) for u in h.ts(0, 1, 30)], 0.020, around=8)
+        m.tube('gunwale', 'trim', [(s * h.bs(z(u)), h.ys(z(u)), z(u) - (0.004 if u == 0 else 0)) for u in h.ts(0, 1, 30)], 0.020, around=8)
         # Ribs pressed into the sides, and spray rails along them.
         h_ = 0.012
         for i in range(9):
@@ -398,8 +403,8 @@ def jon():
             m.tube('ribs', 'liner', [(s * (lerp(h.bc(z(u)), h.bs(z(u)), v) - t - h_ * 0.5), lerp(h.yc(z(u)) + 0.02, h.ys(z(u)), v), z(u)) for v in (0.02, 0.5, 0.98)], 0.014, around=6)
     m.tube('gunwale', 'trim', [(-h.bs(z(1)), h.ys(z(1)), z(1)), (h.bs(z(1)), h.ys(z(1)), z(1))], 0.020, around=8)
     m.tube('gunwale', 'trim', [(-h.bs(z(0)), h.ys(z(0)), z(0)), (h.bs(z(0)), h.ys(z(0)), z(0))], 0.018, around=8)
-    h.band(m, 'paint band', 'accent', 0.0, 1.0, lambda u: 0.62, lambda u: 0.82, out=0.003)
-    h.band(m, 'paint sweep', 'accent', 0.0, 1.0, lambda u: lerp(0.15, 0.55, u), lambda u: lerp(0.35, 0.88, u), out=0.003)
+    h.band(m, 'paint band', 'accent', 0.0, 1.0, lambda u: 0.62, lambda u: 0.82, out=0.005)
+    h.band(m, 'paint sweep', 'accent', 0.0, 1.0, lambda u: lerp(0.15, 0.55, u), lambda u: lerp(0.35, 0.88, u), out=0.005)
     for u, d in ((0.14, 0.34), (0.47, 0.30)):
         w = h.bs(z(u)) - 0.045
         m.box('benches', 'liner', (0, 0.10, z(u)), (2 * w * 0.94, 0.34, d - 0.02), bevel=0.012)
@@ -437,7 +442,7 @@ def deepv():
     top = 0.40
     m.slab('bow deck', 'carpet', h.outline(0.70, 0.965, 0.20, 22), top - 0.03, top)
     m.box('liner', 'liner', (0, 0.19, z(0.70)), (2 * h.bs(z(0.70)) - 0.36, 0.42, 0.024), bevel=0.004)
-    m.slab('stern deck', 'carpet', h.outline(0.0, 0.10, 0.17, 6), 0.42, 0.45)
+    m.slab('stern deck', 'carpet', h.outline(0.002, 0.10, 0.17, 6), 0.42, 0.45)
     m.box('liner', 'liner', (0, 0.21, z(0.10)), (2 * h.bs(z(0.1)) - 0.34, 0.46, 0.024), bevel=0.004)
     for s in (1, -1):
         m.grid('liner', 'liner', [[(s * (h.bs(q) - 0.165), h.ys(q) - 0.05, q), (s * (h.bs(q) - 0.19), 0.2, q), (s * (h.bs(q) - 0.21), floor, q)][::s] for q in [z(u) for u in h.ts(0.004, 0.97, 30)]], outward=False, angle=60)
@@ -467,7 +472,7 @@ def deepv():
     for s in (1, -1):
         m.lathe('seats', 'metal', [(0.12, floor), (0.12, floor + 0.015), (0.04, floor + 0.03), (0.04, 0.24)], at=(s * 0.62, 0, sz), around=16)
         bucket_seat(m, s * 0.62, 0.36, sz, wide=0.50)
-    pedestal_seat(m, 0, top, z(0.78), 'bow seat', post=0.36)
+    pedestal_seat(m, 0, top + 0.015, z(0.78), 'bow seat', post=0.345)
     rail(m, [(s_ * (h.bs(q) - 0.08), h.ys(q) + e, q) for s_, q, e in ((1, z(0.70), 0.03), (1, z(0.74), 0.17), (1, z(0.88), 0.18), (1, z(0.965), 0.19), (-1, z(0.965), 0.19), (-1, z(0.88), 0.18), (-1, z(0.74), 0.17), (-1, z(0.70), 0.03))], 0.013, posts=[(s_ * (h.bs(z(u)) - 0.08), h.ys(z(u)) + 0.17, z(u)) for s_ in (1, -1) for u in (0.80, 0.90)], foot=lambda p: h.ys(p[2]) + 0.01, smooth=60)
     holders = []
     for s in (1, -1):
@@ -503,7 +508,7 @@ def center():
         m.grid('liner', 'deck', [[(s * max(0.01, h.bs(q) - 0.195), h.ys(q) - 0.08, q), (s * max(0.01, h.bs(q) - 0.215), 0.4, q), (s * max(0.01, h.bs(q) - 0.235), floor, q)][::s] for q in [z(u) for u in h.ts(0.10, 0.97, 34)]], outward=False, angle=60)
         m.cushion('bolsters', 'seat', (s * (h.bs(z(0.27)) - 0.205), 0.60, z(0.27)), (0.05, 0.14, 1.75))
     # The transom: a splash well for the motors, a live well, a fish box in the bow.
-    m.slab('stern deck', 'cap', h.outline(0.0, 0.105, 0.18, 6), 0.50, 0.545)
+    m.slab('stern deck', 'cap', h.outline(0.002, 0.105, 0.18, 6), 0.50, 0.545)
     m.box('liner', 'deck', (0, 0.28, z(0.105)), (2 * h.bs(z(0.1)) - 0.38, 0.52, 0.03), bevel=0.006)
     lid(m, 0.62, z(0.06), 0.50, 0.42, 0.545, mat='cap')
     lid(m, -0.62, z(0.06), 0.50, 0.42, 0.545, mat='cap')
@@ -579,9 +584,9 @@ def pontoon():
         for i in range(4):
             q = -L / 2 + 0.9 + i * 1.35
             m.lathe('tubes', 'metal', [(0.309, -0.012), (0.317, -0.008), (0.317, 0.008), (0.309, 0.012)], at=(s * 0.86, 0.02, q), axis='z', around=24)
-        m.box('frame', 'metal', (s * 0.86, 0.35, -0.1), (0.10, 0.10, L - 0.9), bevel=0.01)
+        m.box('frame', 'metal', (s * 0.86, 0.345, -0.1), (0.10, 0.10, L - 0.9), bevel=0.01)
     for i in range(9):
-        m.box('frame', 'metal', (0, 0.375, -L / 2 + 0.35 + i * 0.74), (B - 0.16, 0.05, 0.06), bevel=0.006)
+        m.box('frame', 'metal', (0, 0.370, -L / 2 + 0.35 + i * 0.74), (B - 0.16, 0.05, 0.06), bevel=0.006)
     outline = [(-B / 2 + 0.03, -L / 2), (B / 2 - 0.03, -L / 2), (B / 2, -L / 2 + 0.05), (B / 2, L / 2 - 0.42), (B / 2 - 0.30, L / 2 - 0.10), (-B / 2 + 0.30, L / 2 - 0.10), (-B / 2, L / 2 - 0.42), (-B / 2, -L / 2 + 0.05)]
     m.slab('floor', 'carpet', outline, deck - 0.03, deck, bevel=0.006)
     m.slab('frame', 'rubrail', [(x * 1.012, q * 1.004) for x, q in outline], deck - 0.055, deck - 0.02, bevel=0.006)
@@ -598,8 +603,8 @@ def pontoon():
             m.tube('fence', 'metal', [p(i / n, deck), p(i / n, y1)], 0.017)
         turn = 0 if abs(az - bz) < 1e-6 else math.pi / 2
         m.box('fence', 'hull', p(0.5, (y0 + y1) / 2), (long - 0.04, y1 - y0 - 0.04, 0.012), bevel=0.003, turn=(0, turn, 0))
-        m.box('paint band', 'accent', p(0.5, (y0 + y1) / 2 + 0.10, 0.008), (long - 0.06, 0.15, 0.004), bevel=0.001, turn=(0, turn, 0))
-        m.box('paint band', 'accent2', p(0.5, (y0 + y1) / 2 + 0.0, 0.008), (long - 0.06, 0.03, 0.004), bevel=0.001, turn=(0, turn, 0))
+        m.box('paint band', 'accent', p(0.5, (y0 + y1) / 2 + 0.10, 0.008), (long - 0.06, 0.15, 0.006), bevel=0.001, turn=(0, turn, 0))
+        m.box('paint band', 'accent2', p(0.5, (y0 + y1) / 2 + 0.0, 0.008), (long - 0.06, 0.03, 0.006), bevel=0.001, turn=(0, turn, 0))
     def couch(x, q, w, d, back):
         """Seats w by d with the back on side `back` ('x+', 'x-', 'z-')."""
         m.box('couches', 'seat base', (x, deck + 0.17, q), (w, 0.32, d), bevel=0.03)
@@ -661,7 +666,7 @@ def pontoon():
 
 
 def shell(m, length, beam, depth, rocker, name='hull', mat='hull', inner='liner', rim='trim', full=0.55, n=40, k=14, thick=0.012, tail=0.0):
-    """A double-ended open hull (a canoe), round bottomed: its skin, its inside and its gunwales. Returns its shape."""
+    """A double-ended open hull (a canoe), round bottomed: its skin, its inside and its gunwales. Returns its shape, a ring of its skin, and where along it they are."""
     wide = lambda t: beam / 2 * (max(0.0, 1 - abs(2 * t - 1) ** (1 / full * 1.35))) ** 0.8
     top = lambda t: depth + rocker * abs(2 * t - 1) ** 3.2
     low = lambda t: 0.9 * rocker * max(0, abs(2 * t - 1) - 0.45) ** 2 * 1.6
@@ -674,7 +679,7 @@ def shell(m, length, beam, depth, rocker, name='hull', mat='hull', inner='liner'
     m.grid('inside', inner, [ring(t, thick)[::-1] for t in ts], angle=70, outward=False)
     for s in (0, -1):
         m.tube('gunwale', rim, [ring(t)[s] for t in ts], 0.016, around=8)
-    return wide, top, low
+    return wide, top, low, ring, ts
 
 
 def canoe():
@@ -682,7 +687,7 @@ def canoe():
     m = Model('canoe')
     L, B = 4.90, 0.90
     down = 0.12
-    wide, top, low = shell(m, L, B, 0.34, 0.22, inner='wood')
+    wide, top, low, ring, ts = shell(m, L, B, 0.34, 0.22, inner='wood')
     for part in m.parts.values():
         for me in part:
             me.transform(Matrix.Translation((0, 0, -down)))
@@ -704,11 +709,14 @@ def canoe():
     for q in (-0.35, 2.02, -2.02):
         w = wide(t_(q))
         m.box('thwarts', 'wood dark', (0, top(t_(q)) - down - 0.015, q), (2 * w, 0.022, 0.05), bevel=0.007)
+    def flank(t, y):
+        """How far out the skin is at height y, on the flats it is made of."""
+        side = [(p[1] - down, p[0]) for p in ring(t) if p[0] > 0]
+        return float(np.interp(y, *zip(*side)))
     for s in (1, -1):
         g = []
-        for i in range(40):
-            t = lerp(0.03, 0.97, i / 39)
-            r = [(s * (wide(t) * (1 - 0.02 * j) + 0.005), top(t) - down - 0.055 - 0.028 * j, lerp(-L / 2, L / 2, t)) for j in range(3)]
+        for t in [0.03, *[t for t in ts if 0.035 < t < 0.965], 0.97]:
+            r = [(s * (flank(t, y) + 0.005), y, lerp(-L / 2, L / 2, t)) for y in [top(t) - down - 0.055 - 0.028 * j for j in range(3)]]
             g.append(r[::s])
         m.grid('paint band', 'accent', [r[::-1] for r in g], outward=False, angle=180)
     def skin(t, y):
@@ -802,7 +810,7 @@ def drift():
         m.grid('hull', 'bottom', [[(0, keel(t), z(t)), (s * foot(t) * B / 2, keel(t), z(t))][::s] for t in ts], outward=False)
         m.tube('gunwale', 'wood dark', [(s * (pt(t, 1)[0] + 0.004), up(t), z(t)) for t in ts], 0.026, around=8)
         m.tube('gunwale', 'wood dark', [(s * foot(t) * B / 2, keel(t) + 0.02, z(t)) for t in ts], 0.018, around=6)
-        g = [[(s * (p[0] + 0.004), p[1], p[2]) for p in (pt(t, v) for v in (0.70, 0.78, 0.86))][::s] for t in [lerp(0.01, 0.98, i / 39) for i in range(40)]]
+        g = [[(s * (p[0] + 0.011), p[1], p[2]) for p in (pt(t, v) for v in (0.70, 0.78, 0.86))][::s] for t in [0.01, *ts[1:-1], 0.98]]
         m.grid('paint band', 'accent', g, outward=False, angle=180)
         for i in range(12):
             t = 0.08 + i * 0.072
@@ -821,7 +829,7 @@ def drift():
     low = lambda q: keel(q / L + 0.5) + 0.015
     m.keep(['floor'], room, low)
     for i in range(9):
-        m.box('floor', 'wood dark', (-0.40 + i * 0.10, 0.0475, 0.0), (0.006, 0.004, 3.0), bevel=0)
+        m.box('floor', 'wood dark', (-0.40 + i * 0.10, 0.0500, 0.0), (0.006, 0.006, 3.0), bevel=0)
     # The rower's bench, and swivel seats fore and aft behind their knee braces.
     m.box('benches', 'wood dark', (0, 0.36, z(0.40)), (1.46, 0.045, 0.32), bevel=0.01)
     for s in (-1, 1):
@@ -835,7 +843,7 @@ def drift():
         w = lerp(foot(t), wide(t), 0.9) * B / 2
         m.box('benches', 'wood dark', (0, 0.74, z(t)), (2 * w, 0.035, 0.24), bevel=0.012)
     m.keep(['benches', 'ribs'], room, low)
-    letter = [[[float(p[0] + 0.006), float(p[1]), float(p[2])] for p in (pt(lerp(0.64, 0.34, i / 24), lerp(0.34, 0.60, j / 4)) for i in range(25))] for j in range(5)]
+    letter = [[[float(p[0] + 0.008), float(p[1]), float(p[2])] for p in (pt(lerp(0.64, 0.34, i / 24), lerp(0.34, 0.60, j / 4)) for i in range(25))] for j in range(5)]
     m.points = dict(length=L, beam=B, weight=180, maxHp=0, defaultHp=0, motors=0, transom=None, paddle='oars', oarlocks=[[float(pt(0.47, 1)[0]), float(up(0.47)) + 0.105, float(z(0.47))]], jack=False, motorSpread=0,
                     helm=dict(seat=[0, 0.455, z(0.40)], floor=0.05, wheel=None, stand=False), seats=[[0, 0.53, z(0.17)]],
                     spots=[dict(name='bow', at=[0, 0.05, z(0.63)], radius=0.2), dict(name='stern', at=[0, 0.05, z(0.28)], radius=0.2)], trolling=None, poles=[], screens=[], letter=letter, stow=[dict(at=[0.55, 0.40, z(0.30)], along=[0.05, 0.16, 1.0])], speed=2.2, planes=False)
