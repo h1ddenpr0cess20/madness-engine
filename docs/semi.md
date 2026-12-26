@@ -62,6 +62,26 @@ Two things are settled when it is built. `cabin: false` or `drivetrain: false` l
 - `uncouple()` lets the trailer down on its legs and leaves it; `couple()` takes it again when the fifth wheel is under its kingpin, and says whether it did.
 - `driver` and `passenger` say where each sits (`seat`, `floor`, `eyes`), in the group's space: `eyes` is where a driver's view goes.
 
+## Who drives it
+
+Every person in `madness-engine/people` can (not the small cast of `madness-engine/characters`):
+
+```js
+scene.add(semi.group, man.group, woman.group);   // in the same parent
+man.sitAt(semi);                                 // in the driver's seat; the same as semi.seats.driver
+woman.sitAt(semi.seats.passenger);
+stage.run((dt, time) => {
+  semi.update(dt, { throttle, brake, steer });
+  man.pose({ clip: 'sit', time });               // after the truck, every frame
+  woman.pose({ clip: 'sit', time });
+});
+man.getUp();                                     // out, and standing by the door
+```
+
+The seat slides and rises to suit whoever is in it. The driver's hands go hand over hand round the wheel as it turns, and the right foot goes from the throttle to the brake as they are pressed. `man.kit` is the seat somebody is in, or null; whoever takes a seat puts the last one out of it. A truck built with `cabin: false` has no `seats`.
+
+**It matches their drawing.** With somebody in it who is drawn in a style of their own, the truck and its trailer are drawn in that style too: the ink man's pen, the Paint Guy's watercolor, the Accountant's and the senators' line, and a shonen figure's cel, pencil or manga, whichever `setDrawing` has it in. When the people in it are drawn differently, or one of them is not drawn at all (the human, the robot, the heroes and the players), it keeps its own look, as it does when it is empty. `semi.art` names the style, or is null. It can still be changed with `set` while it is drawn.
+
 ## Making it
 
 The models are built in Blender by `scripts/semi`, one file for each: `body.py`, `engine.py`, `chassis.py`, `interior.py`, `wheels.py`, `trailer.py`. With Blender's Python (`pip install bpy numpy`):

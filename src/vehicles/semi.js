@@ -56,6 +56,13 @@ const contrast = (a, b) => { const [p, q] = [light(a), light(b)]; return (Math.m
 /** Of `colors`, the one that reads best against all of `grounds` (an earlier one if it is about as good). */
 const legible = (colors, grounds) => { const worst = (c) => Math.min(...grounds.map((g) => contrast(c, g))); return colors.reduce((best, c) => (worst(best) < 3 && worst(c) > worst(best) * 1.05 ? c : best)); };
 
+/** How far the steering wheel turns for the road wheels' one, how far its pedals go down (radians), and its seats slide and rise (m). */
+const WHEEL_TURNS = 9, PEDALS = Object.freeze({ throttle: 0.2, brake: -0.16 }), SEAT_GOES = Object.freeze({ slide: Object.freeze([-0.13, 0.12]), raise: Object.freeze([-0.06, 0.06]) });
+/** How many times as wide as round what somebody holds a line round it is, when it is drawn in the style of who is in it. */
+const INK = Object.freeze({ outside: 4, inside: 1, engine: 1.5 });
+/** What is pressed in `s` (semi.state). (Backing, it is the throttle that moves it.) */
+const pressed = (s) => (s?.reversing ? { throttle: Math.min(1, Math.abs(s.speed) > 0.05 ? 0.35 : 0), brake: s.brake } : { throttle: s?.throttle ?? 0, brake: s?.brake ?? 0 });
+
 /**
  * Builds a truck: see above. `options` is its design (all of it can be changed with `set`), as `semi.design` gives it back, and what is only
  * settled here: `cabin: false` or `drivetrain: false` leaves out what is inside the cab, or under the hood, for a truck only ever seen going by; `apart: true`
@@ -94,18 +101,20 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
   };
   if (INSIDE) {
     joints['steering wheel'] = joint('steering wheel', info.wheel.at, cab);
+    for (const n of ['throttle', 'brake']) joints[`${n} pedal`] = joint(`${n} pedal`, info.pedals[n].hinge, cab);
+    for (const n of ['driver', 'passenger']) { const { seat, floor } = info[n]; joints[`${n} seat`] = joint(`${n} seat`, seat, cab); joints[`${n} bellows`] = joint(`${n} bellows`, [seat[0], floor + 0.055, seat[2]], cab); }
     for (const n of info.needles) joints[`${n.name} needle`] = joint(`${n.name} needle`, n.at, cab);
   }
   if (ENGINE) { joints.fan = joint('fan', info.fan, chassis); joints.crank = joint('crank', info.crank, chassis); }
 
   /** The meshes of a list of parts, each made when it is first wanted; parts alike in joint, choice and material are one. */
-  function slotsOf(parts, into, places = joints) {
+  function slotsOf(parts, into, places = joints, ink = INK.outside) {
     const lots = new Map();
     parts.forEach((part, i) => {
       // (The turn lamps work a side at a time.)
       for (const side of part.material === 'turn lamp' ? [1, -1] : [0]) {
         const key = apart ? i * 2 + (side > 0) : JSON.stringify([part.joint, part.when, part.material, side, part.on]);
-        if (!lots.has(key)) lots.set(key, { parts: [], side, when: part.when, on: part.on, into: part.joint ? places[part.joint].inner : into, material: part.material + (side ? (side > 0 ? ' left' : ' right') : ''), meshes: null });
+        if (!lots.has(key)) lots.set(key, { parts: [], side, when: part.when, on: part.on, into: part.joint ? places[part.joint].inner : into, material: part.material + (side ? (side > 0 ? ' left' : ' right') : ''), meshes: null, ink });
         lots.get(key).parts.push(part);
       }
     });
@@ -123,6 +132,7 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
           const mesh = new GFX.Mesh(geometry, materialOf(slot.material));
           mesh.name = apart ? slot.parts[0].name : slot.material;
           mesh.userData.parts = slot.parts.map((p) => p.name);
+          mesh.userData.ink = slot.ink;
           mesh.castShadow = !/^(glass|lens)$/.test(slot.material);
           mesh.receiveShadow = true;
           parent.add(mesh);
@@ -145,8 +155,58 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
     parent.add(at);
     wheels[kind].push({ at, spin, side });
   };
+  // ———————————————————————————————————————————— the seats
+  const aboard = new Set();
+  /** Who draws the truck in their own style (people/shonen/held.js): the first in it, if everybody in it is drawn in that one. */
+  function artist() {
+    const [first] = aboard, art = first?.art();
+    return art && [...aboard].every((who) => who.art() === art) ? first : null;
+  }
+  /** A seat somebody can be put in (people/driver.js): its places are in the space of its `group`, which is on the cab's floor under it. */
+  function seatOf(name) {
+    const { seat, floor, back } = info[name], place = new GFX.Group(), from = [seat[0], floor, seat[2]], near = (p) => p.map((v, i) => v - from[i]);
+    let taken = null, slide = 0, raise = 0;
+    place.name = `${name}'s place`;
+    place.position.set(...from);
+    cab.add(place);
+    const { wheel: w, pedals: p } = info;
+    return Object.freeze({
+      kind: 'truck seat', name, group: place, back,
+      /** The top of its cushion, set as it is now. */
+      get top() { return seat[1] - floor + raise; },
+      get slide() { return slide; },
+      /** Slid ahead and raised (m), each as far as it goes. */
+      adjust(ahead = 0, up = 0) {
+        slide = Math.min(SEAT_GOES.slide[1], Math.max(SEAT_GOES.slide[0], ahead)); raise = Math.min(SEAT_GOES.raise[1], Math.max(SEAT_GOES.raise[0], up));
+        joints[`${name} seat`].moves.position.set(seat[0], seat[1] + raise, seat[2] + slide);
+        joints[`${name} bellows`].moves.scale.y = 1 + raise / 0.21;
+      },
+      goes: SEAT_GOES,
+      wheel: name === 'driver' ? Object.freeze({ at: near(w.at), way: w.way, r: w.radius, thick: 0.0165 }) : null,
+      pedals: name === 'driver' ? Object.freeze(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { at: near(v.at), lean: v.lean, hinge: v.hinge ? near(v.hinge) : null, turns: PEDALS[k] ?? 0 }]))) : null,
+      /** What its driver is doing: the wheel's turn (radians, to the left), the pedals (0 to 1), and how fast it goes (m/s). */
+      get now() { const s = state(); return { turn: (s?.steer ?? 0) * WHEEL_TURNS, ...pressed(s), speed: s?.speed ?? 0, steer: s?.steer ?? 0 }; },
+      /** Where somebody getting out of it stands: on the road by its door. */
+      out: near([Math.sign(seat[0]) * 2.0, 0, 4.4]),
+      /** Taken by `who`: { art() (the style they are drawn in, or null), left() (called if somebody else takes it), redraw() (called when somebody else gets in) }. */
+      take(who) {
+        const was = taken;
+        if (was) { taken = null; aboard.delete(was); was.left(); }
+        taken = who;
+        const others = [...aboard];
+        aboard.add(who);
+        for (const other of others) other.redraw();
+      },
+      leave(who) { if (taken === who) taken = null; aboard.delete(who); },
+      truck: group,
+      /** Whether the truck is `who`'s to draw. */
+      drawnBy: (who) => artist() === who,
+    });
+  }
+  const seats = INSIDE ? Object.freeze({ driver: seatOf('driver'), passenger: seatOf('passenger') }) : null;
+
   const design = structuredClone(DESIGN);
-  const truck = [...slotsOf(BODY.PARTS, cab), ...slotsOf(FRAME.PARTS, chassis), ...(INSIDE ? slotsOf(INSIDE.PARTS, cab) : []), ...(ENGINE ? slotsOf(ENGINE.PARTS, chassis) : [])];
+  const truck = [...slotsOf(BODY.PARTS, cab), ...slotsOf(FRAME.PARTS, chassis), ...(INSIDE ? slotsOf(INSIDE.PARTS, cab, joints, INK.inside) : []), ...(ENGINE ? slotsOf(ENGINE.PARTS, chassis, joints, INK.engine) : [])];
   for (const side of [1, -1]) { wheel('steer', side, radius, wheelbase, joints[side > 0 ? 'knuckle left' : 'knuckle right'].moves); for (const z of tandem) wheel('drive', side, radius, z, chassis); }
   const rolling = (kinds) => slotsOf(WHEELS.PARTS.filter((p) => p.on.some((k) => kinds.includes(k)))).map((slot) => ({ ...slot, into: kinds.filter((k) => slot.on.includes(k)).flatMap((k) => wheels[k].map((w) => w.spin)) }));
   truck.push(...rolling(['steer', 'drive']));
@@ -194,7 +254,7 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
     if (!g) return;
     const m = materialOf(surface);
     m.side = GFX.DoubleSide;
-    const mesh = new GFX.Mesh(g, m);
+    const mesh = new GFX.Mesh(g, m); mesh.userData.ink = 0;
     mesh.name = key;
     into.add(mesh);
     letters[key].mesh = mesh;
@@ -215,7 +275,7 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
       g.computeVertexNormals();
       const m = new GFX.MeshBasicMaterial({ name: `semi ${name} screen`, color: new GFX.Color(made ? '#ffffff' : '#16222b'), side: GFX.DoubleSide });
       if (made) m.map = made.map;
-      const mesh = new GFX.Mesh(g, m);
+      const mesh = new GFX.Mesh(g, m); mesh.userData.ink = 0;
       mesh.name = `${name} screen`;
       cab.add(mesh);
       screens[name] = { mesh, choice, draw: made?.draw ?? null, said: '' };
@@ -380,7 +440,12 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
     for (const w of wheels.trailer) w.spin.rotation.x = w.side * s.trailerRolled;
     for (const [name, { way }] of Object.entries(info.shafts)) turnAbout(joints[name], way, -((s.rolled * DRIVE.axle) % (Math.PI * 2)));
     if (joints.crank) { const turned = dt * s.rpm * (Math.PI / 30); joints.crank.moves.rotation.z -= turned; joints.fan.moves.rotation.z -= turned * 0.9; }
-    if (joints['steering wheel']) turnAbout(joints['steering wheel'], info.wheel.way, s.steer * 9);
+    if (INSIDE) {
+      turnAbout(joints['steering wheel'], info.wheel.way, s.steer * WHEEL_TURNS);
+      const { throttle, brake } = pressed(s);
+      joints['throttle pedal'].moves.rotation.x = throttle * PEDALS.throttle;
+      joints['brake pedal'].moves.rotation.x = brake * PEDALS.brake;
+    }
     // (Switched off, they finish the sweep they are on.)
     if (wiping || now.wipers) now.wipers += dt * 4.4;
     if (now.wipers >= Math.PI * 2) now.wipers = wiping ? now.wipers % (Math.PI * 2) : 0;
@@ -437,6 +502,10 @@ export async function createSemi(GFX, { cabin = true, drivetrain = true, apart =
     get design() { return structuredClone(design); },
     /** Resolves when a trailer that had to be loaded is on. */
     get ready() { return ready; },
+    /** Its two seats, for people to sit in: `man.sitAt(semi.seats.passenger)`; `man.sitAt(semi)` is the driver's. Null without a cabin. */
+    get seats() { return seats; },
+    /** The style it is drawn in, that of the people in it (`cel`, `ink`, `watercolor`…), or null for its own: nobody is, or they are not all drawn alike. */
+    get art() { return artist()?.art() ?? null; },
     /** Who sits where, in `group`'s space: { seat (the top of its cushion), floor, eyes }; null without a cabin. */
     get driver() { return info.driver ?? null; },
     get passenger() { return info.passenger ?? null; },

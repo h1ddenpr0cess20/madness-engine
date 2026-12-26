@@ -21,7 +21,7 @@ import { guardArm, hasStraps, shieldPoints, shieldUp, STRAP, strapPlace } from '
 import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, handFrame, norm as normV, reach, sub as subV, turn as turnBy } from './human/carry.js';
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
+import { createMusic, isSeat, isInstrument, isMicrophone } from './music.js';
 import { blendPose, ease, pacer } from '../motion.js';
 
 /**
@@ -2331,9 +2331,9 @@ export function createHuman(GFX, options = {}) {
     },
     /** The drum kit he is sitting at, or null. */
     get kit() { return music.kit; },
-    /** Sits him down at a drum kit (from instruments/): on its throne, a stick in each hand. He stays on it, wherever it is moved, until he gets up. */
+    /** Sits him down at a drum kit (from instruments/): on its throne, a stick in each hand, or in a truck (vehicles/semi.js) or one of its `seats`. He stays on it, wherever it is moved, until he gets up. */
     sitAt(kit) {
-      if (!isDrumKit(kit)) throw new Error('human: sitAt takes a drum kit (from madness-engine/instruments)');
+      if (!isSeat(kit)) throw new Error('human: sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
       music.sit(kit, () => { if (last) pose(last); });
       if (last) pose(last);
       return api;

@@ -260,17 +260,21 @@ def column(m):
                         m.box('steering wheel', 'dash mark' if (i + j) % 3 == 0 else 'trim dark', (s * 0.133 - 0.011 + i * 0.022, 0.001, -0.012 + j * 0.014), (0.015, 0.003, 0.009), 0.001)
     m.points['wheel'] = dict(at=WHEEL, way=WAY, radius=0.228)
     # Pedals: the brake hung from above, the throttle standing on the floor; a rest for the left foot.
-    m.box('pedals', 'rubber', (DRIVER - 0.03, 1.330, Z(2.150)), (0.105, 0.085, 0.022), 0.006, turn=(-0.55, 0, 0))
-    m.tube('pedals', 'black', [(DRIVER - 0.03, 1.335, Z(2.13)), (DRIVER - 0.03, 1.42, Z(2.05)), (DRIVER - 0.03, 1.55, Z(2.00))], 0.012, around=8, smooth_path=8)
-    m.box('pedals', 'rubber', (DRIVER - 0.17, 1.265, Z(2.140)), (0.075, 0.235, 0.018), 0.006, turn=(-0.72, 0, 0))
-    m.box('pedals', 'black', (DRIVER - 0.17, 1.185, Z(2.215)), (0.085, 0.025, 0.05), 0.006)
-    for i in range(6):
-        m.box('pedals', 'black', (DRIVER - 0.17, 1.20 + i * 0.028, Z(2.206 - i * 0.0245)), (0.062, 0.008, 0.008), 0.002, turn=(-0.72, 0, 0))
-    m.box('pedals', 'rubber', (DRIVER + 0.24, 1.255, Z(2.090)), (0.13, 0.20, 0.015), 0.006, turn=(-0.70, 0, 0))
-    m.points['pedals'] = dict(brake=(DRIVER - 0.03, 1.330, Z(2.17)), throttle=(DRIVER - 0.17, 1.265, Z(2.16)), rest=(DRIVER + 0.24, 1.255, Z(2.11)))
+    with m.on('brake pedal'):
+        m.box('pedals', 'rubber', (DRIVER - 0.03, 1.330, Z(2.150)), (0.105, 0.085, 0.022), 0.006, turn=(0.55, 0, 0))
+        m.tube('pedals', 'black', [(DRIVER - 0.03, 1.335, Z(2.13)), (DRIVER - 0.03, 1.42, Z(2.05)), (DRIVER - 0.03, 1.55, Z(2.00))], 0.012, around=8, smooth_path=8)
+    with m.on('throttle pedal'):
+        m.box('pedals', 'rubber', (DRIVER - 0.17, 1.265, Z(2.140)), (0.075, 0.235, 0.018), 0.006, turn=(0.72, 0, 0))
+        m.box('pedals', 'black', (DRIVER - 0.17, 1.185, Z(2.215)), (0.085, 0.025, 0.05), 0.006)
+        for i in range(6):
+            m.box('pedals', 'black', (DRIVER - 0.17, 1.265 + (i - 2.5) * 0.028 + 0.0066, Z(2.140) + (i - 2.5) * 0.0245 - 0.0075), (0.062, 0.008, 0.008), 0.002, turn=(0.72, 0, 0))
+    m.box('pedals', 'rubber', (DRIVER + 0.24, 1.255, Z(2.090)), (0.13, 0.20, 0.015), 0.006, turn=(0.70, 0, 0))
+    # Where a sole lies on each: a point of its face, how far that leans ahead of upright, and what it turns about.
+    face = lambda at, lean, off, hinge=None: dict(at=tuple(np.array(at) + np.array((0, math.sin(lean), -math.cos(lean))) * off), lean=lean, **(dict(hinge=hinge) if hinge else {}))
+    m.points['pedals'] = dict(brake=face((DRIVER - 0.03, 1.330, Z(2.150)), 0.55, 0.012, (DRIVER - 0.03, 1.55, Z(2.00))), throttle=face((DRIVER - 0.17, 1.265, Z(2.140)), 0.72, 0.014, (DRIVER - 0.17, 1.180, Z(2.225))), rest=face((DRIVER + 0.24, 1.255, Z(2.090)), 0.70, 0.009))
 
 
-def seat(m, x, turned=0.0):
+def seat(m, side, x, turned=0.0):
     """An air-ride seat: its scissor base in a bellows, bolstered cushion and back, headrest, two arms and a belt."""
     M = np.eye(4)
     c, s = math.cos(turned), math.sin(turned)
@@ -279,40 +283,43 @@ def seat(m, x, turned=0.0):
     f = FLOOR
     with m.within(M):
         m.box('seat bases', 'black', (0, f + 0.03, 0), (0.42, 0.05, 0.44), 0.012)
-        rows = []
-        for i in range(13):
-            w = 0.185 + (0.018 if i % 2 else 0.0)
-            y = f + 0.055 + i * 0.0175
-            rows.append([(px, y, pz) for px, pz in rounded([(-w, -w - 0.01), (w, -w - 0.01), (w, w + 0.01), (-w, w + 0.01)], 0.05, 4)])
-        m.grid('seat bases', 'rubber', rows, closed=True, caps=True, angle=70)
-        m.box('seat bases', 'black', (0, f + 0.300, 0.0), (0.46, 0.065, 0.47), 0.02, segments=3)
-        for q in (-0.12, -0.04, 0.05):
-            m.box('seat bases', 'dash dark', (0.236, f + 0.30, q), (0.015, 0.035, 0.05), 0.005)
-        top = SEAT[1]
-        m.cushion('seats', 'seat', (0, top - 0.070, 0.02), (0.33, 0.13, 0.52), puff=0.12)
-        for q in (1, -1):
-            m.cushion('seats', 'seat side', (q * 0.205, top - 0.058, 0.02), (0.12, 0.155, 0.51), turn=(0, 0, q * 0.16), puff=0.10)
-        m.cushion('seats', 'seat side', (0, top - 0.075, 0.262), (0.46, 0.12, 0.09), puff=0.05)
-        lean = np.eye(4)
-        a = 0.20
-        lean[:3, :3] = [[1, 0, 0], [0, math.cos(a), math.sin(a)], [0, -math.sin(a), math.cos(a)]]
-        lean[:3, 3] = (0, top - 0.02, -0.235)
-        with m.within(lean):
-            m.box('seat backs', 'black', (0, 0.33, -0.065), (0.40, 0.64, 0.035), 0.016, segments=3)
-            for y0, y1 in ((0.03, 0.24), (0.245, 0.43), (0.435, 0.60)):
-                m.cushion('seats', 'seat', (0, (y0 + y1) / 2, 0.0), (0.31, y1 - y0, 0.125), puff=0.02)
+        # (The bellows stretches, and all above it slides and rises, to fit whoever sits there.)
+        with m.on(f'{side} bellows'):
+            rows = []
+            for i in range(13):
+                w = 0.185 + (0.018 if i % 2 else 0.0)
+                y = f + 0.055 + i * 0.0175
+                rows.append([(px, y, pz) for px, pz in rounded([(-w, -w - 0.01), (w, -w - 0.01), (w, w + 0.01), (-w, w + 0.01)], 0.05, 4)])
+            m.grid('seat bases', 'rubber', rows, closed=True, caps=True, angle=70)
+        with m.on(f'{side} seat'):
+            m.box('seat bases', 'black', (0, f + 0.300, 0.0), (0.46, 0.065, 0.47), 0.02, segments=3)
+            for q in (-0.12, -0.04, 0.05):
+                m.box('seat bases', 'dash dark', (0.236, f + 0.30, q), (0.015, 0.035, 0.05), 0.005)
+            top = SEAT[1]
+            m.cushion('seats', 'seat', (0, top - 0.070, 0.02), (0.33, 0.13, 0.52), puff=0.12)
             for q in (1, -1):
-                m.cushion('seats', 'seat side', (q * 0.200, 0.29, 0.012), (0.115, 0.55, 0.155), turn=(0, -q * 0.22, 0), puff=0.02)
-            m.cushion('seats', 'seat side', (0, 0.665, 0.0), (0.38, 0.13, 0.13), puff=0.02)
-            m.cushion('seats', 'seat side', (0, 0.810, 0.004), (0.29, 0.18, 0.115), puff=0.02)
-            for q in (0.07, -0.07):
-                m.rod('seat backs', 'trim', (q, 0.66, -0.02), (q, 0.78, -0.02), 0.007, around=8)
-            for q in (1, -1):
-                m.cushion('seat arms', 'seat side', (q * 0.300, 0.215, 0.185), (0.075, 0.060, 0.36), turn=(a, 0, 0), puff=0.05)
-                m.turned('seat arms', 'black', [(0.034, -0.02), (0.034, 0.02)], (q * 0.262, 0.19, 0.03), (1, 0, 0), around=20)
-        # The belt: from its reel over the shoulder to the buckle.
-        m.box('belts', 'black', (0.245, top - 0.11, -0.17), (0.03, 0.10, 0.045), 0.008)
-        m.box('belts', 'red', (0.245, top - 0.058, -0.165), (0.024, 0.018, 0.030), 0.004)
+                m.cushion('seats', 'seat side', (q * 0.205, top - 0.058, 0.02), (0.12, 0.155, 0.51), turn=(0, 0, q * 0.16), puff=0.10)
+            m.cushion('seats', 'seat side', (0, top - 0.075, 0.262), (0.46, 0.12, 0.09), puff=0.05)
+            lean = np.eye(4)
+            a = 0.20
+            lean[:3, :3] = [[1, 0, 0], [0, math.cos(a), math.sin(a)], [0, -math.sin(a), math.cos(a)]]
+            lean[:3, 3] = (0, top - 0.02, -0.235)
+            with m.within(lean):
+                m.box('seat backs', 'black', (0, 0.33, -0.065), (0.40, 0.64, 0.035), 0.016, segments=3)
+                for y0, y1 in ((0.03, 0.24), (0.245, 0.43), (0.435, 0.60)):
+                    m.cushion('seats', 'seat', (0, (y0 + y1) / 2, 0.0), (0.31, y1 - y0, 0.125), puff=0.02)
+                for q in (1, -1):
+                    m.cushion('seats', 'seat side', (q * 0.200, 0.29, 0.012), (0.115, 0.55, 0.155), turn=(0, -q * 0.22, 0), puff=0.02)
+                m.cushion('seats', 'seat side', (0, 0.665, 0.0), (0.38, 0.13, 0.13), puff=0.02)
+                m.cushion('seats', 'seat side', (0, 0.810, 0.004), (0.29, 0.18, 0.115), puff=0.02)
+                for q in (0.07, -0.07):
+                    m.rod('seat backs', 'trim', (q, 0.66, -0.02), (q, 0.78, -0.02), 0.007, around=8)
+                for q in (1, -1):
+                    m.cushion('seat arms', 'seat side', (q * 0.300, 0.215, 0.185), (0.075, 0.060, 0.36), turn=(a, 0, 0), puff=0.05)
+                    m.turned('seat arms', 'black', [(0.034, -0.02), (0.034, 0.02)], (q * 0.262, 0.19, 0.03), (1, 0, 0), around=20)
+            # The belt: from its reel over the shoulder to the buckle.
+            m.box('belts', 'black', (0.245, top - 0.11, -0.17), (0.03, 0.10, 0.045), 0.008)
+            m.box('belts', 'red', (0.245, top - 0.058, -0.165), (0.024, 0.018, 0.030), 0.004)
 
 
 def liners(m):
@@ -389,9 +396,11 @@ def cabin(m):
         # Behind each door the wall comes in to the seat's belt.
         m.box('belts', 'dash dark', (0.965, 2.33, Z(3.075)), (0.03, 0.10, 0.05), 0.008)
         m.raw('belts', 'belt', [(0.950, 2.33, Z(3.05)), (0.950, 2.33, Z(3.10)), (0.950, 1.30, Z(3.05)), (0.950, 1.30, Z(3.10)), (0.948, 2.33, Z(3.05)), (0.948, 2.33, Z(3.10)), (0.948, 1.30, Z(3.05)), (0.948, 1.30, Z(3.10))], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 2, 6, 4), (1, 5, 7, 3), (0, 4, 5, 1), (2, 3, 7, 6)])
-        # Sun visors.
+        # Sun visors, folded up under the shelf.
         u = [CAB.at(np.array([cab_front(x, 2.70)[0]]), np.array([2.70]))[0] + (0, 0.02, -0.085) for x in (0.12, 0.80)]
-        m.raw('sun visors', 'lining', [u[0], u[1], u[1] + (0, -0.15, 0.055), u[0] + (0, -0.15, 0.055), u[0] - (0, 0, 0.018), u[1] - (0, 0, 0.018), u[1] + (0, -0.15, 0.037), u[0] + (0, -0.15, 0.037)], prism(4), bevel=0.006, segments=2)
+        back, thick = np.array((0, 0.03, -0.15)), np.array((0, 0.016, 0))
+        flap = [u[0], u[1], u[1] + back, u[0] + back]
+        m.raw('sun visors', 'lining', flap + [p + thick for p in flap], prism(4), bevel=0.006, segments=2)
     shelf(m)
     rim(m)
 
@@ -503,10 +512,12 @@ def interior():
     m = Model('interior')
     cabin(m)
     dash(m)
-    seat(m, DRIVER)
-    seat(m, -DRIVER)
+    seat(m, 'driver', DRIVER)
+    seat(m, 'passenger', -DRIVER)
     liners(m)
     sleeper(m)
-    m.points['driver'] = dict(seat=SEAT, floor=FLOOR, eyes=(DRIVER, 2.46, Z(2.88)))
-    m.points['passenger'] = dict(seat=(-DRIVER, *SEAT[1:]), floor=FLOOR, eyes=(-DRIVER, 2.46, Z(2.88)))
+    # (`back`: where the front of the seat's back is, from the middle of its cushion, and how far it leans.)
+    back = dict(y=-0.02, z=-0.235 + 0.0714, lean=0.20)
+    m.points['driver'] = dict(back=back, seat=SEAT, floor=FLOOR, eyes=(DRIVER, 2.46, Z(2.88)))
+    m.points['passenger'] = dict(back=back, seat=(-DRIVER, *SEAT[1:]), floor=FLOOR, eyes=(-DRIVER, 2.46, Z(2.88)))
     return m

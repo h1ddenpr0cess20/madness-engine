@@ -31,7 +31,7 @@ import { HAIR_BOX, SHONEN_HAIRSTYLES, growCut } from './shonen/hairstyles.js';
 import { celMaterials, createDresser } from './shonen/held.js';
 import { mangaMaterials } from './shonen/manga.js';
 import { pencilMaterials } from './shonen/pencil.js';
-import { createMusic, isDrumKit, isInstrument, isMicrophone } from './music.js';
+import { createMusic, isSeat, isInstrument, isMicrophone } from './music.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
 import { GI_PARTS, cutTracksuit } from './shonen/tracksuit.js';
 import { PATCH_TEXT, SHONEN_GEAR, grindGlasses, hangWhistle, sewCap, tucked } from './shonen/gear.js';
@@ -687,7 +687,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   }
   const fromPose = new Float32Array(skeleton.names.length * 9);
   const music = createMusic(GFX, {
-    skeleton, root: group, parent: group,
+    skeleton, root: group, parent: group, art: () => drawn,
     // (His hair lies over a strap, not under it.)
     surfaces: () => parts.filter((p) => p.mesh.visible && !p.hair).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.mesh.geometry.index.array, posed: p.position.array, version: shaped })),
   });
@@ -916,9 +916,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     return api;
   }
 
-  /** Sits him down at a drum kit (from instruments/), a stick in each hand, until he gets up. */
+  /** Sits him down at a drum kit (from instruments/), a stick in each hand, or in a truck (vehicles/semi.js) or one of its `seats`, until he gets up. */
   function sitAt(kit) {
-    if (!isDrumKit(kit)) throw new Error('shonen: sitAt takes a drum kit (from madness-engine/instruments)');
+    if (!isSeat(kit)) throw new Error('shonen: sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
     remove(music.thing);
     getUp();
     leaveMic();
