@@ -1,12 +1,17 @@
 /** The live sound, and the clock everything is drawn to: `beat()` is the one coming out of the speakers now, not the one being worked on. */
 import { BEATS } from './score.js';
+import { FIRST } from './music.js';
 import { createDesk, createPress, perform } from './sound.js';
 
 /** How far ahead it is played, seconds; with the page hidden, where timers come once a second; and with nobody at the controls to be kept waiting. */
 const AHEAD = 0.2, HIDDEN = 1.7, ALONE = 0.8, PICKUP = 0.35;
 
 export class Player {
-  constructor() { this.ctx = null; this.volume = 0.8; this.score = null; this.alone = false; this.marks = []; }
+  constructor() { this.ctx = null; this.volume = 0.8; this.score = null; this.alone = false; this.marks = []; this.music = FIRST; this.track = null; this.song = null; }
+  /** Whether it is the listener's own song that he goes to. */
+  get own() { return this.music === 'own' && this.track !== null; }
+  /** What a workout goes at: a song keeps its own tempo. */
+  paceOf(workout) { return this.own ? this.track.bpm : workout.bpm; }
   get playing() { return this.score !== null; }
   /** Makes the sound, the first time (from a click: browsers ask for one). */
   open() {
@@ -21,15 +26,26 @@ export class Player {
   at(time) { const m = this.marks.findLast((q) => q.time <= time) ?? this.marks[0]; return m.beat + ((time - m.time) * m.bpm) / 60; }
   when(beat) { const m = this.marks.findLast((q) => q.beat <= beat) ?? this.marks[0]; return m.time + ((beat - m.beat) * 60) / m.bpm; }
 
-  play(score, bpm) {
+  /** `into`: seconds into the song to go on from. */
+  play(score, bpm, into = 0) {
     this.stop(); this.open();
     // (Everything of this playing goes through a gate of its own, so that stopping stops what is ringing.)
     this.gate = this.ctx.createGain(); this.gate.connect(this.desk.master); this.wet = this.ctx.createGain(); this.wet.connect(this.desk.room);
-    this.score = score; this.marks = [{ time: this.ctx.currentTime + PICKUP, beat: 0, bpm }]; this.done = 0; this.smooth = null; this.schedule();
+    this.score = score; this.marks = [{ time: this.ctx.currentTime + PICKUP, beat: 0, bpm }]; this.done = 0; this.smooth = null; if (this.own) this.sing(into); this.schedule();
   }
+  /** The song, from its first beat (or a bar further on), round and round in whole bars. */
+  sing(into) {
+    const { track: { buffer, bpm, offset, gain }, ctx } = this, bar = (BEATS * 60) / bpm, source = ctx.createBufferSource(), level = ctx.createGain(), loud = ctx.createGain(), bars = Math.floor((buffer.duration - offset) / bar), start = offset + (bars > 0 ? Math.max(0, Math.floor((into - offset) / bar)) % bars : 0) * bar;
+    source.buffer = buffer; source.loop = true; if (bars > 0) { source.loopStart = offset; source.loopEnd = offset + bars * bar; }
+    level.gain.value = gain; source.connect(loud).connect(level).connect(this.loud); source.start(this.marks[0].time, start);
+    this.song = { source, level, loud, time: this.marks[0].time, start, from: offset, round: bars > 0 ? bars * bar : buffer.duration };
+  }
+  /** How far into the song is being heard now, seconds. */
+  get into() { const { ctx, song } = this; return song ? song.from + ((song.start - song.from + Math.max(0, ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - song.time)) % song.round) : 0; }
   stop() {
-    if (!this.playing) return; const { gate, wet, ctx } = this; this.score = null;
-    for (const g of [gate, wet]) { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); setTimeout(() => g.disconnect(), 400); }
+    if (!this.playing) return; const { gate, wet, ctx, song } = this; this.score = null; this.song = null;
+    if (song) song.source.stop(ctx.currentTime + 0.3);
+    for (const g of [gate, wet, ...(song ? [song.level] : [])]) { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); setTimeout(() => g.disconnect(), 400); }
   }
   setTempo(bpm) { if (!this.playing || this.marks.at(-1).bpm === bpm) return; const beat = this.done, time = this.when(beat); this.marks = [...this.marks.filter((m) => m.beat < beat).slice(-6), { time, beat, bpm }]; }
   /** `part` from the next bar that nothing has been played of yet. */
@@ -40,7 +56,9 @@ export class Player {
     // (What a sleeping page was too late for is let go, not played in a heap.)
     this.done = Math.max(this.done, this.at(now) - 0.1);
     if (until <= this.done) return;
-    perform({ ...this.desk, master: this.gate, room: this.wet }, this.score, this.done, until, (b) => this.when(b), 60 / this.marks.at(-1).bpm);
+    perform({ ...this.desk, master: this.gate, room: this.wet }, this.score, this.done, until, (b) => this.when(b), 60 / this.marks.at(-1).bpm, this.own ? 'none' : this.music);
+    // The song goes far off for the moment before the last blow.
+    if (this.song) for (let b = Math.ceil(this.done / BEATS) * BEATS; b < until; b += BEATS) this.song.loud.gain.setTargetAtTime(this.score.sceneAt(b).name === 'hush' ? 0.15 : 1, Math.max(now, this.when(b)), 0.04);
     this.done = until; this.score.prune(until);
   }
   beat() {

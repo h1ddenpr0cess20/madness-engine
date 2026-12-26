@@ -11,8 +11,8 @@ const SECOND = 60 / BPM;
 /** How much is done to it: { marks, slip (how far out of register), jolt, boil (new drawings a second) }. */
 export const AMOUNTS = { clean: { marks: 0, slip: 0.6, jolt: 0, boil: 0 }, lines: { marks: 1, slip: 1, jolt: 1, boil: 12 }, fried: { marks: 1, slip: 4, jolt: 1.7, boil: 15 } };
 
-/** `score` is what he does; `seconds` how much of it `seek` and `sound` are of. */
-export async function createFilm(canvas, { textureSize, score = createScore(), seconds = LENGTH * SECOND } = {}) {
+/** `score` is what he does; `seconds` how much of it `seek` and `sound` are of, `music` what he trains to (music.js). */
+export async function createFilm(canvas, { textureSize, score = createScore(), seconds = LENGTH * SECOND, music } = {}) {
   const captain = await createCaptain({ textureSize }), press = createPress(), g = canvas.getContext('2d', { alpha: false });
   const spot = (blows, i) => captain.contact(blows, blows[i]);
   let posed = null;
@@ -47,7 +47,7 @@ export async function createFilm(canvas, { textureSize, score = createScore(), s
     canvas, captain, draw, get score() { return score; }, set score(s) { score = s; }, amount: 'lines', duration: seconds,
     seek: (t) => film.draw(Math.min(seconds / SECOND - 1e-4, Math.max(0, t / SECOND)), { amount: film.amount }),
     get cuts() { score.sceneAt(seconds / SECOND); return score.scenes.filter((s) => s.from * SECOND < seconds).flatMap((s) => [0, ...(s.name === 'cutup' ? cutsOf(s) : { three: [1, 2], stamps: [1, 2, 3] }[s.name] ?? INNER[s.name] ?? [])].map((b) => (s.from + b) * SECOND)); },
-    async sound(rate = 48000) { const b = await (made ??= renderSound(score, rate, seconds)); return [b.getChannelData(0), b.getChannelData(1)]; },
+    async sound(rate = 48000) { const b = await (made ??= renderSound(score, rate, seconds, music)); return [b.getChannelData(0), b.getChannelData(1)]; },
   };
   return film;
 }

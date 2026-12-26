@@ -1,6 +1,7 @@
 /** The music and the blows, made from nothing: gated drums, a running bass, brass, and a thump for everything in the score that lands. */
 import { BEATS, BPM } from './score.js';
 import { hash } from './montage.js';
+import { FIRST, roundOf, STYLES } from './music.js';
 
 const note = (n) => 440 * 2 ** ((n - 69) / 12);
 // The chords, a bar each: [bass, the rest], all in A minor and moved from there. It lifts a whole tone late in the night, and turns to the major when he wins.
@@ -19,8 +20,8 @@ export function createDesk(ctx, to) {
   return { ctx, master: to, room, hiss };
 }
 
-/** Strikes everything in `score` from beat `a` up to `b`: each thing once, if it is called for one stretch after another. `when(beat)` is on the desk's own clock, `SECOND` a beat's length there. */
-export function perform({ ctx, master, room, hiss }, score, a, b, when, SECOND) {
+/** Strikes everything in `score` from beat `a` up to `b`: each thing once, if it is called for one stretch after another. `when(beat)` is on the desk's own clock, `SECOND` a beat's length there, `music` one of music.js's styles. */
+export function perform({ ctx, master, room, hiss }, score, a, b, when, SECOND, music = FIRST) {
   const start = when(a), end = when(b), mine = (at) => at >= start && at < end, soon = (at) => Math.max(at, ctx.currentTime);
   function out(level, pan = 0, send = 0) { const g = ctx.createGain(), p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(master); if (send) { const s = ctx.createGain(); s.gain.value = send; p.connect(s).connect(room); } g.gain.value = level; return g; }
   function tone(at, freq, long, level, { type = 'sawtooth', cut = 0, open = 0, q = 1, attack = 0.005, pan = 0, send = 0, fall = 0, detune = 0, over = 0.1 } = {}) {
@@ -44,10 +45,15 @@ export function perform({ ctx, master, room, hiss }, score, a, b, when, SECOND) 
   const pad = (b, notes, beats, k = 1) => notes.forEach((n, i) => { for (const d of [-7, 6]) tone(when(b), note(n), beats * SECOND * 1.15, 0.04 * k, { cut: 500, open: 500, attack: 0.25, detune: d, pan: (i - 1) * 0.5, send: 0.6 }); });
 
 
+  const kit = { when, SECOND, note, tone, noise }, style = STYLES[music];
   const thing = score.near((a + b) / 2, (b - a) / 2 + 1.5);
-  for (let bar = Math.max(0, Math.floor(a / BEATS) - 2); bar <= Math.floor((b + 1) / BEATS); bar++) {
+  if (music !== 'none') for (let bar = Math.max(0, Math.floor(a / BEATS) - 2); bar <= Math.floor((b + 1) / BEATS); bar++) {
     const b = bar * BEATS, scene = score.sceneAt(b), { night, phase, name } = scene, n = bar - night.from / BEATS, start = b === scene.from, up = night.key + (phase === 3 && name !== 'hush' ? 2 : 0), [low, chord] = SONGS[night.song][n % 8], dice = (i) => hash(night.seed + n * 3.1 + i * 17.3);
-    if (phase === 0) {
+    if (style && (name === 'champion' || (phase > 0 && phase < 4 && name !== 'hush'))) {
+      style(kit, { b, n, song: night.song, up, full: phase > 1, phase, dice, chords: roundOf(night.song, n) });
+      if (phase === 4) pad(b, (start ? [57, 61, 64] : [57, 62, 66]).map((q) => q + night.key), 4, music === 'drums' ? 0 : 1.2);
+      else { if (n % 4 === 3 && dice(3) < 0.5) [3, 3.25, 3.5, 3.75].forEach((x, i) => tom(b + x, 50 - i * 3, 0.8)); if (score.sceneAt(b + 4).name === 'hush') noise(when(b), 6 * SECOND, 0.2, { freq: 300, to: 7000, swell: true }); }
+    } else if (phase === 0) {
       // Alone at night: a heart, and one held chord.
       for (const x of [0, 0.4, 2, 2.4]) kick(b + x, x % 1 ? 0.22 : 0.36);
       if (n % 2 === 0) pad(b, (n ? [45, 52, 60] : [45, 52, 57]).map((q) => q + up), n ? 4 : 8, n ? 1.2 : 1);
@@ -71,17 +77,17 @@ export function perform({ ctx, master, room, hiss }, score, a, b, when, SECOND) 
       if (score.sceneAt(b + 4).name === 'hush') noise(when(b), 6 * SECOND, 0.2, { freq: 300, to: 7000, swell: true });
     } else if (start && name === 'finish') {
       const k = night.key; tone(when(b), 110, 2.6, 1, { type: 'sine', fall: 30, over: 0.8 }); noise(when(b), 1.6, 0.5, { type: 'lowpass', freq: 6000, to: 200, send: 1 }); snare(b, 1.4); noise(when(b), 3, 0.16, { type: 'highpass', freq: 5000, send: 0.6 });
-      for (const q of [33, 45, 57, 61, 64, 69, 73]) brass(b, q + k, 6, 0.9);
+      if (!style) for (const q of [33, 45, 57, 61, 64, 69, 73]) brass(b, q + k, 6, 0.9);
       pad(b, [57, 61, 64, 69].map((q) => q + k), 8, 2.2);
       for (let i = 0; i < 22; i++) tone(when(b) + 0.6 + i * 0.09, 2400 + 2600 * hash(i), 0.07, 0.05 * (1 - i / 24), { type: 'triangle', pan: hash(i + 3) * 1.6 - 0.8, send: 0.4 }); // The chain.
-      [[4, 69], [4.5, 73], [5, 76], [5.5, 81], [6, 80], [6.5, 76], [7, 73], [7.5, 76]].forEach(([x, q]) => tone(when(b + x), note(q + 12 + k), 0.9, 0.17, { type: 'triangle', send: 0.8 }));
+      if (!style) [[4, 69], [4.5, 73], [5, 76], [5.5, 81], [6, 80], [6.5, 76], [7, 73], [7.5, 76]].forEach(([x, q]) => tone(when(b + x), note(q + 12 + k), 0.9, 0.17, { type: 'triangle', send: 0.8 }));
     } else if (name === 'champion') {
       // Morning, in the major.
       const k = night.key, [low, chord] = start ? [45, [57, 61, 64]] : [50, [57, 62, 66]]; kick(b); kick(b + 2); kick(b + 2.5, 0.7); snare(b + 1); snare(b + 3);
       for (let j = 0; j < 8; j++) { hat(b + j / 2); tone(when(b + j / 2), note(low - 12 + k), 0.24, 0.3, { cut: 300, open: 1700, q: 4 }); }
       pad(b, chord.map((q) => q + k), 4, 1.6);
       if (start) [[0, 69, 1], [1, 73, 0.5], [1.5, 76, 2], [3.5, 78, 0.5], [4, 81, 1.5], [5.5, 80, 0.5], [6, 78, 2]].forEach(([x, q, l]) => { brass(b + x, q + k, l, 1.3); brass(b + x, q - 12 + k, l, 0.7); });
-    } else if (start && name === 'home') { const k = night.key; [33, 45, 57, 61, 64, 69].forEach((q) => brass(b, q + k, 3.4, 0.7)); kick(b); pad(b, [57, 61, 64].map((q) => q + k), 7, 0.9); }
+    } else if (start && name === 'home') { const k = night.key; if (!style) [33, 45, 57, 61, 64, 69].forEach((q) => brass(b, q + k, 3.4, 0.7)); kick(b); pad(b, [57, 61, 64].map((q) => q + k), 7, 0.9); }
   }
 
   // What lands.
@@ -105,9 +111,9 @@ export function createPress(ctx, to) {
   master.connect(press).connect(to); return master;
 }
 /** `seconds` of it, an AudioBuffer: made a few seconds at a time, since one great score of thousands of notes would take a browser minutes. */
-export async function renderSound(score, rate, seconds) {
+export async function renderSound(score, rate, seconds, music) {
   const SECOND = 60 / BPM, PIECE = 4, RING = 6;
-  const all = await Promise.all(Array.from({ length: Math.ceil(seconds / PIECE) }, (_, i) => { const ctx = new OfflineAudioContext(2, (PIECE + RING) * rate, rate); perform(createDesk(ctx, ctx.destination), score, (i * PIECE) / SECOND, ((i + 1) * PIECE) / SECOND, (beat) => beat * SECOND - i * PIECE, SECOND); return ctx.startRendering(); }));
+  const all = await Promise.all(Array.from({ length: Math.ceil(seconds / PIECE) }, (_, i) => { const ctx = new OfflineAudioContext(2, (PIECE + RING) * rate, rate); perform(createDesk(ctx, ctx.destination), score, (i * PIECE) / SECOND, ((i + 1) * PIECE) / SECOND, (beat) => beat * SECOND - i * PIECE, SECOND, music); return ctx.startRendering(); }));
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate), master = createPress(ctx, ctx.destination);
   all.forEach((buffer, i) => { const s = ctx.createBufferSource(); s.buffer = buffer; s.connect(master); s.start(i * PIECE); });
   return ctx.startRendering();

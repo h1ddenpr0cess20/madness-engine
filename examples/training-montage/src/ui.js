@@ -1,16 +1,18 @@
 /** The controls along the bottom, and the grid a combo is written on. */
+import { FIRST, MUSIC } from './music.js';
+import { byTaps, openTrack } from './track.js';
 import { makeWorkout, MOVES, STEPS, tidy, WORKOUTS } from './workouts.js';
 
 const $ = (id) => document.getElementById(id), KEY = 'training-montage', PLAY = 'M5 2l17 10L5 22z', STOP = 'M3 3h18v18H3z';
 /** What is kept between visits. (A browser may refuse to keep anything.) */
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } }
 
-/** `on` is told what happens: play(workout), stop(), live(), tempo(bpm), changed(workout, { same }). */
+/** `on` is told what happens: play(workout), stop(), live(), tempo(bpm), changed(workout, { same }), music(into): he goes to something else now, a song from `into` seconds. */
 export function createControls({ angles, player, ...on }) {
   const kept = load(), mine = (Array.isArray(kept.mine) ? kept.mine : []).map(makeWorkout), option = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
   const of = (id) => (id[0] === 'p' ? WORKOUTS : mine)[Number(id.slice(1))];
-  let from = typeof kept.from === 'string' && of(kept.from) ? kept.from : 'p0', now = makeWorkout(kept.now ?? of(from)), touched = Boolean(kept.now && kept.touched), lit = -1, saying = 0;
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ mine, from, now, touched, ink: $('ink').value, angle: $('angle').value, volume: Number($('volume').value) })); return true; } catch { return false; } };
+  let from = typeof kept.from === 'string' && of(kept.from) ? kept.from : 'p0', now = makeWorkout(kept.now ?? of(from)), touched = Boolean(kept.now && kept.touched), lit = -1, saying = 0, synth = Object.hasOwn(MUSIC, kept.music ?? '') && kept.music !== 'own' ? kept.music : FIRST;
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ mine, from, now, touched, music: synth, ink: $('ink').value, angle: $('angle').value, volume: Number($('volume').value) })); return true; } catch { return false; } };
   const HINT = () => (now.steps ? 'He goes round these two bars.' : 'With nothing on the grid, he makes up his own.');
   const say = (text) => { $('say').textContent = text; clearTimeout(saying); saying = setTimeout(() => { $('say').textContent = HINT(); }, 3500); };
 
@@ -18,6 +20,25 @@ export function createControls({ angles, player, ...on }) {
   $('angle').value = Object.hasOwn(angles, kept.angle ?? '') ? kept.angle : 'auto';
   $('ink').value = ['clean', 'lines', 'fried'].includes(kept.ink) ? kept.ink : 'lines';
   $('volume').value = Number.isFinite(kept.volume) ? kept.volume : 80; player.setVolume($('volume').value / 100);
+
+  // ——— The music: made here, or a song of theirs, which stays in this page.
+  $('music').append(...Object.entries(MUSIC).map(([k, v]) => option(k, v))); $('music').value = player.music = synth;
+  let taps = [], tapping = 0, opening = 0;
+  const showSong = (text) => { $('song').textContent = text ?? player.track?.name ?? 'Choose a song'; $('song').hidden = !player.own && !text; $('tap').hidden = !player.own; $('music').value = player.music; $('bpm').disabled = player.own; $('bpm').value = $('bpmOut').textContent = Math.round(player.paceOf(now)); };
+  function setMusic(to, into) { const before = player.own; if (to !== 'own') synth = to; player.music = to; showSong(); keep(); if (before || player.own) on.music(into); }
+  async function open(file) {
+    if (!file) return; const turn = ++opening; showSong('Finding the beat…');
+    try { player.open(); const track = await openTrack(player.ctx, file); if (turn !== opening) return; player.track = track; setMusic('own'); } catch { if (turn === opening) showSong('That file can’t be played. Choose another'); }
+  }
+  $('music').onchange = () => { const to = $('music').value; if (to !== 'own' || player.track) { opening++; setMusic(to); } else { $('music').value = player.music; $('file').click(); } };
+  $('song').onclick = () => $('file').click(); $('file').onchange = () => { open($('file').files[0]); $('file').value = ''; };
+  addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); open(e.dataTransfer?.files[0]); });
+  // Tapped along to, four times or more, when the beat was found in the wrong place.
+  $('tap').onpointerdown = (e) => { if (!e.button) tap(); }; $('tap').onkeydown = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); tap(); } };
+  function tap() {
+    if (!player.song) return; const at = player.into; if (taps.length && at <= taps.at(-1)) taps = []; taps.push(at); $('tap').textContent = taps.length < 4 ? `Tap ${4 - taps.length} more` : 'Keep going, or stop';
+    clearTimeout(tapping); tapping = setTimeout(() => { const said = taps; taps = []; $('tap').textContent = 'Tap the beat'; if (said.length < 4 || !player.song) return; Object.assign(player.track, byTaps(player.track, said)); showSong(); on.music(player.into); }, 1300);
+  }
 
   // ——— The grid: a move to a step, since he has only the one body.
   const cells = {}, moves = Object.entries(MOVES);
@@ -31,7 +52,7 @@ export function createControls({ angles, player, ...on }) {
     for (const [, { key, name }] of moves) cells[key].forEach((b, i) => { const is = steps[i] === key; b.toggleAttribute('data-on', is); b.setAttribute('aria-label', `${name}, bar ${1 + Math.floor(i / 8)}, beat ${1 + (i % 8) / 2}${is ? ', on' : ''}`); });
     const group = (label, list, k) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map((w, i) => option(k + i, k + i === from && touched ? `${w.name}*` : w.name))); return g; };
     $('workouts').replaceChildren(...(mine.length ? [group('Yours', mine, 'm')] : []), group('Workouts', WORKOUTS, 'p')); $('workouts').value = from;
-    $('bpm').value = now.bpm; $('bpmOut').textContent = now.bpm; $('remove').hidden = from[0] !== 'm'; $('clear').disabled = !now.steps;
+    $('bpm').value = $('bpmOut').textContent = Math.round(player.paceOf(now)); $('remove').hidden = from[0] !== 'm'; $('clear').disabled = !now.steps;
     if (document.activeElement !== $('name')) $('name').value = now.name;
     $('say').textContent = HINT(); keep();
   }

@@ -4,10 +4,12 @@
  *     npm install && npm run dev
  *
  * `#live` is stream mode: him and nothing else, for as long as it is left on. For film.mjs: `?still` leaves the clock alone, `?at=12.5` holds a
- * moment, `?seed=7` is another film than the one made by hand, `?for=30` how many seconds of it, `?workout=2` of which workout.
+ * moment, `?seed=7` is another film than the one made by hand, `?for=30` how many seconds of it, `?workout=2` of which workout,
+ * `?music=trap` to what (music.js).
  */
 import './style.css';
 import { createFilm } from './film.js';
+import { FIRST, STYLES } from './music.js';
 import { Player } from './player.js';
 import { ANGLES } from './scenes.js';
 import { createScore, LENGTH, BPM } from './score.js';
@@ -21,6 +23,7 @@ let dpr = Math.min(still ? 2 : 1.5, devicePixelRatio || 1);
 const size = () => { const { clientWidth: w, clientHeight: h } = stage; if (w && h) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } };
 size();
 const film = await createFilm(canvas, {
+  music: params.get('music') in STYLES || ['eighties', 'none'].includes(params.get('music')) ? params.get('music') : FIRST,
   textureSize: Math.min(innerWidth, innerHeight) < 600 && !still ? 1024 : 2048,
   score: createScore({ seed: Number(params.get('seed') ?? 0), workout: partOf(WORKOUTS[Number(params.get('workout') ?? 0)] ?? WORKOUTS[0]) }), seconds: Number(params.get('for')) || (LENGTH * 60) / BPM,
 }).catch((e) => {
@@ -32,8 +35,8 @@ note.remove(); body.add('ready');
 if (still) film.seek(Number(params.get('at') ?? 0)); else run();
 
 function run() {
-  const player = new Player(), begin = (w) => player.play(createScore({ seed: 1 + Math.floor(Math.random() * 1e5), workout: partOf(w) }), w.bpm);
-  const ui = createControls({ angles: ANGLES, player, play: begin, stop: () => player.stop(), live: goLive, tempo: (bpm) => player.setTempo(bpm), changed(w, how) { player.setTempo(w.bpm); player.change(partOf(w), how); } });
+  const player = new Player(), begin = (w, into) => player.play(createScore({ seed: 1 + Math.floor(Math.random() * 1e5), workout: partOf(w) }), player.paceOf(w), into);
+  const ui = createControls({ angles: ANGLES, player, play: begin, stop: () => player.stop(), live: goLive, tempo: (bpm) => player.setTempo(bpm), changed(w, how) { player.setTempo(player.paceOf(w)); player.change(partOf(w), how); }, music: (into) => { if (player.playing) begin(ui.now, into); } });
 
   // ——— Stream mode. It goes from workout to workout, a few minutes each, and picks itself up if the sound or the graphics die.
   let live = null;
@@ -47,7 +50,7 @@ function run() {
   function another() { if (!live.bag.length) live.bag = [...ui.mine, ...WORKOUTS].sort(() => Math.random() - 0.5); return live.bag.pop(); }
   function tend() {
     const { ctx } = player, t = ctx.currentTime;
-    if (ctx.state === 'running' && t !== live.was) { live.was = t; live.still = 0; live.heard = true; note.remove(); live.next -= 0.5; if (live.next < 0) { const w = another(); player.setTempo(w.bpm); player.change(partOf(w)); live.next = 90 + 90 * Math.random(); } return; }
+    if (ctx.state === 'running' && t !== live.was) { live.was = t; live.still = 0; live.heard = true; note.remove(); live.next -= 0.5; if (live.next < 0) { const w = another(); player.setTempo(player.paceOf(w)); player.change(partOf(w)); live.next = 90 + 90 * Math.random(); } return; }
     live.still += 0.5; ctx.resume().catch(() => {});
     // (A browser wants a click before the first sound. OBS does not.)
     if (!live.heard) { if (live.still > 1.5 && !note.isConnected) { note.textContent = 'Click anywhere to start the stream'; stage.append(note); } } else if (live.still > 15) location.reload();
