@@ -34,6 +34,8 @@ It needs a browser with WebGL 2.
 - `src/sound.js` makes the sound: strings plucked in a loop, two amps, a kit and a voice. There are no recordings.
 - `src/band.js` is the five of them. `src/lights.js`, `src/waves.js` and `src/pencils.js` are the beams, the sound drawn as waves, and the pencil strokes both are
   made of.
-- `src/scenes.js` is the montage, and `src/film.js` draws the picture at any beat of any song.
+- `src/worlds.js` is the twelve places they play in: a stage, a sunset, the moon, a page of speed lines. Each song goes through its own.
+- `src/scenes.js` is the montage. No song has a fixed run of shots: its director casts each part, each time round, from the scenes it has gone longest
+  without. The same song always gets the same film. `src/film.js` draws the picture at any beat of any song.
 
 `?still&track=2` leaves the clock alone and gives `window.film`, to seek to a moment or render a video frame by frame.

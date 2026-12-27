@@ -6,15 +6,17 @@ import { hash } from './montage.js';
 import { spindle, stroke } from './pencils.js';
 
 const TAU = 2 * Math.PI, INKS = { voice: ['#ff8fb8', '#ffe3ee'], lead: ['#ffd84a', '#fff3c0'], rhythm: ['#5fe0d0', '#d6fff8'], bass: ['#ff9b52', '#ffe0c4'], drums: ['#fff6e0', '#ffcf5a'] };
+/** The same on a pale page: strong ones, and a dark one. */
+const DARK = { voice: ['#d61f69', '#1b1726'], lead: ['#c22b16', '#1b1726'], rhythm: ['#0c6f78', '#1b1726'], bass: ['#7a2bb0', '#1b1726'], drums: ['#1b1726', '#c22b16'] };
 const sub = (a, b) => a.map((v, i) => v - b[i]), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** Behind everybody: lines run in to `eye` from the edges of the page, on a crash. */
-export function burst(g, W, H, { arr, beat, frame, eye, much = 1 }) {
+export function burst(g, W, H, { arr, beat, frame, eye, light, much = 1 }) {
   const colors = arr.song.lights ?? ['#ff5a4e', '#ffd05a', '#5aa9ff'], long = 0.5 / arr.second;
   for (const e of arr.between(Math.max(0, beat - long), beat + 1e-6)) {
     if (e.kind !== 'crash') continue; const u = (beat - e.beat) / long, far = Math.hypot(W, H), seed = Math.floor(e.beat * 7) + frame * 13, n = 58;
     g.save(); g.globalAlpha = 0.85 * (1 - u) * Math.min(1, much);
-    for (let i = 0; i < n; i++) { const a = ((i + hash(seed + i)) / n) * TAU, near = far * (0.24 + 0.16 * hash(seed + i * 3) + 0.45 * u), w = (1 - u) * far * 0.0045 * (0.3 + hash(seed + i * 7)) * much, c = Math.cos(a), s = Math.sin(a); g.fillStyle = i % 4 ? '#fff3dc' : colors[i % colors.length]; g.beginPath(); g.moveTo(eye[0] + c * near, eye[1] + s * near); g.lineTo(eye[0] + c * far - s * w, eye[1] + s * far + c * w); g.lineTo(eye[0] + c * far + s * w, eye[1] + s * far - c * w); g.fill(); }
+    for (let i = 0; i < n; i++) { const a = ((i + hash(seed + i)) / n) * TAU, near = far * (0.24 + 0.16 * hash(seed + i * 3) + 0.45 * u), w = (1 - u) * far * 0.0045 * (0.3 + hash(seed + i * 7)) * much, c = Math.cos(a), s = Math.sin(a); g.fillStyle = i % 4 ? (light ? '#1b1726' : '#fff3dc') : colors[i % colors.length]; g.beginPath(); g.moveTo(eye[0] + c * near, eye[1] + s * near); g.lineTo(eye[0] + c * far - s * w, eye[1] + s * far + c * w); g.lineTo(eye[0] + c * far + s * w, eye[1] + s * far - c * w); g.fill(); }
     g.restore();
   }
 }
@@ -22,11 +24,12 @@ export function burst(g, W, H, { arr, beat, frame, eye, much = 1 }) {
 /** A wave along a line `n` points long: `t` along it, so many times to and fro. */
 const wavy = (t, times, frame) => Math.sin(t * times * TAU + frame * 2.1) * Math.sin(Math.PI * t) ** 0.4;
 
-export function waves(g, project, band, { arr, beat, show, frame, eye, px, size, much = 1 }) {
+export function waves(g, project, band, { arr, beat, show, frame, eye, px, size, light, much = 1 }) {
+  const inks = light ? DARK : INKS;
   const S = arr.second, recent = arr.between(Math.max(0, beat - 2.4 / S), beat + 1e-6).filter((e) => show.includes(e.who)), age = (e) => (beat - e.beat) * S;
   const weigh = (a, b, meters) => { const p = project(a), q = project(b); return p && q ? Math.min(2.6, Math.max(0.5, (dist(p, q) / meters / (420 * px)))) : 0; };
   for (const who of ['lead', 'rhythm', 'bass']) {
-    if (!show.includes(who)) continue; const { sling } = band.things[who], mine = recent.filter((e) => e.who === who), [ink, pale] = INKS[who], P = (p) => project(band.on(who, p)), last = mine.at(-1); if (!last) continue;
+    if (!show.includes(who)) continue; const { sling } = band.things[who], mine = recent.filter((e) => e.who === who), [ink, pale] = inks[who], P = (p) => project(band.on(who, p)), last = mine.at(-1); if (!last) continue;
     const near = weigh(band.on(who, sling.string(0, 0)), band.on(who, sling.string(0, 0.3)), 0.3); if (!near) continue;
     // Each string that sounds, shaking from where it is held to where it ends.
     const t = age(last), ring = last.mute ? 0.09 : Math.min(1.1, last.long * S + 0.05);
@@ -41,7 +44,7 @@ export function waves(g, project, band, { arr, beat, show, frame, eye, px, size,
     }
   }
   if (show.includes('voice')) {
-    const at = band.mouth('voice'), head = band.bone('voice', 'head'), way = (() => { const d = [at[0] - head[0], 0, at[2] - head[2]], l = Math.hypot(...d) || 1; return d.map((v) => v / l); })(), across = [way[2], 0, -way[0]], near = weigh(at, [at[0], at[1] + 0.3, at[2]], 0.3), [ink, pale] = INKS.voice, to = eye.map((v, i) => v - at[i]), facing = to.reduce((s, v, i) => s + v * way[i], 0) / Math.hypot(...to);
+    const at = band.mouth('voice'), head = band.bone('voice', 'head'), way = (() => { const d = [at[0] - head[0], 0, at[2] - head[2]], l = Math.hypot(...d) || 1; return d.map((v) => v / l); })(), across = [way[2], 0, -way[0]], near = weigh(at, [at[0], at[1] + 0.3, at[2]], 0.3), [ink, pale] = inks.voice, to = eye.map((v, i) => v - at[i]), facing = to.reduce((s, v, i) => s + v * way[i], 0) / Math.hypot(...to);
     if (near) for (const e of recent.filter((q) => q.who === 'voice')) {
       // An arc every eighth of a second for as long as it is held, each going out and opening.
       const long = e.long * S, q = age(e); for (let k = 0; k * 0.13 < long && k < 14; k++) {
@@ -53,7 +56,7 @@ export function waves(g, project, band, { arr, beat, show, frame, eye, px, size,
     }
   }
   if (!show.includes('drums')) return;
-  const [chalk, brass] = INKS.drums, on = (o, a, k, lift = 0) => project(band.on('drums', o.at.map((v, i) => v + (o.u[i] * Math.cos(a) + o.w[i] * Math.sin(a)) * o.r * k + o.up[i] * lift)));
+  const [chalk, brass] = inks.drums, on = (o, a, k, lift = 0) => project(band.on('drums', o.at.map((v, i) => v + (o.u[i] * Math.cos(a) + o.w[i] * Math.sin(a)) * o.r * k + o.up[i] * lift)));
   for (const e of recent.filter((q) => q.who === 'drums')) {
     const q = age(e), o = band.rounds[e.kind], mid = project(band.on('drums', o.at)), rim = on(o, 0, 1), rim2 = on(o, TAU / 4, 1); if (!mid || !rim || !rim2) continue; const across = Math.max(dist(mid, rim), dist(mid, rim2)); if (across > size * 1.6) continue;
     const heavy = Math.min(2.6, Math.max(0.6, across / (85 * px))) * (0.5 + 0.6 * e.k) * much, seed = Math.floor(e.beat * 50) + frame * 17;

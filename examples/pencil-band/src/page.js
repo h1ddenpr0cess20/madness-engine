@@ -26,6 +26,11 @@ export function createPage(canvas, { paper = '#000', copies = 6 } = {}) {
       wipe(cel);
       for (const view of plan.views) { cel.g.save(); draw(cel.g, view, W, H); cel.g.restore(); }
       if (effect === 'prints') { g.drawImage(prints.c, 0, 0); g.drawImage(c, 0, 0); }
+      if (effect === 'march') {
+        // The one in the middle, over and over, a row this way and a row that.
+        const high = plan.high * H * plan.grow, wide = high * 0.62, sh = plan.high * H, sw = sh * 0.62, sx = Math.max(0, W / 2 - sw / 2), sy = Math.max(0, H / 2 - sh / 2);
+        for (let j = -1; j * high * 0.92 < H + high; j++) { const run = (((plan.shift * (j % 2 ? -1 : 1)) % 1) + 1) % 1; for (let i = -2; i * wide < W + 2 * wide; i++) g.drawImage(c, sx, sy, sw, sh, (i + run + (j % 2 ? 0.5 : 0)) * wide, j * high * 0.92, wide, high); }
+      }
       if (effect === 'hall') for (let i = 8; i >= 0; i--) place(c, W * (0.5 + 0.4 * side), H * 0.36, 0, 0.72 ** i);
       if (effect === 'mirror') for (const flip of [1, -1]) { g.save(); g.beginPath(); g.rect(flip > 0 ? -W : W / 2, -H, W * 1.5, H * 3); g.clip(); place(c, W / 2, H / 2, 0, 1, 1, flip); g.restore(); }
       if (effect === 'wheel') for (let i = 0; i < 6; i++) place(c, W / 2, H / 2, plan.turn + (i / 6) * 2 * Math.PI, 1);

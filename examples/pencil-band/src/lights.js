@@ -5,10 +5,10 @@ import { fill } from './pencils.js';
 const TAU = 2 * Math.PI, HOW = { intro: { n: 3, k: 0.95, wide: 0.12 }, verse: { n: 3, k: 0.85, wide: 0.14 }, build: { n: 4, k: 1.05, wide: 0.10 }, chorus: { n: 7, k: 1.5, wide: 0.10 }, solo: { n: 5, k: 1.3, wide: 0.12 } };
 export const NIGHT = '#12101c';
 
-export function lights(g, W, H, { arr, beat, frame, eye, much = 1 }) {
+export function lights(g, W, H, { arr, beat, frame, eye, much = 1, bare = false }) {
   const w = arr.where(beat), { n, k, wide } = HOW[w.part], colors = arr.song.lights ?? ['#ff5a4e', '#ffd05a', '#5aa9ff'], far = Math.hypot(W, H) * 1.15, bar = Math.floor(beat / 4), size = Math.max(W, H);
-  // The dark is shaded in too.
-  fill(g, (p) => p.rect(0, 0, W, H), '#2b2745', { turn: -0.62, scale: size / 900, alpha: 0.62, frame, seed: 2 });
+  // The dark is shaded in too, if it is only dark.
+  if (!bare) fill(g, (p) => p.rect(0, 0, W, H), '#2b2745', { turn: -0.62, scale: size / 900, alpha: 0.62, frame, seed: 2 });
   g.save(); g.globalCompositeOperation = 'screen';
   const hit = arr.feel((e) => e.kind === 'snare' || e.kind === 'crash', beat, 0.16) * much, thump = arr.feel((e) => e.kind === 'kick', beat, 0.12) * much;
   for (let i = 0; i < n; i++) {
@@ -24,18 +24,18 @@ export function lights(g, W, H, { arr, beat, frame, eye, much = 1 }) {
   g.restore();
 }
 /** The light on the floor round where each of `feet` stands. */
-export function pools(g, project, feet, { arr, beat, frame, px }) {
+export function pools(g, project, feet, { arr, beat, frame, px, light }) {
   const colors = arr.song.lights ?? ['#ff5a4e', '#ffd05a', '#5aa9ff'];
   feet.forEach(([x, z, r, up], i) => {
     const ring = Array.from({ length: 40 }, (_, j) => project([x + Math.cos((j / 40) * TAU) * r, up, z + Math.sin((j / 40) * TAU) * r])); if (ring.some((p) => !p || Math.abs(p[0]) > 20000 || Math.abs(p[1]) > 20000)) return;
     // (What the drums are raised on: its side, in shadow.)
-    if (up) { const under = Array.from({ length: 40 }, (_, j) => project([x + Math.cos((j / 40) * TAU) * r, 0, z + Math.sin((j / 40) * TAU) * r])); if (under.every((p) => p)) { const sides = (p) => { for (let j = 0; j < 40; j++) { const q = (j + 1) % 40, four = [ring[j], ring[q], under[q], under[j]], [e, f, , h] = four; if ((f[0] - e[0]) * (h[1] - e[1]) < (f[1] - e[1]) * (h[0] - e[0])) four.reverse(); four.forEach((c, n) => p[n ? 'lineTo' : 'moveTo'](...c)); p.closePath(); } }; g.fillStyle = '#1d1930'; g.beginPath(); sides(g); g.fill(); fill(g, sides, '#6d62a0', { turn: 1.5, scale: 1.1 * px, alpha: 0.5, frame: frame + i, seed: 7 }); g.fillStyle = '#221d36'; g.beginPath(); ring.forEach(([a, b], j) => g[j ? 'lineTo' : 'moveTo'](a, b)); g.fill(); } }
-    g.save(); g.globalCompositeOperation = 'screen'; fill(g, (p) => { ring.forEach(([a, b], j) => p[j ? 'lineTo' : 'moveTo'](a, b)); p.closePath(); }, colors[(i + Math.floor(beat / 8)) % colors.length], { turn: 0.05, scale: 1.1 * px, alpha: 0.75, heavy: 1.4, frame: frame + i, seed: 6 }); g.restore();
+    if (up) { const under = Array.from({ length: 40 }, (_, j) => project([x + Math.cos((j / 40) * TAU) * r, 0, z + Math.sin((j / 40) * TAU) * r])); if (under.every((p) => p)) { const sides = (p) => { for (let j = 0; j < 40; j++) { const q = (j + 1) % 40, four = [ring[j], ring[q], under[q], under[j]], [e, f, , h] = four; if ((f[0] - e[0]) * (h[1] - e[1]) < (f[1] - e[1]) * (h[0] - e[0])) four.reverse(); four.forEach((c, n) => p[n ? 'lineTo' : 'moveTo'](...c)); p.closePath(); } }; g.fillStyle = light ? '#e9dfca' : '#1d1930'; g.beginPath(); sides(g); g.fill(); fill(g, sides, light ? '#4a4260' : '#6d62a0', { turn: 1.5, scale: 1.1 * px, alpha: 0.5, frame: frame + i, seed: 7 }); g.fillStyle = light ? '#fbf5e6' : '#221d36'; g.beginPath(); ring.forEach(([a, b], j) => g[j ? 'lineTo' : 'moveTo'](a, b)); g.fill(); } }
+    g.save(); if (!light) g.globalCompositeOperation = 'screen'; fill(g, (p) => { ring.forEach(([a, b], j) => p[j ? 'lineTo' : 'moveTo'](a, b)); p.closePath(); }, light ? '#2a2438' : colors[(i + Math.floor(beat / 8)) % colors.length], { turn: 0.05, scale: 1.1 * px, alpha: 0.75, heavy: 1.4, frame: frame + i, seed: 6 }); g.restore();
   });
 }
 /** What the lights do to what stands in them: warm from above, dark at the feet, and the color of the beam on one side. */
-export function lit(g, W, H, { arr, beat }) {
-  const [a, b] = arr.song.lights ?? ['#ff5a4e', '#ffd05a'], down = g.createLinearGradient(0, 0, 0, H); down.addColorStop(0, '#fffaf0'); down.addColorStop(0.55, '#f1e6ee'); down.addColorStop(1, '#8a80b4');
-  const across = g.createLinearGradient(0, 0, W, 0), much = 0.16 + 0.12 * arr.feel((e) => e.kind === 'snare' || e.kind === 'crash', beat, 0.2); across.addColorStop(0, a); across.addColorStop(0.42, '#ffffff'); across.addColorStop(0.58, '#ffffff'); across.addColorStop(1, b);
+export function lit(g, W, H, { arr, beat, light }) {
+  const [a, b] = arr.song.lights ?? ['#ff5a4e', '#ffd05a'], down = g.createLinearGradient(0, 0, 0, H); down.addColorStop(0, '#fffaf0'); down.addColorStop(0.55, light ? '#fff8f0' : '#f1e6ee'); down.addColorStop(1, light ? '#ece2ea' : '#8a80b4');
+  const across = g.createLinearGradient(0, 0, W, 0), much = (light ? 0.08 : 0.16) + 0.12 * arr.feel((e) => e.kind === 'snare' || e.kind === 'crash', beat, 0.2); across.addColorStop(0, a); across.addColorStop(0.42, '#ffffff'); across.addColorStop(0.58, '#ffffff'); across.addColorStop(1, b);
   g.globalCompositeOperation = 'multiply'; g.fillStyle = down; g.fillRect(0, 0, W, H); g.globalAlpha = much * 2.2; g.fillStyle = across; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
 }

@@ -3,6 +3,7 @@ import * as GFX from 'madness-engine/gfx';
 import { createClaudecaster, createClaudegear, createDrumKit, createMicrophone } from 'madness-engine/instruments';
 import { layoutOf, ORIGIN } from 'madness-engine/instruments/drumkit/layout';
 import { createShonen } from 'madness-engine/people/shonen';
+import { hash } from './montage.js';
 import * as SHE from 'madness-engine/people/shonen/heroine';
 import * as XX from 'madness-engine/people/shonen/model_xx';
 
@@ -22,6 +23,29 @@ export const LINEUP = Object.freeze({
 });
 export const CLOTHES = Object.freeze({ biker: 'Biker jacket', tee: 'Band tee', skirt: 'Tee and skirt' });
 const lookOf = (d) => ({ uniform: d.clothes, hairstyle: d.hairstyle, hair: d.hair, iris: d.iris, skin: d.skin, gi: d.top, midnight: d.under, pants: d.legs, belt: d.belt, emblem: d.print, ring: d.ring, gold: d.metal, boots: d.shoes });
+/** Who stands where in the loud parts: the same five marks, taken by others. (They change with a cut, never in sight.) */
+const FORMS = [
+  {}, { lead: { at: [1.75, 0.9], turn: -0.25 }, bass: { at: [-1.35, 0.95], turn: 0.2 } },
+  { voice: { at: [0, 2.1], turn: 0 }, lead: { at: [-0.95, 1.35], turn: 0.35 }, bass: { at: [1.25, 1.35], turn: -0.4 }, rhythm: { at: [-2.1, 0.5], turn: 0.4 } },
+  { voice: { at: [-1.3, 1.5], turn: 0.2 }, lead: { at: [0.1, 1.8], turn: 0 }, bass: { at: [1.9, 0.6], turn: -0.3 } },
+];
+/** The leader's own, for a solo: out in front, and the bass back to back with them. */
+const SOLO = [{ voice: { at: [-2.0, 0.9], turn: 0.4 }, lead: { at: [-0.05, 2.0], turn: 0 }, rhythm: { at: [-1.2, -0.2], turn: 0.2 } }, { voice: { at: [-2.1, 0.8], turn: 0.4 }, lead: { at: [-0.30, 1.8], turn: 1.15 }, bass: { at: [0.32, 1.7], turn: -1.15 }, rhythm: { at: [2.0, 0.8], turn: -0.4 } }];
+const LEAP = 1.1;
+/** Where everybody is at `beat`: { at, turn } for the camera, and what they are up to there: { up (m off the floor), spin, lean }. */
+export function marksAt(arr, beat) {
+  const { part, bar, bars, lap } = arr.where(beat), into = bar * 4 + (((beat % 4) + 4) % 4), pick = lap + (arr.song.seed ?? 0) + arr.name.length, form = part === 'chorus' ? FORMS[(pick + (bar >= 4 ? 2 : 1)) % FORMS.length] : part === 'solo' ? SOLO[(pick + (bar >= 4 ? 1 : 0)) % 2] : part === 'verse' && lap % 2 ? FORMS[1] : {}, out = {};
+  WHO.forEach((who, i) => {
+    const m = { ...MARKS[who], ...form[who], up: 0, spin: 0, lean: 0 }; out[who] = m; if (who === 'drums') return;
+    // They leave the floor together, and come down on the one.
+    const left = 8 - (into % 8), high = part === 'chorus' || (part === 'build' && left + into >= bars * 4 - 0.01); if (high && left < LEAP && (part !== 'chorus' || hash(pick * 5 + Math.floor(into / 8)) < 0.75)) { const u = 1 - left / LEAP; m.up = 4 * u * (1 - u) * (0.34 + 0.08 * hash(i + pick)); m.lean = -0.16 * Math.sin(Math.PI * u); }
+    // Once round, guitar and all.
+    const turner = part === 'solo' ? 'lead' : part === 'intro' ? 'rhythm' : part === 'chorus' && lap % 2 ? 'bass' : null; if (who === turner) { const u = Math.min(1, Math.max(0, (into - (part === 'intro' ? 10 : 12)) / 2)); m.spin = 2 * Math.PI * u * u * (3 - 2 * u); }
+    if (who === 'lead' && part === 'solo') m.lean = -0.09 - 0.05 * Math.sin((beat / 4) * Math.PI);
+  });
+  return out;
+}
+const DANCED = ['running-man', 'salsa', 'vogue', 'swim'];
 const mixed = (v) => Math.min(1, Math.max(0, v)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, v)));
 
 /** `rested` is awaited between one and the next, so that a page is not held up while they get dressed. */
@@ -40,9 +64,10 @@ export async function createBand({ lineup = LINEUP, pixelRatio = 1, rested = () 
   function dress(who, d) { wear[who] = { ...wear[who], ...d }; people[who].setLook(lookOf(wear[who])); paint(who); posed[who] = null; }
   function posedAt(who, arr, beat) {
     const part = arr.where(beat), time = beat / 2, base = { clip: who === 'voice' ? 'sing' : 'play', time, part: arr.parts[who], groove: who === 'drums' ? arr.groove : undefined, tune: who === 'voice' ? arr.tune : undefined };
+    if (who === 'voice' && (part.part === 'solo' || part.part === 'intro')) { const into = part.bar * 4 + (beat % 4), much = mixed((into - 1) / 1.5) * mixed((part.bars * 4 - into - 1) / 1.5), dance = { clip: 'dance', dance: DANCED[(part.lap + arr.name.length + (part.part === 'solo' ? 1 : 0)) % DANCED.length], time }; return much <= 0 ? base : much >= 1 ? dance : { ...dance, from: base, mix: much }; }
     if (who === 'voice' || who === 'drums') return base;
     // In the loud parts their heads go. (A beat to get into it, and one to get out.)
-    const wild = (w) => w.part === 'chorus' || (w.part === 'solo' && who !== 'lead'), now = wild(part), into = part.bar * 4 + (beat % 4), left = part.bars * 4 - into, much = now ? mixed(into) * mixed(left) : 0;
+    const wild = (w) => (w.part === 'chorus' && hash(WHO.indexOf(who) * 3 + w.lap * 7 + arr.name.length) < 0.6) || (w.part === 'solo' && who !== 'lead'), now = wild(part), into = part.bar * 4 + (beat % 4), left = part.bars * 4 - into, much = now ? mixed(into) * mixed(left) : 0;
     if (much <= 0) return base; const bang = { ...base, clip: 'dance', dance: 'headbang' };
     return much >= 1 ? bang : { ...bang, from: base, mix: much };
   }
@@ -50,6 +75,7 @@ export async function createBand({ lineup = LINEUP, pixelRatio = 1, rested = () 
     scene, people, things, kit, wear,
     /** Everybody in `show` as they are at `beat`, and nobody else in sight. (A crowd of them is moved thirty times a second, not all in the same picture.) */
     pose(arr, beat, show) {
+      const marks = marksAt(arr, beat); for (const who of show) if (who !== 'drums') { const { at, turn, up, spin, lean } = marks[who], { group } = people[who]; group.position.set(at[0], up, at[1]); group.rotation.set(lean, turn + spin, 0, 'YXZ'); }
       for (const who of WHO) {
         const on = show.includes(who), step = show.length > 2 ? 1 / 30 / arr.second : 0, at = step ? Math.max(0, Math.floor(beat / step + WHO.indexOf(who) / 5) - WHO.indexOf(who) / 5) * step : beat; people[who].group.visible = on; if (who === 'drums') kit.group.visible = on; if (!on) continue;
         const key = `${at} ${arr.name} ${arr.bpm} ${arr.song.seed}`; if (posed[who] === key) continue; posed[who] = key; people[who].pose(posedAt(who, arr, at));

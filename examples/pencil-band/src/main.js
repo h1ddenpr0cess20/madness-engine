@@ -32,7 +32,7 @@ async function start() {
   await learn(arr);
   if (still) {
     const amount = params.get('amount') ?? 'lines', camera = params.get('camera') ?? 'auto', seek = (t) => film.draw(arr, Math.max(0, t / arr.second), { amount, camera });
-    globalThis.film = { canvas, duration: arr.round * arr.second, cuts: film.cuts.map((b) => b * arr.second), reset: film.reset, seek, band: film.band, arr, async sound(rate = 48000) { const b = await renderSound(arr, this.duration, rate); return [b.getChannelData(0), b.getChannelData(1)]; } };
+    globalThis.film = { canvas, duration: arr.round * arr.second, cuts: film.director(arr).cuts.map((b) => b * arr.second), reset: film.reset, seek, band: film.band, director: film.director, arr, async sound(rate = 48000) { const b = await renderSound(arr, this.duration, rate); return [b.getChannelData(0), b.getChannelData(1)]; } };
     seek(Number(params.get('at') ?? 0)); note.remove(); body.add('ready');
   } else run();
 
