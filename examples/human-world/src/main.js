@@ -10,7 +10,7 @@
  *
  * `?mobs=12` sets how many there are; `?detail=1` builds the crowd smoothed, as you are
  * (slower to pose; the crowd is 0.7, the baked body, by default); `?you=ink` plays the ink man, `?you=paint`
- * Paint Guy, `?you=accountant` the Accountant, `?you=senator` Senator Banhammer and `?you=burnout` Senator Burnout.
+ * Paint Guy, `?you=jesus` Open Source Jesus, `?you=accountant` the Accountant, `?you=senator` Senator Banhammer and `?you=burnout` Senator Burnout.
  */
 import * as GFX from 'madness-engine/gfx';
 import { createStage } from 'madness-engine/stage';
@@ -22,6 +22,7 @@ import { createSenatorBurnout } from 'madness-engine/people/burnout';
 import { createHuman } from 'madness-engine/people/human';
 import { createAccountant } from 'madness-engine/people/accountant';
 import { createInkMan } from 'madness-engine/people/ink';
+import { createOpenSourceJesus } from 'madness-engine/people/open-source-jesus';
 import { createPaintGuy } from 'madness-engine/people/paint';
 import { createSenatorBanhammer } from 'madness-engine/people/senator';
 import * as WEAPONS from 'madness-engine/weapons';
@@ -100,7 +101,7 @@ stage.key.intensity = 1.7;
 // ———————————————————————————————————————————————— people
 
 /** The people drawn by hand, whom `?you=` plays. */
-const DRAWN = new Map([['ink', createInkMan], ['paint', createPaintGuy], ['accountant', createAccountant], ['senator', createSenatorBanhammer], ['burnout', createSenatorBurnout]]);
+const DRAWN = new Map([['ink', createInkMan], ['paint', createPaintGuy], ['jesus', createOpenSourceJesus], ['accountant', createAccountant], ['senator', createSenatorBanhammer], ['burnout', createSenatorBurnout]]);
 
 /** One person in the world: the human (or, with `drawn`, whom that makes), where he is, and what he is doing. */
 function person({ look, weapon, swing, detail, beard = null, drawn = null }) {

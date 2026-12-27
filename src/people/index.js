@@ -11,6 +11,7 @@ export { FLIGHTS } from './human/flight.js';
 export { createShonen, SHONEN_DRAWINGS, SHONEN_PALETTE, SHONEN_HANDS, SHONEN_SHAPE, SHONEN_BUILDS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_EARS, SHONEN_HAIRSTYLES, SHONEN_OUTFITS, SHONEN_UNIFORMS, SHONEN_SHOES, SHONEN_PIERCINGS, SHONEN_TATTOOS, SHONEN_TONES } from './shonen.js';
 export { createInkMan, INK_HANDS, INK_LOOK } from './ink.js';
 export { createPaintGuy, PAINT_LOOK } from './paint.js';
+export { createOpenSourceJesus, OPEN_SOURCE_JESUS_LOOK } from './open-source-jesus.js';
 export { createAccountant, ACCOUNTANT_LOOK } from './accountant.js';
 export { createSenatorBanhammer, SENATOR_DRAWN, SENATOR_LOOK } from './senator.js';
 export { createSenatorBurnout, BURNOUT_DRAWN, BURNOUT_LOOK } from './burnout.js';

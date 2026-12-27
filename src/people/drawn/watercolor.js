@@ -1,5 +1,5 @@
 /**
- * Paint Guy's paint: watercolor on cold-pressed paper, worked out in the shaders so that it stays on him as he moves.
+ * Paint Guy's paint, and Open Source Jesus's: watercolor on cold-pressed paper, worked out in the shaders so that it stays on him as he moves.
  *
  * Each surface is a wash: a color laid over the paper as pigment is, thinner or thicker (so it goes from a tint of itself to
  * its full depth, never to gray). It pools in blotches and dries with an edge, settles into the tooth of the paper, and is
@@ -15,7 +15,7 @@ import { outline, stroke } from './line.js';
 /** The paper (linear). */
 export const WATERCOLOR_PAPER = Object.freeze([0.492, 0.476, 0.458]);
 
-/** How each kind of surface takes the paint: how far its blotches go, its dried edge, the paper's tooth, its shadow, and `hair`, streaks down it; `thin` and `thick` are how deep it is laid where it is baked thinnest and thickest. */
+/** How each kind of surface takes the paint: how far its blotches go, its dried edge, the paper's tooth, its shadow, and `hair`, streaks down it, `white` how much whiter than the paper (white mixed in, for cloth that is); `thin` and `thick` are how deep it is laid where it is baked thinnest and thickest. */
 const WASHES = {
   head: { blotch: 0, edge: -0.35, tooth: 0.12, shade: 0.10 },
   lining: { whole: true, blotch: 0, edge: 0, tooth: 0.12, shade: 0.10 },
@@ -24,15 +24,24 @@ const WASHES = {
   trousers: { blotch: 0.70, edge: 0.55, tooth: 0.45, shade: 0.45 },
   shoe: { blotch: 0.55, edge: 0.40, tooth: 0.45, shade: 0.35 },
   sole: { blotch: 0.40, edge: 0.60, tooth: 0.30, shade: 0.30 },
+  robe: { white: 1.62, thin: 0.02, thick: 0.62, blotch: 0.42, edge: 0.30, tooth: 0.20, shade: 0.95 },
+  mantle: { thin: 0.60, thick: 1.30, blotch: 0.60, edge: 0.45, tooth: 0.30, shade: 0.45 },
+  hair: { thin: 0.70, thick: 1.30, blotch: 0.35, edge: 0.35, tooth: 0.25, shade: 0.40, hair: 0.75 },
+  beard: { thin: 0.70, thick: 1.25, blotch: 0.35, edge: 0.35, tooth: 0.25, shade: 0.30, hair: 0.75 },
+  gold: { thin: 0.55, thick: 1.25, blotch: 0.55, edge: 0.50, tooth: 0.25, shade: 0.55 },
+  strap: { thin: 0.70, thick: 1.30, blotch: 0.40, edge: 0.40, tooth: 0.30, shade: 0.35 },
+  foot: { thin: 0.60, thick: 1.10, blotch: 0.45, edge: 0.35, tooth: 0.20, shade: 0.45, warm: 1 },
 };
+/** Those that are not the color they are named for. */
+const WASH_COLOR = { foot: 'skin' };
 /** Which have the painting's own paint on them: his head all round, and more of its skin on the rest of him. */
 const OWN = { head: 'round', lining: 'round', skin: 'patch' };
 /** And each kind of stroke: how soon the brush runs dry, and how streaked it is. */
 const STROKES = {
   brush: { dry: 0, streak: 0.30 }, fold: { dry: 0.6, streak: 0.5, depth: 1.45 }, crease: { dry: 0.6, streak: 0.5, depth: 1.4 },
-  mouth: { dry: 0, streak: 0.1 }, lace: { dry: 0.2, streak: 0.2 },
+  mouth: { dry: 0, streak: 0.1 }, lace: { dry: 0.2, streak: 0.2 }, pleat: { dry: 0.5, streak: 0.5, depth: 0.95, white: 1.62 }, drape: { dry: 0.5, streak: 0.5, depth: 1.75 },
 };
-const STROKE_COLOR = { brush: 'brush', fold: 'shirt', crease: 'trousers', mouth: 'mouth', lace: 'sole' };
+const STROKE_COLOR = { brush: 'brush', fold: 'shirt', crease: 'trousers', mouth: 'mouth', lace: 'sole', pleat: 'robe', drape: 'mantle' };
 
 /**
  * The edge of a wash, as it dries on rough paper: broken up over its last few millimeters, more in some places than others, and never
@@ -86,7 +95,7 @@ void main() {${HELD_GLSL.vertex(held)}
   gl_Position = projectionMatrix * mv;
 }`;
 
-const glslWash = (held, own, whole) => `${own ? 'uniform sampler2D uPaint; uniform vec3 uBeard; uniform vec3 uMiddle; uniform vec4 uPatch; uniform vec4 uSize;\n' : ''}uniform vec3 uColor; uniform vec4 uTake; ${held ? '' : 'uniform vec2 uDeep; '}uniform float uHair; uniform float uWarm; uniform float uBoil; uniform float uPixel;${HELD_GLSL.uniforms(held)}
+const glslWash = (held, own, whole) => `${own ? 'uniform sampler2D uPaint; uniform vec3 uBeard; uniform vec3 uMiddle; uniform vec4 uPatch; uniform vec4 uSize;\n' : ''}uniform vec3 uColor; uniform vec4 uTake; ${held ? '' : 'uniform vec2 uDeep; '}uniform float uHair; uniform float uWarm; uniform float uWhite; uniform float uBoil; uniform float uPixel;${HELD_GLSL.uniforms(held)}
 varying vec3 vN; varying vec2 vUv; varying vec3 vView; varying vec3 vRest;${HELD_GLSL.varying(held)}
 ${GLSL_COMMON}
 ${own ? GLSL_PAINT : ''}void main() {
@@ -111,7 +120,7 @@ ${HELD_GLSL.surface(held)}  vec2 px = gl_FragCoord.xy / uPixel;
   // (A skin wash is never one color: rust runs into it, and ochre.)
   c = mix(c, c * vec3(1.02, 0.80, 0.68), uWarm * smoothstep(0.46, 0.78, lump(vRest * 13.0 + 40.0)) * 0.8);
   c = mix(c, c * vec3(1.03, 1.08, 0.92), uWarm * smoothstep(0.5, 0.8, lump(vRest * 10.0 + 70.0)) * 0.6);
-${held || whole ? '' : RAGGED.glsl(own)}${own ? `  vec3 color = PAPER * pow(${own === 'round' ? 'roundHead()' : 'patchOf()'}, vec3(${own === 'round' ? '1.0 + (depth - mix(uDeep.x, uDeep.y, vUv.y))' : 'depth'}));` : '  vec3 color = pigment(c, depth);'}
+${held || whole ? '' : RAGGED.glsl(own)}${own ? `  vec3 color = PAPER * pow(${own === 'round' ? 'roundHead()' : 'patchOf()'}, vec3(${own === 'round' ? '1.0 + (depth - mix(uDeep.x, uDeep.y, vUv.y))' : 'depth'})) * uWhite;` : '  vec3 color = pigment(c, depth) * uWhite;'}
   color *= (1.0 + ${own ? '0.05' : '0.12'} * (tooth(px * 0.7 + 31.0) - tooth(px * 0.7 + vec2(31.9, 30.1))));${own || held ? '' : `
   float close = 1.0 - smoothstep(0.0012, 0.0045, length(fwidth(vRest)));
   color *= 1.0 + 0.42 * close * (relief(vRest) - relief(vRest + vec3(-0.0011, 0.0011, 0.0011)));`}
@@ -132,7 +141,7 @@ vec3 patchOf() {
 }
 `;
 
-const GLSL_STROKE = `uniform vec3 uColor; uniform float uDry; uniform float uStreak; uniform float uDepth; uniform float uPixel;
+const GLSL_STROKE = `uniform vec3 uColor; uniform float uDry; uniform float uStreak; uniform float uDepth; uniform float uWhite; uniform float uPixel;
 varying vec3 vN; varying vec2 vUv; varying vec3 vView; varying vec3 vRest;
 ${GLSL_COMMON}
 void main() {
@@ -144,7 +153,7 @@ void main() {
   float dry = uDry * smoothstep(0.25, 1.0, vUv.x) + 0.18 * uStreak * side;
   if (bristle * 0.7 + (1.0 - tooth(px)) * 0.3 < dry * 0.72 || side > 0.80 + 0.35 * bristle) discard;
   float depth = uDepth + uStreak * (bristle - 0.55) * 1.1 + 0.2 * (tooth(px) - 0.5);
-  vec3 color = pigment(uColor, depth);
+  vec3 color = pigment(uColor, depth) * uWhite;
   gl_FragColor = vec4(OUTPUT_SRGB ? toSRGB(color) : color, 1.0);
 }`;
 
@@ -203,7 +212,7 @@ ${HELD_WGSL.surface(held)}  let px = vec2f(in.position.x, -in.position.y) / m.uP
   var c = m.uColor${held ? ' * own.rgb' : ''};
   c = mix(c, c * vec3f(1.02, 0.80, 0.68), m.uWarm * smoothstep(0.46, 0.78, lump(in.vRest * 13.0 + 40.0)) * 0.8);
   c = mix(c, c * vec3f(1.03, 1.08, 0.92), m.uWarm * smoothstep(0.5, 0.8, lump(in.vRest * 10.0 + 70.0)) * 0.6);
-${held || whole ? '' : RAGGED.wgsl(own)}${own ? `  var color = PAPER * pow(${own === 'round' ? 'roundHead(in.vRest)' : 'patchOf(in.vRest, in.vUv.x)'}, vec3f(${own === 'round' ? '1.0 + (depth - mix(m.uDeep.x, m.uDeep.y, in.vUv.y))' : 'depth'}));` : '  var color = pigment(c, depth);'}
+${held || whole ? '' : RAGGED.wgsl(own)}${own ? `  var color = PAPER * pow(${own === 'round' ? 'roundHead(in.vRest)' : 'patchOf(in.vRest, in.vUv.x)'}, vec3f(${own === 'round' ? '1.0 + (depth - mix(m.uDeep.x, m.uDeep.y, in.vUv.y))' : 'depth'})) * m.uWhite;` : '  var color = pigment(c, depth) * m.uWhite;'}
   color *= (1.0 + ${own ? '0.05' : '0.12'} * (tooth(px * 0.7 + 31.0) - tooth(px * 0.7 + vec2f(31.9, 30.1))));${own || held ? '' : `
   let close = 1.0 - smoothstep(0.0012, 0.0045, length(fwidth(in.vRest)));
   color *= 1.0 + 0.42 * close * (relief(in.vRest) - relief(in.vRest + vec3f(-0.0011, 0.0011, 0.0011)));`}
@@ -232,7 +241,7 @@ const WGSL_STROKE = `${WGSL_COMMON}${wgslVertex(null)}
   let dry = m.uDry * smoothstep(0.25, 1.0, in.vUv.x) + 0.18 * m.uStreak * side;
   if (bristle * 0.7 + (1.0 - tooth(px)) * 0.3 < dry * 0.72 || side > 0.80 + 0.35 * bristle) { discard; }
   let depth = m.uDepth + m.uStreak * (bristle - 0.55) * 1.1 + 0.2 * (tooth(px) - 0.5);
-  let color = pigment(m.uColor, depth);
+  let color = pigment(m.uColor, depth) * m.uWhite;
   return vec4f(select(color, toSRGB(color), OUTPUT_SRGB), 1.0);
 }`;
 
@@ -274,8 +283,8 @@ export function watercolor(GFX, colors, paint, plain) {
   const picture = paintTexture(GFX, paint), was = Object.fromEntries(['skin', 'beard'].map((k) => [k, new GFX.Color(plain[k])])), tinted = { skin: new GFX.Color(), beard: new GFX.Color() };
   const retint = () => { for (const k of ['skin', 'beard']) { const c = tint(k); tinted[k].setRGB(c.r / was[k].r, c.g / was[k].g, c.b / was[k].b); } };
   retint();
-  const wash = (title, color, { blotch, edge, tooth, shade, hair = 0, warm = 0, thin = 0.42, thick = 1.55, whole = false }, held = null, own = null) => {
-    const uniforms = { uColor: { value: color }, uTake: { value: new GFX.Vector4(blotch, edge, tooth, shade) }, uHair: { value: hair }, uWarm: { value: warm }, uDeep: { value: new GFX.Vector2(thin, thick) }, ...(own ? { uPaint: { value: picture }, uBeard: { value: tinted.beard }, uMiddle: { value: new GFX.Vector3(...paint.middle) }, uPatch: { value: new GFX.Vector4(...paint.patch.slice(0, 4)) }, uSize: { value: new GFX.Vector4(...paint.patch.slice(4), 0, 0) } } : {}), ...(held ? heldUniforms(GFX, held) : {}) };
+  const wash = (title, color, { blotch, edge, tooth, shade, hair = 0, warm = 0, white = 1, thin = 0.42, thick = 1.55, whole = false }, held = null, own = null) => {
+    const uniforms = { uColor: { value: color }, uTake: { value: new GFX.Vector4(blotch, edge, tooth, shade) }, uHair: { value: hair }, uWarm: { value: warm }, uWhite: { value: white }, uDeep: { value: new GFX.Vector2(thin, thick) }, ...(own ? { uPaint: { value: picture }, uBeard: { value: tinted.beard }, uMiddle: { value: new GFX.Vector3(...paint.middle) }, uPatch: { value: new GFX.Vector4(...paint.patch.slice(0, 4)) }, uSize: { value: new GFX.Vector4(...paint.patch.slice(4), 0, 0) } } : {}), ...(held ? heldUniforms(GFX, held) : {}) };
     return make(title, uniforms, { vertex: glslVertex(held), fragment: glslWash(held, own, whole) }, wgslWash(held, own, whole), held ? {} : { vertexColors: true, side: GFX.DoubleSide });
   };
   const pen = outline(GFX, { color: tint('ink'), width: LINE, masked: true, worn: true }), about = outline(GFX, { color: tint('ink'), width: FINE });
@@ -296,9 +305,9 @@ export function watercolor(GFX, colors, paint, plain) {
     rest: true,
     surface({ material: key }) {
       if (surfaces[key]) return surfaces[key];
-      if (WASHES[key]) return (surfaces[key] = wash(key, OWN[key] ? tinted.skin : tint(key), WASHES[key], null, OWN[key]));
-      const { dry, streak, depth = 1 } = STROKES[key];
-      return (surfaces[key] = make(`${key} strokes`, { uColor: { value: tint(STROKE_COLOR[key]) }, uDry: { value: dry }, uStreak: { value: streak }, uDepth: { value: depth } }, { vertex: glslVertex(null), fragment: GLSL_STROKE }, WGSL_STROKE, { vertexColors: true, side: GFX.DoubleSide }));
+      if (WASHES[key]) return (surfaces[key] = wash(key, OWN[key] ? tinted.skin : tint(WASH_COLOR[key] ?? key), WASHES[key], null, OWN[key]));
+      const { dry, streak, depth = 1, white = 1 } = STROKES[key];
+      return (surfaces[key] = make(`${key} strokes`, { uColor: { value: tint(STROKE_COLOR[key]) }, uDry: { value: dry }, uStreak: { value: streak }, uDepth: { value: depth }, uWhite: { value: white } }, { vertex: glslVertex(null), fragment: GLSL_STROKE }, WGSL_STROKE, { vertexColors: true, side: GFX.DoubleSide }));
     },
     line: ({ material: key }) => (!WASHES[key] || OWN[key] ? null : pen),
     stroke: ({ material: key }) => (key === 'ink' ? nib : null),
