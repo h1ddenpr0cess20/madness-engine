@@ -4,7 +4,7 @@
  *     npm install && npm run dev
  *
  * `#live` is stream mode: the two of them and nothing else, for as long as it is left on. For film scripts: `?still` leaves the clock alone, `?at=12.5` holds a
- * moment, `?seed=7` is another fight, `?for=30` how many seconds of it are shown, `?fight=2` is which of the fights (fights.js), `?music=spy` to what (tune.js).
+ * moment, `?seed=7` is another fight, `?from=232` the beat it is shown from, `?for=30` for how many seconds, `?fight=2` is which of the fights (fights.js), `?music=spy` to what (tune.js).
  */
 import './style.css';
 import { createFilm } from './film.js';
@@ -29,8 +29,8 @@ let asked = false; const ask = (e) => { if (e.target.closest?.('#play, #page')) 
 const player = new Player(), tuned = still ? null : (addEventListener('click', ask), player.tuneUp()), film = await createFilm(canvas, { textureSize: Math.min(innerWidth, innerHeight) < 600 && !still ? 512 : 1024 }).catch(failed);
 if (still) {
   // A stretch of one fight, for whoever takes pictures of it.
-  const fight = makeFight(FIGHTS[Number(params.get('fight') ?? 0)]), score = createScore({ seed: Number(params.get('seed') ?? 1), fight: partOf(fight) }), S = 60 / fight.bpm, duration = Number(params.get('for')) || 60; setTempo(fight.bpm);
-  globalThis.film = { ...film, score, duration, cuts: score.cuts(duration / S).map((b) => b * S), reset() {}, seek: (t) => film.draw(score, t / S), sound: async (rate, music = musicOf(params.get('music'))) => { const b = await renderSound(score, S, rate, duration, music); return [b.getChannelData(0), b.getChannelData(1)]; } };
+  const fight = makeFight(FIGHTS[Number(params.get('fight') ?? 0)]), score = createScore({ seed: Number(params.get('seed') ?? 1), fight: partOf(fight) }), S = 60 / fight.bpm, duration = Number(params.get('for')) || 60, from = Number(params.get('from') ?? 0); setTempo(fight.bpm);
+  globalThis.film = { ...film, score, duration, cuts: [0, ...score.cuts(from + duration / S).filter((b) => b > from).map((b) => (b - from) * S)], reset() {}, seek: (t) => film.draw(score, from + t / S), sound: async (rate, music = musicOf(params.get('music'))) => { const b = await renderSound(score, S, rate, duration, music, from); return [b.getChannelData(0), b.getChannelData(1)]; } };
   globalThis.film.seek(Number(params.get('at') ?? 0)); note.remove(); body.add('ready');
 } else {
   film.draw(null, 0, { idle: true }); body.add('ready'); if (!asked) note.textContent = 'Tuning up\u2026';

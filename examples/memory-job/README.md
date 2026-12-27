@@ -53,9 +53,13 @@ It needs a browser with WebGL 2. Where reduced motion is asked for, the page doe
 
 ## Pictures of it
 
-`?still` leaves the clock alone, `?seed=7` is another fight, `?fight=2` another of the list, `?music=spy` other music, `?for=30` how many seconds of it, and
+`?still` leaves the clock alone, `?seed=7` is another fight, `?fight=2` another of the list, `?music=spy` other music, `?from=232` the beat to begin at, `?for=30` for how many seconds, and
 `film.seek(t)` draws any moment. From the engine's folder, with the page being served, and Playwright with Chromium and ffmpeg installed:
 
 ```bash
 node scripts/training-montage/film.mjs sheet "http://localhost:5173/?still&seed=7" sheet.png
+```
+
+```bash
+node scripts/training-montage/film.mjs video "http://localhost:5173/?still&fight=8&seed=121&from=232&for=32.88" reel.mp4 --size 1080x1920 --jobs 4
 ```
