@@ -144,19 +144,20 @@ let ends = null;
 function ember(k, where) { const e = ends[where]; return k.point(e.bone, e.at); }
 
 export function createHim(look) {
-  const him = createShonen(GFX, { figure: ANGST }), root = new GFX.Group(), spare = new him.skeleton.constructor(ANGST.BONES), over = new GFX.Group(); root.add(him.group, over);
+  const him = createShonen(GFX, { figure: ANGST }), root = new GFX.Group(), spare = new him.skeleton.constructor(ANGST.BONES), bench = new him.skeleton.constructor(ANGST.BONES), over = new GFX.Group(); root.add(him.group, over);
   // (Built as he is, his neck and all: what it says of where his cigarette was has to be true of him.)
-  spare.pivots = him.skeleton.pivots;
-  const grasp = createGrasp(him, ANGST.FINGERS, spare), X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], no = (a) => a.map((v) => -v), lean = (a, b, t) => unit(a.map((v, i) => v * Math.cos(t) + b[i] * Math.sin(t)));
+  spare.pivots = bench.pivots = him.skeleton.pivots;
+  // (`spare` is posed, `bench` is measured on: a hand is measured in the middle of a pose.)
+  const grasp = createGrasp(him, ANGST.FINGERS, bench), X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], no = (a) => a.map((v) => -v), lean = (a, b, t) => unit(a.map((v, i) => v * Math.cos(t) + b[i] * Math.sin(t)));
   // Where the ends of the cigarettes are, as modeled.
   ends = Object.fromEntries(['lips', 'L', 'R'].map((where) => { const p = him.parts.find((q) => q.name === 'cigarette ash' && (q.where ?? 'lips') === where), P = p.data.position; let n = 0; const at = [0, 0, 0], from = P.length * 0.75; for (let i = from - (from % 3); i < P.length; i += 3) { n++; for (let a = 0; a < 3; a++) at[a] += P[i + a]; } const w = p.data.skinWeight, j = p.data.skinIndex; let b = 0; for (let q = 1; q < 4; q++) if (w[q] > w[b]) b = q; return [where, { bone: him.skeleton.names[j[b]], at: at.map((v) => v / n) }]; }));
-  { const P = him.parts.find((q) => q.name === 'cigarette filter' && q.where === 'R').data.position, at = [0, 0, 0]; for (let i = 0; i < 24 * 3; i++) at[i % 3] += P[i] / 24; spare.reset(); curlFingers(spare, ANGST.FINGERS, DRAG, 'R'); spare.compute(); ends.filter = add(spare.point(ends.R.bone, at), spare.pivots[spare.index.get('handR')], -1); }
+  { const P = him.parts.find((q) => q.name === 'cigarette filter' && q.where === 'R').data.position, at = [0, 0, 0]; for (let i = 0; i < 24 * 3; i++) at[i % 3] += P[i] / 24; bench.reset(); curlFingers(bench, ANGST.FINGERS, DRAG, 'R'); bench.compute(); ends.filter = add(bench.point(ends.R.bone, at), bench.pivots[bench.index.get('handR')], -1); }
   // His soles, and his hands however they are closed.
   tips = {}; for (const S of ['L', 'R']) {
-    const from = spare.pivots[spare.index.get(`foot${S}`)], toe = add(spare.pivots[spare.index.get(`toes${S}`)], from, -1), sole = [];
-    for (const p of him.parts) { if (!/^(boots|skate|shoe|sneaker|sole|foxing|toe cap|laces)/.test(p.name) || !p.mesh.visible) continue; const { position: P, skinIndex: J } = p.data; for (let v = 0; v < P.length / 3; v++) { const bone = spare.names[J[v * 4]]; if (bone === `foot${S}` || bone === `toes${S}`) sole.push([P[v * 3] - from[0], P[v * 3 + 1] - from[1], P[v * 3 + 2] - from[2], bone.startsWith('toes')]); } }
+    const from = bench.pivots[bench.index.get(`foot${S}`)], toe = add(bench.pivots[bench.index.get(`toes${S}`)], from, -1), sole = [];
+    for (const p of him.parts) { if (!/^(boots|skate|shoe|sneaker|sole|foxing|toe cap|laces)/.test(p.name) || !p.mesh.visible) continue; const { position: P, skinIndex: J } = p.data; for (let v = 0; v < P.length / 3; v++) { const bone = bench.names[J[v * 4]]; if (bone === `foot${S}` || bone === `toes${S}`) sole.push([P[v * 3] - from[0], P[v * 3 + 1] - from[1], P[v * 3 + 2] - from[2], bone.startsWith('toes')]); } }
     tips[`foot${S}`] = ({ toes = 0 }) => { const c = Math.cos(toes), n = Math.sin(toes); return sole.map(([x, y, z, t]) => (t && toes ? [x, toe[1] + (y - toe[1]) * c - (z - toe[2]) * n, toe[2] + (y - toe[1]) * n + (z - toe[2]) * c] : [x, y, z])); };
-    tips[`hand${S}`] = ({ shape = 'relaxed' }) => { spare.reset(); curlFingers(spare, ANGST.FINGERS, shape, S); spare.compute(); return grasp.skin(S); };
+    tips[`hand${S}`] = ({ shape = 'relaxed' }) => { bench.reset(); curlFingers(bench, ANGST.FINGERS, shape, S); bench.compute(); return grasp.skin(S); };
   }
 
   grips = {

@@ -11,11 +11,12 @@ function sheet(material, room) {
   return { mesh, start() { v = i = 0; }, at(p, u, c) { if (v >= room) return v - 1; a.position.array.set(p, v * 3); a.uv.array.set(u, v * 2); a.color.array.set(c, v * 3); return v++; }, tri(...t) { index.array.set(t, i); i += t.length; }, end() { for (const n of Object.values(a)) n.needsUpdate = true; index.needsUpdate = true; g.setDrawRange(0, i); mesh.visible = i > 0; } };
 }
 
-/** Point `p` of the ribbon, `a` seconds off the coal, kept out of the head at `at`. */
-function round(p, at, a) {
+/** Point `p` of the ribbon, `a` seconds off the coal, kept out of the head at `at`: it goes on up at its own height, and round by the side the air (`draft`) takes it. */
+function round(p, at, a, draft) {
   if (!at) return p;
-  const d = sub(p, at), r = Math.hypot(...d) || 1e-3, off = (r ** 5 + 0.165 ** 5) ** 0.2, k = 1 + (off / r - 1) * (1 - Math.exp(-a * 4));
-  return at.map((v, i) => v + d[i] * k);
+  const x = p[0] - at[0], z = p[2] - at[2], y = p[1] - at[1], r = Math.hypot(x, z), need = Math.sqrt(Math.max(0, 0.17 ** 2 - y * y)), off = (r ** 5 + need ** 5) ** 0.2;
+  const by = Math.hypot(draft[0], draft[2]) || 1, sx = x + (0.07 * draft[0]) / by, sz = z + (0.07 * draft[2]) / by, l = Math.hypot(sx, sz) || 1, k = need > 0 ? 1 - Math.exp(-a * 4) : 0;
+  return [p[0] + (at[0] + (sx / l) * off - p[0]) * k, p[1], p[2] + (at[2] + (sz / l) * off - p[2]) * k];
 }
 
 export function createSmoke(look) {
@@ -38,7 +39,7 @@ export function createSmoke(look) {
           const a = AGE * (i / N) ** 1.35 * (r ? 0.82 : 1), born = s - a, p = from(born); if (!p) break;
           // It goes straight up for a hand's breadth, and then every bit of it wanders its own way.
           const loose = Math.max(0, a - 0.55), far = curl * (0.016 * loose + 0.020 * loose ** 1.7), wide = far / (1 + far * 1.4);
-          line.push(round([p[0] + draft[0] * a + wide * (Math.sin(born * 1.7 + q) + 0.55 * Math.sin(born * 3.1 + q * 2 - a * 0.9)), p[1] + 0.004 + 0.215 * a ** 0.88 + 0.25 * wide * Math.sin(born * 2.3 + q), p[2] + draft[2] * a + wide * (Math.cos(born * 1.4 + q * 1.3) + 0.5 * Math.sin(born * 2.6 + q - a))], head, a));
+          line.push(round([p[0] + draft[0] * a + wide * (Math.sin(born * 1.7 + q) + 0.55 * Math.sin(born * 3.1 + q * 2 - a * 0.9)), p[1] + 0.004 + 0.215 * a ** 0.88 + 0.25 * wide * Math.sin(born * 2.3 + q), p[2] + draft[2] * a + wide * (Math.cos(born * 1.4 + q * 1.3) + 0.5 * Math.sin(born * 2.6 + q - a))], head, a, draft));
         }
         // (Air has no corners.)
         for (let pass = 0; pass < 6; pass++) for (let i = 1, before = line[0]; i < line.length - 1; i++) { const p = line[i]; line[i] = p.map((v, k) => (before[k] + 2 * v + line[i + 1][k]) / 4); before = p; }
