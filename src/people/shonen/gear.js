@@ -224,7 +224,7 @@ export function faceBefore({ position: P, normal: N, index: T }, frame, [x0, y0,
 export const ball = (c, r) => sheet(9, 14, (i, j) => { const e = (i / 8) * Math.PI, g = (j / 14) * TAU; return [c[0] + r * Math.sin(e) * Math.cos(g), c[1] + r * Math.cos(e), c[2] + r * Math.sin(e) * Math.sin(g)]; }, true, (p) => p.map((v, q) => v - c[q]));
 
 // How far along a cigarette each of its parts goes, from where the lips (or the fingers) have it.
-const FILTER = 0.0270, PAPER = 0.0540, ASH = 0.0675;
+const RADIUS = 0.0046, FILTER = 0.022, PAPER = 0.055, ASH = 0.0675;
 
 /** A cigarette's parts, on maker `m`: `along(t)`, the point so far down it; `inner`, how far back its filter goes; `r` its radius. */
 function rollCigarette(m, along, inner, r) {
@@ -232,8 +232,11 @@ function rollCigarette(m, along, inner, r) {
   m.tube('cigarette', 'filter', 'filter', Array.from({ length: 16 }, (_, i) => along(-inner + ((FILTER + inner) * i) / 15)), r, { around: 24 });
   run('paper', 'paper', FILTER - 0.0003, PAPER, 0.985);
   run('band', 'flecks', FILTER - 0.0006, FILTER + 0.0002, 1.02);
-  run('char', 'flecks', PAPER - 0.0004, PAPER + 0.0006, 1);
-  run('char', 'flecks', PAPER + 0.0046, PAPER + 0.0053, 1);
+  // The charred rings and dark, recessed-looking end of the roll in the portrait.
+  run('char', 'ink', PAPER - 0.0004, PAPER + 0.0007, 1.02);
+  run('char', 'ink', PAPER + 0.0046, PAPER + 0.0053, 1.01);
+  run('char', 'ink', ASH - 0.0014, ASH + 0.0006, 0.99);
+  run('coal', 'flecks', ASH + 0.0005, ASH + 0.0007, 0.69);
   m.tube('cigarette', 'ash', 'ash', [0, 1, 2, 3].map((i) => along(PAPER + 0.0004 + ((ASH - PAPER) * i) / 3)), (t) => r * (0.99 - 0.07 * t + 0.03 * Math.sin(t * 9)), { around: 24 });
   return m.parts();
 }
@@ -243,10 +246,10 @@ function rollCigarette(m, along, inner, r) {
  * `frame` (face.js's headFrame). It comes out from between them, across that line, forward and down. It goes with the lower lip when he speaks.
  */
 export function lightCigarette(head, body, frame, lip) {
-  const m = maker(head), k = frame.k, lay = faceBefore(body, frame, [-0.03, -0.11, 0.02, -0.05]), R = 0.0060;
-  const d = unit([-0.49, -0.66, 1.02]), from = lay(-0.0108, lip[1] - R * 0.5).p;
+  const m = maker(head), k = frame.k, lay = faceBefore(body, frame, [-0.03, -0.11, 0.02, -0.05]);
+  const d = unit([-0.46, -0.68, 1.02]), from = lay(-0.007, lip[1] - RADIUS * 0.55).p;
   const along = (t) => frame.out(from.map((v, i) => v + d[i] * t));
-  return rollCigarette(m, along, 0.012, R * k).map((p) => {
+  return rollCigarette(m, along, 0.012, RADIUS * k).map((p) => {
     // (Pressed flat on top by the upper lip, which closes over it: nothing of it is above the line they meet in.)
     for (let v = 0; v < p.position.length; v += 3) { const q = frame.into(p.position.slice(v, v + 3)); if (q[1] > lip[1] - 0.0002) p.position.set(frame.out([q[0], lip[1] - 0.0002, q[2]]), v); }
     // (Its end dropping as his lip goes down from under it.)
@@ -264,11 +267,11 @@ export function lightCigarette(head, body, frame, lip) {
  * side (they are parted for it by the hands' 'smoke': hands.js). `at(bone)`: that joint, as modeled; `bone(name)`: its index.
  */
 export function pinchCigarette(S, at, bone, k = 1) {
-  const m = maker(bone(`index2${S}`)), side = S === 'L' ? 1 : -1, a = at(`index2${S}`), b = at(`index3${S}`), R = 0.0046 * k;
+  const m = maker(bone(`index2${S}`)), side = S === 'L' ? 1 : -1, a = at(`index2${S}`), b = at(`index3${S}`);
   // (Where the two are parted wide enough for it: past their middle joints. Any nearer the knuckles they close on each other, and it goes through them.)
   const c = [0, 1, 2].map((i) => mix(a[i], b[i], 0.6)), d = unit([side * 0.99, 0.11, 0]), gap = at(`index2${S}`)[2] - at(`middle2${S}`)[2];
   c[0] -= side * 0.075 * gap; c[1] -= 0.115 * gap; c[2] -= 0.70 * gap;
   const along = (t) => c.map((v, i) => v + d[i] * (t - 0.008) * k);
   // (As much of the filter past his fingers as there is between his lips: enough to put to them with his hand clear of his face.)
-  return rollCigarette(m, along, 0.015, R).map((p) => ({ ...p, where: S }));
+  return rollCigarette(m, along, 0.012, RADIUS * k).map((p) => ({ ...p, where: S }));
 }

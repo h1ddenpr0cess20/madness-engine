@@ -1,13 +1,13 @@
 import { JOINTS } from './skeleton.js';
-import { bow, holdStance, MOVE_DATA, performMove } from './martial.js';
+import { bow, handsOnThighs, holdStance, MOVE_DATA, performMove } from './martial.js';
 import { dance } from './dance.js';
 import { fly, hangLegs } from './flight.js';
 import { smoothKeys } from './curve.js';
-import { ease, pos, RUN_PITCH, walkLegs, WALK_PITCH } from '../../motion.js';
+import { blendPose, blendTurn, ease, pos, RUN_PITCH, walkLegs, WALK_PITCH } from '../../motion.js';
 
 /**
  * How the human moves: the engine's movement clips (idle, walk, run, jump,
- * leap, attack, cast, hit, ko, win, sit, talk, yell), driven the same way the
+ * leap, attack, cast, hit, ko, win, sit, slouch, talk, yell), driven the same way the
  * cast is driven ({ clip, t, time, seed, speed }) and with the same
  * cadences, so a game that moves one moves the other in step, but worked
  * out for a man of real size: every rise, fall and step is in meters, the
@@ -19,7 +19,7 @@ import { ease, pos, RUN_PITCH, walkLegs, WALK_PITCH } from '../../motion.js';
  * `heavy` (0..1, slower and deeper).
  */
 
-export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave', 'play', 'sing', 'fly']);
+export const CLIPS = Object.freeze(['idle', 'walk', 'run', 'jump', 'leap', 'attack', 'cast', 'hit', 'ko', 'win', 'sit', 'slouch', 'read', 'flip', 'talk', 'yell', 'stance', 'bow', 'dance', 'wave', 'play', 'sing', 'fly']);
 
 /** Moves made with the legs: the rest can be made in the air with the legs left to hang (`state.aloft`). */
 const LEGGED = /kick|knee|teep|meia-lua|shiko|sprawl|shoot|esquiva/;
@@ -94,6 +94,61 @@ function idle(k, T, armed) {
   k.turn('neck', Math.sin(T * 0.5) * 0.03, Math.sin(T * 0.31) * 0.12, 0);
   k.turn('head', Math.sin(T * 0.43) * 0.04, Math.sin(T * 0.37) * 0.1, 0);
   for (const S of armedSides(armed)) ready(k, S);
+}
+
+/** How far `state` has him down in a seat with his hands on his thighs (0..1): over the start of `t`, or there already with none. */
+export const slouched = (state) => (state?.clip !== 'slouch' ? 0 : state.t == null ? 1 : win(state.t, 0, 0.45));
+
+/** What the `slouch` clip lays the hands with: on each side, how far down the thigh, how far turned in. */
+const LAID = { L: [0.82, 0.12], R: [0.78, 0.2] };
+
+/**
+ * Sitting easy, `s` of the way down (0..1) onto the seat `sit` has: slumped a little, the feet flat on the floor, one forward and the other
+ * drawn back, the arms let hang by his sides and the hands lying on the thighs (one with a weapon in it holds that ready). He stays there,
+ * looking about, a heel going now and then. `style` can have the `elbows` out further (meters past the shoulders), the knees `together`, and
+ * no `thumbs`: they hang beside the thighs, and the hands lie on the palms.
+ */
+function slouch(k, T, s, style = {}) {
+  const { lap, thigh, armed, elbows = 0.2, thumbs } = style, free = typeof k.compute === 'function' ? ['L', 'R'].filter((S) => !isArmed(armed, S)) : [];
+  const each = { L: false, R: false };
+  for (const S of free) each[S] = { rest: LAID[S][0], inward: LAID[S][1], over: 0.005, elbow: [elbows, 0, -0.25], sloped: true, thumb: thumbs };
+  // On the way down the arms go straight to how they will be once he is there: his thighs are not yet where a hand can lie.
+  const arms = free.flatMap((S) => [`arm${S}`, `fore${S}`, `hand${S}`]);
+  let there = null;
+  if (s < 1 && free.length) {
+    const before = Float32Array.from(k.pose.flatMap((p) => [...p.rot, ...p.move, ...p.scale]));
+    seatedAt(k, T, 1, style);
+    handsOnThighs(k, lap, thigh, each);
+    there = arms.map((n) => [...k.bone(n).rot]);
+    blendPose(k, before, 0);
+  }
+  seatedAt(k, T, s, style);
+  if (there) arms.forEach((n, i) => { const { rot } = k.bone(n); blendTurn(rot, there[i], s, rot); });
+  else if (free.length) handsOnThighs(k, lap, thigh, each);
+}
+
+/** All of `slouch` but the hands. */
+function seatedAt(k, T, s, { armed, together = false }) {
+  const sink = THIGH * 0.873 * s, tip = 0.16 * s, sway = Math.sin(T * 0.4), restless = pos(Math.sin(T * 0.35), 0.4) * s;
+  // (Tipped back, the pelvis lifts the hip joints: they are a little under it, and in front.)
+  const [hips, hip] = ['hips', 'thighL'].map((n) => k.pivots?.[k.index?.get(n)] ?? [0, 0, 0]);
+  const stand = LEG - sink + (hip[1] - hips[1]) * (Math.cos(tip) - 1) + (hip[2] - hips[2]) * Math.sin(tip);
+  k.move('hips', 0, -sink, -0.06 * s);
+  k.turn('hips', -tip, 0, 0);
+  for (const [S, m, ahead, out] of together ? [['L', 1, 0.1, -0.07], ['R', -1, 0.02, -0.07]] : [['L', 1, 0.2, 0.28], ['R', -1, -0.14, 0.22]]) {
+    // The shin leans `lean`; the thigh is as level as puts the ankle back at its own height over the floor (and a little over it, the heel up).
+    const lean = ahead * s, heel = S === 'R' ? 0.13 * restless * (0.5 - 0.5 * Math.cos(T * 9)) : 0;
+    const level = Math.acos(Math.min(1, (stand - 0.1 * heel - SHIN * Math.cos(lean)) / THIGH));
+    k.turn(`thigh${S}`, tip - level, m * out * s, 0);
+    k.turn(`shin${S}`, level - lean, 0, 0);
+    k.turn(`foot${S}`, lean + heel, 0, 0);
+    k.turn(`toes${S}`, -heel, 0, 0);
+  }
+  k.turn('spine', 0.26 * s, 0.03 * sway * s, 0.02 * sway * s);
+  k.turn('chest', 0.2 * s, 0.02 * sway * s, 0.012 * sway * s);
+  k.turn('neck', Math.sin(T * 0.5) * 0.03, Math.sin(T * 0.31) * 0.12, 0);
+  k.turn('head', Math.sin(T * 0.43) * 0.04 - 0.08 * s, Math.sin(T * 0.37) * 0.14, 0);
+  for (const S of armedSides(armed)) ready(k, S, 0.9 * s);
 }
 
 /**
@@ -530,6 +585,8 @@ export function moveHuman(k, state = {}, style = {}) {
       k.turn('head', Math.sin(T * 0.5) * 0.04, Math.sin(T * 0.37) * 0.2, 0);
       break;
     }
+    // Sitting easy.
+    case 'slouch': slouch(k, T, slouched(state), style); break;
     case 'win': {
       const up = win(t, 0, 0.3) * (state.loop ? 1 - win(t, 0.65, 1) : 1);
       const hop = Math.max(0, Math.sin(Math.min(1, t / 0.5) * Math.PI)) * 0.08;

@@ -21,6 +21,7 @@ import { armDepth, clearArms, measure } from './human/clearance.js';
 import { onHands } from './human/dance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import { createKeeper, pointsOf } from './human/keep.js';
+import { elbowsOf, laidIn, laidOn } from './human/lap.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { CARRIES, carriedAs, createCarrier } from './carrier.js';
 import { BONES, BOUNDS, FINGERS, PARTS } from './ink/data.js';
@@ -132,18 +133,21 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
   const keep = createKeeper(skeleton, whole);
   const heldMatrix = (S) => { const h = held[S], M = compose(boneMatrix(skeleton, handOf[S]), heldRest(h.fist, S, h.y, h.scale, h.slant)); return h.turned ? compose(M, h.turned) : M; };
 
+  /** How far out his elbows go, sitting with his hands on his thighs: worked out when he first does. */
+  let elbows = null;
   /** The clip `state` names, posed, his face too; `mix` of the way on from what it crossfades from. */
   function move(state) {
     const armed = gripped('R') && gripped('L') ? 'both' : gripped('R') ? 'R' : gripped('L') ? 'L' : null;
     const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
     const play = (s) => {
       skeleton.reset();
-      moveHuman(skeleton, s, { ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0 });
+      moveHuman(skeleton, s, { ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, ...(elbows ? { elbows } : {}) });
       const { blink, open } = faceOf(s);
       for (const S of ['L', 'R']) skeleton.scale(`eye${S}`, 1, 1 - 0.85 * blink, 1);
       skeleton.move('lipLower', 0, -0.014 * open, 0);
     };
     const from = cameFrom(state), mix = mixOf(state);
+    if (laidIn(state, from, mix)) elbows ??= elbowsOf(body, skeleton);
     if (mix < 1 && state.from === 'frozen') fromPose.set(frozen.pose);
     else if (mix < 1) { play(from); store(fromPose); }
     play(state);
@@ -161,17 +165,17 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
   }
 
   /** Keeps his arms out of his body: one that would pass into it is swung out from the shoulder just enough. */
-  function clear(sides) {
-    const was = armDepth(skeleton, body), clip = sides.map((S) => skeleton.bone(`arm${S}`).rot.slice());
-    if (!clearArms(skeleton, body, skeleton.pivots, sides)) return;
+  function clear(sides, him = body) {
+    const was = armDepth(skeleton, him), clip = sides.map((S) => skeleton.bone(`arm${S}`).rot.slice());
+    if (!clearArms(skeleton, him, skeleton.pivots, sides)) return;
     skeleton.compute();
     for (let pass = 0; pass < 3; pass++) {
-      const deep = armDepth(skeleton, body), inside = sides.filter((S) => deep[S] > 0.002);
-      if (!inside.length || !clearArms(skeleton, body, skeleton.pivots, inside, 0.16)) break;
+      const deep = armDepth(skeleton, him), inside = sides.filter((S) => deep[S] > 0.002);
+      if (!inside.length || !clearArms(skeleton, him, skeleton.pivots, inside, 0.16)) break;
       skeleton.compute();
     }
     // (An arm the turn left further in, across the chest say, goes back to where the clip has it.)
-    const now = armDepth(skeleton, body), worse = sides.filter((S) => now[S] > was[S] + 0.01);
+    const now = armDepth(skeleton, him), worse = sides.filter((S) => now[S] > was[S] + 0.01);
     for (const S of worse) skeleton.bone(`arm${S}`).rot.splice(0, 3, ...clip[sides.indexOf(S)]);
     if (worse.length) skeleton.compute();
   }
@@ -205,18 +209,19 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     for (const S of ['L', 'R']) {
       const h = placed(S), other = gripped(S === 'R' ? 'L' : 'R');
       const shape = h ? wrapShape(FINGERS, h.fist, h.slant) : other && grip > 0.5 ? wrapShape(FINGERS, other.fist)
-        : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
+        : style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, FINGERS, shape, S);
     }
     skeleton.compute();
     // (Not arms on a grip held in both hands, nor laid on his thighs or the floor: they are where they should be.)
-    if (!(grip > 0) && !kneeling) clear(['L', 'R']);
+    const laid = laidIn(state, cameFrom(state), mix);
+    if (!(grip > 0) && !kneeling) clear(['L', 'R'], laidOn(body, laid, ['L', 'R'].filter((S) => !held[S])));
     for (const S of ['L', 'R']) if (held[S]?.how === 'strap') guardArm(skeleton, FINGERS, S, shieldUp(state, cameFrom(state), mix));
     if (grip > 0) {
       const O = holder === 'R' ? 'L' : 'R';
       if (grip < 0.98 && keep.handDepth(O) > 0) { keep.hand(O); skeleton.compute(); }
       for (const S of ['L', 'R']) keep.elbow(S);
-    } else keep.clear(kneeling ? [] : ['L', 'R'].filter((S) => !carries(S) && held[S]?.how !== 'strap'), Object.fromEntries(['L', 'R'].filter((S) => placed(S)).map((S) => [S, { points: held[S].points, strapped: held[S].how === 'strap', matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
+    } else keep.clear(kneeling ? [] : ['L', 'R'].filter((S) => !carries(S) && (held[S] ? held[S].how !== 'strap' : !laid)), Object.fromEntries(['L', 'R'].filter((S) => placed(S)).map((S) => [S, { points: held[S].points, strapped: held[S].how === 'strap', matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
     carrier.pose(state, held);
     // What he plays, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, { L: held.L ?? (carries('L') ? held.R : null), R: held.R });

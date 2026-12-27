@@ -108,6 +108,27 @@ export function createRoom(limbs, k, thick) {
       if (moved < 0.001) break;
     }
   }
+  /** Lets the hand on side `m` down at the wrist onto the thigh it is laid over, `much` of the way (0..1): kept clear of him, the forearm has carried it up. */
+  function rest(m, much) {
+    const S = letter(m), hand = id(`hand${S}`), was = k.pose[hand].rot.slice();
+    const run = () => { const [, , wrist, knuckles] = joints(S, m); return unit(sub(knuckles, wrist)); };
+    // (Its knuckles and the tips of its fingers: those out past the knee are over nothing.)
+    const above = () => { const gaps = samples(joints(S, m)).slice(4).map(([p, r]) => thigh(p) - r).filter((gap) => gap < 0.5); return gaps.length ? Math.min(...gaps) : 0; };
+    const from = run();
+    let to = from;
+    for (let round = 0; round < 8 && dot(from, to) > Math.cos(0.7); round++) {
+      const gap = above();
+      if (Math.abs(gap) < 0.0003) break;
+      to = unit(add(to, [0, -1, 0], gap / (0.2 * s)));
+      swing(hand, run(), to);
+      carry(S);
+    }
+    if (much >= 1 || to === from) return;
+    k.pose[hand].rot.splice(0, 3, ...was);
+    carry(S);
+    swing(hand, from, unit(lerp(from, to, much)));
+    carry(S);
+  }
   /** What it costs to have an elbow at `elbow` and the forearm from it to `wrist`: nothing, outside what he wears. */
   function crowding(elbow, wrist) {
     let cost = 0;
@@ -116,7 +137,8 @@ export function createRoom(limbs, k, thick) {
   }
   return {
     fit, into, crowding,
-    clear(sides = [1, -1]) { if (rows) for (const m of sides) clear(m); },
+    /** (`laid`: how far his hands are to lying on his thighs, 0..1, as in the `slouch` clip.) */
+    clear(sides = [1, -1], laid = 0) { if (rows) for (const m of sides) { clear(m); if (laid) rest(m, laid); } },
     get ready() { return Boolean(rows); },
     /** How far into him the arm on side `m` is, at worst. */
     depth(m) { k.compute(); return Math.max(0, ...samples(joints(letter(m), m)).map(([p, r]) => r - outside(p))); },

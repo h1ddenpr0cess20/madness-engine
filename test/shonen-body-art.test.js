@@ -57,8 +57,7 @@ test('tattooed: nowhere until it is asked for, and then in the skin, wherever th
   const h = angst({ drawing: 'cel' });
   assert.deepEqual(h.tattoos, {});
   assert.ok(!h.parts.some((p) => p.name.startsWith('tattoo')));
-  for (const uniform of ['street', 'gi']) {
-    h.setLook({ uniform });
+  for (const [h, uniform] of [[angst({ drawing: 'cel' }), 'street'], [createShonen(GFX), 'gi']]) {
     for (const [spot, drawings] of Object.entries(SHONEN_TATTOOS)) for (const of of drawings) {
       h.setTattoos({ [spot]: of });
       const made = h.parts.filter((p) => p.name.startsWith(`tattoo ${spot}`));
@@ -77,9 +76,10 @@ test('a tattoo bends with the arm it is on, and is put on again for other clothe
   assert.ok(far(was, joint(h, 'foreL')) < 0.2);
   h.pose({ clip: 'stance', t: 0.3, time: 0.3 });
   assert.ok(far(at(), was) > 0.1 && far(at(), joint(h, 'foreL')) < 0.2, 'it goes with his arm');
-  h.setLook({ uniform: 'gi' });
+  h.setLook({ uniform: 'hoodie' });
+  h.setLook({ uniform: 'street' });
   h.pose({ clip: 'idle', t: 0, time: 0 });
-  assert.ok(far(at(), was) < 0.02, 'where it was, in the gi');
+  assert.ok(far(at(), was) < 0.02, 'where it was, with his arms bare again');
 });
 
 test('piercings and tattoos are part of his design, are drawn in every hand, and a wrong one is refused', () => {

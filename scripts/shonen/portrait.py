@@ -168,11 +168,11 @@ EYE_STYLES = {
     ),
 }
 # (Traced from a drawing, and laid out by the figure it is of: angst_male.py.)
-TRACED = ('cold',)
+TRACED = ('cold', 'guarded', 'weary', 'intent', 'steady')
 EYES = ('bright', *EYE_STYLES, *TRACED)
 # Who the face is drawn for (heroine.py, model_xx.py and angst_male.py set theirs): the brows ('hero', 'heroine' or 'model_xx'), and
-# the eye shapes in order, the first his default. The brows and the cheek lines are drawn with the bright eye.
-# ('sunken' is Model XX's alone, model_xx.py, and 'cold' both Angsts', angst_male.py, which draws it.) A figure may also
+# the eye shapes in order, the first his default. The standard brows and cheek lines are drawn with the bright eye.
+# ('sunken' is Model XX's alone, model_xx.py, and TRACED both Angsts', angst_male.py, which draws them.) A figure may also
 # say how far out its `nose` stands, how far its `smile` turns up, how thick its `lips` are drawn, and give strokes of
 # its own for its `brow` (his left's, over each eye) and its `marks` (the nose's and the lip's), in place of the ones here.
 FACE = dict(brows='hero', eyes=tuple(e for e in EYES if e not in ('sunken', *TRACED)))
@@ -225,11 +225,9 @@ def eye(model, s, side, style=None):
     line([(16, 1556, .07), (27, 1564.4, .54), (42, 1568, .65),
           (55, 1568.2, .06)], 'umber', 'lid crease')
     line([(33, 1526.8, .07), (45, 1526, .48), (53, 1528, .07)], 'umber', 'lid crease')
-    b = 'brow'+side
     if 'brow' in FACE:
-        for stroke_ in FACE['brow']:
-            line(stroke_, group=b)
         return
+    b = 'brow'+side
     if FACE['brows'] == 'model_xx':
         # Model XX's: thin, short and level, a little raised at the nose, so the stare is blank and not a frown.
         line([(15, 1573, .1), (23, 1575.5, 1.5), (36, 1577, 1.55), (50, 1575.5, 1.0), (60, 1571.5, .06)], group=b)
@@ -316,6 +314,9 @@ def portrait(model):
         ear(model, s)
         for style in FACE['eyes']:
             eye(model, s, side, None if style == 'bright' else style)
+        # The traced brow is shared by all the openings. It needs no fighter's eye underneath.
+        for stroke_ in FACE.get('brow', []):
+            mark(model, 'brow'+side, 'ink', [(s*x, y, r) for x, y, r in stroke_], 2.1)
     if 'marks' in FACE:
         for name, points, *mat in FACE['marks']:
             mark(model, name, mat[0] if mat else 'umber', points)

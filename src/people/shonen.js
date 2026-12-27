@@ -17,11 +17,13 @@ import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { singing } from './human.js';
 import { onHands } from './human/dance.js';
-import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } from './human/martial.js';
+import { elbowsOf, laidIn, laidOn, lapOf } from './human/lap.js';
+import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import {
   COLORS, HAIR_PARTS, LINKS, PIECES, SHONEN_BUILDS, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES,
   baseSurface, boxOf, fitTo, fuller, linked, mendCuffs, put, shadeFor, surfaceOf, warpOf, warpPart,
 } from './shonen/customize.js';
+import { ANGST, angstFace, drapeHair, migrateAngst, styleLocks } from './shonen/angst.js';
 import { SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, bendBy, bendOf, eyeScale, headFrame, keepsMarks, noseLines, slidersOf } from './shonen/face.js';
 import * as HERO from './shonen/data.js';
 import { createKeeper, pointsOf } from './human/keep.js';
@@ -35,7 +37,7 @@ import { noirMaterials } from './shonen/noir.js';
 import { pencilMaterials } from './shonen/pencil.js';
 import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
-import { GI_PARTS, cutTracksuit } from './shonen/tracksuit.js';
+import { GI_PARTS, STREET_STYLES, cutTracksuit } from './shonen/tracksuit.js';
 import { PATCH_TEXT, SHONEN_GEAR, grindGlasses, hangWhistle, lightCigarette, pinchCigarette, sewCap, tucked } from './shonen/gear.js';
 import { SHONEN_PIERCINGS, pierce, piercingOf } from './shonen/piercings.js';
 import { SHONEN_TATTOOS, tattoo, tattooOf } from './shonen/tattoos.js';
@@ -137,57 +139,6 @@ function bytes(s) {
   return out;
 }
 
-/**
- * What his hands are laid on, kneeling (martial.js's handsOnThighs: `style.thigh` and `style.lap`): how high his
- * trousers stand over the line from his hip to his knee as he sits in seiza (the hip's fold bunches them), every
- * tenth of the way down it and a little past the knee, across the breadth a hand lying on it covers; and so how
- * far over that line his knuckles lie there, with as much again as his hand is thick below them. Worked out once,
- * posing him so; the left side (he is the same both sides).
- */
-function lapOf(parts, skeleton) {
-  const at = (n) => skeleton.pivots[skeleton.index.get(n)];
-  const topBone = (d, v) => { let b = 0; for (let j = 1; j < 4; j++) if (d.skinWeight[v * 4 + j] > d.skinWeight[v * 4 + b]) b = j; return d.skinIndex[v * 4 + b]; };
-  skeleton.reset();
-  moveHuman(skeleton, { clip: 'stance', t: 0, time: 0 }, { stance: 'seiza' });
-  skeleton.compute();
-  const hip = skeleton.point('thighL', at('thighL')), knee = skeleton.point('shinL', at('shinL'));
-  const run = [0, 1, 2].map((i) => knee[i] - hip[i]), len = Math.hypot(...run), t = run.map((v) => v / len);
-  // (Thirteen heights, from the hip to a fifth past the knee.)
-  const thigh = new Array(13).fill(-Infinity), step = 1.2 / (thigh.length - 1);
-  for (const name of ['pants', 'belt tails', 'track pants']) {
-    const d = parts.find((p) => p.name === name)?.data;
-    if (!d) continue;
-    const P = new Float32Array(d.position.length), N = new Float32Array(d.position.length);
-    skinDual(d, skeleton, P, N);
-    for (let v = 0; v < d.count; v++) {
-      const e = [P[v * 3] - hip[0], P[v * 3 + 1] - hip[1], P[v * 3 + 2] - hip[2]], a = e[0] * t[0] + e[1] * t[1] + e[2] * t[2];
-      const side = e[0] - a * t[0];
-      if (side < -0.09 || side > 0.06) continue;
-      const i = Math.round(a / len / step);
-      if (i >= 0 && i < thigh.length) thigh[i] = Math.max(thigh[i], e[1] - a * t[1]);
-    }
-  }
-  for (let i = 0; i < thigh.length; i++) if (!Number.isFinite(thigh[i])) thigh[i] = i ? thigh[i - 1] : 0;
-  skeleton.reset();
-  skeleton.compute();
-  // How far the hand reaches below its knuckles, palm down: across it, square to the wrist-to-knuckle line and the
-  // knuckles' row (the thumb too).
-  const hands = parts.find((p) => p.name === 'hands').data;
-  const mine = new Set(['handL', 'thumb1L', 'thumb2L', 'thumb3L'].map((n) => skeleton.index.get(n)));
-  const wr = at('handL'), kn = at('middle1L'), along = [0, 1, 2].map((i) => kn[i] - wr[i]);
-  const row = [0, 1, 2].map((i) => at('index1L')[i] - at('pinky1L')[i]);
-  const n0 = [along[1] * row[2] - along[2] * row[1], along[2] * row[0] - along[0] * row[2], along[0] * row[1] - along[1] * row[0]];
-  const nl = Math.hypot(...n0), normal = n0.map((v) => v / nl);
-  let below = 0;
-  for (let v = 0; v < hands.count; v++) {
-    if (!mine.has(topBone(hands, v))) continue;
-    const e = [0, 1, 2].map((i) => hands.position[v * 3 + i] - kn[i]);
-    below = Math.max(below, e[0] * normal[0] + e[1] * normal[1] + e[2] * normal[2]);
-  }
-  const k = THIGH_REST / step, i0 = Math.min(thigh.length - 2, Math.floor(k));
-  return { thigh, lap: thigh[i0] + (thigh[i0 + 1] - thigh[i0]) * (k - i0) + below };
-}
-
 /** A part's rest data, decoded: positions, normals, the triangles, its bones and their weights, its UVs. */
 export function decodePart(part, bounds = HERO.BOUNDS) {
   const [lo, hi] = bounds;
@@ -274,13 +225,16 @@ const NOIR_LINE = 0.72;
  * The surfaces the arms are kept out of, and measured off (the skin first: its middle is the body's): the skin, the gi
  * and what is under it, the sash wound round, the trousers; the arms' own sleeves, bands and hands.
  */
-const SURFACES = ['body', 'hands', 'gi', 'lapel', 'collar', 'undershirt', 'base layer', 'shoulder rolls', 'sleeve binding', 'wrapL', 'wrapR', 'belt', 'sash tucks', 'pants', 'track jacket', 'track sleeves', 'track bands', 'track pants', 'stage jacket', 'stage lapels', 'stage belt', 'stage skirt'];
+const SURFACES = ['body', 'hands', 'gi', 'lapel', 'collar', 'undershirt', 'base layer', 'shoulder rolls', 'sleeve binding', 'wrapL', 'wrapR', 'belt', 'sash tucks', 'pants', 'track jacket', 'track sleeves', 'track bands', 'track pants', 'overshirt', 'hood', 'muff pocket', 'under sleeves', 'stage jacket', 'stage lapels', 'stage belt', 'stage skirt'];
 
 /** What the figures can wear: the training gi, or a track suit, or an angler's sweatshirt and trousers, or what a band wears on a stage (a tee, a biker jacket, a skirt), or a plain T-shirt and jeans for the street, cut to them (shonen/tracksuit.js). */
 export const SHONEN_UNIFORMS = Object.freeze(['gi', 'tracksuit', 'angler', 'tee', 'biker', 'skirt', 'street']);
 const OWN_SHAPE = Object.freeze(Object.fromEntries(Object.keys(SHONEN_SHAPE).map((k) => [k, 1])));
 const OWN_FACE = Object.freeze({ shape: 'own', nose: 'own', ears: 'own', ...Object.fromEntries(SHONEN_FACE.map((k) => [k, 0])) });
-const FACE_STYLES = { shape: SHONEN_FACES, nose: SHONEN_NOSES, ears: SHONEN_EARS };
+const STANDARD = Object.freeze({
+  face: Object.freeze({ shape: SHONEN_FACES, nose: SHONEN_NOSES, ears: SHONEN_EARS }),
+  hair: SHONEN_HAIRSTYLES, builds: SHONEN_BUILDS, outfits: SHONEN_OUTFITS, uniforms: SHONEN_UNIFORMS, shoes: SHONEN_SHOES,
+});
 /** The name his own hair goes by, among the `hairstyles` he is given. */
 const OWN_HAIR = 'own';
 /** What `setTones` can fill (by its color's name): all but the eyes, the brows and the lines, which are drawn. */
@@ -370,7 +324,7 @@ function materials(GFX, palette, bright, gaze) {
  *
  * `design` is what is changed of the figure (`customize`): its colors, proportions, pieces and tones (shonen/customize.js).
  * `hairstyles` are other figures' hair it can wear, by name (`{ heroine: HEROINE }`, the same modules `figure` takes):
- * `setLook({ hairstyle: 'heroine' })` grows it on this one's head. The haircuts of SHONEN_HAIRSTYLES (shonen/hairstyles.js) it always has.
+ * `setLook({ hairstyle: 'heroine' })` grows it on this one's head. Its built-in cuts are in choices.hair.
  *
  * `drawing` is how the figure is drawn (one of SHONEN_DRAWINGS; `setDrawing` changes it). A figure's data may name
  * itself (NAME), say how it is drawn unless asked (DRAWING: Model XX, shonen/model_xx.js, is drawn as manga) and give
@@ -386,6 +340,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   const OUTFIT = { uniform: SHONEN_UNIFORMS[0], shoes: SHONEN_SHOES[0], gear: [], piercings: {}, close: 0, ...figure.OUTFIT };
   const PIERCED = Object.fromEntries(Object.entries(OUTFIT.piercings).map(([k, v]) => [k, piercingOf(k, v)]));
   const EYES = figure === HERO ? SHONEN_EYES : eyesOf(figure);
+  // The traced portraits carry the ordering of the locks on their own cap.
+  const traced = !!figure.FRINGE, choices = traced ? ANGST : STANDARD;
+  const FACE_STYLES = choices.face;
   let eyes = EYES[0];
   const skeleton = new Skeleton(BONES);
   const group = new GFX.Group();
@@ -445,7 +402,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   let smoking = 'lips', uniform = SHONEN_UNIFORMS[0], shoes = SHONEN_SHOES[0], hairstyle = OWN_HAIR, ink = outline, shaped = 0, clearance = null, laid = null, drawn = 'cel';
   let joints = FINGERS, irisHeight = IRIS_HEIGHT;
   // (The haircuts have no figure of their own: they are grown on this one's cap.)
-  const hairs = { [OWN_HAIR]: figure, ...Object.fromEntries(SHONEN_HAIRSTYLES.map((n) => [n, null])), ...hairstyles };
+  const hairs = { [OWN_HAIR]: figure, ...Object.fromEntries(choices.hair.map((n) => [n, traced ? figure : null])), ...hairstyles };
   const pieces = () => Object.keys(PIECES).filter((k) => PIECES[k].some((n) => /^(track|jean|cloth) |^laces$/.test(n)) || Object.values(hairs).some((f) => f?.PARTS.some((p) => PIECES[k].includes(p.name))));
 
   /** Makes the meshes of part `data`: the surface, and its ink line. `hair` is the hairstyle it is of, if it is hair. */
@@ -543,7 +500,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       reshapePart(addPart({ ...own.data, material, position: own.rest.position.slice(), normal: own.rest.normal.slice() }, name), warp);
     }
     for (const d of grown) {
-      fitTo(d, box, cap);
+      if (from === figure && figure.FRINGE && choices.hair.includes(name)) styleLocks(d, name, figure.FRINGE, frame);
+      else fitTo(d, box, cap);
       reshapePart(addPart(d, name), warp);
     }
   }
@@ -557,7 +515,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     shoes = name;
     if (name === SHONEN_SHOES[0] || parts.some((p) => p.shoes === name)) return;
     const warp = warpNow();
-    for (const data of cobble(asModeled())) {
+    for (const data of cobble(asModeled(), name, traced ? skeleton.index : null)) {
       const part = addPart(data);
       part.shoes = name;
       reshapePart(part, warp);
@@ -594,7 +552,10 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   }
   /** The track suit's parts, or the angler's, cut from the figure as it was modeled. */
   function cutFor(name) {
-    return cutTracksuit(asModeled(), (n) => BONES[skeleton.index.get(n)][2], (n) => skeleton.index.get(n), { crew: name === 'angler', stage: ['tee', 'biker', 'skirt'].includes(name) ? name : null, street: name === 'street', close: OUTFIT.close ?? 0 });
+    return cutTracksuit(asModeled(), (n) => BONES[skeleton.index.get(n)][2], (n) => skeleton.index.get(n), {
+      crew: name === 'angler', stage: ['tee', 'biker', 'skirt'].includes(name) ? name : null,
+      street: STREET_STYLES.includes(name), style: name, traced, close: OUTFIT.close ?? 0,
+    });
   }
   /** Makes gear `name` the first time it is put on. (The vest comes with the angler's clothes.) */
   function fetchGear(name) {
@@ -670,7 +631,13 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   function reshapePart(p, warp) {
     const share = p.hair || !bend ? null : headShare(p);
     const full = p.hair ? fuller(cap, shape.hair) : null, under = p.hair && gear.has('cap') ? tucked(cap) : null;
-    warpPart(p.rest, p.data, warp, p.hair ? (under && full ? (q) => under(full(q)) : under ?? full) : share ? (q, some) => bendBy(bend, q, some) : null, share);
+    const styleHair = under && full ? (q) => under(full(q)) : under ?? full;
+    const first = p.hair ? styleHair : share ? (q, some) => bendBy(bend, q, some) : null;
+    warpPart(p.rest, p.data, warp, first, share);
+    if (traced && p.hair && hairs[p.hair]?.FRINGE?.side === -1 && p.name !== 'hair cap') {
+      const eye = put(warp[skeleton.index.get('head')], frame.eye);
+      p.draped = drapeHair(p.data, headFrame(eye), skeleton.index);
+    }
     if (p.rest.delta) {
       // A face key goes from where the bend puts a point to where it puts the point moved. (All are on the head, which
       // grows whole.)
@@ -686,8 +653,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   }
   /** Shapes the figure as `shape` and `face` say: its skin and clothes, joints and fingers, and all that is measured off them. */
   function reshape(faceOnly) {
-    bend = bendOf(face, frame);
-    irisHeight = IRIS_HEIGHT * shape.head * shape.height * eyeScale(slidersOf(face));
+    const features = traced ? angstFace(face) : face;
+    bend = bendOf(features, frame);
+    irisHeight = IRIS_HEIGHT * shape.head * shape.height * eyeScale(slidersOf(features));
     if (faceOnly) {
       // (The body is as it was: only what is on the head is worked out again.)
       const warp = warpNow();
@@ -707,7 +675,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   function show() {
     const bare = new Set([...off].flatMap((k) => PIECES[k]));
     for (const p of parts) {
-      const marks = p.nose ? p.nose === face.nose : !/^nose (plane|glint)$/.test(p.name) || keepsMarks(face.nose);
+      const marks = p.nose ? p.nose === face.nose : !/^nose (plane|glint)$/.test(p.name) || traced || keepsMarks(face.nose);
       const on = marks && (!p.data.eyes || p.data.eyes === eyes) && (!p.hair || p.hair === hairstyle) && (!p.uniform || p.uniform === uniform) && (!p.gear || p.worn || gear.has(p.gear)) && (!p.where || p.where === smokes()) && shod(p) && !bare.has(p.name);
       p.mesh.visible = on;
       if (!p.line) continue;
@@ -716,6 +684,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     }
   }
 
+  const compatible = (d) => traced ? migrateAngst(d, hairs, SHONEN_HAIRSTYLES) : d;
   /** Throws for anything in design `d` this figure has not got, before any of it is put on. */
   function check({ look: l, shape: s, face: f, wear: w, tones: t, gear: g, piercings: j, tattoos: i }) {
     for (const [k, v] of Object.entries(j ?? {})) piercingOf(k, v);
@@ -725,8 +694,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     }
     if (l?.eyes != null && !EYES.includes(l.eyes)) throw new Error(`shonen: no eye shape '${l.eyes}' (${EYES.join(', ')})`);
     if (l?.hairstyle != null && !Object.hasOwn(hairs, l.hairstyle)) throw new Error(`shonen: no hairstyle '${l.hairstyle}' (${Object.keys(hairs).join(', ')})`);
-    if (l?.uniform != null && !SHONEN_UNIFORMS.includes(l.uniform)) throw new Error(`shonen: no uniform '${l.uniform}' (${SHONEN_UNIFORMS.join(', ')})`);
-    if (l?.shoes != null && !SHONEN_SHOES.includes(l.shoes)) throw new Error(`shonen: no shoes '${l.shoes}' (${SHONEN_SHOES.join(', ')})`);
+    if (l?.uniform != null && !choices.uniforms.includes(l.uniform)) throw new Error(`shonen: no uniform '${l.uniform}' (${choices.uniforms.join(', ')})`);
+    if (l?.shoes != null && !choices.shoes.includes(l.shoes)) throw new Error(`shonen: no shoes '${l.shoes}' (${choices.shoes.join(', ')})`);
     for (const [k, v] of Object.entries(s ?? {})) {
       if (!Object.hasOwn(SHONEN_SHAPE, k)) throw new Error(`shonen: no proportion '${k}' (${Object.keys(SHONEN_SHAPE).join(', ')})`);
       if (v != null && !Number.isFinite(v)) throw new Error(`shonen: ${k} is a number (${v})`);
@@ -765,7 +734,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       }
       const resized = Object.keys(shape).some((k) => shape[k] !== before[k]);
       if (resized || Object.keys(face).some((k) => face[k] !== was[k])) reshape(!resized);
-      drawNose(face.nose);
+      if (!traced) drawNose(face.nose);
     }
     if (g) {
       const capped = gear.has('cap');
@@ -815,7 +784,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       p.line.width = lineWidth(p);
     }
     show();
-    hand?.set({ combed: figure.COMBED === true && hairstyle === OWN_HAIR, mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
+    hand?.set({ combed: figure.COMBED === true && hairs[hairstyle]?.COMBED === true, mono: mode === 'pencil-mono', pixelRatio, boil: Math.floor((last.time ?? 0) * BOIL) });
   }
   const cel = celMaterials(GFX, mats.line), dresser = createDresser(GFX);
   /**
@@ -852,8 +821,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     // Only a weapon in his hand puts him in a fighting stance with it; one made for two hands is swung with both.
     const armed = wields('R') && wields('L') ? 'both' : wields('R') ? 'R' : wields('L') ? 'L' : null;
     const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
-    const { lap, thigh } = laid ??= lapOf(wornParts(), skeleton);
-    const styled = (s) => ({ ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, lap, thigh });
+    laid ??= lapOf(['pants', 'belt tails', 'track pants'].map((n) => wornParts().find((p) => p.name === n)?.data).filter(Boolean), wornParts().find((p) => p.name === 'hands').data, skeleton);
+    if (laidIn(state, cameFrom(state), mix)) laid.elbows ??= elbowsOf(measureHim(), skeleton, laid);
+    const styled = (s) => ({ ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, ...laid });
     const still = state.from === 'frozen' && frozen.state;
     if (mix < 1 && still) fromPose.set(frozen.pose);
     else if (mix < 1 && typeof state.from === 'object') {
@@ -971,7 +941,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     for (const S of ['L', 'R']) {
       const O = S === 'R' ? 'L' : 'R';
       const shape = closed[S] ? closed[S] : held[S] ? wrapShape(joints, held[S].fist, held[S].slant)
-        : held[O] && grip > 0.5 ? wrapShape(joints, held[O].fist) : gear.has('cigarette') && smokes() === S ? 'smoke' : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
+        : held[O] && grip > 0.5 ? wrapShape(joints, held[O].fist) : gear.has('cigarette') && smokes() === S ? 'smoke' : style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, joints, shape, S);
     }
     // (A pose set by hand, over the clip's: `posed` turns his bones as it likes, and says how each hand is held.)
@@ -983,18 +953,20 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     measureHim();
     // (Nor those laid on his thighs or on the floor, kneeling: they are put down on him, or it, as they should be.)
     const clearing = grip > 0 || kneeling || state.posed ? [] : ['L', 'R'].filter((S) => !closed[S]);
-    const was = armDepth(skeleton, clearance), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());
-    if (clearing.length && clearArms(skeleton, clearance, skeleton.pivots, clearing)) {
+    // (Sitting with them on his thighs, as much as they are there: past the middle of the forearm the arms lie on him.)
+    const resting = laidIn(state, cameFrom(state), mix), him = laidOn(clearance, resting, ['L', 'R'].filter((S) => !held[S]));
+    const was = armDepth(skeleton, him), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());
+    if (clearing.length && clearArms(skeleton, him, skeleton.pivots, clearing)) {
       skeleton.compute();
       // (Again after the shoulder's turn has carried the rest of the arm: a bent elbow can still meet a lapel.)
       for (let pass = 0; pass < 3; pass++) {
-        const deep = armDepth(skeleton, clearance), inside = clearing.filter((S) => deep[S] > 0.002);
-        if (!inside.length || !clearArms(skeleton, clearance, skeleton.pivots, inside, 0.16)) break;
+        const deep = armDepth(skeleton, him), inside = clearing.filter((S) => deep[S] > 0.002);
+        if (!inside.length || !clearArms(skeleton, him, skeleton.pivots, inside, 0.16)) break;
         skeleton.compute();
       }
       // An arm the turn could not clear, and left further in (arms folded across the chest, the hands swung into
       // it), goes back to where the clip has it.
-      const now = armDepth(skeleton, clearance);
+      const now = armDepth(skeleton, him);
       let back = false;
       clearing.forEach((S, i) => {
         if (now[S] <= was[S] + 0.01) return;
@@ -1009,7 +981,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       const O = holder === 'R' ? 'L' : 'R';
       if (grip < 0.98 && keeper.handDepth(O) > 0) { keeper.hand(O); skeleton.compute(); }
       for (const S of ['L', 'R']) keeper.elbow(S);
-    } else keeper.clear(clearing.filter((S) => !held[S]?.strapped), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S]).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
+    } else keeper.clear(clearing.filter((S) => (held[S] ? !held[S].strapped : !resting)), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S]).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, held);
     for (const S of ['L', 'R']) {
@@ -1029,7 +1001,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       if (!p.mesh.visible) continue;
       const P = p.position.array, N = p.normal.array;
       if (p.shaped) shapeFace(p, keys[p.data.shape], irisHeight, state.gaze ?? style.gaze ?? AHEAD);
-      skinDual(p.shaped ?? p.data, skeleton, P, N);
+      skinDual(p.shaped ?? p.draped ?? p.data, skeleton, P, N);
       p.position.needsUpdate = p.normal.needsUpdate = true;
       if (!p.line) continue;
       const L = p.line.position.array, w = p.line.width, { open } = p.line;
@@ -1170,7 +1142,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   for (const data of foldCollar(modeled, neckAt, size)) addPart(data).uniform = 'gi';
   sinkShoulders(modeled.body, neckAt, size, skeleton.index.get('chest'));
   cap = boxOf(parts.find((p) => p.name === 'hair cap').rest);
-  const start = { ...design, look: { ...design.look, ...look } };
+  const start = compatible({ ...design, look: { ...design.look, ...look } });
   check(start);
   reshape();
   wearDesign({ look: { uniform: start.look.uniform ?? OUTFIT.uniform, shoes: start.look.shoes ?? OUTFIT.shoes }, gear: Object.fromEntries(OUTFIT.gear.map((k) => [k, true])), piercings: PIERCED });
@@ -1200,6 +1172,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     point: (bone, p) => skeleton.point(bone, p),
     /** The shapes the figure's eyes can take (as SHONEN_EYES, for his), its default first. */
     eyes: EYES,
+    /** Presets for this figure's face, hair, builds and clothes. */
+    choices,
     /** Puts down what hand `hand` holds ('R' or 'L'; both, if none is named). */
     release(hand = null) {
       for (const S of hand ? [hand === 'L' || hand === 'left' ? 'L' : 'R'] : ['L', 'R']) letGo(S);
@@ -1208,7 +1182,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     },
     /** What hand `hand` holds ('R' or 'L'), or null. */
     held(hand = 'R') { return held[hand === 'L' || hand === 'left' ? 'L' : 'R']?.thing ?? null; },
-    /** The hairstyles he can wear: his `own`, the haircuts any of them can (SHONEN_HAIRSTYLES), and those he was given (`hairstyles`). */
+    /** The hairstyles he can wear: his `own`, the cuts in choices.hair, and those he was given (`hairstyles`). */
     get hairstyles() { return Object.keys(hairs); },
     /** Gives him figure `from`'s hair (its data, as `hairstyles` takes it) to wear by `name`. */
     addHairstyle(name, from) {
@@ -1218,14 +1192,14 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     },
     /** The pieces he has that can be left off (`setWear`). */
     get pieces() { return pieces(); },
-    /** His colors (sRGB hex), `eyes`, the shape of his eyes (one of SHONEN_EYES), `hairstyle`, `uniform` (one of SHONEN_UNIFORMS) and `shoes` (one of SHONEN_SHOES). */
+    /** His colors (sRGB hex), `eyes`, the shape of his eyes, `hairstyle`, `uniform` and `shoes`. */
     get look() { return { ...colors, eyes, hairstyle, uniform, shoes }; },
     /** Changes any of `look`; a color given as null goes back to his own, or to following the one it follows. */
     setLook(patch) { return api.customize({ look: patch }); },
     /** His proportions, each a share of his own (SHONEN_SHAPE has how far each goes; past that, it is kept to it). */
     get shape() { return { ...shape }; },
     setShape(patch) { return api.customize({ shape: patch }); },
-    /** His face: its `shape` (SHONEN_FACES), `nose` (SHONEN_NOSES), `ears` (SHONEN_EARS), and SHONEN_FACE's sliders, -1 to 1. */
+    /** His face: its `shape`, `nose`, `ears` (choices.face), and SHONEN_FACE's sliders, -1 to 1. */
     get face() { return { ...face }; },
     setFace(patch) { return api.customize({ face: patch }); },
     /** What he has on of his `pieces`: { crest: true, tails: false, ... }. */
@@ -1265,8 +1239,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     },
     /** Changes any of his `design`, leaving the rest: nothing at all, if there is anything in it he has not got. */
     customize(patch) {
-      check(patch);
-      wearDesign(patch);
+      const next = compatible(patch);
+      check(next);
+      wearDesign(next);
       pose(last);
       return api;
     },

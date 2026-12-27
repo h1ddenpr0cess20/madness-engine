@@ -11,12 +11,13 @@ import { zoneOf } from './human/body.js';
 import { BONES as BAKED_BONES } from './human/data/base.js';
 import { DEFAULT_OUTFIT, GARMENTS, GARMENTS_FEMALE, garmentsFor, OUTFIT_HANGS, TAIL_GARMENTS, wardrobeLooks } from './human/outfits.js';
 import { humanTextures } from './human/textures.js';
-import { CLIPS, moveHuman, TEMPO } from './human/motion.js';
+import { CLIPS, moveHuman, slouched, TEMPO } from './human/motion.js';
 import { onHands } from './human/dance.js';
 import { BLADE_MOVES, fightHands, MOVES, stanceTakesBoth } from './human/martial.js';
 import { BUILDS, checkFeatures, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES } from './human/features.js';
 import { BEARDS, BROWS, buildBeard, buildBrows, buildHair, hairTexture, HAIRSTYLES } from './human/hair.js';
 import { armDepth, bladeDepth, clearArms, measure } from './human/clearance.js';
+import { elbowsOf, laidOn, lapOf } from './human/lap.js';
 import { createKeeper } from './human/keep.js';
 import { compose } from './shonen/grip.js';
 import { guardArm, hasStraps, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
@@ -225,6 +226,8 @@ function glassesData(name, detail, sex = 'male') {
  */
 const TOME = Object.freeze({ edge: 0.035, past: 0.012, pad: 0.008, clear: 0.03 });
 
+/** What is worn that hangs round both legs. */
+const SKIRTS = Object.freeze(['skirt', 'miniSkirt', 'dress', 'miniDress']);
 const TAIL = Object.freeze({ bend: 0.08, fullBend: 0.26, below: 0.2, above: 0.2, gap: 0.002, most: 0.005, push: 0.03, facing: 0.7, reach: 0.06, spread: 2, steps: 24 });
 
 /**
@@ -282,7 +285,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
       data = fairChest(pattern, data, sex, { closeCut, sleeveless: !!h?.ball, hemEase });
     }
     const tucked = name === 'tank' && below.names.some((n) => n === 'skirt' || n === 'miniSkirt');
-    if (tucked || ['skirt', 'miniSkirt', 'dress', 'miniDress'].includes(name)) data = fitWaist(data, NAMES.indexOf('hips'));
+    if (tucked || SKIRTS.includes(name)) data = fitWaist(data, NAMES.indexOf('hips'));
   }
   if (over && (garment.slot === 'outer' || garment.slot === 'mid')) {
     // A ribbed waist sits outside the skirt's sewn band, including its
@@ -466,6 +469,8 @@ export const HAND_POSES = Object.freeze({
   // out off the fingers is set by how thick the book is: see tomeGrip).
   tome: { curl: [0.1, 0.08, 0.05], thumb: 0.2, out: 0.6, spread: 0.02 },
 });
+/** A hand lying on his thigh: easy, the thumb brought up from under the palm to lie beside it. */
+const LAID = Object.freeze({ curl: [0.04, 0.12, 0.08], thumb: 0.1, spread: 0.3, out: -0.5 });
 
 /** Euler angles (for Rz·Ry·Rx, as the rig turns) of the turn by `angle` about unit `axis`. */
 function eulerOf(R) {
@@ -1137,7 +1142,7 @@ export function createHuman(GFX, options = {}) {
   const held = { L: null, R: null };
   let last = null;
   // What his arms must keep out of (clearance.js), measured when first needed after he is shaped or dressed.
-  let clearance = null, keeper = null;
+  let clearance = null, keeper = null, seat = null;
   /** How many times he has been posed, and where the last search for the second hand's grip ended (see bothHands). */
   let poses = 0;
   const gripWarm = { at: -2, side: null, rots: null, target: null, swing: [0, 0] };
@@ -1479,8 +1484,8 @@ export function createHuman(GFX, options = {}) {
   });
 
   /** The pose as it was shown when `freeze` was last called (and how far the second hand was on the grip then). */
-  const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0, up: 0 };
-  let lastGrip = 0, lastUp = 0;
+  const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0, up: 0, laid: 0 };
+  let lastGrip = 0, lastUp = 0, lastLaid = 0;
   /**
    * Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`): from what was
    * on the screen, however it came to be there (half way through another crossfade, the second hand on a grip, an
@@ -1490,6 +1495,7 @@ export function createHuman(GFX, options = {}) {
     skeleton.pose.forEach((p, b) => { frozen.pose.set(p.rot, b * 9); frozen.pose.set(p.move, b * 9 + 3); frozen.pose.set(p.scale, b * 9 + 6); });
     frozen.grip = lastGrip;
     frozen.up = lastUp;
+    frozen.laid = lastLaid;
     music.freeze();
   }
 
@@ -1533,10 +1539,33 @@ export function createHuman(GFX, options = {}) {
   }
   const drawnOf = new WeakMap();
 
+  /**
+   * How he sits with his hands on his thighs, as he is shaped and dressed: how high they lie there (on a skirt, as it falls over his
+   * lap), how far out his elbows go, and, in a skirt, his knees together.
+   */
+  function seated() {
+    clearance ??= measureOutfit();
+    if (seat?.of === clearance) return seat;
+    const together = SKIRTS.some((name) => worn.has(name)), skirts = new Map([...worn.values()].filter((w) => w.mesh.data.skirt).map((w) => [w.mesh.data, w.mesh]));
+    const legs = lapOf([body.data, ...[...worn.values()].map((w) => w.mesh.data)], body.data, skeleton, {
+      sit: { clip: 'slouch' }, style: { together },
+      on: (bone, d, v) => /^(thigh|shin)/.test(bone) || v >= d.skirt?.start,
+      skin(d, P, N) {
+        skinDual(d, skeleton, P, N);
+        if (skirts.has(d)) drapeSkirt({ data: d, source: skirts.get(d).source, position: { array: P } }, skeleton, shape?.scale ?? 1);
+      },
+    });
+    const own = { ...legs, together, thumbs: false };
+    return seat = { ...own, elbows: elbowsOf(clearance, skeleton, own), of: clearance };
+  }
+
+  /** What his arms are kept out of: what lies on him, with his hands on his thighs, may be in it. */
+  const around = () => laidOn(clearance ??= measureOutfit(), lastLaid, ['L', 'R'].filter((S) => !held[S]));
+
   function measureOutfit() {
     const meshes = [body.data, ...[...worn.values()].map(w => w.mesh.data)];
     // Flared panels extend past the palms, into the path of the fingers.
-    const fingers = ['skirt', 'miniSkirt', 'dress', 'miniDress'].some(name => worn.has(name));
+    const fingers = SKIRTS.some(name => worn.has(name));
     return measure(meshes, skeleton.names, skeleton.pivots, shape?.scale, { fingers, fingerRoom: 0.006, lateralFirst: true });
   }
 
@@ -1825,7 +1854,7 @@ export function createHuman(GFX, options = {}) {
     // A weapon made for two hands is swung with both.
     const lead = armed === 'both' ? null : armed;
     const both = lead && !held[lead === 'R' ? 'L' : 'R'] && held[lead].hands === 'two-handed';
-    moveBlended(state, { ...style, armed, both, heavy: style.heavy ?? 0 });
+    moveBlended(state, { ...style, armed, both, heavy: style.heavy ?? 0, ...(slouched(state) || slouched(state.from) ? seated() : {}) });
     shrug(skeleton);
     for (const S of ['L', 'R']) if (held[S]?.how === 'grip') slant(S);
     // The hand a weapon is held in alone (a shovel may be led by either): the other takes its second grip when a move calls for two.
@@ -1869,6 +1898,8 @@ export function createHuman(GFX, options = {}) {
         : fightHands(state, styleOf(state)) && want === 'relaxed' ? HAND_POSES[fightHands(state, styleOf(state))]
         // Waving, the waving hand is open, its fingers a little apart.
         : state.clip === 'wave' && S === (state.hand ?? (held.R ? 'L' : 'R')) && want === 'relaxed' ? HAND_POSES.open
+        // Slouched in a seat, it lies on his thigh, the thumb beside it.
+        : state.clip === 'slouch' && want === 'relaxed' ? LAID
         // Running, a hand that was left easy closes loosely.
         : ['run', 'play', 'sing'].includes(state.clip) && want === 'relaxed' ? HAND_POSES.loose
         : typeof want === 'object' ? want : HAND_POSES[want] ?? HAND_POSES.relaxed;
@@ -1893,17 +1924,19 @@ export function createHuman(GFX, options = {}) {
     // (With the second hand part way on to a grip, its arm kept clear as much as it is not on it: so the arm does not
     // jump as the grip comes or goes. The holding arm was kept clear above.)
     const clearing = grip ? free.filter((S) => S !== holder) : free;
+    lastLaid = slouched(state) * mix + (mix < 1 ? (state.from === 'frozen' ? frozen.laid : slouched(state.from)) * (1 - mix) : 0);
     if (clearing.length) {
+      const him = around();
       const before = grip ? clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice()) : null;
-      if (clearArms(skeleton, clearance, skeleton.pivots, clearing)) {
+      if (clearArms(skeleton, him, skeleton.pivots, clearing)) {
         if (grip) clearing.forEach((S, i) => { const r = skeleton.bone(`arm${S}`).rot; for (let a = 0; a < 3; a++) r[a] = before[i][a] + (r[a] - before[i][a]) * (1 - grip); });
         skeleton.compute();
       }
       // Recheck after the hierarchy has applied the shoulder correction.
       // A bent elbow can still meet a thick lapel after the first turn.
       for (let pass = 0; pass < (grip ? 1 : 3) && grip < 1; pass++) {
-        const deep = armDepth(skeleton, clearance), inside = clearing.filter((S) => deep[S] > 0.002);
-        if (!inside.length || !clearArms(skeleton, clearance, skeleton.pivots, inside, grip ? 0.6 : 0.16)) break;
+        const deep = armDepth(skeleton, him), inside = clearing.filter((S) => deep[S] > 0.002);
+        if (!inside.length || !clearArms(skeleton, him, skeleton.pivots, inside, grip ? 0.6 : 0.16)) break;
         skeleton.compute();
       }
     }
@@ -2447,7 +2480,7 @@ export function createHuman(GFX, options = {}) {
       return api;
     },
     /** How far each arm is inside his body (or what he wears) as he is posed now, by side, in meters: 0 when clear. */
-    armDepth: (o) => armDepth(skeleton, clearance ??= measureOutfit(), o),
+    armDepth: (o) => armDepth(skeleton, around(), o),
     /** About how much he weighs, in kilograms, in the shape he has been given (from the volume his skin closes round). */
     get weight() { return shape?.mass ?? (baseMass[sex] ??= massOf(sex)); },
     /** How tall he stands, in meters, in the shape he has been given. */

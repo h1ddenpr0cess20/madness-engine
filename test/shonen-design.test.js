@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
-import { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_UNIFORMS, SHONEN_HAIRSTYLES, createShonen } from '../src/people/shonen.js';
+import { SHONEN_BUILDS, SHONEN_FACE, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_UNIFORMS, createShonen } from '../src/people/shonen.js';
 import * as HERO from '../src/people/shonen/data.js';
 import * as ANGST_MALE from '../src/people/shonen/angst_male.js';
 import * as ANGST_FEMALE from '../src/people/shonen/angst_female.js';
@@ -84,7 +84,7 @@ test('every face shape, nose and pair of ears, and each slider, bends only the h
     const h = createShonen(GFX, { figure }), body = part(h, 'body').data;
     const own = body.position.slice(), neck = h.skeleton.pivots[h.skeleton.index.get('neck')][1], tried = new Set([own.join()]);
     const faces = [
-      ...SHONEN_FACES.slice(1).map((shape) => ({ shape })), ...SHONEN_NOSES.slice(1).map((nose) => ({ nose })), ...SHONEN_EARS.slice(1).map((ears) => ({ ears })),
+      ...h.choices.face.shape.slice(1).map((shape) => ({ shape })), ...h.choices.face.nose.slice(1).map((nose) => ({ nose })), ...h.choices.face.ears.slice(1).map((ears) => ({ ears })),
       ...(name === 'hero' ? SHONEN_FACE.flatMap((k) => [{ [k]: 1 }, { [k]: -1 }]) : []),
     ];
     for (const face of faces) {
@@ -104,7 +104,8 @@ test('every face shape, nose and pair of ears, and each slider, bends only the h
       tried.add(key);
       // Only the nose chosen has its lines, and they lie on the skin.
       const lines = h.parts.filter((p) => p.nose && p.mesh.visible);
-      assert.ok(lines.length === (face.nose ? 1 : 0) && lines.every((p) => p.nose === face.nose), `${what}: its lines alone`);
+      if (figure.FRINGE) assert.ok(shown(h).includes('nose plane'), 'keeps the traced marks');
+      assert.ok(lines.length === (face.nose && !figure.FRINGE ? 1 : 0) && lines.every((p) => p.nose === face.nose), `${what}: its lines alone`);
     }
   }
 });
@@ -170,7 +171,7 @@ test('each figure can wear the others\' hair, on its own head, and only one head
       assert.ok(on.length >= 3 && on.every((p) => p.hair === name), `${who} in ${name}'s hair`);
       cap(on.find((p) => p.name === 'hair cap')).forEach((v, i) => assert.ok(Math.abs(v - own[i]) < 1e-4, 'fitted to the head'));
     }
-    assert.deepEqual(h.hairstyles, ['own', ...SHONEN_HAIRSTYLES, ...Object.keys(all).filter((n) => n !== who)]);
+    assert.deepEqual(h.hairstyles, ['own', ...h.choices.hair, ...Object.keys(all).filter((n) => n !== who)]);
     h.setLook({ hairstyle: null });
     assert.ok(h.parts.every((p) => !p.hair || p.mesh.visible === (p.hair === 'own')));
   }
@@ -209,7 +210,7 @@ test('the neck carries the head clear of the shoulders, and further when asked',
 });
 
 test('the track suit: cut to each figure, worn instead of the gi, whole, and over the skin', () => {
-  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX, angst_male: ANGST_MALE, angst_female: ANGST_FEMALE })) {
+  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX })) {
     const h = createShonen(GFX, { figure, drawing: 'cel' }), gi = shown(h), made = h.parts.length;
     h.setLook({ uniform: 'tracksuit', shoes: 'own' });
     const on = shown(h);
@@ -246,7 +247,7 @@ test('the track suit: cut to each figure, worn instead of the gi, whole, and ove
 });
 
 test('the gi\'s collar runs round the back of the neck, outside it, and comes off with the gi', () => {
-  for (const figure of [HERO, HEROINE, MODEL_XX, ANGST_MALE, ANGST_FEMALE]) {
+  for (const figure of [HERO, HEROINE, MODEL_XX]) {
     const h = createShonen(GFX, { figure }), { position: P } = part(h, 'collar').rest;
     const joint = figure.BONES.findIndex(([n]) => n === 'neck'), neck = figure.BONES[joint][2];
     const { position: B, skinIndex: I, skinWeight: W } = part(h, 'body').data, { position: R } = part(h, 'body').rest;

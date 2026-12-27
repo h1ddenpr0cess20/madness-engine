@@ -18,7 +18,7 @@ from heroine import CENTER, on_skull, toward
 from mane import cap, lock
 
 SCALE = .94
-EYES = ('cold', 'bright', 'doe', 'round', 'calm', 'sharp', 'fierce', 'bold')
+EYES = portrait.TRACED
 BARE_HANDS = True
 
 # His head, narrower from the cheeks down, to a smaller chin.
@@ -75,6 +75,7 @@ def configure():
         # (Two long lashes off the outer corner, swept back, and a short one under them.)
         lashes=[[(x1-6, y1+2.6, .9), (x1+1, y1+5.2, .85), (x1+8.5, y1+10.6, .05)], [(x1-2, y1+1.2, .9), (x1+4, y1+2.6, .7), (x1+10, y1+6.0, .05)]],
         ticks=[[(x1-9, np.interp(x1-9, *low.T)-.2, .4), (x1-6.6, np.interp(x1-9, *low.T)-3.0, .05)], [(x1-4, np.interp(x1-4, *low.T)-.2, .45), (x1-.6, np.interp(x1-4, *low.T)-2.6, .05)]])
+    angst_male.eye_variants()
     # (Her brows are his, half as heavy, a little higher and less of a scowl.)
     middle = np.mean([p[0] for p in face['brow'][0]])
     face['brow'] = [[(x, y + 5.4 + .20*(middle-x), r*w) for x, y, r in stroke] for stroke, w in zip(face['brow'][:1], (.56,))]
@@ -138,5 +139,4 @@ def tresses(model):
               [(-18, 1717, -24, 4, 3), (-27, 1726, -20, 3.0, 2.4), (-40, 1728, -16, 1.6, 1.2), (-55, 1719, -12, .1, .1)]]:
         lock(model, p, (0, .6, 1))
     # The fringe that was drawn for him, falling the other way.
-    for points in angst_male.traced()['locks']:
-        angst_male.traced_lock(model, [(-x, y, z, w) for x, y, z, w in points], 5.5)
+    angst_male.fringe(model, ENGINE, -1)

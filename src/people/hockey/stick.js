@@ -317,14 +317,14 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn, goal
     thing.group.matrixWorldNeedsUpdate = true;
   }
 
-  /** The skeleton, posed by a clip, given the stick, or what he does on the ice (`play`, at `t`). `still`: he only stands. `blend`: how far he is from how he was when frozen. */
-  function pose(play, t, { still = false, blend = 1, side = null, foe = null } = {}) {
+  /** The skeleton, posed by a clip, given the stick, or what he does on the ice (`play`, at `t`). `still`: he only stands. `blend`: how far he is from how he was when frozen. `laid`: how far his hands are to lying on his thighs. */
+  function pose(play, t, { still = false, blend = 1, side = null, foe = null, laid = 0 } = {}) {
     landed = play && (HOCKEY_PLAYS[play].hits || HOCKEY_PLAYS[play].stops) ? { play, side } : null;
     k.compute();
     stance.widen(goalie() ? 0.075 : 0);
     const c = catches();
     if (goalie() && !play && !still) apart();
-    if (!stick && !play && !(c && still)) { room.clear(); return; }
+    if (!stick && !play && !(c && still)) { room.clear([1, -1], laid); return; }
     if (!play && !still) room.clear(how === 'carry' || c ? [1, -1] : []);
     let now;
     if (play) now = playing(play, low, t, { side, foe });

@@ -277,7 +277,8 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
   default: broad, arched and open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded, drooping
   outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged), `bold` (a
   thick flat line with lashes standing off it) or `doe` (big and soft, a lifted wing with long lashes swept off the
-  outer corner: the heroine's default); both Angsts, male and female, have `cold` (narrow, level and hard) besides. Each shape has its own opening, eyeball, lash lines, lid crease and
+  outer corner, the heroine's default). Both [Angsts](#angst-male-and-female-noir) have their own set,
+  starting with `cold`. The list for the current figure is `hero.eyes`. Each shape has its own opening, eyeball, lash lines, lid crease and
   blink (`EYE_STYLES` in `portrait.py`), and only the chosen shape is drawn and posed. Read the current colors and
   eye shape from `hero.look`, or supply `{ look }` when creating the fighter. The colors, and everything else that can
   be changed of him, are under [designing a figure](#designing-a-figure).
@@ -409,9 +410,12 @@ him.setTattoos({ sleeveL: 'patchwork', neckR: 'swallow', knucklesL: { text: 'LOU
 him.setLook({ jewelry: '#d8b060', beads: '#a01818', tattooColor: '#2f6f8f' });
 ```
 
-**Hair** (`setLook({ hairstyle })`): `own`; one of the haircuts every figure has (`SHONEN_HAIRSTYLES`): `buzz`,
+Read `hero.choices` for the current figure's `hair`, `face`, `builds`, `uniforms`, `outfits` (color sets) and `shoes`.
+The fighter, heroine and Model XX have the options below. [Angst](#angst-male-and-female-noir) has a separate set.
+
+**Hair** (`setLook({ hairstyle })`) can be `own`, a cut from `SHONEN_HAIRSTYLES` (`buzz`,
 `undercut`, `mohawk`, `windswept`, `bob`, `long`, `twintails`, `braid`, `topknot`, `afro`, `curly`, `spiky`, `flattop`,
-`pompadour`, `slickback`, `curtains`, `sidepart`, `mullet`, `ponytail`, `cornrows` and `dreads`; or another figure's,
+`pompadour`, `slickback`, `curtains`, `sidepart`, `mullet`, `ponytail`, `cornrows` and `dreads`) or another figure's,
 given by name in `createShonen`'s `hairstyles` or later with `addHairstyle(name, figure)`. It is grown on this figure's
 head, fitted by the cap under it, in this figure's hair color. The haircuts are laid out lock by lock in
 `people/shonen/hairstyles.js`, with no model to load. `hero.hairstyles` lists them all. `setShape({ hair })` makes any
@@ -579,11 +583,30 @@ import * as ANGST_MALE from 'madness-engine/people/shonen/angst_male.js';
 import * as ANGST_FEMALE from 'madness-engine/people/shonen/angst_female.js';
 
 const him = createShonen(GFX, { figure: ANGST_MALE });                          // drawn in noir unless `drawing` says
-him.customize({ look: { hairstyle: 'curtains', irisR: '#7a3030' }, shape: { height: 1.04 }, gear: { cigarette: 'R' } });
+him.customize({
+  look: { ...him.choices.outfits.petrol, uniform: 'bomber', shoes: 'highTops', hairstyle: 'splitFringe', eyes: 'guarded' },
+  face: { shape: 'lean', nose: 'fine' },
+  gear: { cigarette: 'R' },
+});
 
 const her = createShonen(GFX, { figure: ANGST_FEMALE, hairstyles: { messy: ANGST_MALE } });
 her.setLook({ hair: '#e8c860' });                                            // blond; `null` is her own black again
 ```
+
+Both figures start with the traced `cold` eyes. `guarded`, `weary`, `intent` and `steady` change the corners,
+lids and lashes around the same size iris. The haircuts `splitFringe`, `sideSwept`, `choppy`, `grownOut` and
+`looseLayers` move individual locks of the figure's own hair, keeping its cap, ridges and glints. Long ends
+rest on the shoulders as the head turns. The viewer also lets each wear the other's cut.
+
+The jaw can be `own`, `tapered`, `angular`, `lean` or `softJaw`. The nose can be `own`, `fine`, `highBridge`,
+`lowBridge` or `blunt`. The face sliders have a smaller range here and the original ink stays on the nose.
+Older designs that named fighter features load with the closest Angst styles or the figure's own.
+
+Their clothes are `street` (the original tee), `layered`, `henley`, `hoodie`, `bomber` and `overshirt`, with `skate` or
+`highTops` shoes. The jeans come down onto the shoes and bend with them at the ankle, over ribbed socks. The fighter's clothes
+are cut round another build and are not worn here: a design that names one loads with the nearest of these. Set `wraps` for the
+socks and `piping` for their stripes and the shoe stitching. The color sets are `own`, `charcoal`, `oxblood`, `petrol`, `fatigue` and `ash`.
+Use `resetDesign()` for the original portrait and clothes.
 
 `setDrawing('noir', { pixelRatio })` (`people/shonen/noir.js`) draws any of the figures so: two flat tones with a crisp edge, one
 low lamp from the left, thin ink, the dark of the page in every shadow, and a film's grain. The light on the face, neck and hair is
@@ -1826,10 +1849,13 @@ yourself in `style.after(skeleton, state)`, which runs after the clip.
 
 `man.pose({ clip, t, time, seed, speed })`, every frame. Clips (`CLIPS`):
 `idle`, `walk`, `run`, `jump`, `leap`, `attack`, `cast`, `hit`, `ko`,
-`win`, `sit`, `read`, `flip`, `talk`, `yell`, `stance`, `bow`, `dance`, `wave`, `play`. Their cadences match the cast's (a walk's stride at
+`win`, `sit`, `slouch`, `read`, `flip`, `talk`, `yell`, `stance`, `bow`, `dance`, `wave`, `play`. Their cadences match the cast's (a walk's stride at
 9 rad/s × speed, a run's at 15), worked out for his real size. With a
 weapon in his right hand the idle, walk, run and jump hold it ready; with
-one in each hand, both. `read` is `sit`, a little forward, the head bowed
+one in each hand, both. `sit` is upright with the hands held out in front, to be put on a wheel, a rod or an oar.
+`slouch` is sitting with nothing to hold, on a seat of the same height: slumped, the arms down by the sides, the hands lying
+on the thighs and the feet on the floor, one drawn back. Given `t` he sits down over the first half of it and stays; with no `t`
+he is sitting already. `read` is `sit`, a little forward, the head bowed
 to a book held open in both hands. `flip` flips the coin he holds: off the
 thumb from a palm-up hand at the waist, up about 45 cm turning over and over,
 caught again and held up to look at, his head and eyes following it.
@@ -2100,6 +2126,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/data/shapes.js` | The creator's shapes, baked (generated by `scripts/bake-human.mjs --shapes-only`). |
 | `people/human/carry.js` | Carrying in the hands: the hand's frame, reaching a hand to a place and turning it, where a book is held to be read. |
 | `people/human/clearance.js` | Keeping the arms out of the body: what they must clear, measured as he is shaped and dressed, and the turn that clears them. |
+| `people/human/lap.js` | The hands laid on the thighs, sitting or kneeling: how high what is on the legs stands under them, how far out the elbows go, what may lie on him then. |
 | `people/human/shape.js` | Puts the shapes on him: the skin, the joints, the eyes, and all that is worn or grown over the skin. |
 | `people/human/hair.js` | Hair and beards: where each grows, its length and combing, the cards, the strand texture. |
 | `people/human/teeth.js` | The teeth and gums, tooth by tooth, sized from average adult crowns. |
@@ -2152,6 +2179,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/shonen/noir.js` | The noir drawing's materials (`setDrawing('noir')`): two tones in lamplight, grain, lines. |
 | `people/shonen/noir-face.js` | The light traced from the male Angst's drawing, as distance fields (generated by `scripts/shonen/shade.py`). |
 | `people/shonen/model_xx.js` | Model XX's data (generated). |
+| `people/shonen/angst.js` | Angst presets, haircuts and older design names. |
 | `people/shonen/angst_male.js`, `people/shonen/angst_female.js` | Both Angsts' data (generated). |
 | `people/shonen/grip.js` | How he holds: the fist round a grip, each finger's curl to it, his arm's reach. |
 | `people/shonen/data.js` | His baked parts, skeleton and weights (generated by `scripts/shonen/export.py`). |

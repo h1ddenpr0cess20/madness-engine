@@ -19,7 +19,7 @@ const LEGS = new Set(['thighL', 'thighR']), ARMS = new Set(['armL', 'armR']);
 /** What a point of him is on: the trunk, a thigh, or the top of an arm, which only the strap goes over. */
 const TRUNK = 0, LEG = 1, SLEEVE = 2;
 /** The clips that leave the hands on the instrument. In any other they do what the clip has them do. */
-export const PLAYED = new Set(['idle', 'walk', 'run', 'jump', 'leap', 'talk', 'yell', 'sit', 'play', 'sing']);
+export const PLAYED = new Set(['idle', 'walk', 'run', 'jump', 'leap', 'talk', 'yell', 'sit', 'slouch', 'play', 'sing']);
 
 /** How it hangs, in shares of the height of the wearer's trunk (hips to neck) and radians. */
 const HANG = Object.freeze({ x: -0.1, y: 0.17, rise: 0.36, forward: 0.13, back: 0.1, clear: 0.004, legs: 0.03, lift: 0.2 });

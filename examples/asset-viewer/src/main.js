@@ -975,12 +975,12 @@ const loopSeconds = (clip) => view.built?.loops?.[clip] ?? LOOPS[clip] ?? 1.6;
 function poseNow() {
   if (!view.built?.pose) return;
   const t = view.clock - view.clipStart;
-  // The one-shot clips loop, so there is always something to see.
+  // The one-shot clips loop, so there is always something to see. (The rest go on: he walks, or sits down and stays there.)
   // A thing that says how long its clips take (a bouncy ball's bounce) loops each on its own length.
   const own = view.built.loops?.[view.clip];
   // (What a figure rides goes on under it: motorcycles.js.)
   view.built.object.userData.ride?.(view.clock);
-  view.built.pose({ clip: view.clip, t: own ? t % own : view.clip === 'idle' || view.clip === 'walk' || view.clip === 'run' ? t : t % 1.6, time: view.clock, seed: 1, speed: 1, paused: view.paused });
+  view.built.pose({ clip: view.clip, t: own ? t % own : ['idle', 'walk', 'run', 'slouch'].includes(view.clip) ? t : t % 1.6, time: view.clock, seed: 1, speed: 1, paused: view.paused });
 }
 
 const art = createArt(host);

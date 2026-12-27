@@ -1113,31 +1113,35 @@ const FOREARM_TWIST = 0.5;
  * fingers along it and turned in a little, the elbows out by his sides (the forearms over his hips, not
  * through them). `lap` is how far over the line from the hip to the knee the knuckles lie: as thick as the
  * thigh is there, and what is worn on it, and half the hand (the figure's own, if it knows; the human's
- * otherwise). Returns, for each side, where the hand is put and how ([knuckle, along, across, pole]).
+ * otherwise). `each` ({ L, R }) lays a hand another way: `rest` of the way down the thigh, `inward` that far turned in,
+ * `over` that far in from the middle of it, the `elbow` out toward that point (from the shoulder across, from the hip up and
+ * ahead), `sloped` as what is under it is (a full thigh falls away to the knee more than the line does), the `thumb` not
+ * counted if it is `false`; or, `false`, leaves it be. Returns, for each side, where the hand is put and how ([knuckle, along, across, pole]).
  */
-function handsOnThighs(k, lap = 0.1, thigh = null) {
+export function handsOnThighs(k, lap = 0.1, thigh = null, each = {}) {
   const P = (n) => k.pivots[k.index.get(n)];
   const out = {};
   for (const [S, m] of [['L', 1], ['R', -1]]) {
+    if (each[S] === false) continue;
     k.compute();
     const hip = k.point(`thigh${S}`, P(`thigh${S}`)), knee = k.point(`shin${S}`, P(`shin${S}`));
-    const at = mix3(hip, knee, THIGH_REST), run = unit3(sub3(knee, hip)), inward = 0.6;
+    const { rest = THIGH_REST, inward = 0.6, over = 0.03, elbow = [0.2, 0.2, -0.05], sloped = false, thumb = true } = each[S] ?? {}, at = mix3(hip, knee, rest), run = unit3(sub3(knee, hip));
     // Along the thigh (down it toward the knee as it slopes), turned in a little; the knuckles' row level.
     const level = Math.hypot(run[0], run[2]), fwd = [run[0] / level, 0, run[2] / level];
     const flat = [fwd[0] * Math.cos(inward) - m * Math.sin(inward) * fwd[2], 0, fwd[2] * Math.cos(inward) + m * Math.sin(inward) * fwd[0]];
-    const along = unit3([flat[0] * level, run[1], flat[2] * level]), across = [-m * flat[2], 0, m * flat[0]];
+    // How high over the line the thigh stands `a` of the way down it.
+    const len = Math.hypot(...sub3(knee, hip)), high = (a) => { const f = Math.max(0, Math.min(thigh.length - 1.001, (a / 1.2) * (thigh.length - 1))), i = Math.floor(f); return thigh[i] + (thigh[i + 1] - thigh[i]) * (f - i); };
+    const palm = Math.hypot(...sub3(P(`middle1${S}`), P(`hand${S}`))) / len;
+    const fall = thigh && sloped ? (high(rest + palm * 0.8) - high(rest - palm)) / (palm * 1.8 * len) : 0;
+    const along = unit3([flat[0] * level, run[1] + fall, flat[2] * level]), across = [-m * flat[2], 0, m * flat[0]];
     const shoulder = k.point(`arm${S}`, P(`arm${S}`));
-    const place = [[at[0] - m * 0.03, at[1] + lap, at[2]], along, across, [shoulder[0] + m * 0.2, hip[1] + 0.2, hip[2] - 0.05]];
+    const place = [[at[0] - m * over, at[1] + lap, at[2]], along, across, [shoulder[0] + m * elbow[0], hip[1] + elbow[1], hip[2] + elbow[2]]];
     placeHand(k, S, ...place);
     // Then down (or up) onto the thigh, if how high it stands is known: its lowest point just on it.
     if (thigh) {
-      const len = Math.hypot(...sub3(knee, hip)), t = sub3(knee, hip).map((v) => v / len);
-      const under = (p) => {
-        const a = dot3(sub3(p, hip), t) / len, f = Math.max(0, Math.min(thigh.length - 1.001, (a / 1.2) * (thigh.length - 1))), i = Math.floor(f);
-        return hip[1] + t[1] * a * len + thigh[i] + (thigh[i + 1] - thigh[i]) * (f - i);
-      };
+      const under = (p) => { const a = dot3(sub3(p, hip), run); return hip[1] + run[1] * a + high(a / len); };
       for (let pass = 0; pass < 3; pass++) {
-        const low = handLow(k, S, under);
+        const low = handLow(k, S, under, thumb);
         if (Math.abs(low) < 0.0005) break;
         place[0][1] -= low;
         placeHand(k, S, ...place);
@@ -1189,15 +1193,16 @@ function handsToFloor(k, s, from) {
  * How high the lowest of side `S`'s fingertips, its thumb and the heel of its hand are over what it is laid on
  * (`under(point)`: how high that is under a world point; the floor if not given), its matrices worked out first.
  * From the joints alone: a fingertip is its last joint and as far again as the joint before it, less a pad a
- * third of that; the thumb its joints and tip so; the heel is under the wrist by a sixth of the palm's length.
+ * third of that; the thumb (if it is not to be left out, lying beside it) its joints and tip so; the heel is under the
+ * wrist by a sixth of the palm's length.
  */
-function handLow(k, S, under = () => 0) {
+function handLow(k, S, under = () => 0, thumb = true) {
   k.compute();
   const P = (n) => k.pivots[k.index.get(n)];
   const wrist = P(`hand${S}`), knuckle = P(`middle1${S}`);
   const heel = k.point(`hand${S}`, wrist), palm = Math.hypot(...sub3(knuckle, wrist)) / 6;
   let low = heel[1] - palm - under(heel);
-  for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+  for (const f of [...(thumb ? ['thumb'] : []), 'index', 'middle', 'ring', 'pinky']) {
     const a = P(`${f}2${S}`), b = P(`${f}3${S}`), seg = sub3(b, a), pad = Math.hypot(...seg) / 3;
     // (The thumb's root, the ball of it, thicker than the heel.)
     const points = [[`${f}3${S}`, [0, 1, 2].map((i) => b[i] + seg[i] * 0.85), pad], ...(f === 'thumb' ? [[`thumb1${S}`, P(`thumb1${S}`), palm * 1.4], [`thumb2${S}`, a, pad], [`thumb3${S}`, b, pad]] : [])];
