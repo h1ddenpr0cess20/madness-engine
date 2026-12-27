@@ -20,13 +20,13 @@ const still = { clip: 'idle', t: 0, time: 0 };
 const DESIGN = {
   look: { hair: '#e8c860', irisR: '#d03050', gi: '#a51c26', line: '#5a2010', eyes: 'calm', hairstyle: 'heroine' },
   shape: { height: 1.1, arms: 1.2, hair: 1.2 }, face: { shape: 'square', nose: 'aquiline', ears: 'pointed', eyeSize: 0.5 },
-  gear: { whistle: true }, wear: { crest: false, tails: false }, tones: { hair: 'white' }, ink: 0.5,
+  gear: { whistle: true }, piercings: { septum: { type: 'captive', size: 1.2 } }, tattoos: { forearmL: { of: 'rose', size: 1, turn: 10 } }, wear: { crest: false, tails: false }, tones: { hair: 'white' }, ink: 0.5,
 };
 
 test('a design is plain data: put on another it makes the same figure, and taken off leaves the figure as it was', () => {
   const hairstyles = { heroine: HEROINE };
   const a = createShonen(GFX, { hairstyles }), fresh = createShonen(GFX);
-  assert.deepEqual(a.design, { look: {}, shape: {}, face: {}, gear: {}, wear: {}, tones: {}, ink: 1 }, 'nothing changed, nothing said');
+  assert.deepEqual(a.design, { look: {}, shape: {}, face: {}, gear: {}, piercings: {}, tattoos: {}, wear: {}, tones: {}, ink: 1 }, 'nothing changed, nothing said');
   a.customize(DESIGN);
   assert.deepEqual(a.design, DESIGN);
   const b = createShonen(GFX, { hairstyles, design: JSON.parse(JSON.stringify(a.design)) });
@@ -211,7 +211,7 @@ test('the neck carries the head clear of the shoulders, and further when asked',
 test('the track suit: cut to each figure, worn instead of the gi, whole, and over the skin', () => {
   for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX, angst_male: ANGST_MALE, angst_female: ANGST_FEMALE })) {
     const h = createShonen(GFX, { figure, drawing: 'cel' }), gi = shown(h), made = h.parts.length;
-    h.setLook({ uniform: 'tracksuit' });
+    h.setLook({ uniform: 'tracksuit', shoes: 'own' });
     const on = shown(h);
     for (const n of ['track jacket', 'track sleeves', 'track pants', 'track bands', 'track stripes', 'track zip', 'solar rays', 'slippers', 'body']) assert.equal(on.filter((p) => p === n).length, 1, `${name}: ${n}`);
     for (const n of ['gi', 'pants', 'belt', 'lapel', 'wrapL', 'boot shafts']) assert.ok(!on.includes(n), `${name}: no ${n}`);
@@ -224,10 +224,11 @@ test('the track suit: cut to each figure, worn instead of the gi, whole, and ove
       }
     }
     // The jacket is outside the chest it covers, and the trousers reach the shoes.
-    const wide = (n, lo, hi) => { const P = part(h, n).data.position; let w = 0; for (let i = 0; i < P.length; i += 3) if (P[i + 1] > lo && P[i + 1] < hi) w = Math.max(w, P[i + 2]); return w; };
+    const worn = (n) => h.parts.find((p) => p.name === n && p.mesh.visible) ?? part(h, n);
+    const wide = (n, lo, hi) => { const P = worn(n).data.position; let w = 0; for (let i = 0; i < P.length; i += 3) if (P[i + 1] > lo && P[i + 1] < hi) w = Math.max(w, P[i + 2]); return w; };
     const chest = h.skeleton.pivots[h.skeleton.index.get('chest')][1];
     assert.ok(wide('track jacket', chest, chest + 0.1) > wide('undershirt', chest, chest + 0.1), `${name}: over what is under it`);
-    assert.ok(part(h, 'track pants').data.position.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), 9) < h.skeleton.pivots[h.skeleton.index.get('footL')][1]);
+    assert.ok(worn('track pants').data.position.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), 9) < h.skeleton.pivots[h.skeleton.index.get('footL')][1]);
     for (const state of [{ clip: 'stance', stance: 'seiza', t: 0, time: 0 }, { clip: 'run', t: 0.4, time: 1 }]) {
       h.pose(state);
       assert.ok(h.parts.every((p) => p.position.array.every(Number.isFinite)), `${name}: posed`);
