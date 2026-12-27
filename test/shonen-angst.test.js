@@ -143,3 +143,26 @@ test('the back of the T-shirt comes down off the neck in a slope, is furthest ou
     assert.ok(back(hip + 0.17) < blades - 0.008, `${figure.NAME}: in at the small of the back`);
   }
 });
+
+test('held, the cigarette goes between his first two fingers and through neither of them', () => {
+  for (const figure of [ANGST_MALE, ANGST_FEMALE]) for (const S of ['L', 'R']) {
+    const h = angst({ figure }); h.customize({ gear: { cigarette: S } }); h.pose({ clip: 'idle', t: 0, time: 0 });
+    const ring = (name, end) => { const p = h.parts.find((q) => q.name === name && q.mesh.visible).position.array, from = end ? p.length - 72 : 0, m = [0, 0, 0]; for (let i = from; i < from + 72; i++) m[i % 3] += p[i] / 24; return m; };
+    const a = ring('cigarette filter'), b = ring('cigarette ash', true), long = far(a, b), d = b.map((v, i) => (v - a[i]) / long), skin = part(h, 'hands').position.array; let near = 9;
+    for (let i = 0; i < skin.length; i += 3) { const r = [0, 1, 2].map((q) => skin[i + q] - a[q]), t = r.reduce((n, v, q) => n + v * d[q], 0); if (t > 0 && t < long) near = Math.min(near, Math.hypot(...r.map((v, q) => v - d[q] * t))); }
+    // (It is 4 mm from the middle out, or a little more.)
+    assert.ok(near > 0.0035 && near < 0.0075, `${figure === ANGST_MALE ? 'his' : 'her'} ${S}: skin ${(near * 1000).toFixed(1)} mm from the middle of it`);
+  }
+});
+
+test('a pose of your own is put over the clip, with its own hands and face', () => {
+  const h = angst(), wrist = () => joint(h, 'handR'), shut = () => middle(h, ['nails']);
+  h.pose({ clip: 'idle', t: 0, time: 0 }); const was = wrist(), nails = shut();
+  let given = null; h.pose({ clip: 'idle', t: 0, time: 0, posed: (k) => { given = k; k.turn('armR', 0, 0, -0.8); } });
+  assert.equal(given, h.skeleton); assert.ok(far(wrist(), was) > 0.1, 'his arm went where it was put');
+  h.pose({ clip: 'idle', t: 0, time: 0, posed: () => {} }); const put = wrist(), loose = shut();
+  h.pose({ clip: 'idle', t: 0, time: 0, posed: () => ({ L: 'fist', R: 'fist' }) }); assert.ok(far(wrist(), put) < 1e-6 && far(shut(), loose) > 0.005, 'only his hands closed');
+  h.pose({ clip: 'idle', t: 0, time: 0 }); assert.ok(far(shut(), nails) < 1e-6, 'and nothing of it stays');
+  const lids = () => middle(h, ['lashUpL cold', 'lashUpR cold'])[1], open = lids();
+  h.pose({ clip: 'idle', t: 0, time: 0, keys: { blink: 1 } }); assert.ok(open - lids() > 0.001, 'his eyes are shut');
+});

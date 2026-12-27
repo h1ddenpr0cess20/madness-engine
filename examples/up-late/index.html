@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Up Late</title>
+    <meta name="claude:search" content="An endless late-night animated film that plays live in the browser: Angst, a bored anime guy in 2005, sits up at 3 AM smoking, flipping channels on a tube TV, typing messages he never sends and staring into the fridge, to dusty lo-fi hip-hop beats." />
+    <meta name="theme-color" content="#050807" />
+  </head>
+  <body>
+    <main id="stage"><canvas id="page" role="img" aria-label="Angst, awake at three in the morning, in front of the television"></canvas><p id="wait" role="status">He is still up&hellip;</p></main>
+    <footer id="controls">
+      <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M5 2l17 10L5 22z" /></svg></button>
+      <button id="another" type="button">Another night</button>
+      <label>Tape <select id="tape"></select></label>
+      <label>Picture <select id="picture"><option value="clean">Clean</option><option value="smoky" selected>Smoky</option><option value="fried">Fried</option></select></label>
+      <label>Volume <input id="volume" type="range" min="0" max="100" value="80" /></label>
+      <button id="live" type="button">Stream mode</button>
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

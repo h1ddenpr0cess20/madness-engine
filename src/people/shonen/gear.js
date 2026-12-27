@@ -264,9 +264,11 @@ export function lightCigarette(head, body, frame, lip) {
  * side (they are parted for it by the hands' 'smoke': hands.js). `at(bone)`: that joint, as modeled; `bone(name)`: its index.
  */
 export function pinchCigarette(S, at, bone, k = 1) {
-  const m = maker(bone(`index1${S}`)), side = S === 'L' ? 1 : -1, a = at(`index1${S}`), b = at(`index2${S}`), R = 0.0046 * k;
-  const c = [0, 1, 2].map((i) => mix(a[i], b[i], 0.86)), d = unit([side * 0.96, 0.06, 0.20]);
-  c[2] -= 0.0076 * k + R;
+  const m = maker(bone(`index2${S}`)), side = S === 'L' ? 1 : -1, a = at(`index2${S}`), b = at(`index3${S}`), R = 0.0046 * k;
+  // (Where the two are parted wide enough for it: past their middle joints. Any nearer the knuckles they close on each other, and it goes through them.)
+  const c = [0, 1, 2].map((i) => mix(a[i], b[i], 0.6)), d = unit([side * 0.99, 0.11, 0]), gap = at(`index2${S}`)[2] - at(`middle2${S}`)[2];
+  c[0] -= side * 0.075 * gap; c[1] -= 0.115 * gap; c[2] -= 0.70 * gap;
   const along = (t) => c.map((v, i) => v + d[i] * (t - 0.008) * k);
-  return rollCigarette(m, along, 0.004, R).map((p) => ({ ...p, where: S }));
+  // (As much of the filter past his fingers as there is between his lips: enough to put to them with his hand clear of his face.)
+  return rollCigarette(m, along, 0.015, R).map((p) => ({ ...p, where: S }));
 }

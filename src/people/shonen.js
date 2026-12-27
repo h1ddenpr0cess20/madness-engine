@@ -974,13 +974,15 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
         : held[O] && grip > 0.5 ? wrapShape(joints, held[O].fist) : gear.has('cigarette') && smokes() === S ? 'smoke' : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, joints, shape, S);
     }
+    // (A pose set by hand, over the clip's: `posed` turns his bones as it likes, and says how each hand is held.)
+    if (state.posed) { const shapes = state.posed(skeleton) ?? {}; for (const S of ['L', 'R']) if (shapes[S]) curlFingers(skeleton, joints, shapes[S], S); }
     skeleton.compute();
     // The arms kept out of the body and what is worn on it (clearance.js, as the human's are): one that would pass
     // into it is swung out from the shoulder just enough, eased in so it never jolts. (Not those on a grip held in
     // both hands: they are where the grip has them.)
     measureHim();
     // (Nor those laid on his thighs or on the floor, kneeling: they are put down on him, or it, as they should be.)
-    const clearing = grip > 0 || kneeling ? [] : ['L', 'R'].filter((S) => !closed[S]);
+    const clearing = grip > 0 || kneeling || state.posed ? [] : ['L', 'R'].filter((S) => !closed[S]);
     const was = armDepth(skeleton, clearance), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());
     if (clearing.length && clearArms(skeleton, clearance, skeleton.pivots, clearing)) {
       skeleton.compute();
@@ -1022,6 +1024,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       const previous = expression(cameFrom(state), style);
       for (const key of Object.keys(keys)) keys[key] = previous[key] * (1 - mix) + keys[key] * mix;
     }
+    Object.assign(keys, state.keys);
     for (const p of parts) {
       if (!p.mesh.visible) continue;
       const P = p.position.array, N = p.normal.array;
