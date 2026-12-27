@@ -39,8 +39,7 @@ PROFILE = [
     (1656, 71,  52, -89), (1681, 42, 26, -64), (1690,  3,-14, -21),
 ]
 
-# ('cold' is his own, traced. The bright eye carries the brows, so it is always built.)
-EYES = ('cold', 'bright', 'sharp', 'calm', 'fierce', 'bold')
+EYES = portrait.TRACED
 # (Nothing on his hands: they are gone over again, finer than the fighter's, with nails drawn on them. fingers.py)
 BARE_HANDS = True
 
@@ -105,6 +104,35 @@ def before(y):
     return np.interp(y, was + 1000*np.interp(was/1000, *SHORT.T), was)
 
 
+def eye_variants():
+    """Recut this figure's cold eye. Travel at each corner, rise at the middle of either lid (mm),
+    weight of the lash and height of the iris under the lid. Keep the iris round and the original size."""
+    own = portrait.EYE_STYLES['cold']
+    left, right = own['lids'][0][0], own['lids'][-1][0]
+    for name, inner, outer, rise, lower, weight, iris in [
+            ('guarded', -2., 3., -1.8, .6, 1.10, -.6),
+            ('weary', 1., -4., -2.6, -.5, .95, -1.8),
+            ('intent', -.6, .8, -3.6, 1.4, 1.18, -1.1),
+            ('steady', .6, -1.9, 1.4, -1.2, .92, -.3)]:
+        def shift(x, bow):
+            t = np.clip((x-left)/(right-left), 0., 1.)
+            return inner*(1-t) + outer*t + 4*t*(1-t)*bow
+
+        def ink(points, bow, thickness=1.):
+            return [(x, y+shift(x, bow), r*thickness) for x, y, r in points]
+
+        cx, cy = own['iris']
+        spec = dict(own, iris=(cx, cy+iris),
+                    lids=[(x, a+shift(x, lower), b+shift(x, rise)) for x, a, b in own['lids']],
+                    upper=ink(own['upper'], rise, weight), corner=ink(own['corner'], lower),
+                    lower=ink(own['lower'], lower), crease=ink(own['crease'], rise*.8),
+                    under=ink(own['under'], lower - (1.5 if name == 'weary' else 0)))
+        for key, bow in [('lashes', rise), ('ticks', lower)]:
+            if key in own:
+                spec[key] = [ink(line, bow) for line in own[key]]
+        portrait.EYE_STYLES[name] = spec
+
+
 def configure(drawn=True):
     """Set the modules he shares with the fighter to draw him (before building); not `drawn`, only his head, to trace the drawing onto."""
     uniform.FIT['bust'] = None
@@ -126,6 +154,7 @@ def configure(drawn=True):
     portrait.EYE_STYLES['cold'] = dict(
         lids=lids, iris=((top[0, 0]+top[-1, 0])/2 + 1.2, iris_y + .2), small=SMALL,
         upper=t['lash'], corner=t['corner'][:4], lower=t['corner'][3:], crease=t['crease'], under=t['under'])
+    eye_variants()
     brow = np.array(t['brow'])
     portrait.FACE['brow'] = [brow.tolist(),
                              [(brow[0, 0]+3, brow[0, 1]+1.6, .8), (brow[0, 0]-1.5, brow[0, 1]+1.8, .4), (brow[0, 0]-5, brow[0, 1]+3.6, .05)],
@@ -204,10 +233,13 @@ def traced_lock(model, points, depth, shine=.0):
     blade(model, path, width, depth, (d[0], 25, d[2]), shine)
 
 
-def fringe(model):
-    """Every lock over his face, edge for edge as it is drawn."""
+def fringe(model, engine, side):
+    """The last locks in the hair mesh. Keep their vertex counts so each can be styled separately."""
+    counts = []
     for points in traced()['locks']:
-        traced_lock(model, points, 5.5)
+        traced_lock(model, [(side*x, y, z, w) for x, y, z, w in points], 5.5)
+        counts.append(len(model.parts['hair'][1][-1][0]))
+    engine['FRINGE'] = dict(side=side, counts=counts)
 
 
 def fall(model, a, end, lift, width, depth, flick=0., lean=0., top=1.15, shine=.5):
@@ -264,4 +296,4 @@ def tresses(model):
               [(20, 1717, -22, 4, 3), (27, 1726, -14, 3.0, 2.4), (39, 1729, -10, 1.6, 1.2), (56, 1721, -4, .1, .1)],
               [(16, 1717, -30, 4, 3), (12, 1725, -40, 3.0, 2.4), (4, 1725, -56, 1.6, 1.2), (-6, 1716, -72, .1, .1)]]:
         lock(model, p, (0, .6, 1))
-    fringe(model)
+    fringe(model, ENGINE, 1)

@@ -12,7 +12,7 @@ studio look in Eevee's full shading, for judging the form. `pencil` is a sketch 
 loose graphite lines gone over more than once, a wash of color, the shadows hatched (pencil.py); `--seed` draws it
 differently, `--mono` draws it in black and white, and `--save` keeps the scene with the drawing in it, its strokes
 there to redraw by hand. `manga` is a black-and-white panel inked in Grease Pencil: solid blacks, screentone and
-white scratched lines (manga.py), which Model XX (model_xx.py) is made for. `--eyes` gives him one of the eye shapes portrait.py draws (EYES); the default is `bright`.
+white scratched lines (manga.py), which Model XX (model_xx.py) is made for. `--eyes` gives him one of the eye shapes portrait.py draws (EYES); the default is `cold` for Angst and `bright` otherwise.
 
 The objects are dressed by name: body (skin), eyeL/eyeR (a painted iris), lash*/brow* (ink), teeth, tongue, hair, and
 garments by their 'garment' property (gi, pants, belt, wraps and boot materials).
@@ -538,10 +538,12 @@ def turn_studio(azimuth):
             ob.matrix_world = turn @ ob.matrix_world
 
 
-def stage(look, view, size, seed=7, mono=False, eyes='bright', page='black'):
+def stage(look, view, size, seed=7, mono=False, eyes=None, page='black'):
     """The open scene set for a beauty render: dressed, lit, framed (and, for the pencil, drawn: in black and white
     if `mono`), with his eyes in the shape `eyes` (one of portrait.EYES), the other shapes taken away."""
     from portrait import EYES, eye_style
+    if eyes is None:
+        eyes = 'cold' if 'eyeL cold' in bpy.data.objects else 'bright'
     if eyes not in EYES:
         raise SystemExit(f'render: no eye shape {eyes!r} (there are {", ".join(EYES)})')
     for ob in list(bpy.data.objects):
@@ -582,7 +584,7 @@ def main():
     ap.add_argument('--samples', type=int, default=48)
     ap.add_argument('--seed', type=int, default=7)
     ap.add_argument('--mono', action='store_true')
-    ap.add_argument('--eyes', default='bright')
+    ap.add_argument('--eyes')
     ap.add_argument('--page', default='black', choices=['black', 'white'], help='the page under --look manga')
     ap.add_argument('--save')
     ap.add_argument('--out')

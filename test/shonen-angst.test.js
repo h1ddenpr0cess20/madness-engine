@@ -25,7 +25,7 @@ test('the male Angst comes dressed: a T-shirt, jeans and skate shoes, his own ey
   const h = angst(), on = shown(h);
   assert.equal(h.drawing, 'noir');
   assert.deepEqual([h.look.uniform, h.look.shoes, h.look.eyes, h.look.hairstyle], ['street', 'skate', 'cold', 'own']);
-  for (const n of ['track jacket', 'track pants', 'bare arms', 'nape', 'cloth folds', 'jean seams', 'shoes', 'shoe soles', 'laces', 'nails', 'pierced browL jewelry', 'cigarette filter']) assert.ok(on.includes(n), `${n} (${on.join(', ')})`);
+  for (const n of ['track jacket', 'track pants', 'bare arms', 'nape', 'cloth folds', 'jean seams', 'shoes', 'shoe soles', 'laces', 'socks', 'sock stripes', 'nails', 'pierced browL jewelry', 'cigarette filter']) assert.ok(on.includes(n), `${n} (${on.join(', ')})`);
   for (const n of ['gi', 'pants', 'belt', 'slippers', 'outsole', 'solar rays']) assert.ok(!on.includes(n), `no ${n}`);
   assert.deepEqual(h.design, createShonen(GFX, { figure: ANGST_MALE, design: h.design }).design);
 });
@@ -75,7 +75,8 @@ test('a cigarette is between his lips, in either hand, or not there, and goes ba
 
 test('any of it can be changed: hair, clothes, shoes, colors, and the other figures can wear what he does', () => {
   const h = angst();
-  for (const hairstyle of SHONEN_HAIRSTYLES) { h.setLook({ hairstyle }); assert.ok(h.parts.some((p) => p.hair === hairstyle && p.mesh.visible), hairstyle); }
+  assert.ok(h.hairstyles.every((name) => !SHONEN_HAIRSTYLES.includes(name)));
+  for (const hairstyle of h.hairstyles) { h.setLook({ hairstyle }); assert.ok(h.parts.some((p) => p.hair === hairstyle && p.mesh.visible), hairstyle); }
   h.setLook({ uniform: 'gi', shoes: 'own', hairstyle: 'own' });
   for (const n of ['gi', 'pants', 'slippers']) assert.ok(shown(h).includes(n), n);
   h.resetDesign();
@@ -165,4 +166,95 @@ test('a pose of your own is put over the clip, with its own hands and face', () 
   h.pose({ clip: 'idle', t: 0, time: 0 }); assert.ok(far(shut(), nails) < 1e-6, 'and nothing of it stays');
   const lids = () => middle(h, ['lashUpL cold', 'lashUpR cold'])[1], open = lids();
   h.pose({ clip: 'idle', t: 0, time: 0, keys: { blink: 1 } }); assert.ok(open - lids() > 0.001, 'his eyes are shut');
+});
+
+test('each Angst eye keeps the traced lashes and its blink, and each cut keeps the sculpted locks', () => {
+  for (const figure of [ANGST_MALE, ANGST_FEMALE]) {
+    const h = angst({ figure });
+    const live = (name) => h.parts.find((p) => p.name === name && p.mesh.visible);
+    const locks = live('hair').data, glints = live('hair glints').data.count;
+    assert.deepEqual(h.eyes, ['cold', 'guarded', 'weary', 'intent', 'steady']);
+    const openings = new Set();
+    for (const eyes of h.eyes) {
+      h.setLook({ eyes });
+      const blink = (value) => {
+        h.pose({ clip: 'idle', t: 0, time: 0, keys: { blink: value } });
+        return middle(h, ['lashUpL ' + eyes, 'lashUpR ' + eyes])[1];
+      };
+      const up = blink(0);
+      assert.ok(up - blink(1) > 0.001, eyes);
+      assert.equal(shown(h).filter((n) => /^eye[LR] /.test(n)).length, 2);
+      openings.add(live('eyeL ' + eyes).data.position.join());
+    }
+    assert.equal(openings.size, h.eyes.length);
+    assert.deepEqual(h.hairstyles, ['own', 'splitFringe', 'sideSwept', 'choppy', 'grownOut', 'looseLayers']);
+    for (const hairstyle of h.choices.hair) {
+      h.setLook({ hairstyle });
+      const hair = live('hair').data;
+      assert.equal(hair.count, locks.count);
+      assert.equal(live('hair glints').data.count, glints);
+      assert.ok(hair.position.some((x, i) => Math.abs(x - locks.position[i]) > 0.01));
+    }
+  }
+});
+
+test('old designs use the closest traced features without importing a fighter face or haircut', () => {
+  const design = { look: { hairstyle: 'bob', eyes: 'doe' }, face: { shape: 'heart', nose: 'snub', ears: 'pointed' } };
+  const h = angst({ design });
+  assert.deepEqual([h.look.hairstyle, h.look.eyes, h.face.shape, h.face.nose, h.face.ears], ['choppy', 'steady', 'tapered', 'lowBridge', 'own']);
+  assert.ok(!h.parts.some((p) => p.nose || p.hair === 'bob') && shown(h).includes('nose plane'));
+  assert.equal(design.look.hairstyle, 'bob');
+  const before = h.design;
+  assert.throws(() => h.customize({ look: { hairstyle: 'curtains', eyes: 'unknown' } }), /eye shape/);
+  assert.deepEqual(h.design, before);
+  h.setLook({ hairstyle: 'curtains', eyes: 'sharp' });
+  assert.deepEqual([h.look.hairstyle, h.look.eyes], ['splitFringe', 'guarded']);
+});
+
+test('the street outfits keep their cuffs, stitching and hems through seated and airborne poses', () => {
+  const outfits = { layered: 'under sleeves', henley: 'henley placket', hoodie: 'hood', bomber: 'zip teeth', overshirt: 'chest pockets' };
+  for (const figure of [ANGST_MALE, ANGST_FEMALE]) {
+    const h = angst({ figure }), own = h.design, jeans = part(h, 'track pants').data.position.slice();
+    for (const [uniform, detail] of Object.entries(outfits)) {
+      h.setLook({ uniform, shoes: 'highTops', ...h.choices.outfits.petrol });
+      const on = shown(h);
+      assert.ok(!on.includes('bare arms'));
+      for (const name of [detail, 'rib cuffs', 'ankle panels', 'jean seams', 'socks', 'sock stripes', 'eyelets']) assert.ok(on.includes(name), uniform + ' ' + name);
+      for (const clip of ['read', 'leap']) {
+        h.pose({ clip, t: 0.43, time: 0.43 });
+        for (const p of h.parts) {
+          if (!p.mesh.visible || !(p.uniform || p.shoes)) continue;
+          const { index, position } = p.data, posed = p.position.array;
+          assert.ok(posed.every(Number.isFinite), p.name);
+          if (!['track pants', 'jean seams', 'cloth folds', 'ankle panels', 'socks', 'laces'].includes(p.name)) continue;
+          let stretch = 0;
+          for (let i = 0; i < index.length; i++) {
+            const a = index[i] * 3, b = index[i % 3 === 2 ? i - 2 : i + 1] * 3;
+            const edge = (v) => Math.hypot(v[a] - v[b], v[a + 1] - v[b + 1], v[a + 2] - v[b + 2]);
+            stretch = Math.max(stretch, edge(posed) - edge(position));
+          }
+          assert.ok(stretch < 0.035, [uniform, clip, p.name, stretch].join(' '));
+        }
+      }
+    }
+    h.resetDesign();
+    assert.deepEqual(h.design, own);
+    assert.deepEqual(part(h, 'track pants').data.position, jeans);
+  }
+});
+
+test('the roll points down from the mouth and stays the same width in either hand', () => {
+  const h = angst();
+  const widths = [true, 'L', 'R'].map((cigarette) => {
+    h.customize({ gear: { cigarette } });
+    h.pose({ clip: 'idle', t: 0, time: 0 });
+    if (cigarette === true) {
+      const lips = middle(h, ['mouth']);
+      const [x, y, z] = middle(h, ['cigarette ash']).map((v, i) => v - lips[i]);
+      assert.ok(x < -0.014 && y < -0.024 && z > 0.036);
+    }
+    const paper = h.parts.find((p) => p.name === 'cigarette paper' && p.mesh.visible).position.array;
+    return far(Array.from(paper.slice(0, 3)), paper.slice(36, 39));
+  });
+  assert.ok(Math.max(...widths) - Math.min(...widths) < 0.0002, String(widths));
 });
