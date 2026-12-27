@@ -88,7 +88,7 @@ ${face ? `  // On the head's own scale and from the height of its eyes, the lamp
   vec3 p = vec3(vRest.x, vRest.yz - uFrame.yz) / uFrame.x;
   vec3 L = vec3(dot(LAMP, vX), dot(LAMP, vY), dot(LAMP, vZ));
   float az = atan(-L.x, L.z), side = az < 0.0 ? -1.0 : 1.0;
-  float front = smoothstep(-0.076, -0.034, p.z) * smoothstep(-0.1215, -0.1185, p.y) * (1.0 - step(p.y, -0.096) * step(p.z, -0.018)) * smoothstep(0.115, 0.095, p.y);
+  float front = smoothstep(-0.076, -0.034, p.z) * smoothstep(-0.1215, -0.1185, p.y) * (1.0 - step(p.y, -0.096) * step(p.z, -0.018)) * (1.0 - smoothstep(0.095, 0.115, p.y));
   vec2 at = (vec2(p.x * side, p.y) - ${`vec2(${FACE_LIGHT.box[0].toFixed(4)}, ${FACE_LIGHT.box[1].toFixed(4)})`}) / ${`vec2(${(FACE_LIGHT.box[2] - FACE_LIGHT.box[0]).toFixed(4)}, ${(FACE_LIGHT.box[3] - FACE_LIGHT.box[1]).toFixed(4)})`};
   float drawn = (texture(uData, at).r * 255.0 - 128.0) / 127.0 * ${FACE_LIGHT.reach.toFixed(4)} + (${DRAWN.toFixed(4)} - abs(az)) * 0.085;
   // (The head is between the lamp and the ear on its other side.)
@@ -111,7 +111,7 @@ ${face ? `  // On the head's own scale and from the height of its eyes, the lamp
   float a = atan(p.x, p.z), down = p.y * 9.0;
   float fine = vnoise(vec2(a * 62.0 + down * 0.5, down * 0.7)), broad = vnoise(vec2(a * 17.0, down * 0.35 + 9.0));
   // (Hard-edged, as it is painted: the locks part it into points.)
-  float lit = smoothstep(0.30, 0.36, ndl * 0.85 - 0.6 * smoothstep(0.02, -0.05, p.y) + (broad - 0.5) * 0.75 + (fine - 0.5) * 0.12);
+  float lit = smoothstep(0.30, 0.36, ndl * 0.85 - 0.6 * (1.0 - smoothstep(-0.05, 0.02, p.y)) + (broad - 0.5) * 0.75 + (fine - 0.5) * 0.12);
   // The male Angst's own is lit where the drawing's is, laid on it from where it was drawn.
   vec3 q = vec3(vRest.x, vRest.yz - uFrame.yz) / uFrame.x + vec3(0.0, ${HAIR_LIGHT.below.toFixed(5)}, 0.0654), e = vec3(dot(q, ${v3(HAIR_LIGHT.turn[0])}), dot(q, ${v3(HAIR_LIGHT.turn[1])}), dot(q, ${v3(HAIR_LIGHT.turn[2])}));
   vec2 at = (vec2(${HAIR_LIGHT.at[0].toFixed(5)} + ${HAIR_LIGHT.scale.toFixed(5)} * e.x, ${HAIR_LIGHT.at[1].toFixed(5)} - ${HAIR_LIGHT.scale.toFixed(5)} * e.y) - vec2(${HAIR_LIGHT.box[0].toFixed(5)}, ${HAIR_LIGHT.box[1].toFixed(5)})) / vec2(${(HAIR_LIGHT.box[2] - HAIR_LIGHT.box[0]).toFixed(5)}, ${(HAIR_LIGHT.box[3] - HAIR_LIGHT.box[1]).toFixed(5)});
@@ -194,7 +194,10 @@ ${face ? `  let p = vec3f(in.vRest.x, in.vRest.y - m.uFrame.y, in.vRest.z - m.uF
   let front = smoothstep(-0.076, -0.034, p.z) * smoothstep(-0.1215, -0.1185, p.y) * (1.0 - step(p.y, -0.096) * step(p.z, -0.018)) * (1.0 - smoothstep(0.095, 0.115, p.y));
   let at = (vec2f(p.x * side, p.y) - ${`vec2f(${FACE_LIGHT.box[0].toFixed(4)}, ${FACE_LIGHT.box[1].toFixed(4)})`}) / ${`vec2f(${(FACE_LIGHT.box[2] - FACE_LIGHT.box[0]).toFixed(4)}, ${(FACE_LIGHT.box[3] - FACE_LIGHT.box[1]).toFixed(4)})`};
   let drawn = (textureSampleLevel(dataTex, dataSamp, at, 0.0).r * 255.0 - 128.0) / 127.0 * ${FACE_LIGHT.reach.toFixed(4)} + (${DRAWN.toFixed(4)} - abs(az)) * 0.085;
-@@  else if (p.x * L.x < 0.0 && abs(p.x) > 0.070 && p.y > -0.085) { lit = -1.0; }
+  // (The head is between the lamp and the ear on its other side.)
+  if (p.x * L.x < 0.0 && abs(p.x) > 0.070 && p.y > -0.085) { lit = -1.0; }
+  // (Past the temple the light is his head's own: the one runs into the other, so there is no edge between them.)
+  lit = mix(clamp(lit * 0.03, -0.02, 0.02), drawn, front); soft = mix(0.0004, 0.0007, front);
   // The neck: his chin's shadow on it, which goes with his head, and the cords of it.
   var inked = 0.0; var deep = 0.0;
   if (front < 0.5 && p.y < -0.020 && p.y > -0.290 && abs(p.x) < 0.095) {
@@ -210,7 +213,7 @@ ${face ? `  let p = vec3f(in.vRest.x, in.vRest.y - m.uFrame.y, in.vRest.z - m.uF
   let a = atan2(p.x, p.z); let down = p.y * 9.0;
   let fine = vnoise(vec2f(a * 62.0 + down * 0.5, down * 0.7)); let broad = vnoise(vec2f(a * 17.0, down * 0.35 + 9.0));
   // (Hard-edged, as it is painted: the locks part it into points.)
-  var lit = smoothstep(0.30, 0.36, ndl * 0.85 - 0.6 * smoothstep(0.02, -0.05, p.y) + (broad - 0.5) * 0.75 + (fine - 0.5) * 0.12);
+  var lit = smoothstep(0.30, 0.36, ndl * 0.85 - 0.6 * (1.0 - smoothstep(-0.05, 0.02, p.y)) + (broad - 0.5) * 0.75 + (fine - 0.5) * 0.12);
   // The male Angst's own is lit where the drawing's is, laid on it from where it was drawn.
   let q = vec3f(in.vRest.x, in.vRest.y - m.uFrame.y, in.vRest.z - m.uFrame.z) / m.uFrame.x + vec3f(0.0, ${HAIR_LIGHT.below.toFixed(5)}, 0.0654); let e = vec3f(dot(q, ${v3(HAIR_LIGHT.turn[0], 'f')}), dot(q, ${v3(HAIR_LIGHT.turn[1], 'f')}), dot(q, ${v3(HAIR_LIGHT.turn[2], 'f')}));
   let at = (vec2f(${HAIR_LIGHT.at[0].toFixed(5)} + ${HAIR_LIGHT.scale.toFixed(5)} * e.x, ${HAIR_LIGHT.at[1].toFixed(5)} - ${HAIR_LIGHT.scale.toFixed(5)} * e.y) - vec2f(${HAIR_LIGHT.box[0].toFixed(5)}, ${HAIR_LIGHT.box[1].toFixed(5)})) / vec2f(${(HAIR_LIGHT.box[2] - HAIR_LIGHT.box[0]).toFixed(5)}, ${(HAIR_LIGHT.box[3] - HAIR_LIGHT.box[1]).toFixed(5)});
