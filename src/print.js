@@ -11,6 +11,9 @@
  * A mesh whose `userData.kind` is one of KIND is printed as that. With `every`, any other is printed too, by the colors its material has:
  * strong ones in clay (or whatever that ink is), the rest from cream to black. Glass is only its rim, a hand-written shader is taken by
  * the color it is given, and lines, sprites and glows are left out.
+ *
+ * `createPress({ finish })` puts another look in place of the inks: a fragment shader that begins with FINISH, which says what it can read.
+ * What it needs told each time goes to `print` as `told`, { name of a uniform: a number, or a list of two to four }.
  */
 const TAU = 2 * Math.PI, sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unitOf = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -86,18 +89,21 @@ void main() {
 }`;
 const shadeVertex = `${head} layout(location=0) in vec3 position; layout(location=2) in vec2 uv; ${COPIES} uniform mat4 model, sun; uniform mat3 lay; out vec2 vUv; void main() { vUv = (lay * vec3(uv, 1.0)).xy; gl_Position = sun * model * vec4(turned(position) * look.x + place.xyz, 1.0); }`;
 const shadeFragment = `${head} in vec2 vUv; uniform sampler2D map; uniform float cut; void main() { if (cut > 0.0 && texture(map, vUv).a < cut) discard; }`;
-const inkVertex = `${head} void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
-const inkFragment = `${head}
-uniform highp sampler2D paint, form, depth;
-uniform vec3 cream, clay, black, shadow; uniform vec4 flat_; uniform vec2 range, slip, lean; uniform float line, boil, unit, flash;
-out vec4 ink;
-ivec2 most;
+/** How the second pass's shader begins: what the first noted of each pixel, on a sheet twice the size, and how to read it. */
+export const FINISH = `${head}
+uniform highp sampler2D paint, form, depth; // Its color and kind (a, as kindOf reads it); which way it faces (xy), how lit (z, 0.5 is edge on to the light) and its glint (w).
+uniform vec2 range; uniform float unit; // How near and far the lens sees; a thousandth of the page's short side or so, in pixels.
+out vec4 ink; ivec2 most;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y); }
 float far(vec2 p) { float d = texelFetch(depth, clamp(ivec2(p), ivec2(0), most), 0).r; return range.x * range.y / (range.y - d * (range.y - range.x)); }
 vec4 paintAt(vec2 p) { return texelFetch(paint, clamp(ivec2(p), ivec2(0), most), 0); }
 vec4 formAt(vec2 p) { return texelFetch(form, clamp(ivec2(p), ivec2(0), most), 0); }
 int kindOf(vec4 c) { return int(c.a * 16.0); }
+`;
+const inkVertex = `${head} void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
+const inkFragment = `${FINISH}
+uniform vec3 cream, clay, black, shadow; uniform vec4 flat_; uniform vec2 slip, lean; uniform float line, boil, flash;
 /** Which plates print here: (somebody is here, clay, shadow, black). */
 vec4 plates(vec2 p) {
   vec4 c = paintAt(p); int k = kindOf(c); if (k == 0) return vec4(0.0);
@@ -178,7 +184,7 @@ function writtenIn({ uniforms: u = {} }) {
   return { color: color?.isColor && typeof fill !== 'number' ? color : null, tone: map || typeof fill !== 'number' ? [1, 1, 1] : [[0.1, 0.1, 0.1], [0.42, 0.42, 0.42], [1, 1, 1]][Math.min(2, Math.max(0, Math.round(fill)))], map: map?.isTexture ? map : null };
 }
 
-export function createPress() {
+export function createPress({ finish = inkFragment } = {}) {
   const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
   if (!gl) throw new Error('This needs WebGL 2.');
   const program = (vertex, fragment) => {
@@ -188,7 +194,7 @@ export function createPress() {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     return { p, at: Object.fromEntries(Array.from({ length: gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) }, (_, i) => { const { name } = gl.getActiveUniform(p, i); return [name, gl.getUniformLocation(p, name)]; })) };
   };
-  const solid = program(solidVertex, solidFragment), shade = program(shadeVertex, shadeFragment), ink = program(inkVertex, inkFragment), blank = gl.createVertexArray();
+  const solid = program(solidVertex, solidFragment), shade = program(shadeVertex, shadeFragment), ink = program(inkVertex, finish), blank = gl.createVertexArray();
   const texture = (format, w, h, kind, type, filter = gl.NEAREST) => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, format, w, h, 0, kind, type, null);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -280,7 +286,7 @@ export function createPress() {
      * `key` is the way to the light, `line` how thick the key line is, `boil` a number that redraws the hand's wobble, `slip` how far out of register clay is. `middle` and `reach` are the ball its
      * shadows are worked out in.
      */
-    print(scene, view, w, h, { every = false, middle = [0, 1, 0], reach = 1.9, inks, key = [-0.5, 0.62, 0.6], line = 1.5, boil = 0, slip = [1.3, 0.9], flash = false, flat = null }) {
+    print(scene, view, w, h, { every = false, middle = [0, 1, 0], reach = 1.9, inks, key = [-0.5, 0.62, 0.6], line = 1.5, boil = 0, slip = [1.3, 0.9], flash = false, flat = null, told = {} }) {
       size(w, h);
       const long = Math.hypot(...key), sun = key.map((v) => v / long), at = view.look, gone = Math.hypot(...view.at.map((v, i) => v - at[i]));
       const big = reach / 1.9, near = every ? Math.max(gone * 0.02, gone - reach * 1.5) : Math.max(0.03, Math.min(0.2, gone * 0.06)), far = every ? gone + reach * 2 : gone + 40, unit = Math.min(w, h) / 1080 * 1.35;
@@ -312,7 +318,7 @@ export function createPress() {
       gl.useProgram(ink.p); gl.bindVertexArray(blank); bind(0, notes.paint); bind(1, notes.form); bind(2, notes.depth);
       const k = ink.at;
       gl.uniform1i(k.paint, 0); gl.uniform1i(k.form, 1); gl.uniform1i(k.depth, 2);
-      for (const name of ['cream', 'clay', 'black', 'shadow']) gl.uniform3fv(k[name], inks[name]);
+      for (const [name, v] of Object.entries({ ...inks, ...told })) gl[`uniform${v.length ?? 1}f`](k[name] ?? null, ...[v].flat());
       gl.uniform2f(k.range, near, far); gl.uniform2f(k.slip, slip[0] * unit, slip[1] * unit); gl.uniform1f(k.line, line); gl.uniform1f(k.boil, boil); gl.uniform1f(k.unit, unit); gl.uniform1f(k.flash, flash ? 1 : 0); gl.uniform4f(k.flat_, ...(flat ?? [0, 0, 0]), flat ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return canvas;
