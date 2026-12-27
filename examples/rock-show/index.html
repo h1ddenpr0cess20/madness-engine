@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rock Show</title>
+    <meta name="claude:search" content="A late-night music visualizer that plays live in the browser: Rock, a granite boulder, alone in the dark under the light show of the Rock'n'roller games. He rolls, headbangs and slams to thirty venues' own generated rock songs while PAR cans, moving heads, lasers, a mirror ball and an eclipse light him through haze, and the camera cuts on the drums. Pick a venue, the kind of granite and how wild the lights get, or leave it on as a stream." />
+    <meta name="theme-color" content="#000000" />
+  </head>
+  <body>
+    <main id="stage"><canvas id="page" role="img" aria-label="A granite boulder rolling in the dark under stage lights"></canvas><p id="wait" role="status">Rigging the lights&hellip;</p></main>
+    <footer id="controls">
+      <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M5 2l17 10L5 22z" /></svg></button>
+      <div class="pick"><button id="prev" type="button" aria-label="Previous venue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3L6 12l11 9z" /></svg></button><select id="venue" aria-label="Venue"></select><button id="next" type="button" aria-label="Next venue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3l11 9L7 21z" /></svg></button></div>
+      <div class="more">
+        <label>Lights <select id="amount"><option value="clean">Clean</option><option value="show">Show</option><option value="fried">Fried</option></select></label>
+        <label>Granite <select id="stone"></select></label>
+        <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
+        <button id="live" type="button">Stream mode</button>
+      </div>
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
