@@ -69,7 +69,7 @@ The repository includes working projects that demonstrate different parts of the
 - **[Starter game](examples/starter/)** — A small playable project with a board, marble, moving character, collectibles, effects, and sound. It is the best starting point for a new game.
 - **[Showdown](examples/showdown/)** — Captain Claude vs. Ram Stealin' Sam: a one-minute film played by the engine and finished in Blender.
 - **[Training Montage](examples/training-montage/)** — Captain Claude trains to a beat with no end, printed as a three-ink poster. Write his combos, change his workout, or leave it streaming.
-- **[Past Due](examples/past-due/)** — Ram Stealin' Sam holds his fortified compound against everybody he owes: a one-minute film, engraved like a banknote.
+- **[Past Due](examples/past-due/)** — Ram Stealin' Sam holds his fortified compound against everybody he owes: an endless siege engraved like a banknote, fought with keys, buttons or orders on a grid, to live music.
 - **[Up Late](examples/up-late/)** — Angst cannot sleep, and it is 2005: cigarettes, a tube television, an away message, an open fridge. An endless night of it, cut to a dusty loop.
 - **[Pencil Band](examples/pencil-band/)** — A five-piece manga band in colored pencil that plays its songs note for note under stage lights, with a track list, a song maker and a wardrobe.
 - **[Human world](examples/human-world/)** — A test environment for the human character and animation systems.
