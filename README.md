@@ -71,6 +71,7 @@ The repository includes working projects that demonstrate different parts of the
 - **[Training Montage](examples/training-montage/)** — Captain Claude trains to a beat with no end, printed as a three-ink poster. Write his combos, change his workout, or leave it streaming.
 - **[Up Late](examples/up-late/)** — Angst cannot sleep, and it is 2005: cigarettes, a tube television, an away message, an open fridge. An endless night of it, cut to a dusty loop.
 - **[Pencil Band](examples/pencil-band/)** — A five-piece manga band in colored pencil that plays its songs note for note under stage lights, with a track list, a song maker and a wardrobe.
+- **[Crosshatch](examples/crosshatch/)** — Angst makes a page of crossed threads by stomping and swinging, is tied up in it, and tears loose: a music video in six colored pencils that never ends.
 - **[Human world](examples/human-world/)** — A test environment for the human character and animation systems.
 - **[Asset viewer](examples/asset-viewer/)** — A browser-based way to inspect the engine's assets.
 

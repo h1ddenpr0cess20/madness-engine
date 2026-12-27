@@ -16,7 +16,7 @@ import { paintRoom } from '../../../src/textures/rooms/studio.js';
 import { MOODS } from '../../../src/moods/index.js';
 import { diverse } from '../../../src/characters/person.js';
 import { GLASS_PLANET_NAMES } from '../../../src/props/glass-planets.js';
-import { ART, createArt, PAGE_NAMES } from './art.js';
+import { ART, createArt, inkFor, isCrosshatch, pagesOf } from './art.js';
 import { boundsOf, loadCatalog, METAL_CHOICES } from './catalog.js';
 import { randomBowlingBallPalette } from './bowling-ball-palettes.js';
 import { GifEncoder } from './gif.js';
@@ -991,7 +991,7 @@ function render() {
   art.show(printing());
   if (!printing()) { stage.render(); return renderer.domElement; }
   camera.updateMatrixWorld();
-  return art.print(view.built.object, { camera, target: controls.target, center: view.center, radius: view.radius, sun: stage.keyFrom, page: $('page').value, ink: $('ink').value, boil: $('art').value === 'boil', time: performance.now() / 1000 });
+  return art.print(view.built.object, { camera, target: controls.target, center: view.center, radius: view.radius, sun: stage.keyFrom, page: $('page').value, ink: $('ink').value, style: $('art').value, time: performance.now() / 1000 });
 }
 
 /** Moves the camera and lights as they follow what is looked at, and draws. */
@@ -1317,8 +1317,13 @@ $('mood').onchange = () => {
 };
 $('lightreset').onclick = resetDress;
 $('art').replaceChildren(...Object.entries(ART).map(([value, name]) => el('option', { value }, name)));
-$('page').replaceChildren(...Object.entries(PAGE_NAMES).map(([value, name]) => el('option', { value }, name)));
-$('art').onchange = () => { for (const id of ['pagerow', 'inkrow']) $(id).hidden = $('art').value === 'studio'; $('bg').disabled = $('art').value !== 'studio'; };
+/** The pages and the bright ink of the style it is in now. (They are left as they are from one screen print, or one pencil drawing, to the other.) */
+let pagesFor = null;
+function layPages() {
+  const art = $('art').value, hatched = isCrosshatch(art); if (art === 'studio' || hatched === pagesFor) return;
+  pagesFor = hatched; $('page').replaceChildren(...Object.entries(pagesOf(art)).map(([value, name]) => el('option', { value }, name))); $('ink').value = inkFor(art);
+}
+$('art').onchange = () => { layPages(); for (const id of ['pagerow', 'inkrow']) $(id).hidden = $('art').value === 'studio'; $('bg').disabled = $('art').value !== 'studio'; };
 $('bg').onchange = () => { if (view.item?.kind === 'object' || view.item?.kind === 'mood') stage.setSky(solid($('bg').value)); };
 
 const flash = (button, text) => { const was = button.dataset.was ?? button.textContent; button.dataset.was = was; button.textContent = text; setTimeout(() => { button.textContent = was; }, 1500); };
