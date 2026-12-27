@@ -268,6 +268,7 @@ export function watercolor(GFX, colors, paint, plain) {
   const tint = (key) => (tints[key] ??= new GFX.Color(colors[key]));
   const make = (title, uniforms, glsl, wgsl, more = {}) => {
     const m = new GFX.ShaderMaterial({ name: `watercolor ${title}`, uniforms: { ...uniforms, uBoil: { value: state.boil }, uPixel: { value: state.pixelRatio } }, glsl, wgsl, ...more });
+    m.atRest = more.vertexColors === true; // (print.js: his `color` is a place, not a dye.)
     all.push(m);
     return m;
   };

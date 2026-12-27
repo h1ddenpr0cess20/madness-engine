@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Crosshatch</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <main id="stage"><canvas id="page" role="img" aria-label="Angst, drawn in colored pencil, tearing a page of crossed threads apart"></canvas><p id="wait" role="status">Sharpening six pencils…</p></main>
+  <form id="controls" aria-label="Controls">
+    <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg></button>
+    <button id="another" class="word" type="button">Another page</button>
+    <label>Wears <select id="wears"></select></label>
+    <label>Picture <select id="amount"><option value="clean">Clean</option><option value="lines" selected>Threads</option><option value="fried">Fried</option></select></label>
+    <label>Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+    <button id="live" class="word" type="button">Stream</button>
+  </form>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

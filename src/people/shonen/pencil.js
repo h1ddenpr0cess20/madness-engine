@@ -288,7 +288,7 @@ export function pencilMaterials(GFX, mats, { anchored = false } = {}) {
       glsl: { vertex: glslSurfaceVertex(held, page), fragment: glslSurface(eye, held, page) },
       wgsl: wgslSurface(eye, held, page), vertexColors: page === 'rest',
     });
-    m.ink = ink;
+    m.ink = ink; m.atRest = page === 'rest';
     m.cel = cel;
     m.kind = lineKind(key);
     all.push(m);
@@ -300,7 +300,7 @@ export function pencilMaterials(GFX, mats, { anchored = false } = {}) {
   const sketch = (material, { rest: asked = false } = {}) => {
     // (Its vertex colors are its colors, if it has any: then where it is at rest is not there to be had.)
     const kind = kindOf(material), rest = anchored && asked && !kind.tint, was = others.get(material);
-    const laid = (m) => { lay(m, material); if (rest) m.vertexColors = true; return m; };
+    const laid = (m) => { lay(m, material); if (rest) m.vertexColors = m.atRest = true; return m; };
     if (was?.kind === kind.name && was.rest === rest) { flatColor(was.m.cel.color, material); return laid(was.m); }
     if (was) all.splice(all.indexOf(was.m), 1);
     const cel = { color: flatColor(new GFX.Color(1, 1, 1), material), toonShade: material.toonShade ?? plainShade };
