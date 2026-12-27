@@ -1562,6 +1562,8 @@ const SHONEN_FIGURES = {
   hero: { id: 'people/shonen', name: 'Shonen fighter (anime, training gi)', module: 'people/shonen', load: () => null },
   heroine: { id: 'people/shonen-heroine', name: 'Shonen heroine (anime, training gi)', module: 'people/shonen/heroine', load: () => import('../../../src/people/shonen/heroine.js') },
   xx: { id: 'people/model-xx', name: 'Model XX (manga, black gi)', module: 'people/shonen/model_xx', load: () => import('../../../src/people/shonen/model_xx.js') },
+  angst_male: { id: 'people/angst-male', name: 'Angst (male)', module: 'people/shonen/angst_male', load: () => import('../../../src/people/shonen/angst_male.js') },
+  angst_female: { id: 'people/angst-female', name: 'Angst (female)', module: 'people/shonen/angst_female', load: () => import('../../../src/people/shonen/angst_female.js') },
 };
 
 /** A manga page round everything: flat black or white. */
@@ -1575,12 +1577,12 @@ function pageSky(color) {
 }
 
 /** The controls for a shonen figure's design: face, hair, body, clothes, colors, manga tones, and the whole as text. */
-function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_HAIRSTYLES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES, SHONEN_UNIFORMS }) {
+function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_HAIRSTYLES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_PIERCINGS, SHONEN_SHAPE, SHONEN_SHOES, SHONEN_TATTOOS, SHONEN_TONES, SHONEN_UNIFORMS }) {
   const words = (key) => key.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`).replace(/^./, (c) => c.toUpperCase());
   const named = (keys) => keys.map((k) => [k, k === 'own' ? 'Own' : words(k)]);
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   // The other figures' hair, loaded when it is first asked for.
-  const styles = { hero: 'Spiky', heroine: 'Ponytail', xx: 'Shaggy' };
+  const styles = { hero: 'Spiky', heroine: 'Ponytail', xx: 'Shaggy', angst_male: 'Messy', angst_female: 'Long shag' };
   const others = Object.keys(styles).filter((k) => k !== who), cuts = SHONEN_HAIRSTYLES;
   const grow = async (style) => {
     if (!others.includes(style)) return;
@@ -1615,6 +1617,12 @@ function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, S
       shape: { ...pick(Object.values(builds)), hair: 0.9 + Math.random() * 0.3 },
     }, true).catch(console.error);
   };
+  // One select for each place: what is in it, or none.
+  const placed = (key) => key.replace(/([a-z]+)(\d?)([LR]?)$/, (_, n, i, S) => `${n.replace(/^./, (c) => c.toUpperCase())}${i ? ` ${i}` : ''}${S ? `, ${S === 'L' ? 'left' : 'right'}` : ''}`);
+  const kinds = (list) => [['none', 'None'], ...list.map((k) => [k, words(k)])];
+  const piercing = (key) => ({ type: 'select', label: placed(key), options: kinds(SHONEN_PIERCINGS[key]), get: () => hero.piercings[key]?.type ?? 'none', set: (v) => hero.setPiercings({ [key]: v === 'none' ? false : v }) });
+  let lettering = 'Madness';
+  const tattooed = (key) => ({ type: 'select', label: placed(key), options: kinds(SHONEN_TATTOOS[key]), get: () => hero.tattoos[key]?.of ?? 'none', set: (v) => hero.setTattoos({ [key]: v === 'none' ? false : v === 'text' && !key.startsWith('knuckles') ? { text: lettering } : v }) });
   let note = '', noted = 0;
   const tell = (text) => { note = text; noted = Date.now(); };
   return [
@@ -1648,14 +1656,27 @@ function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, S
       ...Object.keys(SHONEN_SHAPE).filter((k) => k !== 'hair').map(size),
       color('skin', 'Skin'), color('iris', 'Left eye'), color('irisR', 'Right eye'),
       heading('Clothes'),
-      { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, ({ gi: 'Training gi', angler: "Angler's clothes", tee: 'Band tee and jeans', biker: 'Biker jacket and jeans', skirt: 'Tee and pleated skirt' })[u] ?? 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
+      { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, ({ gi: 'Training gi', angler: "Angler's clothes", tee: 'Band tee and jeans', biker: 'Biker jacket and jeans', skirt: 'Tee and pleated skirt', street: 'Plain tee and jeans' })[u] ?? 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
+      { type: 'select', label: 'Shoes', options: SHONEN_SHOES.map((s) => [s, s === 'own' ? 'Own' : 'Skate shoes']), get: () => hero.look.shoes, set: (v) => hero.setLook({ shoes: v }) },
       { type: 'select', label: 'Colors', options: [...named(Object.keys(SHONEN_OUTFITS)), ['custom', '(as set below)']], get: outfitOf, set: (v) => { if (SHONEN_OUTFITS[v]) hero.setLook(SHONEN_OUTFITS[v]); } },
       ...Object.entries({
         gi: 'Gi / jacket', pants: 'Trousers', belt: 'Sash / cuffs', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots', emblem: 'Crest', ring: 'Ring / stripes',
         gold: 'Trim', piping: 'Piping', seams: 'Seams', soles: 'Soles', ...(who === 'xx' ? { pins: 'Hairpins' } : {}), line: 'Ink',
       }).map(([k, label]) => color(k, label)),
       ...hero.pieces.map((k) => ({ type: 'check', label: `Wear ${words(k).toLowerCase()}`, get: () => hero.wear[k], set: (v) => hero.setWear({ [k]: v }) })),
-      ...Object.entries({ cap: 'cap', glasses: 'glasses', vest: 'fishing vest', whistle: 'whistle' }).map(([k, label]) => ({ type: 'check', label: `Wear ${label}`, get: () => !!hero.design.gear?.[k], set: (v) => hero.customize({ gear: { [k]: v } }) })),
+      ...Object.entries({ cap: 'cap', glasses: 'glasses', vest: 'fishing vest', whistle: 'whistle' }).map(([k, label]) => ({ type: 'check', label: `Wear ${label}`, get: () => hero.gear[k], set: (v) => hero.customize({ gear: { [k]: v } }) })),
+      { type: 'select', label: 'Cigarette', options: [['none', 'None'], ['lips', 'Between the lips'], ['R', 'In the right hand'], ['L', 'In the left hand']], get: () => (hero.gear.cigarette === true ? 'lips' : hero.gear.cigarette || 'none'), set: (v) => hero.customize({ gear: { cigarette: v === 'none' ? false : v } }) },
+      heading('Piercings'),
+      ...Object.keys(SHONEN_PIERCINGS).map(piercing),
+      color('jewelry', 'Jewelry'), color('beads', 'Captive beads'),
+      heading('Tattoos'),
+      ...Object.keys(SHONEN_TATTOOS).map(tattooed),
+      { type: 'text', label: 'Lettering', get: () => lettering, set(v) {
+        lettering = v || 'Madness';
+        const written = Object.entries(hero.tattoos).filter(([k, t]) => t.of === 'text' && !k.startsWith('knuckles'));
+        if (written.length) hero.setTattoos(Object.fromEntries(written.map(([k, t]) => [k, { ...t, text: lettering }])));
+      } },
+      color('tattoo', 'Tattoo ink'), color('tattooColor', 'Tattoo color'),
       heading('Manga tones'),
       ...Object.entries({ hair: 'Hair', skin: 'Skin', gi: 'Gi', pants: 'Trousers', belt: 'Sash', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots' }).map(([k, label]) => ({
         type: 'select', label, options: [['own', 'Own'], ...SHONEN_TONES.map((t) => [t, words(t)])], get: () => hero.tones[k] ?? 'own', set: (v) => hero.setTones({ [k]: v === 'own' ? null : v }),
@@ -1674,7 +1695,7 @@ function shonenItem(who = 'hero') {
     source: 'people/shonen',
     kind: 'object',
     async build({ stage = null, setSky = null } = {}) {
-      const [{ createShonen, SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_HAIRSTYLES, SHONEN_HANDS, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES, SHONEN_UNIFORMS }, figure, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons, { PAPER }] = await Promise.all([
+      const [{ createShonen, SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_HAIRSTYLES, SHONEN_HANDS, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_PIERCINGS, SHONEN_SHAPE, SHONEN_SHOES, SHONEN_TATTOOS, SHONEN_TONES, SHONEN_UNIFORMS }, figure, { CLIPS: clips }, { STANCES, MOVES, BOWS }, { DANCES }, weapons, { PAPER }, { NOIR_PAPER }] = await Promise.all([
         import('../../../src/people/shonen.js'),
         load(),
         import('../../../src/people/human.js'),
@@ -1682,6 +1703,7 @@ function shonenItem(who = 'hero') {
         import('../../../src/people/human/dance.js'),
         import('../../../src/weapons/variants.js'),
         import('../../../src/people/shonen/pencil.js'),
+        import('../../../src/people/shonen/noir.js'),
       ]);
       const hero = createShonen(GFX, figure ? { figure } : {});
       // Drawn in pencil, on paper; as manga, on a black page or a white one; in cel, on the viewer's own backdrop again.
@@ -1695,6 +1717,7 @@ function shonenItem(who = 'hero') {
         if (choice === 'cel') setSky(null);
         else if (choice === 'manga') setSky(pages.black ??= pageSky('#000'));
         else if (choice === 'manga-white') setSky(pages.white ??= pageSky('#f3f3f3'));
+        else if (choice === 'noir') setSky(pages.night ??= pageSky(`#${new GFX.Color(...NOIR_PAPER).getHexString()}`));
         else setSky(pages.paper ??= paperSky(PAPER));
       };
       if (drawing !== 'cel') drawAs(drawing);
@@ -1730,11 +1753,11 @@ function shonenItem(who = 'hero') {
       const ui = [
         {
           type: 'select', label: 'Drawing',
-          options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white'], ['manga', 'Manga, black page'], ['manga-white', 'Manga, white page']],
+          options: [['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white'], ['manga', 'Manga, black page'], ['manga-white', 'Manga, white page'], ['noir', 'Noir, low light']],
           get: () => drawing, set: drawAs,
         },
         { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
-        ...shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_HAIRSTYLES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES, SHONEN_UNIFORMS }),
+        ...shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, SHONEN_HAIRSTYLES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_PIERCINGS, SHONEN_SHAPE, SHONEN_SHOES, SHONEN_TATTOOS, SHONEN_TONES, SHONEN_UNIFORMS }),
       ];
       return {
         object: stageOf(hero),
@@ -2176,7 +2199,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());

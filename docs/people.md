@@ -266,14 +266,14 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
 - `freeze()` keeps the pose as it is shown, to crossfade from with `pose({ ...state, from: 'frozen', mix })`, so a move that
   cuts in on another never snaps (as the human's does). `point(bone, p)` says where a point of a bone is as he is posed.
 - `setStyle({ stance, attack, dance, bow, hands })`: his fighting style for the clips (`STANCES`, `MOVES`, `DANCES`,
-  `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist`, `open` or `flat`) to hold his hands so whatever the
+  `BOWS`), and `hands` (a `SHONEN_HANDS` key: `relaxed`, `fist`, `open`, `flat` or `smoke`, two fingers held out for a cigarette) to hold his hands so whatever the
   clip. By default they make fists in a stance or an attack, lie flat kneeling (in `seiza` and the `zarei` bow) and
   hang relaxed otherwise. Each finger curls about its own axis (`people/shonen/hands.js`).
 - `setLook(patch)` sets his colors, `eyes`, the shape of his eyes (`SHONEN_EYES`): `bright` (the
   default: broad, arched and open), `sharp` (long, narrow and heavy-lidded, winged), `calm` (half-lidded, drooping
   outward), `round` (big and wide open, lashes ticked under it), `fierce` (tilted up hard, winged), `bold` (a
   thick flat line with lashes standing off it) or `doe` (big and soft, a lifted wing with long lashes swept off the
-  outer corner: the heroine's default). Each shape has its own opening, eyeball, lash lines, lid crease and
+  outer corner: the heroine's default); both Angsts, male and female, have `cold` (narrow, level and hard) besides. Each shape has its own opening, eyeball, lash lines, lid crease and
   blink (`EYE_STYLES` in `portrait.py`), and only the chosen shape is drawn and posed. Read the current colors and
   eye shape from `hero.look`, or supply `{ look }` when creating the fighter. The colors, and everything else that can
   be changed of him, are under [designing a figure](#designing-a-figure).
@@ -281,7 +281,8 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
   expressions follow the clip. Speech uses a timed mouth cycle, and the face keys blend during crossfades.
 - `setInk(v)` scales his ink lines (0 hides them); `createShonen(GFX, { outline })` sets it at the start.
 - `setDrawing(mode, { pixelRatio })` changes how he is drawn (`SHONEN_DRAWINGS`): `cel` (the default), `pencil` or
-  `pencil-mono` ([drawn in pencil](#drawn-in-pencil), below), or `manga` ([Model XX](#model-xx-manga)). `hero.drawing` reads it, and
+  `pencil-mono` ([drawn in pencil](#drawn-in-pencil), below), `manga` ([Model XX](#model-xx-manga)) or `noir`
+  ([Angst, male and female](#angst-male-and-female-noir)). `hero.drawing` reads it, and
   `createShonen(GFX, { drawing })` sets it at the start.
 - `hold(thing, { hand })` puts a weapon in his hand (`'R'`, the default, or `'L'`): anything `weapons/` builds (its
   `gripBounds` say where its grip is; anything without them throws). It is added to his `group`. His fist closes round the grip
@@ -314,8 +315,8 @@ hero.setStyle({ stance: 'kendo', attack: 'slash' });
 
 ### Designing a figure
 
-All three figures (the fighter, [the heroine](#the-heroine) and [Model XX](#model-xx-manga)) are customized the same
-way, live, with no trip through Blender:
+All the figures (the fighter, [the heroine](#the-heroine), [Model XX](#model-xx-manga), and [Angst, male and
+female](#angst-male-and-female-noir)) are customized the same way, live, with no trip through Blender:
 
 ```js
 import { createShonen, SHONEN_BUILDS, SHONEN_OUTFITS } from 'madness-engine/people';
@@ -331,7 +332,7 @@ const saved = JSON.stringify(hero.design);                          // only what
 const twin = createShonen(GFX, { hairstyles: { ponytail: HEROINE }, design: JSON.parse(saved) });
 ```
 
-`hero.design` is all that has been changed, as plain data: `{ look, shape, face, wear, tones, ink }`.
+`hero.design` is all that has been changed, as plain data: `{ look, shape, face, wear, gear, piercings, tattoos, tones, ink }`.
 `customize(design)` puts any part of one on and leaves the rest. `resetDesign()` takes all of it off. Each group has a
 setter of its own (below), and in any of them `null` puts a value back to the figure's own. A name the figure has not
 got (an eye shape, a hairstyle, a piece) throws, and nothing of that design is put on. Numbers are kept within their range.
@@ -342,7 +343,8 @@ got (an eye shape, a hairstyle, a piece) throws, and nothing of that design is p
   `emblem` (chest and back crests), `ring` (the crest's pale ring), `soles`, `brows`, `pins` (Model XX's hairpins) and
   `line` (the cel's ink line).
 - These follow another until they are set: `roots` and `highlights` (the hair), `irisR` (his right eye; `iris`),
-  `boots` and `piping` (the base layer) and `seams` (the gi).
+  `boots` and `piping` (the base layer), `seams` (the gi) and `beads` (the jewelry).
+- `jewelry` is the piercings' metal and `beads` a captive ring's bead. `tattoo` is the tattoos' ink and `tattooColor` what they are filled with.
 - A pale dye softens the shadow of a surface made black, so blond hair does not have black shadows.
 - `SHONEN_OUTFITS` has whole sets for the clothes: `crimson`, `frost`, `jade`, `violet`, `shadow`, `ivory`, and `own`.
 
@@ -355,6 +357,53 @@ a build and is drawn in every style as the gi is. It wears the same colors: `gi`
 Three more are for a stage, cut the same way, all with a studded `belt`: `tee`, a printed T-shirt (`gi`, its print `ring` and `emblem`) and slim
 jeans (`pants`) rolled at the ankle; `biker`, an open leather jacket (`gi`) with wide lapels and zips (`gold`) over a shirt (`midnight`); and `skirt`, a shirt
 (`midnight`) with a star (`emblem`) and a pleated skirt (`gi`) over leggings (`pants`).
+
+`street` is plain clothes, cut the same way: a T-shirt with nothing on it (`gi`) and straight jeans (`pants`), with bare arms and neck.
+
+**Shoes** (`setLook({ shoes })`, `SHONEN_SHOES`): `own`, or `skate`, low skate shoes with a pale sole and laces (`people/shonen/shoes.js`), under any
+of the trousers.
+
+**Gear** (`customize({ gear: { name: true } })`, `SHONEN_GEAR`; `hero.gear` reads what is on): `cap`, `glasses`, `vest`, `whistle`
+and `cigarette`, which is `true` or `'lips'` between the lips, `'R'` or `'L'` in that hand, or `false`. A hand that takes up a weapon
+gives it back to the lips until the weapon is put down.
+
+**Piercings** (`setPiercings({ place: type })`, `SHONEN_PIERCINGS`; `hero.piercings` reads them): none but what the figure comes with, until they are
+put in. `L` is the figure's left and `R` its right. A value is a type, or `{ type, size }` with `size` from 0.5 to 2.5; `true` is the usual one there,
+`false` none, and `null` the figure's own. The jewelry is fitted to the brow, nose, lips and ears as they were modeled, and follows the face sliders.
+
+| Places | What can be worn there |
+| --- | --- |
+| `browL`, `browR` | `barbell`, `curved`, `captive`, `hoop`, `horseshoe`, `clicker`, `spike` |
+| `bridge` | `barbell`, `curved`, `spike` |
+| `nostrilL`, `nostrilR` | `hoop`, `captive`, `horseshoe`, `stud`, `gem`, `spike` |
+| `septum` | `horseshoe`, `captive`, `hoop`, `clicker`, `barbell`, `spike` |
+| `labret` (under the lip), `lipL`, `lipR` | `stud`, `gem`, `spike`, `captive`, `hoop`, `horseshoe`, `barbell` |
+| `medusa` (over the lip), `monroeL`, `monroeR`, `cheekL`, `cheekR` | `stud`, `gem`, `spike` |
+| `lobeL`, `lobeR` | `captive`, `hoop`, `horseshoe`, `clicker`, `stud`, `gem`, `spike`, `barbell`, `plug`, `tunnel`, `cross`, `drop` |
+| `lobe2L`, `lobe2R` | The same, without `plug` and `tunnel` |
+| `lobe3L`, `lobe3R`, `helixL`, `helixR`, `helix2L`, `helix2R` | `captive`, `hoop`, `horseshoe`, `clicker`, `stud`, `gem`, `spike`, `barbell` |
+| `industrialL`, `industrialR` | `barbell`, `spike` |
+| `tragusL`, `tragusR`, `conchL`, `conchR` | `stud`, `gem`, `spike`, `barbell` |
+
+`captive` is a captive bead ring, `horseshoe` a circular barbell and `clicker` a hinged ring set with beads.
+
+**Tattoos** (`setTattoos({ place: drawing })`, `SHONEN_TATTOOS`; `hero.tattoos` reads them): none, until they are put on. A value is what it is of, or
+`{ of, size, turn, text }` with `size` from 0.4 to 2 and `turn` in degrees; `false` takes it off. They are cut to the skin's own
+triangles, so they bend with it, and clothes cover them.
+
+| Places | What it can be of |
+| --- | --- |
+| `sleeveL`, `sleeveR` | `patchwork`, `blackwork`, `roses` |
+| `upperL`, `forearmL`, `innerL`, `handL`, `neckL` and their `R`; `throat`, `nape` | `heart`, `dagger`, `rose`, `skull`, `snake`, `swallow`, `spider`, `web`, `star`, `bolt`, `flame`, `moon`, `moth`, `anchor`, `cross`, `eye`, `text` |
+| `bandL`, `wristL` and their `R` | `bands`, `barbed`, `tribal`, `thorns` |
+| `knucklesL`, `knucklesR` | `text` (a letter to a finger), `cross`, `star`, `heart`, `bolt` |
+| `cheekL`, `templeL` and their `R` | `tear`, `cross`, `star`, `heart`, `bolt`, `moon`, `text`; on a cheek `spider` and `dagger` too |
+
+```js
+him.setPiercings({ lipL: 'captive', septum: 'horseshoe', lobeL: { type: 'tunnel', size: 1.4 }, industrialR: true });
+him.setTattoos({ sleeveL: 'patchwork', neckR: 'swallow', knucklesL: { text: 'LOUD' }, forearmR: { text: 'Madness' } });
+him.setLook({ jewelry: '#d8b060', beads: '#a01818', tattooColor: '#2f6f8f' });
+```
 
 **Hair** (`setLook({ hairstyle })`): `own`; one of the haircuts every figure has (`SHONEN_HAIRSTYLES`): `buzz`,
 `undercut`, `mohawk`, `windswept`, `bob`, `long`, `twintails`, `braid`, `topknot`, `afro`, `curly`, `spiky`, `flattop`,
@@ -388,7 +437,8 @@ The necks in the baked data are short and upright, so every figure's is lengthen
 when it is made (`NECK` in `people/shonen/customize.js`); `neck` is a share of that.
 
 **Pieces** (`setWear({ piece: false })`): `stripes` (the track suit's), `crest`, `shoulders` (the gi's shoulder rolls), `seams`, `wristbands`, `tails`
-(the sash's), `bootTrim`, `highlights`, `cheekLines`, and where the figure has them `hairTie`, `pins` and `stitches`.
+(the sash's), `bootTrim`, `highlights`, `cheekLines`, `clothFolds` and `jeanSeams` (the plain clothes'), `laces`, and where
+the figure has them `hairTie`, `pins` and `stitches`.
 `hero.pieces` lists those he has.
 
 **Manga tones** (`setTones`): colors do not show in manga, so there a surface is filled `black`, `dark` or `tone` (a
@@ -486,13 +536,13 @@ const xx = createShonen(GFX, { figure: MODEL_XX });                          // 
 xx.setDrawing('manga', { pixelRatio: renderer.getPixelRatio() });
 ```
 
-`setDrawing('manga')` (`people/shonen/manga.js`) draws any of the three figures so: the dark surfaces solid black with
+`setDrawing('manga')` (`people/shonen/manga.js`) draws any of the figures so: the dark surfaces solid black with
 broken white lines toward the light, the skin a halftone screen fixed to the page, the shadows feathered, the sash,
 wraps and trim white, and what he holds black, toned or white by its lightness. It is drawn for a black page or a white
 one: the scene's background is the page. `setLook` colors do not show in it (`setTones` says which surfaces
 are black, toned or white instead: [designing a figure](#designing-a-figure)), and it has no loose hairs or cast
 shadows, which only the Blender drawing has. The asset viewer lists him under **People** as **Model XX (manga, black
-gi)**, and offers **Manga, black page** and **Manga, white page** under **Drawing** for all three.
+gi)**, and offers **Manga, black page** and **Manga, white page** under **Drawing** for all of them.
 
 To rebuild him and ink him in Blender:
 
@@ -510,6 +560,48 @@ them in the scene to redraw by hand. `--seed` inks him differently. The strokes 
 from, so draw each view anew.
 
 The first command writes `src/people/shonen/model_xx.js` and, in the work directory, his rigged `fighter.blend`.
+
+### Angst, male and female (noir)
+
+Two figures in a darker hand than the fighter's, for low light: narrow cold eyes under straight brows, shaggy black hair, a black
+T-shirt, jeans and skate shoes, and a barbell through the left eyebrow. The male Angst has a cigarette between his lips as well. The
+female Angst is his female counterpart: finer brows, longer lashes and a smaller chin, a bust and a waist, the shirt cut closer, and
+her black hair in layers down to her collarbones. In the engine each is `createShonen` given the figure's data. They play
+everything the fighter does, and all of them can be changed as [his design](#designing-a-figure) can:
+
+```js
+import { createShonen } from 'madness-engine/people';
+import * as ANGST_MALE from 'madness-engine/people/shonen/angst_male.js';
+import * as ANGST_FEMALE from 'madness-engine/people/shonen/angst_female.js';
+
+const him = createShonen(GFX, { figure: ANGST_MALE });                          // drawn in noir unless `drawing` says
+him.customize({ look: { hairstyle: 'curtains', irisR: '#7a3030' }, shape: { height: 1.04 }, gear: { cigarette: 'R' } });
+
+const her = createShonen(GFX, { figure: ANGST_FEMALE, hairstyles: { messy: ANGST_MALE } });
+her.setLook({ hair: '#e8c860' });                                            // blond; `null` is her own black again
+```
+
+`setDrawing('noir', { pixelRatio })` (`people/shonen/noir.js`) draws any of the figures so: two flat tones with a crisp edge, one
+low lamp from the left, thin ink, the dark of the page in every shadow, and a film's grain. The light on the face, neck and hair is
+not computed from the mesh: it is laid on in the shapes it has in the drawing the male Angst was traced from, as distance fields
+(`people/shonen/noir-face.js`), and moves over to a computed one as the head turns from the lamp. `NOIR_PAPER` is the color of the
+page behind.
+
+`setStyle({ gaze: [x, y] })` turns the eyes to the side and up, by shares of the iris's width, whatever the clip.
+
+`scripts/shonen/angst_trace.py` reads the drawing: the locks of the fringe and the outline of the hair, the eyes, brows, nose and
+lips, and the shapes of the light, into `angst_trace.json`. `shade.py` makes the light's distance fields of that. `angst_male.py`
+builds him from it, and `angst_female.py` builds her from the same, with her own profile, eyes and hair and the heroine's bust. To
+rebuild them (the drawing itself is needed only for the first line, and is not in the repository):
+
+```sh
+python scripts/shonen/angst_trace.py drawing.jpg
+python scripts/shonen/shade.py
+python scripts/shonen/export.py work/angst_male --figure angst_male
+python scripts/shonen/export.py work/angst_female --figure angst_female
+```
+
+The asset viewer lists them under **People** as **Angst (male)** and **Angst (female)**, and offers **Noir, low light** under **Drawing** for every figure.
 
 ## The ink man
 
@@ -2023,12 +2115,18 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/shonen/customize.js` | What can be changed of a figure: colors, proportions, builds, outfits, pieces, and refitting the mesh to them. |
 | `people/shonen/face.js` | The face shapes, noses, ears and face sliders, and the nose lines. |
 | `people/shonen/collar.js` | The gi's collar, laid round the back of the neck from lapel to lapel. |
-| `people/shonen/tracksuit.js` | The track suit, cut to a figure from its own parts. |
-| `people/shonen/gear.js` | The angler's cap, glasses, vest and whistle (`SHONEN_GEAR`). |
+| `people/shonen/tracksuit.js` | The track suit, the stage clothes and the plain T-shirt and jeans, cut to a figure from its own parts. |
+| `people/shonen/gear.js` | The angler's cap, glasses, vest and whistle, and the cigarette (`SHONEN_GEAR`). |
+| `people/shonen/piercings.js` | The piercings (`SHONEN_PIERCINGS`): the jewelry, fitted to a figure's own face and ears. |
+| `people/shonen/tattoos.js` | The tattoos (`SHONEN_TATTOOS`): what they are of, and laying them in a figure's skin. |
+| `people/shonen/shoes.js` | The skate shoes (`SHONEN_SHOES`), cut to a figure's own feet. |
 | `people/angling.js` | `createAngling`, `atHelm`: fishing with a rod, and driving a boat ([Boats and fishing](fishing.md)). |
 | `people/shonen/pencil.js` | The pencil sketch's materials (`setDrawing`): wash, hatching, contours, lines. |
 | `people/shonen/manga.js` | The manga panel's materials (`setDrawing('manga')`): blacks, screentone, feathering, lines. |
+| `people/shonen/noir.js` | The noir drawing's materials (`setDrawing('noir')`): two tones in lamplight, grain, lines. |
+| `people/shonen/noir-face.js` | The light traced from the male Angst's drawing, as distance fields (generated by `scripts/shonen/shade.py`). |
 | `people/shonen/model_xx.js` | Model XX's data (generated). |
+| `people/shonen/angst_male.js`, `people/shonen/angst_female.js` | Both Angsts' data (generated). |
 | `people/shonen/grip.js` | How he holds: the fist round a grip, each finger's curl to it, his arm's reach. |
 | `people/shonen/data.js` | His baked parts, skeleton and weights (generated by `scripts/shonen/export.py`). |
 | `people/shonen/heroine.js` | The heroine's, his female counterpart's (`export.py --figure heroine`), for `createShonen`'s `figure`. |

@@ -2,11 +2,11 @@
 // matrix (3×4, row-major, rest → posed) as JSON.
 //
 //   node scripts/shonen/pose.mjs <bones.json> <clip> [t] [time] [--stance karate] [--attack jab] [--bow zarei]
-//                                [--hands fist] [--figure heroine|model_xx] [--raw]
+//                                [--hands fist] [--figure heroine|model_xx|angst_male|angst_female] [--raw]
 //
 // He is posed as the game poses him (createShonen: the clip, his hands curled, his arms kept out of his body and
 // laid where they rest, kneeling), so what is rendered is what the game shows. His bones must be the engine's
-// (an exported figure: src/people/shonen/data.js, or heroine.js or model_xx.js with --figure). With --raw, or for bones
+// (an exported figure: src/people/shonen/data.js, or heroine.js, model_xx.js, angst_male.js or angst_female.js with --figure). With --raw, or for bones
 // the engine does not have (the rigged sculpt before export), the clip alone is played on bones.json's skeleton
 // (motion.js), the hands curled about each finger's own curl axis (hands.js), and nothing more.
 import { readFileSync } from 'node:fs';

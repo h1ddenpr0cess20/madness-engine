@@ -13,6 +13,8 @@ export const SHONEN_HANDS = Object.freeze({
   fist: { fingers: [1.30, 1.40, 0.95], thumb: [0, 1.30, 0.99], thumbTurn: [-0.5687, -0.4562, 0.0932] },
   open: { fingers: [-0.22, -0.34, -0.20], thumb: [-0.05, -0.06, -0.04] },
   flat: { fingers: [0, 0, 0], thumb: [0, 0, 0] },
+  // (A cigarette between the first two, parted by it.)
+  smoke: { fingers: [0.42, 0.55, 0.35], each: { index: [0.10, 0.22, 0.16], middle: [0.12, 0.26, 0.18] }, spread: { index: 0.085, middle: -0.085, ring: -0.05, pinky: -0.03 }, thumb: [0.10, 0.20, 0.15] },
 });
 
 /** How far the thumb curls round a weapon's grip, at most, about its own curl axis (people/shonen/grip.js). */
@@ -41,7 +43,7 @@ const times = (A, B) => A.map((r) => [0, 1, 2].map((j) => r[0] * B[0][j] + r[1] 
 
 /**
  * Curls the fingers of skeleton `k` into `shape` (a key of SHONEN_HANDS, or { fingers, thumb }, and `each`, a
- * finger's own curls by name, for any that curl other than the rest), each about its
+ * finger's own curls by name, for any that curl other than the rest; `spread`, how far a finger is parted forward from the others), each about its
  * own curl axis (`fingers`, the left hand's, as the rig records them; the right's mirrored). `hand` 'L', 'R' or
  * both (null).
  */
@@ -61,6 +63,9 @@ export function curlFingers(k, fingers, shape = 'relaxed', hand = null) {
           const angle = Math.hypot(...t);
           if (angle > 0) e = eulerOf(times(turnMatrix(t.map((v) => v / angle), angle), turnMatrix(axis, amounts[j])));
         }
+        // (Parted from the rest, about the way its curl is square to: forward of straight, or back.)
+        const apart = j === 0 ? h.spread?.[name] : 0;
+        if (apart) e = eulerOf(times(turnMatrix([1, 0, 0], -apart), turnMatrix(axis, amounts[j])));
         k.turn(`${name}${j + 1}${S}`, e[0], e[1], e[2]);
       }
     }

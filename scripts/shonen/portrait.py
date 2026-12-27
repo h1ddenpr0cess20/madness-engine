@@ -33,7 +33,7 @@ def surface(x, y):
     side = np.minimum(1, abs(x)/width)
     # Flatter than a sphere across the cheekbones, curving away at the temples.
     z = front - (front-back)*.5*(1-np.sqrt(1-side**2.4))
-    z += (10*exp(-((y-1507)/6)**2) + 6*exp(-((y-1519)/21)**2))*exp(-(x/8.3)**2)
+    z += (10*exp(-((y-1507)/6)**2) + 6*exp(-((y-1519)/21)**2))*exp(-(x/8.3)**2) * FACE.get('nose', 1)
     z += 1.35*exp(-((y-1465)/4.4)**2 - (x/14)**2)
     z -= 1.1*exp(-((y-1457)/4.5)**2 - (x/16)**2)
     return z
@@ -167,17 +167,21 @@ EYE_STYLES = {
                [(53, 1530.2, .5), (54, 1528.4, .28), (55, 1527.2, .05)]],
     ),
 }
-EYES = ('bright', *EYE_STYLES)
-# Who the face is drawn for (heroine.py and model_xx.py set theirs): the brows ('hero', 'heroine' or 'model_xx'), and
+# (Traced from a drawing, and laid out by the figure it is of: angst_male.py.)
+TRACED = ('cold',)
+EYES = ('bright', *EYE_STYLES, *TRACED)
+# Who the face is drawn for (heroine.py, model_xx.py and angst_male.py set theirs): the brows ('hero', 'heroine' or 'model_xx'), and
 # the eye shapes in order, the first his default. The brows and the cheek lines are drawn with the bright eye.
-# ('sunken' is Model XX's alone: model_xx.py.)
-FACE = dict(brows='hero', eyes=tuple(e for e in EYES if e != 'sunken'))
+# ('sunken' is Model XX's alone, model_xx.py, and 'cold' both Angsts', angst_male.py, which draws it.) A figure may also
+# say how far out its `nose` stands, how far its `smile` turns up, how thick its `lips` are drawn, and give strokes of
+# its own for its `brow` (his left's, over each eye) and its `marks` (the nose's and the lip's), in place of the ones here.
+FACE = dict(brows='hero', eyes=tuple(e for e in EYES if e not in ('sunken', *TRACED)))
 
 
 def eye_style(name):
     """The eye style a part is drawn for ('bright' for the default's eyes, lashes and creases), or None."""
     style = name.rsplit(' ', 1)[-1] if ' ' in name else None
-    if style in EYE_STYLES:
+    if style in EYE_STYLES or style in TRACED:
         return style
     if name.startswith(('eye', 'lashUp', 'lashLow')) or name == 'lid crease':
         return 'bright'
@@ -222,6 +226,10 @@ def eye(model, s, side, style=None):
           (55, 1568.2, .06)], 'umber', 'lid crease')
     line([(33, 1526.8, .07), (45, 1526, .48), (53, 1528, .07)], 'umber', 'lid crease')
     b = 'brow'+side
+    if 'brow' in FACE:
+        for stroke_ in FACE['brow']:
+            line(stroke_, group=b)
+        return
     if FACE['brows'] == 'model_xx':
         # Model XX's: thin, short and level, a little raised at the nose, so the stare is blank and not a frown.
         line([(15, 1573, .1), (23, 1575.5, 1.5), (36, 1577, 1.55), (50, 1575.5, 1.0), (60, 1571.5, .06)], group=b)
@@ -255,7 +263,9 @@ def styled_eye(model, s, side, style, spec):
     lens = xyz(s*x, y, z)
     grid = np.concatenate((lens, lens[::-1] - [0, 0, 9]), axis=0)
     cx, cy = spec['iris']
-    uv = np.stack([.5 + (grid[..., 0] - s*cx)/44, .5 - (grid[..., 1]-cy)/IRIS_HEIGHT], axis=-1)
+    # (`small`: how many times smaller than the others' his iris is, across and up.)
+    kx, ky = spec.get('small', (1, 1))
+    uv = np.stack([.5 + (grid[..., 0] - s*cx)*kx/44, .5 - (grid[..., 1]-cy)*ky/IRIS_HEIGHT], axis=-1)
     model.loft(f'eye{side} {style}', 'eye', grid.transpose(1, 0, 2), 'eye'+side, uv=uv.transpose(1, 0, 2), panel=True)
 
     def line(points, mat='ink', group=f'lashUp{side} {style}', lift=2.1):
@@ -274,12 +284,20 @@ def styled_eye(model, s, side, style, spec):
 
 
 def ear(model, s):
+    # (`ear`: how much higher it is than the fighter's and how much taller, how far its top leans out, and lines to draw in it for the hollow.)
+    spec = FACE.get('ear', {})
+    up, tall, lean, back = (spec.get(k, d) for k, d in (('up', 0), ('tall', 1), ('lean', 0), ('back', 0)))
+
     def point(u, v, depth):
-        return [s*(89 + .76*u + .65*depth), 1520+v, -10-.65*u+.76*depth]
+        return [s*(89 + .76*u + .65*depth + lean*v), 1520+up+v*tall, -10-back-.65*u+.76*depth]
     a = circle(22)
     q = np.linspace(-1.54, 1.54, 11)[:, None]
     u, v, d = (12+2.5*sin(q))*cos(q)*sin(a)+7*sin(q), 30*sin(q), 8*cos(q)*cos(a)
     model.loft('body', 'skin', xyz(*point(u, v, d)))
+    if 'lines' in spec:
+        for path in spec['lines']:
+            model.loft('ear hollow', 'umber', stroke([(*point(x, y, 8.6*np.sqrt(max(0, 1-(x/14)**2-(y/33)**2))+.4), r) for x, y, r in path], (s*.65, 0, .76)))
+        return
     model.loft('ear hollow', 'umber', xyz(*point(u*.75, v*.78, d*.61+4.3)))
     for path in [
         [(-4, -20, 1), (3, -7, 2.3), (2, 3, 2.4), (-3, 9, .4)],
@@ -298,6 +316,11 @@ def portrait(model):
         ear(model, s)
         for style in FACE['eyes']:
             eye(model, s, side, None if style == 'bright' else style)
+    if 'marks' in FACE:
+        for name, points, *mat in FACE['marks']:
+            mark(model, name, mat[0] if mat else 'umber', points)
+        mouth(model)
+        return
     mark(model, 'nose plane', 'umber', [(-5, 1506, .08), (-2, 1502, .62),
                                           (2, 1502, 1.05), (6, 1506, .11)])
     mark(model, 'nose glint', 'light', [(-1, 1517, .08), (-1.8, 1510, 1.25), (-1, 1507, .08)])
@@ -311,7 +334,7 @@ def mouth(model):
     t = np.array([0, .5, 1])
     x = 24*u
     smile = FACE.get('smile', 1)  # (how far its corners turn up, of the fighter's smirk)
-    for name, material, half, lift in [('mouth', 'ink', 1.15, 1.8), ('teethUp', 'teeth', .24, 1.4),
+    for name, material, half, lift in [('mouth', 'ink', 1.15*FACE.get('lips', 1), 1.8), ('teethUp', 'teeth', .24, 1.4),
                                        ('teethLow', 'teeth', .23, 1.35), ('tongue', 'tongue', .28, 1.31)]:
         edge = np.maximum(.055, (1-u**2)**.6)
         y = 1469 + smile*4*u*u + smile*1.7*u*u*u + half*edge*(2*t-1)

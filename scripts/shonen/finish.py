@@ -4,6 +4,7 @@ import importlib
 
 import numpy as np
 
+import fingers
 from mane import mane
 from model import Model, rings, smooth
 from portrait import expression, portrait
@@ -47,7 +48,10 @@ def build(skeleton, source, who='hero'):
     if other:
         other.configure()
     model = Model(skeleton)
-    anatomy(model, source)
+    bare = getattr(other, 'BARE_HANDS', False)
+    anatomy(model, fingers.refine(source) if bare else source)
+    if bare:
+        fingers.nails(model)
     portrait(model)
     (other.tresses if other else mane)(model)
     jacket(model)

@@ -81,7 +81,7 @@ export const eyeScale = (s) => 1 + s.eyeSize * 0.2;
 export function headFrame(eye) {
   const k = eye[0] / 0.0335;
   return {
-    k,
+    k, eye,
     into: (p) => [p[0] / k, (p[1] - eye[1]) / k, (p[2] - eye[2]) / k + 0.0654],
     out: (p) => [p[0] * k, p[1] * k + eye[1], (p[2] - 0.0654) * k + eye[2]],
   };

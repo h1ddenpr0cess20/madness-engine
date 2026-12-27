@@ -20,7 +20,8 @@ export function surfaceOf({ name, material }) {
 export const COLORS = Object.freeze({
   skin: 'skin', hair: 'hair', iris: 'eye', gi: 'gi', pants: 'pants', belt: 'belt', gold: 'gold', emblem: 'emblem', wraps: 'wraps', midnight: 'midnight',
   highlights: 'glint', roots: 'roots', brows: 'brow', irisR: 'eyeR', boots: 'boots', piping: 'edge', seams: 'selvedge', ring: 'ivory', pins: 'pins', soles: 'rubber', line: 'line',
-  cap: 'cap', capStripes: 'stripe', capMesh: 'mesh', patch: 'patch', lettering: 'letters', frames: 'frames', flecks: 'flecks', vest: 'vest', cord: 'lanyard',
+  cap: 'cap', capStripes: 'stripe', capMesh: 'mesh', patch: 'patch', lettering: 'letters', frames: 'frames', flecks: 'flecks', vest: 'vest', cord: 'lanyard', steel: 'steel', filter: 'filter', paper: 'paper',
+  jewelry: 'jewelry', beads: 'bead', tattoo: 'tattoo', tattooColor: 'tattooColor',
 });
 
 /**
@@ -35,6 +36,7 @@ export const LINKS = Object.freeze({
   boots: { from: 'midnight' },
   piping: { from: 'midnight', to: [0.23, 0.42, 0.95], mix: 0.16 },
   flecks: { from: 'frames', mul: [0.16, 0.10, 0.10] },
+  beads: { from: 'jewelry' },
 });
 
 export function linked(link, color) {
@@ -80,6 +82,9 @@ export const PIECES = Object.freeze({
   wristbands: ['wrapL', 'wrapR', 'wrist binding'],
   tails: ['belt tails', 'tails gold', 'tails edge'],
   stripes: ['track stripes'],
+  jeanSeams: ['jean seams'],
+  clothFolds: ['cloth folds'],
+  laces: ['laces'],
   bootTrim: ['boot cuff gold', 'boot cuff edge', 'boot braid', 'heel stripe'],
   highlights: ['hair glints'],
   hairTie: ['hair tie'],

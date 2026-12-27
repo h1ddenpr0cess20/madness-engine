@@ -110,7 +110,7 @@ test('his hands close into fists to fight, and open or ease as asked', () => {
   hero.pose({ clip: 'idle', t: 0, time: 0 });
   const fist = tip();
   assert.ok(Math.abs(open[0] - fist[0]) + Math.abs(open[5] - fist[5]) + Math.abs(open[10] - fist[10]) > 0.5, 'the finger turns');
-  assert.deepEqual(Object.keys(SHONEN_HANDS), ['relaxed', 'fist', 'open', 'flat']);
+  assert.deepEqual(Object.keys(SHONEN_HANDS), ['relaxed', 'fist', 'open', 'flat', 'smoke']);
 });
 
 test('he is cel-shaded and inked: two tones on every surface, an ink shell round all but his eyes and mouth', () => {
@@ -462,7 +462,7 @@ test('kneeling, the hands are laid down: on the thighs in seiza, on the floor be
 });
 
 test('drawn in pencil: every surface sketched in its own colors, the line gone over twice, what he holds with him, and back', () => {
-  assert.deepEqual([...SHONEN_DRAWINGS], ['cel', 'pencil', 'pencil-mono', 'manga']);
+  assert.deepEqual([...SHONEN_DRAWINGS], ['cel', 'pencil', 'pencil-mono', 'manga', 'noir']);
   const hero = createShonen(GFX);
   const cel = new Map(hero.parts.map((p) => [p, p.mesh.material]));
   const width = new Map(hero.parts.filter((p) => p.line).map((p) => [p, p.line.width]));

@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import * as GFX from '../src/gfx/index.js';
 import { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_UNIFORMS, SHONEN_HAIRSTYLES, createShonen } from '../src/people/shonen.js';
 import * as HERO from '../src/people/shonen/data.js';
+import * as ANGST_MALE from '../src/people/shonen/angst_male.js';
+import * as ANGST_FEMALE from '../src/people/shonen/angst_female.js';
 import * as HEROINE from '../src/people/shonen/heroine.js';
 import * as MODEL_XX from '../src/people/shonen/model_xx.js';
 import { armDepth, measure } from '../src/people/human/clearance.js';
@@ -78,7 +80,7 @@ test('colors follow the one they go with until set themselves, and the two eyes 
 });
 
 test('every face shape, nose and pair of ears, and each slider, bends only the head, its normals still units', () => {
-  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX })) {
+  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX, angst_male: ANGST_MALE, angst_female: ANGST_FEMALE })) {
     const h = createShonen(GFX, { figure }), body = part(h, 'body').data;
     const own = body.position.slice(), neck = h.skeleton.pivots[h.skeleton.index.get('neck')][1], tried = new Set([own.join()]);
     const faces = [
@@ -156,7 +158,7 @@ test('what he holds stays in both fists when he is reshaped', () => {
 });
 
 test('each figure can wear the others\' hair, on its own head, and only one head of hair at once', () => {
-  const all = { hero: HERO, heroine: HEROINE, xx: MODEL_XX };
+  const all = { hero: HERO, heroine: HEROINE, xx: MODEL_XX, angst_male: ANGST_MALE, angst_female: ANGST_FEMALE };
   for (const [who, figure] of Object.entries(all)) {
     const h = createShonen(GFX, { figure });
     const cap = (p) => { let hi = -9, wide = 0; p.data.position.forEach((v, i) => { if (i % 3 === 1) hi = Math.max(hi, v); if (i % 3 === 0) wide = Math.max(wide, v); }); return [hi, wide]; };
@@ -197,7 +199,7 @@ test('manga tones: a surface filled as asked, what lies on it showing against it
 });
 
 test('the neck carries the head clear of the shoulders, and further when asked', () => {
-  for (const figure of [HERO, HEROINE, MODEL_XX]) {
+  for (const figure of [HERO, HEROINE, MODEL_XX, ANGST_MALE, ANGST_FEMALE]) {
     const h = createShonen(GFX, { figure }), at = (n) => h.skeleton.pivots[h.skeleton.index.get(n)], raw = (n) => figure.BONES.find((b) => b[0] === n)[2];
     const long = () => Math.hypot(...at('head').map((v, i) => v - at('neck')[i])), own = long();
     assert.ok(own > 1.25 * Math.hypot(...raw('head').map((v, i) => v - raw('neck')[i])), 'longer than it was modeled');
@@ -207,7 +209,7 @@ test('the neck carries the head clear of the shoulders, and further when asked',
 });
 
 test('the track suit: cut to each figure, worn instead of the gi, whole, and over the skin', () => {
-  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX })) {
+  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX, angst_male: ANGST_MALE, angst_female: ANGST_FEMALE })) {
     const h = createShonen(GFX, { figure, drawing: 'cel' }), gi = shown(h), made = h.parts.length;
     h.setLook({ uniform: 'tracksuit' });
     const on = shown(h);
@@ -243,7 +245,7 @@ test('the track suit: cut to each figure, worn instead of the gi, whole, and ove
 });
 
 test('the gi\'s collar runs round the back of the neck, outside it, and comes off with the gi', () => {
-  for (const figure of [HERO, HEROINE, MODEL_XX]) {
+  for (const figure of [HERO, HEROINE, MODEL_XX, ANGST_MALE, ANGST_FEMALE]) {
     const h = createShonen(GFX, { figure }), { position: P } = part(h, 'collar').rest;
     const joint = figure.BONES.findIndex(([n]) => n === 'neck'), neck = figure.BONES[joint][2];
     const { position: B, skinIndex: I, skinWeight: W } = part(h, 'body').data, { position: R } = part(h, 'body').rest;
