@@ -10,7 +10,7 @@ import { trianglesIn } from './helpers/surfaces.js';
 const bikes = { cruiser: await createMotorcycle(GFX, 'cruiser'), chopper: await createMotorcycle(GFX, 'chopper') };
 const FIGURES = {
   man: () => People.createHuman(GFX), woman: () => People.createHuman(GFX, { sex: 'female' }), robot: () => People.createRobot(GFX), shonen: () => People.createShonen(GFX), 'ink man': () => People.createInkMan(GFX),
-  'paint guy': () => People.createPaintGuy(GFX), accountant: () => People.createAccountant(GFX), hero: () => People.createHero(GFX, { figure: 'male' }), 'football player': () => People.createFootballPlayer(GFX), 'hockey player': () => People.createHockeyPlayer(GFX),
+  'paint guy': () => People.createPaintGuy(GFX), 'open source jesus': () => People.createOpenSourceJesus(GFX), accountant: () => People.createAccountant(GFX), hero: () => People.createHero(GFX, { figure: 'male' }), 'football player': () => People.createFootballPlayer(GFX), 'hockey player': () => People.createHockeyPlayer(GFX),
   'figure skater': () => People.createFigureSkater(GFX), spaceman: () => People.createSpaceman(GFX),
 };
 const GOING = { stopped: [1, {}], riding: [2, { throttle: 0.5 }], leaning: [3, { throttle: 0.4, steer: 0.8 }] };

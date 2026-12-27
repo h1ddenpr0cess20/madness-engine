@@ -23,8 +23,8 @@ export const PAINT_LOOK = Object.freeze({
 /** What the arms are kept out of, and measured off (the face first: the head is measured off it). */
 const SOLID = ['face', 'neck', 'shirt', 'trousers', 'arm left', 'arm right'];
 
-/** The two strokes over his face are his brows (on the eye bones): they come down at the middle, and go up. He has no eyes to blink. */
-function face(skeleton, { open, stern, lift }) {
+/** (Open Source Jesus's face is his, and does what it does.) The two strokes over his face are his brows (on the eye bones): they come down at the middle, and go up. He has no eyes to blink. */
+export function face(skeleton, { open, stern, lift }) {
   skeleton.turn('jaw', 0.30 * open, 0, 0);
   for (const [S, m] of [['L', 1], ['R', -1]]) {
     skeleton.turn(`eye${S}`, 0, 0, m * (0.24 * stern - 0.10 * lift));

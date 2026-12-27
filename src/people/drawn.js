@@ -1,6 +1,7 @@
 /**
  * What the people drawn in Blender's Grease Pencil and stood up in three dimensions share (Paint Guy, paint.js, the
- * Accountant, accountant.js, Senator Banhammer, senator.js, and Senator Burnout, burnout.js; scripts/drawn-people builds them): how one is put together from his data, posed, and given things.
+ * Accountant, accountant.js, Senator Banhammer, senator.js, and Senator Burnout, burnout.js; scripts/drawn-people builds them), and
+ * Open Source Jesus (open-source-jesus.js), who is made of Paint Guy: how one is put together from his data, posed, and given things.
  *
  * Each has the human's skeleton (the same bones, by name, at his own joints), so every clip the human plays poses him
  * (human/motion.js), and his strokes move with the skin, hair and cloth they are drawn on. He can use whatever the library
@@ -68,13 +69,13 @@ function faceOf(state) {
 }
 
 /**
- * Puts a figure together. `data` is his module's ({ BONES, BOUNDS, FINGERS, PARTS }); `palette` his colors, which `look` changes;
- * `solid` the forms his arms are kept out of, the first his face, and `hat` those on his head. `drawing(GFX, colors, VIEWS)` gives how he is drawn: `surface(part)` its
+ * Puts a figure together. `data` is his module's ({ BONES, BOUNDS, FINGERS, PARTS }; a part measured in `bounds` of its own says so); `palette` his colors, which `look` changes;
+ * `astride(data, skeleton)`, if he wears a skirt, how a part (its rest data) lies on him on a motorcycle; `solid` the forms his arms are kept out of, the first his face, and `hat` those on his head. `drawing(GFX, colors, VIEWS)` gives how he is drawn: `surface(part)` its
  * material, `line(part)` the material of the line round it and `stroke(part)` the one its pen strokes are drawn with (or null; drawn/line.js), `rest`
  * whether its shaders want each point's place at rest (as `color`), `held` the materials of what he has (shonen/held.js), and
  * `set({ color: [key, value], ink, boil, pixelRatio, head })`, `head` where his head is now ({ matrix, at }). `face(skeleton, { open, stern, lift, speaking, blink })` moves his face.
  */
-export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], art = 'pen', drawing, face }) {
+export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], art = 'pen', drawing, face, astride = null }) {
   const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors, VIEWS);
   group.name = name;
 
@@ -89,7 +90,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     return mesh;
   };
   const parts = PARTS.map((part) => {
-    const data = decodePart(part, BOUNDS), index = new GFX.BufferAttribute(data.index, 1);
+    const data = decodePart(part, part.bounds ?? BOUNDS), index = new GFX.BufferAttribute(data.index, 1);
     const position = new GFX.BufferAttribute(data.position.slice(), 3), normal = new GFX.BufferAttribute(data.normal.slice(), 3);
     const p = { name: data.name, data, position, normal, mesh: null, line: null, strokes: null };
     if (drawn.stroke(data)) {
@@ -326,7 +327,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   function skin() {
     const sat = Boolean(music.bike || music.kit);
     for (const p of parts) {
-      skinDual(sat ? tucked(p) : p.data, skeleton, p.position.array, p.normal.array);
+      skinDual(music.bike && astride ? (p.astride ??= astride(p.data, skeleton)) : sat ? tucked(p) : p.data, skeleton, p.position.array, p.normal.array);
       p.position.needsUpdate = p.normal.needsUpdate = true;
       p.strokes?.lay(p.position.array);
     }

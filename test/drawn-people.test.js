@@ -10,7 +10,7 @@ import { atHelm, createAngling } from '../src/people/angling.js';
 import { outline, stroke } from '../src/people/drawn/line.js';
 import { armDepth, measure } from '../src/people/human/clearance.js';
 import { bones } from '../src/people/human/skeleton.js';
-import { ACCOUNTANT_LOOK, BLADE_MOVES, BOWS, BURNOUT_DRAWN, BURNOUT_LOOK, CLIPS, DANCES, DRAWN_HANDS, MOVES, PAINT_LOOK, SENATOR_DRAWN, SENATOR_LOOK, STANCES, createAccountant, createPaintGuy, createSenatorBanhammer, createSenatorBurnout } from '../src/people/index.js';
+import { ACCOUNTANT_LOOK, BLADE_MOVES, BOWS, BURNOUT_DRAWN, BURNOUT_LOOK, CLIPS, DANCES, DRAWN_HANDS, MOVES, OPEN_SOURCE_JESUS_LOOK, PAINT_LOOK, SENATOR_DRAWN, SENATOR_LOOK, STANCES, createAccountant, createOpenSourceJesus, createPaintGuy, createSenatorBanhammer, createSenatorBurnout } from '../src/people/index.js';
 import { createBook } from '../src/props/book.js';
 import { createBowlingBall } from '../src/props/bowling-ball.js';
 import { createCoin } from '../src/props/coin.js';
@@ -23,6 +23,10 @@ import * as weapons from '../src/weapons/index.js';
 const SOLID = ['face', 'neck', 'shirt', 'trousers', 'arm left', 'arm right'];
 const PEOPLE = {
   'Paint Guy': { make: createPaintGuy, look: PAINT_LOOK, tall: [1.70, 1.82], marks: [['shirt marks', 'shirt'], ['trouser marks', 'trousers']] },
+  'Open Source Jesus': {
+    make: createOpenSourceJesus, look: OPEN_SOURCE_JESUS_LOOK, tall: [1.90, 1.96], marks: [['robe marks', 'robe'], ['mantle marks', 'mantle']],
+    solid: ['face', 'neck', 'robe', 'arm left', 'arm right'], cloth: 'robe',
+  },
   'the Accountant': { make: createAccountant, look: ACCOUNTANT_LOOK, tall: [1.75, 1.86], marks: [['shirt marks', 'shirt'], ['trouser marks', 'trousers']] },
   'Senator Banhammer': {
     make: createSenatorBanhammer, look: SENATOR_LOOK, tall: [1.70, 1.82], marks: [['jacket lines', 'jacket'], ['jacket marks', 'jacket'], ['trouser marks', 'trousers']],
@@ -132,7 +136,7 @@ for (const [who, { make, look, tall, marks, solid = SOLID, cloth = 'shirt', eyed
   test('his mouth opens as he yells, and his brows go up and down', () => {
     const man = make(GFX), low = () => Math.min(...part(man, 'mouth').position.array.filter((_, i) => i % 3 === 1));
     man.pose({ clip: 'idle', time: 0.5 });
-    const shut = low(), brow = man.skeleton.names.find((n) => n === (who === 'Paint Guy' ? 'eyeL' : 'browL')), rest = man.skeleton.bone(brow).rot[2];
+    const shut = low(), brow = man.skeleton.names.find((n) => n === (['Paint Guy', 'Open Source Jesus'].includes(who) ? 'eyeL' : 'browL')), rest = man.skeleton.bone(brow).rot[2];
     man.pose({ clip: 'yell', time: 0.5 });
     assert.ok(low() < shut - 0.004, `${low()} under ${shut}`);
     assert.ok(man.skeleton.bone(brow).rot[2] > rest + 0.05);
@@ -353,8 +357,8 @@ test('what is an edge from one side only is drawn from there, wherever his head 
   }
 });
 
-test('Paint Guy\'s washes, strokes and lines are written for both renderers, on him and on what he holds', () => {
-  const man = createPaintGuy(GFX), rod = createRod(GFX), guitar = createClaudecaster(GFX);
+for (const [who, make] of [['Paint Guy', createPaintGuy], ['Open Source Jesus', createOpenSourceJesus]]) test(`the washes, strokes and lines of ${who} are written for both renderers, on him and on what he holds`, () => {
+  const man = make(GFX), rod = createRod(GFX), guitar = createClaudecaster(GFX);
   man.hold(rod);
   man.setPixelRatio(2).pose({ clip: 'idle', time: 1 });
   const seen = new Map();

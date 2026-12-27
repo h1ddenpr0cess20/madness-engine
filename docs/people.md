@@ -23,6 +23,7 @@ by casting rays onto that body.
 - [The shonen fighter](#the-shonen-fighter)
 - [The ink man](#the-ink-man)
 - [Paint Guy and the Accountant](#paint-guy-and-the-accountant)
+- [Open Source Jesus](#open-source-jesus)
 - [Senator Banhammer](#senator-banhammer)
 - [Senator Burnout](#senator-burnout)
 - [Heroes](#heroes)
@@ -665,6 +666,27 @@ man.pose({ clip: 'attack', attack: 'slash', t });
 `accountant`) regenerates `src/people/{paint,accountant}/data.js`. For a Blender file to animate, his strokes and outline live Grease
 Pencil on the engine's skeleton and an action for every move, run `node moves.mjs paint work/paint.json` and then
 `python blend.py paint_guy work/paint.json work/paint_guy.blend`.
+
+## Open Source Jesus
+
+`createOpenSourceJesus(GFX)` is Paint Guy in an off-white robe and a red mantle, with long hair, more beard, sandals and a ring of gold behind
+his head. His face, arms and feet are Paint Guy's own, painted in his colors, and his clothes are painted in the same washes.
+
+```js
+import { createOpenSourceJesus } from 'madness-engine/people';
+
+const jesus = createOpenSourceJesus(GFX);
+scene.add(jesus.group);
+jesus.setPixelRatio(renderer.getPixelRatio()).pose({ clip: 'walk', time });
+```
+
+- He works as [Paint Guy](#paint-guy-and-the-accountant) does: every clip, stance, move, dance and bow, everything he holds, wears, plays
+  and rides, and `setLook` (`OPEN_SOURCE_JESUS_LOOK`), `setInk` and `setPixelRatio`.
+- His robe goes with his legs. On a motorcycle it is hitched up to the saddle and hangs round each leg.
+- He is 1.94 m to the top of the ring, and 1.79 m without it.
+- `?you=jesus` plays him in Human World.
+
+`node scripts/open-source-jesus/bake.mjs` lays his clothes round Paint Guy and writes `src/people/open-source-jesus/data.js`. It needs only Node.
 
 ## Senator Banhammer
 
@@ -2110,7 +2132,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
 | `people/paint.js`, `people/accountant.js`, `people/senator.js`, `people/burnout.js` | `createPaintGuy`, `createAccountant`, `createSenatorBanhammer`, `createSenatorBurnout`: their colors and how their faces move. |
-| `people/drawn.js`, `people/drawn/` | What those two share: posing, holding and carrying; the watercolor, the pen, and their lines. |
+| `people/open-source-jesus.js` | `createOpenSourceJesus`: what of Paint Guy he is made of, his colors, and how his robe lies on a motorcycle. |
+| `people/drawn.js`, `people/drawn/` | What those share: posing, holding and carrying; the watercolor, the pen, and their lines. |
 | `people/shield.js` | A shield on the forearm, for every figure: where it goes, at his side and up before him. |
 | `people/human/keep.js` | Keeping what is held, and the arms that hold it, out of him, with the least turn from where the move has them. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |

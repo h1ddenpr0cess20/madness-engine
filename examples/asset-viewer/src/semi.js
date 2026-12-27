@@ -2,7 +2,7 @@ import * as GFX from '../../../src/gfx/index.js';
 import {
   createSemi, ENGINE_COLORS, LETTER_FACES, SEMI_BRIGHTWORK, SEMI_CHOICES, SEMI_FINISHES, SEMI_GEAR, SEMI_INTERIORS, SEMI_PALETTES, SEMI_POWERS, SEMI_SCHEMES, SEMI_SURFACES, TRAILER_LOADS, TRAILER_SURFACES, TRAILERS,
 } from '../../../src/vehicles/semi.js';
-import { createAccountant, createHero, createHuman, createInkMan, createPaintGuy, createRobot, createSenatorBanhammer, createSenatorBurnout, createShonen } from '../../../src/people/index.js';
+import { createAccountant, createHero, createHuman, createInkMan, createOpenSourceJesus, createPaintGuy, createRobot, createSenatorBanhammer, createSenatorBurnout, createShonen } from '../../../src/people/index.js';
 import { studioEnvironment } from '../../../src/props/metalglobe.js';
 import { fold, heading } from './instruments.js';
 
@@ -15,7 +15,7 @@ export const SEMI_CLIPS = { parked: {}, cruise: { throttle: 0.4 }, 'full throttl
 
 /** Who can sit in it here. Any of the people can. */
 const CREW = {
-  man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), 'ink man': () => createInkMan(GFX), 'paint guy': () => createPaintGuy(GFX), accountant: () => createAccountant(GFX),
+  man: () => createHuman(GFX), woman: () => createHuman(GFX, { sex: 'female' }), robot: () => createRobot(GFX), 'ink man': () => createInkMan(GFX), 'paint guy': () => createPaintGuy(GFX), 'open source Jesus': () => createOpenSourceJesus(GFX), accountant: () => createAccountant(GFX),
   'senator Banhammer': () => createSenatorBanhammer(GFX), 'senator Burnout': () => createSenatorBurnout(GFX),
   ...Object.fromEntries([['cel', 'shonen'], ['manga', 'shonen, manga'], ['pencil', 'shonen, pencil']].map(([drawing, name]) => [name, () => createShonen(GFX).setDrawing(drawing)])),
   hero: () => createHero(GFX, { figure: 'male' }), heroine: () => createHero(GFX, { figure: 'female' }),
