@@ -1,153 +1,140 @@
 /**
- * The tune: a minute of spies and surf in E minor. It is written straight through, like the film: each scene has music of its own, and what comes back (the
- * four-note riff, and the lead's tune) comes back changed. Everything is in beats of the whole, so that the band, the cuts and the blows cannot come apart.
+ * The music: written a bar at a time as it is played, and never twice the same. A round has a key, chords, a riff and a tune of its own, all from its seed; the tune
+ * comes back changed and in other hands, higher as the fight gets on; and each trick is played as what it is. Whatever lands is in it, on its beat.
+ * A bar is a list of [beat, what is played (band.js), { n (note), long (beats), k (how hard), pan, slide, shake, fall }].
  */
-import { createStudio } from './band.js';
-import { BEAT, HITS } from './score.js';
+import { hash } from './score.js';
 
-/** What everybody plays, on studio `S`. */
-export function play(S) {
-  const at = (b, late = 0) => b * BEAT + late, gtr = (b, n, long, k = 1, o) => S.guitar(at(b), n, long * BEAT, k, o), bass = (b, n, long = 0.45, k = 1, o) => S.bass(at(b), n, long * BEAT, k, o), organ = (b, n, long, k, o) => S.organ(at(b), n, long * BEAT, k, o), brass = (b, n, long, k, o) => S.brass(at(b), n, long * BEAT, k, o), vib = (b, n, k, o) => S.vibes(at(b), n, k, o);
-  /** A line: [beat, note, how long, how hard, how] from `b`. */
-  const line = (fn, b, notes, up = 0) => notes.forEach(([x, n, long, k, o]) => fn(b + x, up ? n + up : n, long, k ?? 1, o));
-  /** Drums from a picture: each letter a sixteenth. k kick, s snare, g ghost, h hat, o open hat, r ride, b its bell, . nothing. */
-  const beat = (b, rows, k = 1) => rows.forEach((row) => [...row.replaceAll(' ', '')].forEach((c, i) => { const t = at(b + i / 4, i % 2 ? 0.006 : 0), v = k * (i % 4 ? 0.86 : 1) * (0.93 + 0.1 * Math.abs(S.rnd())); if (c === 'k') S.kick(t, v); if (c === 's') S.snare(t, v); if (c === 'g') S.snare(t, 0.17 * v, { tight: 0.5 }); if (c === 'h') S.hat(t, v * (i % 4 === 2 ? 1 : 0.7)); if (c === 'o') S.hat(t, v, 1); if (c === 'r') S.ride(t, v); if (c === 'b') S.ride(t, v, 0.6); }));
-  const toms = (b, list, step = 0.25, k = 0.9) => list.forEach((n, i) => n && S.tom(at(b + i * step), n, k * (0.8 + 0.2 * (i / list.length)), (50 - n) / 14));
+export const MUSIC = { surf: 'Surf', spy: 'Spy jazz', western: 'Western', funk: 'Funk', stomp: 'Garage stomp', breaks: 'Breaks', drums: 'Drums only', none: 'No music', own: 'Your own song' };
+export const FIRST = 'surf', musicOf = (name) => (Object.hasOwn(MUSIC, name ?? '') && name !== 'own' ? name : FIRST);
+const KIT = new Set(['kick', 'snare', 'ghost', 'hat', 'open', 'ride', 'bell', 'crash', 'tom', 'snap', 'brush', 'rattle', 'timp', 'tick']);
 
-  // ——— slot. A clock, a long low note, and two bells that do not agree.
-  for (let i = 0; i < 7; i++) S.tick(at(i), 0.5 - 0.1 * (i % 2), i % 2 ? 1500 : 1900);
-  S.bass(at(0), 28, 6.6 * BEAT, 0.5, { fuzz: 0.12, ring: 6 }); vib(1.5, 71, 0.5); vib(2.5, 77, 0.45); vib(4, 70, 0.5); vib(5, 76, 0.55); vib(5, 82, 0.3); organ(3, [52, 58], 4, 0.35, { swell: 1.5, fast: false, bars: [6, 0, 8, 0, 0, 0, 0, 0, 0] });
-  gtr(7, 40, 1.4, 1.1, { slide: -5, shake: 0.25 }); S.rattle(at(7), 0.55);
+// ——— Chords, by how far over the key note they stand and what is in them.
+const m = [0, 3, 7], M = [0, 4, 7], D = [0, 4, 7, 10], m7 = [0, 3, 7, 10], m9 = [0, 3, 10, 14], h = [0, 3, 6, 10], M7 = [0, 4, 7, 11], D9 = [0, 4, 10, 14];
+const MINOR = [0, 2, 3, 5, 7, 8, 10], HARMONIC = [0, 2, 3, 5, 7, 8, 11], DORIAN = [0, 2, 3, 5, 7, 9, 10], BLUES = [0, 3, 5, 6, 7, 10];
+/** Rhythms of a tune, a bar each: [beat, how long]. The first of a set is roomy and the last is busy. */
+const SAID = [
+  [[0, 1.5], [1.5, 0.5], [2, 2]], [[0, 0.5], [0.5, 1.5], [2, 0.5], [2.5, 1.5]], [[0.5, 0.5], [1, 1], [2, 0.5], [2.5, 0.5], [3, 1]], [[0, 0.75], [0.75, 0.75], [1.5, 1], [2.5, 0.5], [3, 1]], [[0, 0.5], [0.5, 0.5], [1, 0.5], [1.5, 1], [2.5, 0.5], [3, 1]], [[0, 1], [1, 0.25], [1.25, 0.25], [1.5, 0.5], [2, 1], [3, 0.5], [3.5, 0.5]],
+  [[0, 0.25], [0.25, 0.25], [0.5, 0.5], [1, 0.5], [1.5, 0.5], [2, 0.75], [2.75, 0.25], [3, 1]], [[0.5, 0.25], [0.75, 0.25], [1, 0.5], [1.5, 0.75], [2.5, 0.25], [2.75, 0.25], [3, 0.5], [3.5, 0.5]],
+];
+/** Where it goes from note to note, in steps of the scale. */
+const BENDS = [[0, 1, 1, -1, -1, 2, -1, -1], [0, -1, -1, 1, 2, -1, -1, 1], [0, 2, -1, 2, -1, -1, 1, -2], [0, 1, 1, 1, -3, 1, 1, -1], [0, -2, 1, -2, 1, 3, -1, -1], [0, 4, -1, -1, -1, -1, 1, 1]];
 
-  // ——— sneak. On tiptoe: the bass walks, he snaps his fingers.
-  line(bass, 8, [[0, 40, 0.6], [1, 43, 0.6], [2, 45, 0.6], [3, 46, 0.6], [4, 47, 0.6], [5, 46, 0.6], [6, 45, 0.3], [6.5, 43, 0.3], [7, 42, 0.8]].map((n) => [...n, 1, { fuzz: 0, ring: 0.9 }]));
-  for (const b of [9, 11, 13, 15]) S.snap(at(b), 0.8); for (let b = 8; b < 15; b++) { S.brush(at(b), 0.7, 0.24); S.brush(at(b + 0.62), 0.45, 0.12); }
-  for (const [b, k] of [[8.62, 1], [10.62, 0.8], [13.62, 0.9]]) [63, 66, 71].forEach((n, i) => vib(b, n + (b > 13 ? 1 : 0), 0.4 * k, { long: 0.7, pan: 0.2 + i * 0.15 }));
-  line(gtr, 8, [[2.5, 59, 0.3, 0.5, { mute: 1 }], [2.75, 58, 0.3, 0.45, { mute: 1 }], [3, 57, 0.8, 0.6, { shake: 0.2 }]]);
-  brass(12, [39, 45], 1.7, 0.85, { fall: 1.5, pan: -0.1 }); S.timp(at(12), 33, 0.7); S.tick(at(14), 0.8, 2400); S.tick(at(15), 0.6, 2400);
+/** `kits` go from easy to hard, a sixteenth to a letter: k kick, s snare, g ghost, h hat, o open, r ride, b bell, t tom, n snap, w brush. */
+const STYLES = {
+  surf: { scale: HARMONIC, swing: 0, lead: ['guitar', 'tremolo', 'organ', 'horn'], busy: [1, 6], progs: [[[0, m], [8, M], [5, m], [7, D]], [[0, m], [10, M], [8, M], [7, D]], [[0, m], [5, m], [0, m], [7, D]], [[0, m], [3, M], [8, M], [7, D]], [[5, m], [0, m], [8, M], [7, D]]],
+    kits: [[['k.....k.k.......', '....s.......s...', 'h.h.h.h.h.h.h.h.'], ['k...k...k.k.k...', '....s.g.....s..g', 'r.r.r.r.r.r.r.r.']], [['k.....k.k.k.....', '....s..s....s..g', 'r.rrr.rrr.rrr.rr'], ['k..k..k...k.k...', '....s..g.g..s.s.', 'h.hhh.hhh.hhh.ho'], ['k.....k.k.......', 't.t.s.t.t.t.s.t.', 'r...r...r...r...']]] },
+  spy: { scale: HARMONIC, swing: 0.15, lead: ['vibes', 'horn', 'guitar', 'reed'], busy: [0, 5], progs: [[[0, m9], [0, m7], [8, D9], [7, D]], [[0, m9], [5, m7], [2, h], [7, D]], [[0, m7], [1, M7], [0, m7], [7, D]], [[0, m9], [3, D9], [8, M7], [7, D]]],
+    kits: [[['k...............', '....n.......n...', 'r...r.r.r...r.r.'], ['k.........g.....', '....w.......w...', 'r...r.r.r...r.r.']], [['k.....k...k.....', '..g.s..g..g.s...', 'r...r.r.r...r.r.'], ['k..g......k...k.', '....s..g....s.g.', 'b...r.r.b...r.r.']]] },
+  western: { scale: MINOR, swing: 0, lead: ['tremolo', 'horn', 'guitar', 'vibes'], busy: [0, 3], progs: [[[0, m], [10, M], [8, M], [7, M]], [[0, m], [3, M], [10, M], [0, m]], [[0, m], [8, M], [3, M], [10, M]], [[0, m], [5, m], [10, M], [7, M]]],
+    kits: [[['k.......k.......', '....g.gg....g.gg', '................'], ['k.......k..k....', '..gg..gg..gg..gg', '................']], [['k..k....k..k....', 'g.ggs.ggg.ggs.gg', '................'], ['k...k...k...k...', '..ggs.gg..ggs.gg', 'r...r...r...r...']]] },
+  funk: { scale: DORIAN, swing: 0.03, lead: ['organ', 'horn', 'guitar', 'reed'], busy: [2, 7], progs: [[[0, m7], [0, m7], [5, D9], [5, D9]], [[0, m9], [0, m9], [3, M7], [5, D9]], [[0, m7], [10, M], [5, D9], [0, m7]], [[0, D9], [0, D9], [3, D9], [5, D9]]],
+    kits: [[['k..k......k.....', '....s..g.g..s..g', 'h.h.h.h.h.h.h.o.'], ['k.k....k..k.....', '....s..g....s.g.', 'hhh.hhh.hhh.hhh.']], [['k..k..k...k..k..', '..g.s..g.g..s..g', 'hhhhhhhohhhhhhho'], ['k.k...g...k.k...', '....s..s.g..s..g', 'h.hhh.hhh.hhh.ho']]] },
+  stomp: { scale: BLUES, swing: 0, lead: ['guitar', 'organ', 'horn', 'fuzz'], busy: [1, 6], riff: true, progs: [[[0, m], [0, m], [3, M], [5, M]], [[0, m], [10, M], [0, m], [5, M]], [[0, m], [3, M], [5, M], [8, M]]],
+    kits: [[['k.......k.......', '....s.......s...', 'h.h.h.h.h.h.h.h.'], ['k...k...k...k...', '........s.......', 'h...h...h...h...']], [['k..k..k.k..k....', '....s.......s..s', 'o.o.o.o.o.o.o.o.'], ['k.k.....k.k.....', '....s.s.....s...', 'r.r.r.r.r.r.r.r.'], ['k...k...k...k...', 't.t.s.t.t.t.s.tt', 'r...r...r...r...']]] },
+  breaks: { scale: MINOR, swing: 0.06, lead: ['vibes', 'reed', 'guitar', 'horn'], busy: [0, 4], progs: [[[0, m9], [8, M7], [5, m9], [7, m7]], [[0, m9], [0, m9], [8, M7], [8, M7]], [[0, m9], [3, M7], [10, D9], [8, M7]]],
+    kits: [[['k.....k...k.....', '....s..g....s...', 'h.h.h.h.h.h.h.h.'], ['k.k.......k..k..', '....s..g.g..s...', 'h.h.h.hoh.h.h.h.']], [['k.k...g...kk....', '....s..g.g..s..g', 'r.r.r.r.r.r.r.r.'], ['k..k..k..k......', '....s..g..s..g.s', 'h.h.hhh.h.h.h.o.']]] },
+};
+const FUNKY = ['r..r..o...7.5.r.', 'r.....r.o..7..5.', 'r.r...7...o...57', 'r..7r...r.o.7.5.'], RIFFS = ['x..x..x.x.x...x.', 'x.x...x.xx..x...', 'xx.x..x...x.x.x.', 'x...x.x..x..x.xx'];
 
-  // ——— eyes. One stab each.
-  brass(16, [52, 59, 63, 66], 0.3, 1.25); S.kick(at(16)); S.crash(at(16), 0.5, 1); gtr(16, 40, 1.6, 1, { shake: 0.3 }); bass(16, 28, 1.2, 0.9); S.rattle(at(16.5), 0.4);
-  brass(18, [53, 60, 64, 67], 0.3, 1.25); S.kick(at(18)); S.snare(at(18), 0.6); gtr(18, 41, 1.4, 1, { shake: 0.35 }); bass(18, 29, 1, 0.9); [83, 84, 83].forEach((n, i) => vib(19 + i / 3, n, 0.35, { long: 0.5 }));
+/** What is played in the bar from beat `b` of `score`, to `music`. */
+export function compose(score, b, music) {
+  const s = score.sceneAt(b), r = s.round, n = Math.round((b - r.from) / 4), into = b - s.from, out = [], style = STYLES[music] ?? STYLES.surf, { phase } = s, own = music in STYLES;
+  const R = (i) => hash(r.seed * 1.31 + i * 7.77), V = (i) => hash(r.seed + n * 3.7 + i * 1.93), pick = (list, x) => list[Math.floor(x * list.length) % list.length];
+  // Up a tone when it gets serious.
+  const key = r.key + (phase >= 3 && R(1) < 0.7 ? 2 : 0), fold = (v, lo) => { let q = v; while (q < lo) q += 12; while (q >= lo + 12) q -= 12; return q; };
+  const swung = (x) => { const w = Math.floor(x), f = x - w, z = style.swing; return w + (f < 0.5 ? f * (1 + 2 * z) : 0.5 + z + (f - 0.5) * (1 - 2 * z)); };
+  const put = (x, what, p = {}, straight = false) => out.push([b + (straight ? x : swung(x)), what, p]);
+  const prog = pick(style.progs, phase === 2 ? R(3) : R(2)), at = (i) => prog[((i % 4) + 4) % 4], [root, type] = at(n), [nextRoot] = at(n + 1), tonic = 40 + key, low = fold(40 + key + root, 28), heavy = phase >= 2 ? 1 : 0;
+  /** A chord, close to the middle of the keyboard. */
+  const voiced = (lo = 52, [q, t] = [root, type]) => t.map((v) => fold(tonic + q + v, lo)).sort((x, y) => x - y);
+  const chord = (x, what, notes, p, straight) => notes.forEach((note, i) => put(x, what, { ...p, n: note, pan: (p.pan ?? 0) + (i - (notes.length - 1) / 2) * 0.22 }, straight));
+  const drums = (rows, k = 1) => { const S = { k: 'kick', s: 'snare', g: 'ghost', h: 'hat', o: 'open', r: 'ride', b: 'bell', t: 'tom', n: 'snap', w: 'brush' }; for (const row of rows) [...row].forEach((c, i) => { if (S[c]) put(i / 4, S[c], { k: k * (c === 'g' ? 0.2 : c === 'h' || c === 'r' ? (i % 4 === 0 ? 0.85 : i % 2 ? 0.45 : 0.7) : 1) * (0.92 + 0.12 * V(i + 40)), ...(c === 't' ? { n: [48, 45, 41][Math.floor(V(9) * 3 + i / 6) % 3], pan: i / 8 - 1 } : {}) }); }); };
+  /** The last `beats` of the bar, all over the kit. */
+  const fill = (beats, k = 0.85) => { for (let i = 0, all = beats * 4; i < all; i++) { const x = 4 - beats + i / 4, u = i / all; if (V(i + 60) < 0.18) continue; const drum = V(i + 80) < 0.4 + 0.3 * R(7) ? 'snare' : 'tom'; put(x, drum, { k: k * (0.5 + 0.5 * u), ...(drum === 'tom' ? { n: 52 - Math.round(12 * u), pan: 0.8 - 1.6 * u } : {}) }); } put(4 - beats, 'kick', { k }); };
 
-  // ——— drop. A roll, and the guitar climbing down the page as he does.
-  for (let i = 0; i < 32; i++) S.snare(at(20 + i / 8), 0.08 + 0.42 * (i / 32) ** 2, { tight: 0.5 }); [52, 53, 55, 56, 58, 59, 61, 63].forEach((n, i) => S.guitar(at(20 + i / 2), n, BEAT * 0.5, 0.5 + i * 0.05, { again: 13.4, bright: 0.7, pan: -0.3 }));
-  for (let i = 0; i < 8; i++) bass(20 + i / 2, 28 + (i >> 1), 0.4, 0.5 + i * 0.05, { fuzz: 0.3 }); S.breath(at(24), 2.4 * BEAT, 0.5);
-  // And the ground: the riff.
-  S.crash(at(24)); brass(24, [40, 47, 52, 55], 0.6, 1.3, { fall: 2 });
-  const RIFF = [[0, 40, 0.7], [0.75, 40, 0.2], [1, 43, 0.4], [1.5, 40, 0.4], [2, 46, 0.7], [2.75, 45, 0.2], [3, 43, 0.4], [3.5, 39, 0.4]];
-  line(bass, 24, RIFF, -12); line(gtr, 24, RIFF.map(([x, n, l]) => [x, n, l, 0.8, { bright: 0.7 }])); beat(24, ['k..k ..k. k... ..k.', '.... s..g ..g. s.ss', 'h.h. h.h. h.h. h.o.']);
-
-  // ——— first. The lead has its tune; the band sidesteps when he does.
-  const GROOVE = ['k... ..k. ..k. ....', '.... s..g .g.. s..g', 'hhh. hhh. hhh. hhho'];
-  beat(28, GROOVE); beat(32, ['k..k .... k.k. ..k.', '.g.. s... .g.. s.g.', 'hhhh hhhh hhhh hhhh']); line(bass, 28, [[0, 40], [0.5, 40], [1, 47], [1.5, 46], [2, 45], [2.5, 43], [3, 40], [3.5, 38], [4, 36], [4.5, 36], [5, 43], [5.5, 40], [6, 35], [6.5, 35], [7, 39], [7.5, 42]].map(([x, n]) => [x, n - 12, 0.42]));
-  line(gtr, 28, [[0, 59, 0.45], [0.5, 64, 1.2, 1, { shake: 0.25 }], [2, 66, 0.45], [2.5, 67, 0.7, 1, { slide: -1 }], [3.25, 66, 0.25], [3.5, 63, 0.45], [4, 64, 1, 1, { slide: -2, shake: 0.3 }], [5, 60, 0.45], [5.5, 59, 0.45], [6, 58, 0.25], [6.25, 59, 0.25], [6.5, 63, 0.45], [7, 66, 0.9, 1.1, { shake: 0.4 }]], 0);
-  for (const [b, n] of [[28.5, [52, 55, 61]], [29.5, [52, 55, 61]], [30.5, [52, 57, 61]], [31.5, [52, 55, 59]], [32.5, [52, 55, 60]], [34.5, [51, 57, 59]]]) organ(b, n, 0.22, 0.6);
-  brass(33, [52, 57, 60, 64], 0.25, 1); brass(35, [47, 57, 63, 66], 0.7, 1.25, { fall: 4 }); S.crash(at(35), 0.8);
-
-  // ——— ride. Everything runs at the vanishing point: toms, and one long picked climb.
-  toms(36, [45, 0, 45, 45, 0, 45, 48, 45]); S.kick(at(36)); S.kick(at(37)); bass(36, 28, 0.9); bass(37, 29, 0.9); gtr(36, 52, 1.8, 0.7, { again: 13.4, slide: -3 });
-  for (let i = 0; i < 24; i++) { S.tom(at(38 + i / 4), [45, 41, 45, 48, 41, 45][i % 6] - (i % 12 > 8 ? 2 : 0), 0.5 + 0.35 * (i / 24), Math.sin(i * 1.3) * 0.5); bass(38 + i / 4, [28, 29, 32, 33, 35, 36][i >> 2] + (i % 4 === 2 ? 12 : 0), 0.2, 0.75, { fuzz: 0.7 }); }
-  for (let i = 0; i < 6; i++) { S.kick(at(38 + i)); S.snare(at(38.5 + i), 0.55); S.ride(at(38 + i), 0.8, 0.5); S.ride(at(38.5 + i), 0.6); }
-  const PICK = [64, 65, 68, 69, 71, 69, 68, 65, 68, 69, 71, 72, 74, 72, 71, 72, 74, 76, 77, 76, 77, 80, 81, 83]; PICK.forEach((n, i) => S.guitar(at(38 + i / 4), n, 0.24 * BEAT, 0.72, { again: 20, bright: 0.86, pan: -0.25, wet: 0.3 }));
-  [[52, 56, 59], [53, 57, 60], [56, 59, 62], [57, 60, 65], [59, 63, 66], [60, 64, 69]].forEach((c, i) => organ(38 + i, c, 0.94, 0.45 + i * 0.09, { bars: [8, 6, 8, 4, 2, 0, 0, 2, 4] })); S.breath(at(44), 3 * BEAT, 0.7);
-
-  // ——— catch. Nothing. It hums in his hand.
-  S.tick(at(45), 0.7, 1900); S.tick(at(46), 0.7, 1500); vib(46.5, 70, 0.3, { long: 0.7 });
-
-  // ——— flurry. The brass is on every blow; the guitar talks between them.
-  const BLOWS = HITS.filter((h) => h.move && h.beat >= 48 && h.beat < 63), STABS = [[52, 59, 62, 67], [55, 58, 62, 67], [54, 60, 63, 69], [57, 60, 64, 67], [55, 61, 64, 70], [52, 60, 64, 69], [54, 59, 63, 69], [53, 58, 62, 68], [55, 60, 66, 71], [57, 63, 66, 72]];
-  BLOWS.forEach((h, i) => { brass(h.beat, STABS[i], h.force > 0.85 ? 0.42 : 0.22, 1 + 0.25 * h.force, { fall: h.force >= 1 ? 3 : 0 }); S.kick(at(h.beat), 1.1); if (h.force > 0.85) S.crash(at(h.beat), 0.65, 1.2); });
-  beat(48, ['..k. ..k. ..kk ..k.', '.... s..g .g.g s...', 'h.hh h.hh h.hh h.hh']); beat(52, ['..k. k..k ..k. .k..', 's..g .g.. s.g. s..g', 'hhh. hhh. hhh. hh.o']); beat(56, ['.k.. ..kk ..k. k...', '.... s.g. .... s.gg', 'r.r. r.rr r.r. r.rr']); beat(60, ['..k. ..k. k.k. k.k.', '.g.. s..s .ss. ssss', 'r.rr r.rr r.r. r.r.'], 1.02);
-  const WALK = [40, 40, 43, 45, 46, 45, 43, 38, 43, 43, 46, 48, 49, 48, 46, 42, 45, 45, 48, 50, 51, 50, 48, 43, 47, 48, 47, 46, 45, 43, 42, 39]; WALK.forEach((n, i) => bass(48 + i / 2, n - 12, 0.42, 1, { fuzz: 0.7 }));
-  line(gtr, 48, [[0.75, 71, 0.2], [1, 74, 0.25], [1.25, 73, 0.2], [1.5, 71, 0.4], [2.75, 70, 0.25], [3, 67, 0.4, 1, { slide: 2 }], [4, 76, 0.5, 1, { slide: -2, shake: 0.4 }], [4.5, 74, 0.4], [6.5, 79, 0.25], [6.75, 78, 0.25], [7, 76, 0.25], [7.25, 72, 0.25], [7.5, 69, 0.4], [8.75, 60, 0.25], [9, 64, 0.35], [10, 69, 0.25], [10.25, 72, 0.25], [10.5, 75, 0.45, 1, { slide: -1 }], [12.75, 83, 0.25], [13, 81, 0.25], [13.25, 78, 0.25], [13.5, 75, 0.4], [14.75, 71, 0.2], [15, 75, 0.2], [15.2, 78, 0.3]].map(([x, n, l, , o]) => [x, n, l, 0.85, o]));
-  organ(56, [55, 58, 64], 1.4, 0.6); organ(60.25, [59, 63, 69], 1.5, 0.7); organ(62.25, [60, 66, 69], 1.2, 0.8);
-
-  // ——— stolen. One wrong chord; then eight bells for eight memories, and the band goes out a man at a time.
-  brass(64, [46, 52, 57, 61], 1.4, 1.2, { fall: 6 }); S.crash(at(64), 0.9); S.boom(at(64), 0.5); organ(64, [46, 52, 57, 61], 1.5, 0.7, { fast: true });
-  [64, 67, 71, 74, 78, 73, 81, 76].forEach((n, i) => { vib(65.5 + i / 4, n, 0.85, { long: 1.4, pan: -0.5 + i / 7 }); vib(65.5 + i / 4, n - 12, 0.3); });
-  const LEFT = [[0, 40, 0.5], [0.5, 40, 0.2], [0.75, 43, 0.4], [1.25, 40, 0.3], [1.5, 46, 0.6], [2, 45, 0.4], [2.5, 43, 0.4]]; line(bass, 67.5, LEFT, -12); line(gtr, 67.5, [[0.5, 64, 0.4], [1, 67, 0.4], [1.5, 66, 0.4, 0.9, { slide: -1 }]]);
-  beat(67.5, ['k..k ..k. ', '.... s... ', 'h.h. h.h. h.h. h.']); S.tick(at(71), 0.6, 1500);
-
-  // ——— army. Two, four, eight: every beat there are twice as many notes.
-  const PILE = [40, 47, 52, 57, 62, 67, 72, 77]; for (let i = 0; i < 6; i++) { const many = 2 ** Math.min(3, i); for (let j = 0; j < many; j++) { S.snare(at(72 + i + j / many), 0.5 - 0.09 * Math.min(3, i) + (j ? 0 : 0.3), { tight: 0.6 }); bass(72 + i + j / many, PILE[i % 4] - 12, 0.8 / many, 0.9, { fuzz: 1 }); } S.kick(at(72 + i)); organ(72 + i, PILE.slice(1, 3 + i), 0.9, 0.5 + i * 0.05, { fast: i > 2 }); if (i > 2) PILE.slice(2, 4 + (i - 2)).forEach((n) => vib(72 + i, n + 12, 0.3, { long: 0.6 })); }
-  for (let i = 0; i < 4; i++) { S.kick(at(78 + i / 2)); for (let j = 0; j < 4; j++) S.snare(at(78 + i / 2 + j / 8), 0.3 + 0.05 * i + (j ? 0 : 0.2), { tight: 0.5 }); organ(78 + i / 2, [57, 62, 67, 72, 77], 0.35, 0.7); bass(78 + i / 2, 33, 0.4, 1, { fuzz: 1 }); }
-  [[80, [52, 55, 59, 64]], [81, [55, 59, 62, 67]], [82, [57, 61, 64, 69]], [83, [59, 63, 66, 71, 76]]].forEach(([b, c], i) => { brass(b, c, i === 3 ? 0.85 : 0.35, 1.25 + 0.08 * i); S.crash(at(b), 0.7 + 0.1 * i, 1.4); S.kick(at(b), 1.1); bass(b, c[0] - 24, 0.45); if (i < 3) toms(b + 0.5, [52 - i * 3, 48 - i * 3]); gtr(b, c.at(-1), 0.9, 0.8, { shake: 0.3 }); });
-
-  // ——— sword. Half the speed, twice the weight.
-  line(bass, 84, [[0, 40, 1.4], [1.5, 40, 0.4], [2, 43, 0.9], [3, 46, 0.45]].map(([x, n, l]) => [x, n - 12, l, 1.1, { fuzz: 1.2 }])); S.kick(at(84)); S.snare(at(86), 1); S.kick(at(85.5)); for (let i = 0; i < 16; i++) S.timp(at(86 + i / 8), 33 + (i > 8 ? 1 : 0), 0.15 + 0.5 * (i / 16) ** 2, 0.5); gtr(84, 52, 3.3, 0.6, { again: 13.4, slide: -1, dip: -5 });
-  brass(88, [28, 40, 47, 52, 53], 1.6, 1.4, { fall: 1 }); S.crash(at(88), 1.1, 2.6); S.timp(at(88), 28, 1, 2); bass(88, 28, 2.8, 1.2, { fuzz: 1.4 });
-  for (let i = 0; i < 12; i++) S.guitar(at(88.5 + i * 0.2), 64 + i * 0.5, BEAT * 0.2, 0.3 + 0.04 * i, { again: 27, bright: 0.9, pan: 0.4 }); organ(88.5, [64, 65, 70, 71], 2.45, 0.5, { swell: 0.9 }); S.kick(at(90), 0.6); S.kick(at(90.5), 0.6);
-  S.crash(at(91), 0.9, 1.6); brass(91, [55, 62, 67, 71], 0.3, 1.3); toms(91.25, [55, 52, 48], 0.25);
-
-  // ——— fall. The organist has waited all evening for this.
-  for (let b = 92; b < 104; b += 4) beat(b, b === 100 ? ['k.k. ..k. ..k. k.k.', '..g. s..g .s.g sgss', 'brrr brrr brrr brrr'] : [b === 92 ? 'k... ..k. .k.. ..k.' : '..k. k..k ..k. .k..', '..g. s..g .g.. s.g.', 'b.rr b.rr b.rr b.rr']);
-  [40, 47, 46, 45, 44, 43, 42, 41, 40, 38, 37, 36, 35, 38, 41, 44, 45, 44, 43, 40, 38, 41, 42, 47].forEach((n, i) => bass(92 + i / 2, n - 12, 0.44, 0.95, { fuzz: 0.5 }));
-  const SOLO = [[0, 76, 0.75], [0.75, 74, 0.25], [1, 71, 0.25], [1.25, 70, 0.25], [1.5, 69, 0.25], [1.75, 67, 0.25], [2, 64, 0.5], [2.5, 67, 0.25], [2.75, 69, 0.25], [3, 70, 0.33], [3.33, 71, 0.33], [3.67, 74, 0.33], [4, 76, 0.9], [5, 79, 0.25], [5.25, 78, 0.25], [5.5, 77, 0.25], [5.75, 76, 0.25], [6, 75, 0.25], [6.25, 74, 0.25], [6.5, 71, 0.25], [6.75, 67, 0.25], [7, 72, 0.9], [8, 69, 0.17], [8.17, 71, 0.17], [8.33, 72, 0.17], [8.5, 74, 0.17], [8.67, 76, 0.17], [8.83, 78, 0.17], [9, 79, 0.5], [9.5, 81, 0.25], [9.75, 82, 0.25], [10, 83, 1.9]];
-  SOLO.forEach(([x, n, l]) => organ(92 + x, x === 10 ? [n, n - 5, n - 9] : x === 4 || x === 7 ? [n, n - 4] : [n], l * 0.96, 1.05, { bars: [8, 8, 8, 0, 0, 0, 0, 2, 6], pan: 0.1 })); [[92, [52, 55, 61]], [93.5, [52, 55, 60]], [95, [50, 56, 59]], [97, [48, 52, 57]], [98.5, [47, 53, 57]], [100.5, [45, 52, 55]]].forEach(([b, c]) => gtr(b, c[2], 0.3, 0.45, { mute: 0.5 }));
-  brass(96, [56, 62, 65], 0.25, 1); brass(99, [54, 60, 63, 69], 0.25, 1.1); brass(102, [59, 65, 69, 74], 0.9, 1.3, { fall: 5 }); S.crash(at(96), 0.6, 1.2); S.crash(at(99), 0.6, 1.2); S.crash(at(102), 0.9);
-
-  // ——— saw. Threes against the four, round and round and up.
-  for (let i = 0; i < 24; i++) { const u = i / 24; S.tom(at(104 + i / 6), [43, 47, 50][i % 3] + Math.floor(u * 5), 0.45 + 0.4 * u, Math.sin((i / 6) * Math.PI) * 0.7); organ(104 + i / 6, [[52, 58], [55, 61], [58, 64]][i % 3].map((n) => n + Math.floor(u * 6) + 12), 0.15, 0.55 + 0.4 * u, { pan: Math.sin((i / 6) * Math.PI) * 0.4 }); }
-  for (let b = 104; b < 108; b++) { S.kick(at(b)); bass(b, 28 + (b - 104) * 3, 0.9, 1, { fuzz: 1 }); S.snare(at(b + 0.5), 0.5 + 0.1 * (b - 104)); }
-
-  // ——— wind. Everybody stops. A heart; and one string, a long way off.
-  S.crash(at(108), 0.35, 2.4); gtr(108, 40, 3.6, 0.9, { shake: 0.5, wet: 0.9 }); vib(109, 78, 0.35, { long: 2 }); vib(110, 75, 0.45, { long: 2.4, trem: 3 }); gtr(112, 39, 1.8, 0.75, { shake: 0.3, wet: 0.9, dip: 2 });
-  for (const b of [108, 110, 112, 113, 114, 115]) { S.kick(at(b), 0.5); S.kick(at(b + 0.32), 0.3); } // (And then nothing, for half a beat.)
-
-  // ——— hit. E major, which nobody was expecting.
-  S.boom(at(116), 1.25, 3); S.crash(at(116), 1.3, 3.4); S.kick(at(116), 1.2); S.snare(at(116), 1.1); brass(116, [40, 52, 56, 59, 64, 68], 1.8, 1.55); organ(116, [52, 59, 64, 68, 71], 1.9, 1); bass(116, 28, 1.9, 1.3, { fuzz: 1.4 }); gtr(116, 64, 1.9, 1.1, { shake: 0.5, slide: -2 });
-  // And they are off again, a third higher.
-  beat(118, ['k..k ..k. k... k.k.', '.... s..g .g.. s.ss', 'o.h. o.h. o.h. o.h.']); line(bass, 118, [[0, 43], [0.5, 43], [1, 50], [1.5, 49], [2, 48], [2.5, 46], [3, 43], [3.5, 41], [4, 39, 0.3]].map(([x, n, l]) => [x, n - 12, l ?? 0.42]));
-  line(gtr, 118, [[0, 62, 0.45], [0.5, 67, 0.95, 1.1, { shake: 0.3 }], [1.5, 69, 0.45], [2, 71, 0.95, 1.1, { slide: -2, shake: 0.3 }], [3, 74, 0.45], [3.5, 71, 0.4], [4, 72, 0.3, 1.1]]); for (const [b, c] of [[118, [55, 59, 62]], [119.5, [55, 59, 64]], [121, [55, 60, 64]]]) brass(b, c, 0.3, 0.9); S.kick(at(122)); S.snare(at(122), 0.9); brass(122, [51, 58, 63, 67], 0.25, 1.2);
-  // (One small bell, a long way off.)
-  vib(122.5, 91, 0.7, { long: 1.6 }); vib(122.5, 98, 0.3, { long: 1.2 }); toms(123, [53, 50, 0, 46]);
-
-  // ——— rain. All of them, in G, and it comes down in bells.
-  S.crash(at(124)); S.crash(at(128), 0.7); beat(124, ['k... ..k. k.k. ..k.', '.... s..g .g.. s...', 'b.r. b.r. b.r. b.r.']); beat(128, ['k..k ..k. k... ', '.g.. s..g .... ', 'b.rr b.rr b.rr ']); S.snare(at(129.5), 0.9); S.snare(at(129.75), 0.9);
-  line(bass, 124, [[0, 43, 0.9], [1, 47], [1.5, 50], [2, 48, 0.9], [3, 45], [3.5, 42], [4, 40, 0.9], [5, 45], [5.5, 50]].map(([x, n, l]) => [x, n - 12, l ?? 0.42]));
-  line(gtr, 124, [[0, 74, 1.4, 1, { shake: 0.3 }], [1.5, 71, 0.45], [2, 72, 0.45], [2.5, 76, 0.95, 1, { slide: -2 }], [3.5, 74, 0.45], [4, 79, 1.3, 1.1, { shake: 0.4 }], [5.5, 78, 0.5, 1.1]]);
-  line(brass, 124, [[0, [55, 59, 62], 1.3, 0.75], [2, [55, 60, 64], 0.9, 0.75], [3, [54, 60, 62], 0.45, 0.8], [4, [55, 59, 64], 0.9, 0.8], [5, [57, 60, 66], 0.9, 0.95]]); organ(124, [55, 59, 62, 67], 1.9, 0.6); organ(126, [55, 60, 64, 69], 1.9, 0.6); organ(128, [55, 59, 64, 71], 1.9, 0.6);
-  for (let i = 0; i < 24; i++) { const n = [91, 86, 83, 79, 88, 84, 81, 76, 90, 86, 81, 78][i % 12]; vib(124 + i / 4, n - (i % 5 === 4 ? 12 : 0), 0.3, { long: 0.9, pan: Math.sin(i * 2.1) * 0.7 }); }
-  gtr(130, 50, 1.2, 0.8, { shake: 0.2 }); vib(131, 83, 0.9, { long: 2 }); vib(131, 90, 0.35, { long: 1.6 });
-
-  // ——— home. The same tune, by itself, with its feet up.
-  line(gtr, 132, [[0, 59, 0.9], [1, 64, 1.5, 0.8, { shake: 0.25 }], [2.5, 66, 0.5], [3, 67, 0.95, 0.8, { slide: -1, shake: 0.2 }]].map(([x, n, l, , o]) => [x, n, l, 0.75, { wet: 0.7, ...o }])); line(bass, 132, [[0, 40, 1.8], [2, 36, 0.9], [3, 35, 0.9]].map(([x, n, l]) => [x, n, l, 0.7, { fuzz: 0 }])); for (let b = 132; b < 136; b++) S.brush(at(b), 0.6, 0.25);
-  organ(136, [52, 56, 61, 66], 3.4, 0.4, { fast: false, swell: 0.15 }); [64, 68, 73, 78, 80].forEach((n, i) => vib(136 + i * 0.12, n, 0.55, { long: 2.6 })); bass(136, 28, 3.2, 0.85, { fuzz: 0, ring: 3 }); S.timp(at(136), 28, 0.35);
-  line(gtr, 136, [[1, 71, 0.45], [1.5, 73, 0.45], [2, 76, 1.8, 0.8, { shake: 0.3, slide: -2 }]].map(([x, n, l, , o]) => [x, n, l, 0.65, { wet: 0.8, ...o }])); S.snap(at(137), 0.5); S.snap(at(139), 0.5);
-
-  // ——— coda. Two notes of the riff, from somewhere under the floor. And the chord there has to be.
-  S.rattle(at(142), 0.5); bass(142, 28, 0.55, 0.9, { fuzz: 1 }); bass(142.75, 31, 0.6, 0.8, { fuzz: 1 }); S.tick(at(141), 0.3, 1500);
-  [40, 47, 55, 63, 66].forEach((n, i) => gtr(143.5 + i * 0.07, n, 4.2, 0.62, { shake: i > 3 ? 0.15 : 0.03, wet: 0.9, ring: 5, pan: -0.3 + i * 0.12 })); vib(143.5, 78, 0.25, { long: 3 });
-}
-
-/** What the picture does, heard. */
-export function land(S) {
-  const at = (b) => b * BEAT;
-  for (const h of HITS) {
-    const t = at(h.beat), k = h.force, foot = /kick|teep|knee|lua/.test(h.move ?? '');
-    if (h.move) { S.whoosh(t, 0.35 + 0.4 * k, { long: foot ? 0.26 : 0.17, from: foot ? 260 : 480, to: foot ? 1700 : 2700, pan: h.by === 'A' ? -0.25 : 0.25, over: h.air ? 0.12 : 0.03 }); if (!h.air && h.move !== 'superman') S.smack(t, 0.62 + 0.4 * k, { low: foot ? 47 : 60, pan: h.by === 'A' ? 0.1 : -0.1 }); }
-    if (h.kind === 'grab') { S.whoosh(t, 0.5, { long: 0.3 }); S.clack(t, 1, { f: 1250 }); S.clack(t + 0.03, 0.6, { f: 1900 }); }
-    if (h.kind === 'land') { S.boom(t, 1.1, 2); S.smack(t, 1, { low: 40 }); }
-    if (h.kind === 'throw') S.whoosh(t, 0.9, { long: 0.3, from: 300, to: 3200, over: 0.2 });
-    if (h.kind === 'catch') { S.smack(t, 0.8, { low: 80 }); S.clack(t, 1.4, { f: 940, ring: 0.05 }); S.lay('blows', S.drawn(1.3, (s) => Math.sin(2 * Math.PI * 233 * s + 3 * Math.sin(2 * Math.PI * 15 * s)) * Math.exp(-s / 0.2)), t, 0.35, 0.1, 0.4); }
-    if (h.kind === 'snap' || h.kind === 'shatter') for (let i = 0; i < (h.kind === 'snap' ? 8 : 34); i++) { const s = i ? 0.012 * i * (1 + 0.6 * S.rnd()) : 0; S.clack(t + Math.abs(s), (i ? 0.55 : 1.5) * Math.exp(-i / 14), { f: 900 + 2600 * Math.abs(S.rnd()), pan: S.rnd() * 0.8, ring: 0.012 }); }
-    if (h.kind === 'steal') { S.smack(t, 0.9, { low: 50 }); }
-    if (h.kind === 'break') { S.smack(t, 0.7, { low: 52 }); for (let i = 0; i < 8; i++) S.clack(t + i * 0.012, 0.5, { f: 700 + i * 170, pan: -0.7 + i * 0.2 }); }
-    if (h.kind === 'block') { S.whoosh(t, 1.1, { long: 0.36, from: 120, to: 1400 }); S.boom(t, 1.1, 2.2); S.smack(t, 1.1, { low: 42 }); S.clack(t, 1.5, { f: 520, ring: 0.09 }); }
-    if (h.kind === 'pluck') { S.smack(t, 0.35, { low: 90 }); S.clack(t, 1, { f: 1400 }); }
-    if (h.kind === 'click') { S.clack(t, 1.5, { f: 780, ring: 0.03 }); S.clack(t + 0.055, 1.1, { f: 1650, ring: 0.014 }); }
+  // ——— The tune: four bars, the second like the first, the third not, the fourth coming home.
+  function tune(phrase, up) {
+    const lift = phrase % 2, lo = 59 + up, pool = []; for (let q = lo - 5; q < lo + 19; q++) if (style.scale.includes((((q - tonic) % 12) + 12) % 12)) pool.push(q);
+    const near = (q, [f, t]) => pool.reduce((best, v, i) => (t.some((c) => (v - tonic - f - c) % 12 === 0) && Math.abs(v - q) < Math.abs((pool[best] ?? 999) - q) ? i : best), -1), theme = phase === 2 ? 20 : 10, [least, most] = style.busy, top = Math.min(SAID.length - 1, most + (phase >= 3 ? 1 : 0));
+    const says = (i) => SAID[least + Math.floor(R(theme + i) * (top - least + 1))], bends = (i) => pick(BENDS, R(theme + 5 + i)), bar = n % 4, notes = []; let i = Math.max(0, near(lo + 3 + 7 * R(theme + 9) + 2 * (bar === 2) - 2 * (bar === 3), at(n)));
+    const rhythm = bar === 3 ? (R(theme + 3) < 0.5 ? [[0, 0.5], [0.5, 0.5], [1, 3]] : [[0, 1], [1, 0.5], [1.5, 2.5]]) : says(bar === 2 ? 1 : 0), bend = bends(bar === 2 ? 1 : 0);
+    rhythm.forEach(([x, long], j) => {
+      i = Math.min(pool.length - 1, Math.max(0, i + bend[j % 8] * (lift && j > 1 && V(j) < 0.3 ? -1 : 1))); const strong = x % 2 === 0 || long >= 1; if (strong) { const c = near(pool[i], at(n)); if (c >= 0) i = c; }
+      notes.push([x, pool[i], long]); if (lift && long === 1 && V(j + 9) < 0.35 && pool[i + 1]) { notes.at(-1)[2] = 0.5; notes.push([x + 0.5, pool[i + 1], 0.25], [x + 0.75, pool[i], 0.25]); }
+    });
+    return notes;
   }
-  // The feet of the one and then of the other; the sticks going by; the eight going in, and the eight coming out.
-  for (let b = 8; b < 14; b++) S.clack(at(b), 0.22, { f: 420, pan: -0.5 + (b - 8) * 0.12, ring: 0.008 }); for (const b of [137, 138, 139]) S.clack(at(b), 0.25, { f: 300, pan: -0.5, ring: 0.01 });
-  for (let i = 0; i < 9; i++) S.lay('blows', S.drawn(0.1, (s) => Math.sin(2 * Math.PI * 210 * s) * Math.exp(-s / 0.02)), at(38.25 + i * 0.66), 0.12); S.whoosh(at(40.2), 0.8, { long: 0.3, pan: 0.6, over: 0.15 }); S.whoosh(at(42.2), 0.8, { long: 0.3, pan: -0.5, over: 0.15 });
-  for (let i = 0; i < 8; i++) { S.clack(at(65.5 + i / 4), 0.6, { f: 1100 + i * 60, pan: -0.6 + i * 0.17 }); S.whoosh(at(68.1 + i / 2), 0.75, { long: 0.13, from: 900, to: 4200, pan: 0.6 - i * 0.17, over: 0.02 }); S.clack(at(68 + i / 2), 0.8, { f: 760 - i * 40 }); }
-  S.breath(at(115.6), 1.7 * BEAT, 1.1, { to: 7000 }); S.boom(at(116), 0.8, 2.4); S.smack(at(116), 1.5, { low: 38 }); S.smack(at(116) + 0.028, 1, { low: 66 }); S.whoosh(at(118.3), 1, { long: 0.12, from: 3000, to: 500, over: 0.6 });
-  for (let i = 0; i < 40; i++) S.clack(at(124 + 6 * (i / 40) ** 0.9), 0.14 + 0.12 * Math.abs(S.rnd()), { f: 900 + 1900 * Math.abs(S.rnd()), pan: S.rnd() * 0.9, ring: 0.01 });
-}
+  function lead(k = 1, who = null, up = null) {
+    const phrase = Math.floor(n / 4), what = who ?? pick(style.lead, R(30) + (phrase + (phase > 2 ? 1 : 0)) / style.lead.length), high = up ?? (what === 'vibes' ? 12 : what === 'horn' ? -1 : what === 'fuzz' ? -19 : phase >= 3 && R(31) < 0.6 ? 12 : 0);
+    for (const [x, note, long] of tune(phrase, high)) {
+      const slow = long >= 1, p = { n: note, long: long * 0.94, k: k * (x % 1 ? 0.88 : 1), pan: -0.2, ...(slow && what !== 'organ' && what !== 'vibes' ? { shake: what === 'horn' ? 0.12 : 0.28 } : {}), ...(slow && what === 'guitar' && V(x + 5) < 0.5 ? { slide: V(x) < 0.5 ? -2 : -1 } : {}) };
+      put(x, what === 'tremolo' && long < 0.75 ? 'guitar' : what === 'horn' && long < 0.6 ? 'stab' : what, { ...p, k: p.k * ({ vibes: 1.5, organ: 0.95, reed: 1.15, horn: 1.35, fuzz: 0.5, tremolo: 0.9 }[what] ?? 0.95) });
+      if (what === 'horn' || (what === 'organ' && slow)) put(x, what === 'horn' && long < 0.6 ? 'stab' : what, { ...p, n: note - (type[1] === 4 ? 4 : 3) - 5, k: p.k * 0.6, pan: 0.3 });
+    }
+  }
+  /** The riff: the same two bars all round long, but for its tail. */
+  function riff(k = 1, high = true) {
+    const row = pick(RIFFS, R(40 + (n % 2))), steps = [0, 0, 3, 5, 6, 5, 3, 10, 12]; let i = 0; [...row].forEach((c, j) => { if (c !== 'x') return; const q = j === 0 ? 0 : n % 4 === 3 && j > 9 ? [7, 6, 5, 3][i % 4] : steps[Math.floor(R(50 + j + 16 * (n % 2)) * steps.length)], long = 0.24 * Math.max(1, (row.indexOf('x', j + 1) + 16 - j) % 16 || 2); put(j / 4, 'fuzz', { n: fold(28 + key, 28) + q, long, k: 0.8 * k }); if (high) put(j / 4, 'guitar', { n: 52 + key + q, long, k: 0.62 * k, pan: 0.35 }); i++; });
+  }
+  function bass(k = 1) {
+    const line = (list, what, l = 0.42) => list.forEach(([x, q, long]) => put(x, what, { n: q < 24 ? q + 12 : q, long: long ?? l, k: k * (x % 1 ? 0.85 : 1) })), fifth = low + (type[2] === 6 ? 6 : 7), next = fold(40 + key + nextRoot, 28), to = next + (Math.abs(next + 1 - low) < Math.abs(next - 1 - low) ? 1 : -1), third = low + type[1];
+    if (music === 'surf') line([low, low, fifth, low, ...(V(2) < 0.5 ? [low + 12, fifth, third] : [low, third, fifth]), to].map((q, i) => [i / 2, q]), heavy ? 'fuzz' : 'bass');
+    else if (music === 'spy') { line([low, V(1) < 0.5 ? third : low + 2, V(2) < 0.6 ? fifth : low + type.at(-1) % 12, to].map((q, i) => [i, q, 0.92]), 'bass'); if (V(3) < 0.4) put(2.5, 'bass', { n: low, long: 0.3, k: 0.6 * k }); }
+    else if (music === 'western') line([[0, low, 0.9], [0.75, low, 0.2], [1, low, 0.8], [2, fifth - (fifth > 40 ? 12 : 0), 0.9], [2.75, low, 0.2], [3, n % 2 ? to : low, 0.8]], 'bass');
+    else if (music === 'breaks') line([[0, low, 1.3], [1.5, low, 0.4], [2.5, V(1) < 0.5 ? fifth : low + 12, 0.7], ...(V(2) < 0.5 ? [[3.5, to, 0.4]] : [])], 'bass');
+    else [...pick(FUNKY, R(60 + (n % 2)))].forEach((c, i) => { const q = { r: low, o: low + 12, 5: fifth, 7: low + 10 }[c]; if (q) put(i / 4, i % 8 && V(i) < 0.3 ? 'fuzz' : 'bass', { n: q, long: 0.22 + 0.2 * (i % 4 === 0), k: k * (i % 4 ? 0.8 : 1) }); });
+  }
+  function comp(k = 1) {
+    if (music === 'surf') { if (R(70) < 0.5) for (const x of [0.5, 1.5, 2.5, 3.5]) chord(x, 'organ', voiced(55).slice(0, 3), { long: 0.2, k: 0.5 * k, pan: 0.3 }); else [0, 0.5, 0.75, 1.5, 2, 2.5, 2.75, 3.5].forEach((x) => chord(x, 'mute', voiced(52).slice(0, 2), { long: 0.2, k: 0.5 * k, pan: 0.45 })); }
+    else if (music === 'spy') { for (const x of pick([[0.5, 2.5], [1.5, 3], [0, 1.5], [1.5, 3.5]], V(4))) chord(x, R(71) < 0.5 ? 'reed' : 'mute', voiced(54), { long: 0.4, k: 0.55 * k, pan: 0.35 }); }
+    else if (music === 'western') { for (const x of [0, 0.5, 0.75, 1, 1.5, 1.75, 2, 2.5, 2.75, 3, 3.5, 3.75]) chord(x, 'mute', voiced(52).slice(0, 2 + (x % 1 === 0)), { long: 0.2, k: (x % 1 ? 0.3 : 0.5) * k, pan: 0.4 }); if (heavy) chord(0, 'horn', voiced(50).slice(0, 3), { long: 3.7, k: 0.55 * k }); }
+    else if (music === 'funk') { [...pick(['..x.x..x..x.x...', 'x.xx..x...xx.x..', '..xx..x.x..x..xx'], R(72))].forEach((c, i) => c === 'x' && chord(i / 4, 'mute', voiced(57).slice(-3), { long: 0.12, k: 0.42 * k, pan: 0.5 })); if (n % 2) chord(1.5, 'organ', voiced(55), { long: 0.4, k: 0.5 * k, pan: -0.3 }); }
+    else if (music === 'breaks') { chord(0, 'reed', voiced(55), { long: 3.6, k: 0.32 * k, pan: 0.2 }); voiced(67).forEach((q, i) => put([0.5, 1.25, 2, 3.25][i % 4], 'vibes', { n: q, k: 0.4 * k, pan: 0.5 - 0.3 * i })); }
+    else if (heavy) for (const x of [0.5, 1.5, 2.5, 3.5]) chord(x, 'organ', voiced(52).slice(0, 3), { long: 0.22, k: 0.45 * k, pan: 0.35 });
+  }
+  const crash = (x, k = 0.7) => put(x, 'crash', { k }, true), kit = (level = heavy, k = 1) => { const all = style.kits[level]; drums(pick(all, R(80 + level) + (n % 8 > 3 ? 0.5 : 0)).map((row, j) => [...row].map((c, i) => (j < 2 && c === '.' && i % 2 && V(i + 17 * j) < 0.07 ? (j ? 'g' : 'k') : n % 4 === 3 && i > 11 && j < 2 ? '.' : c)).join('')), k); if (n % 4 === 3) fill(V(5) < 0.3 && heavy ? 2 : 1, 0.8 * k); };
+  const stabs = (x, k = 1, p = {}) => { const c = voiced(54, V(x + 20) < 0.7 ? at(n) : [root, D]); chord(x, 'stab', [...c.slice(0, 3), c[0] + 12], { long: 0.3, k: 1.25 * k, ...p }, true); };
 
-/** The whole of it: [left, right]. */
-export function record(rate = 48000) {
-  const S = createStudio(rate); play(S); land(S);
-  return S.finish({ forget: { from: 65 * BEAT, to: 72 * BEAT }, duck: [[24 * BEAT, 0.5, 0.05], [88 * BEAT, 0.5, 0.05], [116 * BEAT, 0.55, 0.06]] });
+  // ——— Each scene, as what it is.
+  const TRICKS = {
+    slot() { for (let x = 0; x < 4; x++) if (into + x < 7) put(x, 'tick', { k: 0.5 - 0.1 * (x % 2), take: x % 2 }); if (!into) { put(0, 'bass', { n: low, long: 6.6, k: 0.6 }); [1.5, 2.5].forEach((x, i) => put(x, 'vibes', { n: 71 + key + 6 * i, k: 0.8 })); } else { put(0, 'vibes', { n: 70 + key, k: 0.8 }); put(1, 'vibes', { n: 76 + key, k: 0.85 }); put(3, 'guitar', { n: tonic, long: 1.4, k: 1.1, slide: -5, shake: 0.25 }); } },
+    sneak() { const walk = into ? [47, 46, 45, 42] : [40, 43, 45, 46]; walk.forEach((q, x) => put(x, 'bass', { n: q + key - (R(90) < 0.5 ? 12 : 0), long: 0.6 })); for (const x of [1, 3]) put(x, 'snap', { k: 0.8 }); for (let x = 0; x < 4; x++) put(x, 'brush', { k: 0.7 }); for (const x of [0.65, 2.65]) if (V(x) < 0.8) chord(x, 'vibes', [63, 66, 71].map((q) => q + key + (into ? 1 : 0)), { k: 0.55 }); if (into) chord(0, 'horn', [51 + key, 57 + key], { long: 1.7, k: 1, fall: 1.5 }); else [2.5, 2.75, 3].forEach((x, i) => put(x, 'mute', { n: 59 - i + key, long: 0.4, k: 0.7 })); },
+    eyes() { [0, 2].forEach((x, i) => { chord(x, 'stab', [52, 59, 63, 66].map((q) => q + key + i), { long: 0.4, k: 1.3 }, true); put(x, 'kick'); put(x, 'guitar', { n: tonic + i, long: 1.5, shake: 0.3 }); put(x, 'fuzz', { n: fold(tonic + i, 28), long: 1.1, k: 0.8 }); put(x + 0.5, 'rattle', { k: 0.5 }); }); crash(0, 0.5); },
+    drop() { if (!into) { for (let i = 0; i < 32; i++) put(i / 8, 'ghost', { k: 0.08 + 0.42 * (i / 32) ** 2 }, true); const up = [12, 13, 15, 16, 18, 19, 21, 23]; up.forEach((q, i) => { put(i / 2, 'tremolo', { n: tonic + (R(91) < 0.5 ? q : up[7 - i]), long: 0.48, k: 0.6 + i * 0.05 }); put(i / 2, 'bass', { n: fold(tonic, 28) + (i >> 1), long: 0.4, k: 0.6 + i * 0.05 }); }); put(4 - 1.6 / 0.4, 'breath', { k: 0.45, until: 4 }); } else { crash(0, 0.9); riff(1); drums(style.kits[1][0]); } },
+    ride() { const l = into; for (let i = 0; i < 16; i++) { const g = (l * 4 + i) / 32; if (l || i > 7) { put(i / 4, 'tom', { n: [45, 41, 45, 48, 41, 45][i % 6], k: 0.45 + 0.4 * g, pan: Math.sin(i * 1.3) * 0.5 }); put(i / 4, 'fuzz', { n: fold(tonic, 28) + [0, 1, 4, 5, 7, 8, 10, 12][Math.floor(g * 8)] + (i % 4 === 2 ? 12 : 0), long: 0.2, k: 0.7 }); } if (i % 4 === 0) { put(i / 4, 'kick'); if (l || i > 7) { put(i / 4, 'bell', { k: 0.8 }); put(i / 4 + 0.5, 'snare', { k: 0.55 }); chord(i / 4, 'organ', [0, 4, 7].map((q) => 52 + key + q + [0, 0, 1, 4, 5, 7, 8, 11][Math.floor(g * 8)]), { long: 0.9, k: 0.35 + 0.35 * g }); } } }
+      const run = [0, 1, 4, 5, 7, 5, 4, 1, 4, 5, 7, 8, 10, 8, 7, 8, 10, 12, 13, 12, 13, 16, 17, 19]; for (let i = l ? 0 : 8; i < 16; i++) put(i / 4, 'guitar', { n: 64 + key + run[l * 4 + i - 8], long: 0.24, k: 0.75, pan: -0.25 }); if (l) put(0, 'breath', { k: 0.6, until: 4 }); },
+    catch() { put(1, 'tick', { k: 0.8 }); put(2, 'tick', { k: 0.8, take: 1 }); put(2.5, 'vibes', { n: 70 + key, k: 0.6 }); },
+    stolen() { if (!into) { chord(0, 'horn', [46, 52, 57, 61].map((q) => q + key), { long: 1.6, k: 1.4, fall: 6 }, true); crash(0, 0.8); const bells = [0, 3, 7, 10, 14, 9, 17, 12]; for (let i = 0; i < 8; i++) put(1.5 + i / 4, 'vibes', { n: 64 + key + bells[Math.floor(R(92) * 8 + i * 3) % 8], k: 1.1, pan: -0.5 + i / 7 }); } else { riff(0.8, false); drums(['k.....k.', '....s...', 'h.h.h.h.']); put(3, 'tick', { k: 0.7, take: 1 }); } },
+    army() { const PILE = [0, 7, 12, 17, 22, 27, 32, 37]; for (let x = 0; x < 4; x++) { const l = into + x; if (l < 8) { const lots = 2 ** Math.min(3, l), last = l > 5; for (let j = 0; j < lots; j++) { put(x + j / lots, 'snare', { k: 0.42 - 0.07 * Math.min(3, l) + (j ? 0 : 0.3) }, true); if (j < 4) put(x + j / Math.min(4, lots), 'fuzz', { n: fold(tonic + PILE[l % 4], 28), long: 0.8 / Math.min(4, lots), k: 0.75 }, true); } put(x, 'kick'); chord(x, 'organ', PILE.slice(1, 3 + Math.min(4, l)).map((q) => tonic + q), { long: 0.9, k: 0.4 + l * 0.03 }); if (l > 2 && !last) chord(x, 'vibes', PILE.slice(2, 5).map((q) => tonic + 12 + q), { k: 0.4 }); } else { const c = [[0, m], [3, M], [5, M], [7, M]][x]; chord(x, 'stab', [...voiced(54, c), voiced(54, c)[0] + 12], { long: 0.4, k: 1.4 + 0.08 * x }, true); crash(x, 0.6 + 0.1 * x); put(x, 'kick', { k: 1.1 }); put(x, 'fuzz', { n: fold(tonic + c[0], 28), long: 0.45 }); put(x, 'guitar', { n: 64 + key + c[0], long: 0.9, k: 0.8, shake: 0.3 }); if (x < 3) [0.5, 0.75].forEach((d, i) => put(x + d, 'tom', { n: 50 - 4 * i, k: 0.8 })); } } },
+    sword() { if (!into) { [[0, 0, 1.4], [1.5, 0, 0.4], [2, 3, 0.9], [3, 6, 0.45]].forEach(([x, q, long]) => put(x, 'fuzz', { n: fold(tonic, 28) + q, long, k: 1.05 })); put(0, 'kick'); put(1.5, 'kick'); put(2, 'snare'); for (let i = 0; i < 16; i++) put(2 + i / 8, 'timp', { n: 33 + (i > 8), k: 0.15 + 0.5 * (i / 16) ** 2 }, true); put(0, 'tremolo', { n: 52 + key, long: 3.3, k: 0.7, slide: -1 }); } else { chord(0, 'horn', [40, 47, 52, 53].map((q) => q + key + 3), { long: 1.8, k: 1.5, fall: 1 }, true); crash(0, 1); put(0, 'timp', { n: 33, k: 1 }); put(0, 'fuzz', { n: fold(tonic, 28), long: 2.8, k: 1.1 }); for (let i = 0; i < 12; i++) put(0.5 + i * 0.2, 'mute', { n: 64 + key + i / 2, long: 0.2, k: 0.35 + 0.05 * i, pan: 0.4 }, true); chord(0.5, 'organ', [64, 65, 70].map((q) => q + key), { long: 2.4, k: 0.5 }); crash(3, 0.8); stabs(3, 1.1); fill(1, 0.9); } },
+    wind() { if (!into) { put(0, 'fuzz', { n: fold(tonic, 28), long: 3.5, k: 0.7, slide: 5 }); for (const x of [0, 0.35, 2, 2.35]) put(x, 'timp', { n: 33, k: x % 1 ? 0.4 : 0.6 }); put(2, 'vibes', { n: 77 + key, k: 0.6 }); } else { for (const x of [0, 0.35]) put(x, 'timp', { n: 33, k: x ? 0.35 : 0.55 }); put(0.5, 'breath', { k: 0.8, until: 3.6 }); } },
+    hit() { if (!into) { crash(0, 1.1); chord(0, 'horn', [40, 47, 52, 59, 64, 66].map((q) => q + key + 3 * (q < 41)), { long: 3.2, k: 1.2 }, true); put(0, 'fuzz', { n: fold(tonic, 28), long: 3.6, k: 1.1 }); put(0, 'guitar', { n: tonic, long: 3.8, k: 1.2, shake: 0.2 }); put(0, 'timp', { n: 33, k: 1 }); for (let i = 0; i < 8; i++) put(2 + i / 4, 'tom', { n: 53 - i * 2, k: 0.5 + 0.05 * i, pan: 0.7 - i / 5 }); } else { put(0, 'kick'); crash(0, 0.4); put(0, 'tremolo', { n: 76 + key, long: 2.2, k: 0.5, fall: 7 }); put(2.6, 'vibes', { n: 95 + key, k: 0.8 }); } },
+    rain() { drums(['k.....k.........', '........s.......', 'r...r...r...r...'], 0.85); bass(0.85); chord(0, 'reed', voiced(55), { long: 3.7, k: 0.5 }); lead(0.95, R(93) < 0.5 ? 'vibes' : 'tremolo', 12); if (!into) crash(0, 0.7); },
+    home() { if (!into) { chord(0, 'reed', voiced(55), { long: 3.7, k: 0.35 }); lead(0.75, 'vibes', 12); } else { put(0, 'vibes', { n: 76 + key, k: 0.9 }); put(0, 'vibes', { n: 71 + key, k: 0.7 }); put(0, 'bass', { n: low, long: 3, k: 0.6 }); for (const x of [1, 3]) put(x, 'snap', { k: 0.6 }); } },
+    coda() { if (!into) { put(2, 'vibes', { n: 70 + key, k: 0.7 }); put(2, 'bass', { n: fold(tonic, 28), long: 3, k: 0.6, slide: 2 }); } else put(1.6, 'guitar', { n: tonic, long: 2, k: 0.7, slide: -5, shake: 0.4 }); },
+  };
+  if (own || music === 'drums') {
+    if (s.trick) TRICKS[s.name]();
+    else if (s.name === 'strobe') { for (let x = 0; x < 4; x += 0.5) put(x, 'tick', { k: 0.6, take: (x * 2) % 2 }, true); put(0, 'fuzz', { n: low, long: 1.8, k: 0.7 }); for (let i = 0; i < 6; i++) put(0.5 + i / 4, 'mute', { n: 52 + key + root + i, long: 0.2, k: 0.4 + 0.08 * i }); }
+    else if (s.name === 'pinwheel') { for (let i = 0; i < 12; i++) { put(i / 3, 'tom', { n: [43, 47, 50][i % 3] + (i >> 2), k: 0.5 + 0.03 * i, pan: Math.sin((i / 3) * Math.PI) * 0.7 }, true); chord(i / 3, 'organ', [[0, 6], [3, 9], [6, 12]][i % 3].map((q) => 64 + key + q + (i >> 2)), { long: 0.28, k: 0.5 + 0.03 * i, pan: Math.sin((i / 3) * Math.PI) * 0.4 }, true); } for (let x = 0; x < 4; x++) put(x, 'kick'); put(0, 'fuzz', { n: low, long: 3.6, k: 0.8 }); }
+    else if (s.name === 'dark') { for (let x = 0; x < 4; x++) { put(x, 'ride', { k: 0.8 }); if (x % 2) put(x, 'snap', { k: 0.8 }); if (V(x) < 0.6) put(x + 0.5, 'ride', { k: 0.5 }); } bass(0.9); if (V(7) < 0.5) put(2.5, 'mute', { n: 58 + key, long: 0.4, k: 0.7 }); }
+    else {
+      const full = s.name !== 'wide'; kit(full ? heavy : 0, full ? 1 : 0.85); if (style.riff && (phase !== 2 || n % 2 === 0)) riff(1, heavy); else bass(1); comp(full ? 1 : 0.8); if (!(style.riff && phase === 1 && n % 8 < 4)) lead(full ? 1 : 0.85, s.name === 'fall' ? 'organ' : null, s.name === 'fall' ? 12 : null); if (n % 8 === 0 || (into === 0 && phase > 2)) crash(0, 0.55);
+    }
+  }
+
+  // ——— What lands, and the air before it.
+  const sfx = []; const say = (x, what, p = {}) => sfx.push([x, what, { ...p, blow: true }]);
+  for (const e of score.near(b + 2, 4)) {
+    const x = e.beat, k = e.force, here = x >= b && x < b + 4, side = 0.25 * Math.sin(x * 2.1);
+    if (e.kind === 'blow') { say(x, 'whoosh', { k: (e.air ? 0.8 : 0.42) * (0.6 + 0.4 * k), pan: side, before: 0.2, take: Math.floor(hash(x) * 3) }); if (!e.air) { say(x, 'smack', { k: 0.55 + 0.45 * k, pan: side * 0.6 }); if (here && !['wide', 'pinwheel'].includes(s.name) && e.how !== 'jolt' && own && (x * 2) % 2 === 0) { stabs(x - b, 0.75 + 0.3 * k, k >= 0.9 ? { fall: 3, long: 0.4 } : {}); if (k >= 0.95) crash(x - b, 0.5); } } }
+    if (e.kind === 'grab') { say(x, 'clack', { k: 0.7 }); say(x, 'rattle', { k: 0.6 }); } if (e.kind === 'land') { say(x, 'boom'); say(x, 'smack'); } if (e.kind === 'throw') say(x, 'whoosh', { k: 1, before: 0.05 }); if (e.kind === 'catch') { say(x, 'smack', { k: 0.8 }); say(x, 'clack', { k: 0.8, take: 1 }); } if (e.kind === 'snap') { say(x, 'clack', { take: 0 }); say(x, 'smack', { k: 0.6 }); }
+    if (e.kind === 'steal') { say(x, 'boom', { k: 0.6 }); say(x, 'smack', { k: 0.7 }); } if (e.kind === 'break') say(x, 'smack', { k }); if (e.kind === 'block') { say(x, 'boom'); say(x, 'clack', { take: 2 }); } if (e.kind === 'shatter') { say(x, 'smack'); say(x, 'clack', { take: 2 }); say(x, 'clack', { take: 0 }); }
+    if (e.kind === 'finish') { say(x, 'whoosh', { before: 0.2 }); say(x, 'boom', { k: 1.15 }); say(x, 'smack', { k: 1.2 }); say(x + 0.02, 'smack', { k: 0.8, take: 1 }); say(x + 6.5, 'clack', { k: 0.3, take: 2 }); } if (e.kind === 'pluck') say(x, 'clack', { k: 0.6, take: 1 }); if (e.kind === 'click') { say(x, 'clack', { k: 0.8 }); say(x + 0.2, 'clack', { k: 0.5, take: 1 }); }
+  }
+  // (Each once: in the bar it begins in.)
+  const mine = sfx.filter(([x]) => x >= b && x < b + 4);
+  if (s.trick && s.name === 'hit' && into === 4) mine.push([b + 2.5, 'clack', { k: 0.3, take: 2, blow: true }]);
+  return [...(music === 'drums' ? out.filter(([, w]) => KIT.has(w)) : own ? out : []), ...mine].filter(([x]) => x >= b - 1e-6 && x < b + 4);
 }

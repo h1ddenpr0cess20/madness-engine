@@ -18,7 +18,7 @@ export const hash = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; 
 /** The blows: how far through its move each lands, and with what. */
 export const BLOWS = {
   cross: [0.33, 'fistR'], hook: [0.36, 'fistL'], uppercut: [0.35, 'fistR'], elbow: [0.35, 'elbowR'], palm: [0.35, 'palmR'], superman: [0.35, 'fistR'], backfist: [0.5, 'fistR'], 'tiger-claw': [0.38, 'palmR'],
-  'front-kick': [0.4, 'soleR'], roundhouse: [0.41, 'shinR'], 'side-kick': [0.41, 'soleL'], 'back-kick': [0.47, 'soleR'], 'axe-kick': [0.43, 'soleR'], 'meia-lua': [0.5, 'shinR'], 'sweep-kick': [0.46, 'shinL'], knee: [0.39, 'kneeR'], headbutt: [0.36, 'brow'], teep: [0.37, 'soleL'], jab: [0.3, 'fistL'], shuto: [0.38, 'palmR'], hammerfist: [0.38, 'fistR'],
+  'front-kick': [0.4, 'soleR'], roundhouse: [0.41, 'shinR'], 'side-kick': [0.41, 'soleL'], 'back-kick': [0.47, 'soleR'], 'axe-kick': [0.43, 'soleR'], 'meia-lua': [0.5, 'shinR'], 'sweep-kick': [0.46, 'shinL'], knee: [0.39, 'kneeR'], headbutt: [0.36, 'brow'], teep: [0.37, 'soleL'], jab: [0.3, 'fistL'], shuto: [0.38, 'palmR'], hammerfist: [0.38, 'fistR'], 'chain-punch': [0.21, 'fistL'], 'straight-lead': [0.36, 'fistL'], tsuppari: [0.31, 'palmL'], 'stop-kick': [0.45, 'soleL'],
 };
 
 export async function createCast({ textureSize = 1024 } = {}) {
@@ -93,8 +93,15 @@ export async function createCast({ textureSize = 1024 } = {}) {
     });
     reach.set(key, got); return got;
   }
+  /** The way `who`'s fist, foot or brow goes in `move`, from his hips if he faces +z: up to where it lands. */
+  const ways = new Map();
+  function way(who, move, aloft = false) {
+    const key = `${who === A}${move}${aloft}`; if (ways.has(key)) return ways.get(key);
+    const [contact, using] = BLOWS[move], path = quietly(() => Array.from({ length: 8 }, (_, i) => who.set([0, 0, 0], [0], strike(move, contact * mix(0.62, 1, i / 7), 0, aloft)).where(using))), got = { using, contact, path, touch: path.at(-1) };
+    ways.set(key, got); return got;
+  }
   return {
-    scene, A, S, stick, meet, quietly, GUARD,
+    scene, A, S, stick, meet, way, quietly, GUARD,
     /** Everything put away, before a moment is set. */
     clear() { for (const s of sticks) s.visible = false; near = 0; used = 4; A.hide(); S.hide(); },
   };

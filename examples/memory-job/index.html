@@ -2,21 +2,31 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0c0b0e" />
     <title>The Memory Job</title>
-    <meta name="claude:search" content="A one-minute animated fight film that plays live in the page: Captain Claude against Ram Stealin' Sam over a stick of memory, drawn as flat cut paper in clay, mint, black and bone. Press play to watch it with an original surf-rock soundtrack, and scrub through its scenes. Like a 1960s title sequence or a music video." />
-    <link rel="stylesheet" href="/src/style.css" />
+    <meta name="claude:search" content="An endless animated fight that plays live in the browser: Captain Claude against Ram Stealin' Sam over a stick of memory, drawn as flat cut paper in clay, mint, black and bone, and no two rounds are the same. Pick a fight, or write one on a step grid with punches and kicks for each of them, set the tempo and camera, and they land it on the beat of surf rock, spy jazz, western, funk, garage stomp, breaks, or a song of your own. A music toy, fight montage and visualizer with a stream mode." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23e4562f' d='M0 0h9L6 16H0z'/%3E%3Cpath fill='%232cd3a0' d='M10 0h6v16H7z'/%3E%3C/svg%3E" />
   </head>
   <body>
-    <canvas id="page" role="img" style="background: #e4562f url('./poster.jpg') center / cover" aria-label="Captain Claude and Ram Stealin' Sam fight over a stick of memory, in cut paper"></canvas>
-    <div id="strip">
-      <button id="play" type="button" disabled>Loading</button>
-      <div id="reel" role="slider" tabindex="0" aria-label="Place in the film" aria-valuemin="0"></div>
-      <button id="sound" type="button" aria-pressed="true">Sound on</button>
-      <button id="full" type="button">Full screen</button>
-    </div>
+    <main id="stage"><canvas id="page" role="img" aria-label="Captain Claude and Ram Stealin' Sam fighting over a stick of memory, in cut paper"></canvas><p id="wait" role="status">Cutting them out&hellip;</p></main>
+    <section id="editor" aria-label="Fight editor" hidden>
+      <div class="tools"><div class="who" role="group" aria-label="Whose blows you are writing"><button id="asA" type="button">Captain Claude</button><button id="asS" type="button">Sam</button></div><p id="say" role="status"></p><button id="clear" type="button">Clear</button><form id="saveForm"><input id="name" aria-label="Name of your fight" maxlength="24" autocomplete="off" spellcheck="false" /><button id="save">Save</button><button id="remove" type="button" hidden>Delete</button></form></div>
+      <div id="grid" role="grid" aria-label="Two bars, in half beats"></div>
+    </section>
+    <footer id="controls">
+      <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M5 2l17 10L5 22z" /></svg></button>
+      <div class="pick"><button id="prev" type="button" aria-label="Previous fight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3L6 12l11 9z" /></svg></button><select id="fights" aria-label="Fight"></select><button id="next" type="button" aria-label="Next fight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3l11 9L7 21z" /></svg></button></div>
+      <button id="edit" type="button" aria-expanded="false" aria-controls="editor">Write a fight</button>
+      <div class="more">
+        <label>Music <select id="music"></select></label><button id="song" type="button" hidden></button><button id="tap" type="button" hidden>Tap the beat</button><input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" hidden />
+        <label>Tempo <input id="bpm" type="range" min="90" max="170" /><output id="bpmOut" for="bpm"></output></label>
+        <label>Volume <input id="volume" type="range" min="0" max="100" /></label>
+        <label>Camera <select id="angle"></select></label>
+        <label>Paper <select id="ink"><option value="clean">Clean</option><option value="torn">Torn</option><option value="wild">Wild</option></select></label>
+        <button id="live" type="button">Stream mode</button>
+      </div>
+    </footer>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

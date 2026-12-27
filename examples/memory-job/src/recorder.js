@@ -1,4 +1,4 @@
-/** Plays the tune in a thread of its own, so that the page is never held up. */
-import { record } from './tune.js';
+/** Plays the band's notes out of the way of the picture (band.js), and sends them over as they are done. */
+import { record } from './band.js';
 
-globalThis.onmessage = ({ data: rate }) => { const [L, R] = record(rate); globalThis.postMessage([L, R], [L.buffer, R.buffer]); };
+onmessage = ({ data: { rate, part, parts } }) => { record(rate, (name, i, sides) => postMessage({ name, i, sides }, sides.map((x) => x.buffer)), part, parts); postMessage(null); };

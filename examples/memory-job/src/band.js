@@ -1,22 +1,17 @@
 /**
  * The band, made from nothing: a twanging guitar and a fuzz bass (plucked strings, worked out as strings), a drawbar organ through a turning speaker,
- * brass, vibes, a kit, and everything that lands in the picture. `record(rate)` plays the whole tune (tune.js) and hands back two sides of tape.
+ * brass, vibes, a kit, and everything that lands in the picture. Each note of each is played once here, in a worker (recorder.js), and kept: `bankOf` is
+ * the whole list. What they play, and when, is another matter (tune.js).
  */
-import { BEAT, LENGTH } from './score.js';
-
 const TAU = 2 * Math.PI, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const hz = (n) => 440 * 2 ** ((n - 69) / 12);
 
-export function createStudio(rate, seconds = LENGTH * BEAT + 1) {
-  const N = Math.ceil(seconds * rate), dt = 1 / rate;
-  const track = () => [new Float32Array(N), new Float32Array(N)];
-  const bus = Object.fromEntries(['drums', 'bass', 'guitar', 'organ', 'brass', 'vibes', 'blows', 'room', 'spring'].map((k) => [k, track()]));
+function createStudio(rate) {
+  const dt = 1 / rate; let taken = [];
   let seed = 7; const rnd = () => { seed = (seed * 48271) % 2147483647; return (seed / 2147483647) * 2 - 1; };
-  /** Puts `x` on a track at `t` seconds: so loud, `pan` -1 to 1, some of it `send` to the room (or the spring). */
-  function lay(to, x, t, level = 1, pan = 0, send = 0, by = 'room') {
-    const at = Math.round(t * rate), l = level * Math.cos((pan + 1) * Math.PI / 4) * 1.2, r = level * Math.sin((pan + 1) * Math.PI / 4) * 1.2, [L, R] = bus[to], [A, B] = bus[by];
-    for (let i = Math.max(0, -at), n = Math.min(x.length, N - at); i < n; i++) { L[at + i] += x[i] * l; R[at + i] += x[i] * r; if (send) { A[at + i] += x[i] * l * send; B[at + i] += x[i] * r * send; } }
-  }
+  const lay = (to, x, t, level = 1, pan = 0) => taken.push([x, level * Math.cos(((pan + 1) * Math.PI) / 4) * 1.2, level * Math.sin(((pan + 1) * Math.PI) / 4) * 1.2]);
+  /** What `play` played, as two sides. */
+  function take(play) { taken = []; play(S); const n = Math.max(...taken.map(([x]) => x.length)), L = new Float32Array(n), R = new Float32Array(n); for (const [x, l, r] of taken) for (let i = 0; i < x.length; i++) { L[i] += x[i] * l; R[i] += x[i] * r; } return [L, R]; }
   /** A filter: 'low', 'high' or 'band', at `f` Hz; `f` may move. */
   function filter(kind, f, q = 0.7) { let lo = 0, ba = 0; return (x, at = f) => { const g = Math.tan(Math.PI * clamp(at, 10, rate * 0.45) * dt), k = 1 / q, a = 1 / (1 + g * (g + k)), v3 = x - lo, v1 = a * (ba + g * v3), v2 = lo + g * v1; ba = 2 * v1 - ba; lo = 2 * v2 - lo; return kind === 'low' ? v2 : kind === 'band' ? v1 * k : x - k * v1 - v2; }; }
   const drawn = (long, fn) => { const x = new Float32Array(Math.ceil(long * rate)); for (let i = 0; i < x.length; i++) x[i] = fn(i * dt, i); return x; };
@@ -43,10 +38,7 @@ export function createStudio(rate, seconds = LENGTH * BEAT + 1) {
   const drive = (x, by, mix = 1) => { for (let i = 0; i < x.length; i++) x[i] = x[i] * (1 - mix) + (Math.tanh(x[i] * by + 0.12) - Math.tanh(0.12)) * mix; return x; };
   const through = (x, ...fs) => { for (let i = 0; i < x.length; i++) for (const f of fs) x[i] = f(x[i]); return x; };
 
-  /** Cymbals are slow to make: six of each are made, and they take turns, so that no two in a row are the same. */
-  const made = new Map(), turns = (name, fn) => { const m = made.get(name) ?? { all: [], next: 0 }; made.set(name, m); const i = m.next++ % 6; return (m.all[i] ??= fn()); };
-
-  const S = { rate, bus, lay, rnd, drawn, filter,
+  const S = {
     guitar(t, n, long, k = 1, o = {}) { const x = drive(string(n, long, { bright: 0.82, ring: 3.4, ...o }), 1.7, 0.55); through(x, filter('high', 110), filter('low', 5600)); lay('guitar', x, t, 0.5 * k, o.pan ?? -0.22, o.wet ?? 0.4, 'spring'); },
     bass(t, n, long, k = 1, { fuzz = 0.5, ...o } = {}) {
       const x = string(n, long, { bright: 0.34, ring: 2.2, pick: 0.22, ...o }), sub = drawn(long + 0.05, (s) => Math.sin(TAU * hz(n) * s) * Math.min(1, s * 200) * Math.exp(-s / 0.9) * (s > long ? Math.exp(-(s - long) / 0.015) : 1)), y = x.slice(), lo = filter('low', 1700), bp = filter('high', 160);
@@ -74,8 +66,8 @@ export function createStudio(rate, seconds = LENGTH * BEAT + 1) {
 
     kick(t, k = 1) { let p = 0; lay('drums', drawn(0.34, (s) => { p += (47 + 130 * Math.exp(-s / 0.016) + 26 * Math.exp(-s / 0.07)) * dt; return Math.tanh(1.7 * Math.sin(TAU * p) * Math.exp(-s / 0.11)) + 0.4 * rnd() * Math.exp(-s / 0.0022); }), t, 0.86 * k, 0, 0.05); },
     snare(t, k = 1, { tight = 1 } = {}) { const b = filter('band', 3300, 0.5), h = filter('high', 1300), c = filter('band', 900, 0.8); lay('drums', drawn(0.32, (s) => { const n = rnd(); return Math.tanh(1.3 * (0.62 * Math.sin(TAU * (192 + 50 * Math.exp(-s / 0.012)) * s) * Math.exp(-s / 0.05) + 0.34 * Math.sin(TAU * 331 * s) * Math.exp(-s / 0.034) + (0.95 * h(b(n)) + 0.25 * c(n)) * (0.75 * Math.exp(-s / (0.05 * tight)) + 0.35 * Math.exp(-s / (0.13 * tight))))) * Math.min(1, s * 3000); }), t, 0.72 * k, 0.06, 0.3 * k); },
-    hat(t, k = 1, open = 0) { lay('drums', turns(`hat ${open} ${k > 0.6}`, () => { const h = filter('high', 7200), h2 = filter('high', 6000); const fs = [2.0, 3.0, 4.16, 5.43, 6.79, 8.21].map((m) => m * 540); return drawn(open ? 0.32 : 0.07, (s) => { let v = 0; for (const f of fs) v += (f * s) % 1 < 0.5 ? 1 : -1; return h2(h(v * 0.13 + 0.6 * rnd())) * Math.exp(-s / (open ? 0.11 : k > 0.6 ? 0.03 : 0.025)); }); }), t, 0.36 * k, -0.35, 0.05); },
-    ride(t, k = 1, bell = 0) { lay('drums', turns(`ride ${bell}`, () => { const h = filter('high', 3400), fs = [1, 1.483, 1.932, 2.546, 2.63, 3.39, 4.12].map((m) => m * 1187); return drawn(0.9, (s) => { let v = 0; fs.forEach((f, i) => { v += Math.sin(TAU * f * s + 2.4 * Math.sin(TAU * f * 1.41 * s)) * (i < 2 ? 0.4 + bell : 0.5); }); return h(v * 0.13 * (0.7 * Math.exp(-s / 0.05) + 0.4 * Math.exp(-s / 0.3)) + 0.4 * rnd() * Math.exp(-s / 0.012)); }); }), t, 0.34 * k, 0.42, 0.08); },
+    hat(t, k = 1, open = 0) { lay('drums', (() => { const h = filter('high', 7200), h2 = filter('high', 6000); const fs = [2.0, 3.0, 4.16, 5.43, 6.79, 8.21].map((m) => m * 540); return drawn(open ? 0.32 : 0.07, (s) => { let v = 0; for (const f of fs) v += (f * s) % 1 < 0.5 ? 1 : -1; return h2(h(v * 0.13 + 0.6 * rnd())) * Math.exp(-s / (open ? 0.11 : k > 0.6 ? 0.03 : 0.025)); }); })(), t, 0.36 * k, -0.35, 0.05); },
+    ride(t, k = 1, bell = 0) { lay('drums', (() => { const h = filter('high', 3400), fs = [1, 1.483, 1.932, 2.546, 2.63, 3.39, 4.12].map((m) => m * 1187); return drawn(0.9, (s) => { let v = 0; fs.forEach((f, i) => { v += Math.sin(TAU * f * s + 2.4 * Math.sin(TAU * f * 1.41 * s)) * (i < 2 ? 0.4 + bell : 0.5); }); return h(v * 0.13 * (0.7 * Math.exp(-s / 0.05) + 0.4 * Math.exp(-s / 0.3)) + 0.4 * rnd() * Math.exp(-s / 0.012)); }); })(), t, 0.34 * k, 0.42, 0.08); },
     crash(t, k = 1, long = 1.9) { const h = filter('high', 2600), b = filter('band', 6400, 0.4), fs = [1, 1.34, 1.71, 2.21, 2.87, 3.43, 4.61, 5.37].map((m) => m * 811); lay('drums', drawn(long, (s) => { let v = 0; for (const f of fs) v += Math.sin(TAU * f * s + 3 * Math.sin(TAU * f * 1.73 * s)); const n = rnd(); return h(0.08 * v + 0.5 * n + 0.9 * b(n)) * (0.55 * Math.exp(-s / 0.09) + 0.5 * Math.exp(-s / (long * 0.27))) * Math.min(1, (long - s) * 12); }), t, 0.4 * k, -0.15, 0.15); },
     tom(t, n, k = 1, pan = 0) { let p = 0; const b = filter('low', 1500); lay('drums', drawn(0.5, (s) => { p += hz(n) * (1 + 0.55 * Math.exp(-s / 0.028)) * dt; return Math.sin(TAU * p) * Math.exp(-s / 0.14) + 0.3 * b(rnd()) * Math.exp(-s / 0.03); }), t, 0.68 * k, pan, 0.25); },
     snap(t, k = 1) { const b = filter('band', 2100, 2.4), h = filter('high', 900); lay('drums', drawn(0.12, (s) => h(b(rnd())) * (Math.exp(-(((s - 0.004) / 0.003) ** 2)) + 0.8 * Math.exp(-(((s - 0.013) / 0.004) ** 2)) + 0.35 * Math.exp(-s / 0.02)) * 2.4), t, 0.6 * k, 0.2, 0.9); },
@@ -96,33 +88,39 @@ export function createStudio(rate, seconds = LENGTH * BEAT + 1) {
   };
 
   /** A room: eight echoes fed to one another. */
-  function room([L, R], [toL, toR], { long = 1.3, dark = 0.42, level = 1 } = {}) {
+  function room({ long = 1.25, dark = 0.42, level = 0.5 } = {}) {
+    const N = Math.round(rate * long * 1.1), L = new Float32Array(N), R = new Float32Array(N), toL = new Float32Array(N), toR = new Float32Array(N); L[0] = R[0] = 1;
     const len = [1031, 1327, 1523, 1801, 2053, 2311, 2689, 2963].map((n) => Math.round((n * rate) / 44100)), lines = len.map((n) => new Float32Array(n)), lp = new Float32Array(8), g = len.map((n) => 10 ** ((-3 * n) / rate / long)), pre = Math.round(0.012 * rate), y = new Float32Array(8);
     for (let i = 0; i < N; i++) { const a = i >= pre ? L[i - pre] : 0, b = i >= pre ? R[i - pre] : 0; let sum = 0; for (let j = 0; j < 8; j++) { y[j] = lines[j][i % len[j]]; lp[j] += (y[j] - lp[j]) * (1 - dark); sum += lp[j] * g[j]; } sum *= 0.25; for (let j = 0; j < 8; j++) lines[j][i % len[j]] = lp[j] * g[j] - sum + (j & 1 ? b : a); toL[i] += level * 0.36 * (y[0] - y[2] + y[4] - y[6]); toR[i] += level * 0.36 * (y[1] - y[3] + y[5] - y[7]); }
+    return [toL, toR];
   }
   /** The spring in a guitar amplifier: echoes whose high notes come late, so that they drip. */
-  function spring([L, R], [toL, toR], level = 1) {
+  function spring(level = 0.55) {
+    const N = Math.round(rate * 0.9), L = new Float32Array(N), R = new Float32Array(N), toL = new Float32Array(N), toR = new Float32Array(N); L[0] = R[0] = 1;
     for (const [side, ms, a, inn, out] of [[0, 41, 0.62, L, toL], [1, 47, 0.6, R, toR]]) { void side; const M = 44, st = new Float32Array(M), d = Math.round((ms / 1000) * rate), line = new Float32Array(d), lo = filter('low', 3900), hi = filter('high', 180); for (let i = 0; i < N; i++) { let x = hi(lo(inn[i] + 0.62 * line[i % d])); for (let j = 0; j < M; j++) { const y = -a * x + st[j]; st[j] = x + a * y; x = y; } line[i % d] = x; out[i] += x * level; } }
+    return [toL, toR];
   }
-  /** Evens a track out: over `limit` it is held down. */
-  function hold([L, R], limit, ratio, attack = 0.004, release = 0.12, gain = 1) { let e = 0; const a = Math.exp(-dt / attack), r = Math.exp(-dt / release); for (let i = 0; i < N; i++) { const x = Math.max(Math.abs(L[i]), Math.abs(R[i])); e = x > e ? a * e + (1 - a) * x : r * e + (1 - r) * x; const g = (e > limit ? (e / limit) ** (1 / ratio - 1) : 1) * gain; L[i] *= g; R[i] *= g; } }
+  return { S, take, room, spring };
+}
 
-  /** `forget` { from, to } (seconds): the stretch over which the music itself is losing its memory. */
-  S.finish = ({ forget, duck = [] } = {}) => {
-    hold(bus.drums, 0.42, 3, 0.006, 0.09, 1.25); hold(bus.bass, 0.3, 4, 0.005, 0.12, 1.1); hold(bus.guitar, 0.3, 2.5, 0.008, 0.16, 1.15); hold(bus.brass, 0.4, 2.5);
-    const mix = track(), [L, R] = mix; spring(bus.spring, bus.guitar, 0.55);
-    for (const [k, v] of Object.entries({ drums: 1, bass: 0.8, guitar: 1.45, organ: 1.4, brass: 1.4, vibes: 1.3 })) for (let i = 0; i < N; i++) { L[i] += bus[k][0][i] * v; R[i] += bus[k][1][i] * v; }
-    if (forget) { const a = Math.round(forget.from * rate), b = Math.round(forget.to * rate); let l = 0, r = 0, c = 0; for (let i = a; i < b && i < N; i++) { const u = (i - a) / (b - a), step = 1 + Math.floor(20 * u ** 1.5), bits = 2 ** (11 - 6.5 * u); if (c-- <= 0) { l = Math.round(L[i] * bits) / bits; r = Math.round(R[i] * bits) / bits; c = step - 1; } const w = clamp(u * 5); L[i] += (l - L[i]) * w; R[i] += (r - R[i]) * w; } }
-    // The band gets out of the way of the biggest blows.
-    for (const [t, k, tau] of duck) for (let i = Math.round(t * rate), n = Math.min(N, i + Math.round(tau * 6 * rate)), i0 = i; i < n; i++) { const g = 1 - k * Math.exp(-(i - i0) / rate / tau); L[i] *= g; R[i] *= g; }
-    room(bus.room, mix, { long: 1.25, level: 0.5 });
-    for (let i = 0; i < N; i++) { L[i] += bus.blows[0][i] * 0.9; R[i] += bus.blows[1][i] * 0.9; }
-    // Glue, then the ceiling: a limiter that sees a little ahead.
-    for (let i = 0; i < N; i++) { L[i] *= 0.62; R[i] *= 0.62; } hold(mix, 0.5, 1.6, 0.02, 0.2, 1); const f = [filter('high', 38), filter('high', 38)]; for (let i = 0; i < N; i++) { L[i] = f[0](L[i]); R[i] = f[1](R[i]); }
-    const ahead = Math.round(0.003 * rate), top = 0.84; let g = 1; const back = Math.exp(-dt / 0.09), peak = new Float32Array(N); for (let i = 0; i < N; i++) { L[i] = Math.tanh(L[i] * 0.9) * 1.12; R[i] = Math.tanh(R[i] * 0.9) * 1.12; peak[i] = Math.max(Math.abs(L[i]), Math.abs(R[i])); }
-    const need = new Float32Array(N).fill(1); for (let i = 0; i < N; i++) if (peak[i] > top) { const v = top / peak[i]; for (let j = Math.max(0, i - ahead); j <= i; j++) if (v < need[j]) need[j] = v; }
-    for (let i = 0; i < N; i++) { g = need[i] < g ? g + (need[i] - g) * 0.05 : 1 - (1 - g) * back; g = Math.min(g, 1); const h = Math.min(g, peak[i] > 0 ? 0.92 / peak[i] : 1); L[i] *= h; R[i] *= h; }
-    return mix;
-  };
-  return S;
+const span = (from, to, by) => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, i) => from + i * by), many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
+/**
+ * Everything there is to play: { name: { from the lowest note, by (semitones from one to the next), takes [how each is played] } }, `from` null for what has
+ * no note and is only played over, a little otherwise. The kit and the bass are first, since nothing can begin without them.
+ */
+export const BANK = {
+  kick: { takes: many(2, () => (S) => S.kick(0)) }, snare: { takes: many(4, () => (S) => S.snare(0)) }, ghost: { takes: many(3, () => (S) => S.snare(0, 1, { tight: 0.5 })) }, hat: { takes: many(5, (i) => (S) => S.hat(0, i % 2 ? 1 : 0.5)) }, open: { takes: many(3, () => (S) => S.hat(0, 1, 1)) },
+  ride: { takes: many(4, () => (S) => S.ride(0)) }, bell: { takes: many(2, () => (S) => S.ride(0, 1, 0.6)) }, crash: { takes: many(2, (i) => (S) => S.crash(0, 1, 1.6 + 0.5 * i)) }, tom: { from: 38, by: 5, takes: span(38, 53, 5).map((n) => (S) => S.tom(0, n)) },
+  snap: { takes: many(2, () => (S) => S.snap(0)) }, brush: { takes: many(3, (i) => (S) => S.brush(0, 1, 0.14 + 0.05 * i)) }, rattle: { takes: [(S) => S.rattle(0)] }, timp: { from: 33, by: 6, takes: [33, 39].map((n) => (S) => S.timp(0, n)) }, tick: { takes: [1900, 1500].map((f) => (S) => S.tick(0, 1, f)) },
+  whoosh: { takes: many(3, (i) => (S) => S.whoosh(0, 1, { long: 0.2, from: 420 + 120 * i, to: 2200 + 500 * i })) }, smack: { takes: many(5, (i) => (S) => S.smack(0, 1, { low: 50 + 6 * i })) }, boom: { takes: [(S) => S.boom(0)] }, clack: { takes: [1500, 900, 2600].map((f) => (S) => S.clack(0, 1, { f, ring: f > 2000 ? 0.09 : 0.02 })) }, breath: { takes: [(S) => S.breath(0, 1.6)] },
+  bass: { from: 24, by: 3, takes: span(24, 48, 3).map((n) => (S) => S.bass(0, n, 1.5, 1, { fuzz: 0.15 })) }, fuzz: { from: 24, by: 3, takes: span(24, 48, 3).map((n) => (S) => S.bass(0, n, 1.5, 1, { fuzz: 1.1 })) },
+  guitar: { from: 40, by: 3, takes: span(40, 85, 3).map((n) => (S) => S.guitar(0, n, 2.1, 1, { pan: 0 })) }, mute: { from: 40, by: 4, takes: span(40, 76, 4).map((n) => (S) => S.guitar(0, n, 0.3, 1, { mute: 1, pan: 0 })) }, tremolo: { from: 43, by: 4, takes: span(43, 87, 4).map((n) => (S) => S.guitar(0, n, 1.8, 0.95, { again: 13.4, pan: 0 })) },
+  stab: { from: 43, by: 4, takes: span(43, 79, 4).map((n) => (S) => S.brass(0, [n], 0.3, 1, { pan: 0 })) }, horn: { from: 43, by: 4, takes: span(43, 79, 4).map((n) => (S) => S.brass(0, [n], 1.5, 1, { pan: 0, soft: 0.05 })) },
+  organ: { from: 48, by: 4, takes: span(48, 88, 4).map((n) => (S) => S.organ(0, [n], 2.3, 1, { pan: 0 })) }, reed: { from: 48, by: 4, takes: span(48, 80, 4).map((n) => (S) => S.organ(0, [n], 2.3, 1, { bars: [6, 0, 8, 0, 3, 0, 0, 0, 0], pan: 0, fast: false })) }, vibes: { from: 55, by: 5, takes: span(55, 90, 5).map((n) => (S) => S.vibes(0, n, 1, { long: 1.7, pan: 0 })) },
+};
+/** Plays them all, and hands each over as it is done: `give(name, i, [left, right])`. The echoes are first. `part` of `parts`: only a share of them. */
+export function record(rate, give, part = 0, parts = 1) {
+  const { take, room, spring } = createStudio(rate); let n = 0; const mine = () => n++ % parts === part;
+  if (mine()) give('room', 0, room()); if (mine()) give('spring', 0, spring());
+  for (const [name, { takes }] of Object.entries(BANK)) takes.forEach((play, i) => { if (mine()) give(name, i, take(play)); });
 }

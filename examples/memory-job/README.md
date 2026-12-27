@@ -1,8 +1,8 @@
 # The Memory Job
 
-Captain Claude vs. Ram Stealin' Sam: a one-minute fight over a stick of memory, cut out of four sheets of paper — clay for the Captain,
-mint for Sam, black and bone for everything else. The picture is drawn live by the engine and the soundtrack is made from nothing in the
-page: there is no video and no sound file.
+Captain Claude vs. Ram Stealin' Sam over a stick of memory, cut out of four sheets of paper: clay for the Captain, mint for Sam, black and
+bone for everything else. The fight is made up, drawn and scored live, and it has no end: when somebody has won, another round begins, with
+other blows, other angles, other tricks and another tune, and it may be the other one who wins it.
 
 ```bash
 npm install
@@ -12,37 +12,50 @@ npm install
 npm run dev
 ```
 
-The controls are the strip at the bottom. **Space**, or a click on the picture, plays and pauses; the **arrows** go a bar back or on, **Home** and **End** to either end;
-**M** is the sound, **F** the full screen. Every scrap of paper on the strip is a scene. Where reduced motion is asked for, the page no longer shakes.
+## Playing
 
-It needs a browser with WebGL 2. The heroes are about 30 MB, and the band takes some seconds to tune up.
+- **Space**, the button, or a click on the picture starts and stops them. The arrows go through the fights; a new one comes in at the next bar.
+- **Write a fight** opens the grid: two bars, in half beats, one blow to a step. Choose whose blows you are writing, then press or drag; press the same again to rub out. They throw it on the beat, and the camera cuts on it. With nothing on the grid they make it up.
+- **Save** keeps a fight, with its tempo, in your browser.
+- **Camera** holds one angle in the scenes between the tricks. **Paper** is how much of it flies: Clean, Torn or Wild.
+- **Music** is Surf, Spy jazz, Western, Funk, Garage stomp, Breaks, Drums only, or none, so that only the blows are heard. **Your own song** (or a sound file dropped on the page) finds the song's beat, and they fight to it. The file stays in the page. If they are off the beat, press **Tap the beat** in time with it, four times or more.
+
+**Stream mode** (or opening the page at `#live`) shows only the two of them, and goes from fight to fight for as long as it is left on. If the
+sound or the graphics die, the page starts itself again. **Escape** leaves it.
+
+It needs a browser with WebGL 2. Where reduced motion is asked for, the page does not shake and nothing flies.
 
 ## The rules it is made by
 
-- **Nothing twice.** Eighteen scenes, no two of them staged alike, and nineteen blows, no two the same (the test holds it to that). The tune is written through, scene by scene, from no loops.
+- **Never the same twice.** Blows, angles, marks, scenes and tricks are dealt from shuffled bags, and a trick comes back with the two of them changed over, or turned about. The tests go through hours of it.
 - **Four colors, laid flat.** No outlines, dots or shading. Where black lies on black, a sliver of the page is left between.
-- **The page belongs to whoever landed the last blow**, and turns his color.
-- **One list.** The picture, the cuts, the band and the blows all read `src/score.js`, in beats, at 150 a minute. A blow is placed so that it touches on its beat.
-- **Any moment is a function of its beat**, so the film can be scrubbed, photographed and rendered.
+- **The page belongs to whoever landed the last blow**, and turns their color.
+- **One list.** The picture, the cuts, the band and the blows all read the score, in beats. A blow is placed so that it touches on its beat.
+- **Any moment is a function of the seed and the beat**, so it can be photographed and rendered.
 
 ## How it is made
 
 | File | What it does |
 | --- | --- |
-| `src/score.js` | The scenes, everything that lands, and the cuts |
-| `src/cast.js`, `limbs.js` | The two of them and 230 sticks of memory; where one must stand for the other's blow to reach him |
-| `src/fight.js` | A blow, from the wind-up to what becomes of whoever it lands on |
-| `src/scenes.js` | The director: each scene, its page and its cameras |
+| `src/fights.js` | The blows, the fights to choose from, and how one is written down |
+| `src/score.js` | The one list of scenes and of everything that lands, round after round, from a seed |
+| `src/cast.js`, `limbs.js` | The two of them, and 230 sticks of memory |
+| `src/chain.js`, `fight.js` | A run of blows, each from where the last one left them; what becomes of whoever is hit |
+| `src/scenes.js` | The director: the scenes that are made up, and the angles |
+| `src/tricks.js` | The scenes built by hand |
 | `src/cut.js`, `marks.js` | The cut paper: a finish for `madness-engine/print`, and what is torn out of the page when something lands |
 | `src/film.js` | Draws a beat |
-| `src/band.js` | The instruments: plucked strings, a drawbar organ, brass, vibes, a kit, a room and a spring |
-| `src/tune.js` | The tune, and the sound of everything that lands |
-| `src/recorder.js`, `main.js` | Records the band in a thread of its own; the controls and the clock |
+| `src/band.js`, `recorder.js` | The instruments, made from nothing, each note once, in a thread of their own |
+| `src/tune.js` | The composer: a bar at a time, to whatever is on the page |
+| `src/perform.js`, `sound.js`, `player.js` | The desk it is played on, and the clock it is all drawn to |
+| `src/track.js` | Where the beat is in a song of your own |
+| `src/ui.js`, `main.js` | The controls, stream mode and the frame loop |
 
-## As a video
+## Pictures of it
+
+`?still` leaves the clock alone, `?seed=7` is another fight, `?fight=2` another of the list, `?music=spy` other music, `?for=30` how many seconds of it, and
+`film.seek(t)` draws any moment. From the engine's folder, with the page being served, and Playwright with Chromium and ffmpeg installed:
 
 ```bash
-node ../../scripts/training-montage/film.mjs video http://localhost:5173/ memory-job.mp4
+node scripts/training-montage/film.mjs sheet "http://localhost:5173/?still&seed=7" sheet.png
 ```
-
-That needs Playwright with Chromium, and ffmpeg. `sheet` in place of `video` makes a page of stills.
