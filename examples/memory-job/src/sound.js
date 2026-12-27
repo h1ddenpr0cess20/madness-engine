@@ -24,6 +24,12 @@ export function createBank(rate, { workers = 2, patience = 6000 } = {}) {
 }
 export function bufferOf(sides, rate) { const b = new AudioBuffer({ length: sides[0].length, numberOfChannels: 2, sampleRate: rate }); sides.forEach((x, i) => b.copyToChannel(x, i)); return b; }
 
+/** An echo at the rate of whatever it is played on: a convolver, unlike a source, takes no other. (As loud as it was: it is a sum over its samples.) */
+function fitted(echo, rate) {
+  const k = echo.sampleRate / rate; if (k === 1) return echo;
+  return bufferOf([0, 1].map((c) => { const x = echo.getChannelData(c); return Float32Array.from({ length: Math.floor((x.length - 1) / k) }, (_, i) => { const at = i * k, j = Math.floor(at), u = at - j; return k * (x[j] * (1 - u) + (x[j + 1] ?? 0) * u); }); }), rate);
+}
+
 /** The last thing before the speakers: it brings the band together, and holds the loudest down. */
 export function createPress(ctx, to) {
   const inn = ctx.createGain(), glue = ctx.createDynamicsCompressor(), cut = ctx.createBiquadFilter(), low = ctx.createBiquadFilter(), high = ctx.createBiquadFilter(), warm = ctx.createWaveShaper(), top = ctx.createDynamicsCompressor(), end = ctx.createGain(), set = (c, t, r, a, e, k) => { c.threshold.value = t; c.ratio.value = r; c.attack.value = a; c.release.value = e; c.knee.value = k; };
@@ -33,7 +39,7 @@ export function createPress(ctx, to) {
 
 export function createDesk(ctx, bank, to) {
   const out = ctx.createGain(), band = ctx.createGain(), room = ctx.createConvolver(), spring = ctx.createConvolver(), tracks = {}; let turn = 0;
-  room.normalize = spring.normalize = false; [room.buffer] = bank.room; [spring.buffer] = bank.spring; band.connect(out); room.connect(out); out.connect(to);
+  room.normalize = spring.normalize = false; room.buffer = fitted(bank.room[0], ctx.sampleRate); spring.buffer = fitted(bank.spring[0], ctx.sampleRate); band.connect(out); room.connect(out); out.connect(to);
   for (const [name, [level, wet, drip]] of Object.entries(TRACKS)) { const t = tracks[name] = ctx.createGain(); t.gain.value = level; t.connect(name === 'blows' ? out : band); if (wet) { const s = ctx.createGain(); s.gain.value = wet; t.connect(s).connect(room); } if (drip) { const s = ctx.createGain(); s.gain.value = drip * 1.4; t.connect(s).connect(spring); } }
   spring.connect(band);
   /** Plays `what` at `time`: `n` the note, `long` seconds, `k` how hard. */
