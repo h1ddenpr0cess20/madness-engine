@@ -178,9 +178,12 @@ function guess(mesh, material) {
 const NONE = [1, 0, 0, 0, 1, 0, 0, 0, 1], tones = new WeakMap();
 const toneOf = (color) => { const was = tones.get(color), key = color.getHexString(); if (was?.key === key) return was.rgb; const rgb = inkOf(`#${key}`); tones.set(color, { key, rgb }); return rgb; };
 
-/** The color and the picture of a material somebody wrote the shader of, as far as its uniforms tell: { color, tone, map }. */
-function writtenIn({ uniforms: u = {} }) {
-  const fill = u.uFill?.value, color = u.uColor?.value, map = (u.uData ?? u.uPaint ?? u.uMap)?.value;
+/**
+ * The color and the picture of a material somebody wrote the shader of, as far as its uniforms tell: { color, tone, map }. (It may say itself: `picture` is
+ * its map, or null for none, and `atRest`, that the `color` of its shape is where each point is at rest, and nothing to dye it with.)
+ */
+function writtenIn({ uniforms: u = {}, picture }) {
+  const fill = u.uFill?.value, color = u.uColor?.value, map = picture !== undefined ? picture : (u.uData ?? u.uPaint ?? u.uMap)?.value;
   return { color: color?.isColor && typeof fill !== 'number' ? color : null, tone: map || typeof fill !== 'number' ? [1, 1, 1] : [[0.1, 0.1, 0.1], [0.42, 0.42, 0.42], [1, 1, 1]][Math.min(2, Math.max(0, Math.round(fill)))], map: map?.isTexture ? map : null };
 }
 
@@ -309,8 +312,8 @@ export function createPress({ finish = inkFragment } = {}) {
         if (any && material.side !== 2) { gl.enable(gl.CULL_FACE); gl.cullFace((material.side === 1) !== mesh.matrixWorld.determinant() < 0 ? gl.FRONT : gl.BACK); } else gl.disable(gl.CULL_FACE);
         gl.uniformMatrix4fv(u.model, false, mesh.matrixWorld.elements); gl.uniformMatrix3fv(u.lay, false, layOf(own.map)); gl.uniform1f(u.kind, glows && lamps ? lamps : kind); gl.uniform1f(u.cut, material.alphaTest || 0); gl.uniform1f(u.level, userData.level ?? (any ? 1 : 3)); gl.uniform1f(u.bumps, material.normalMap?.image ? userData.bumps ?? material.normalScale ?? 1 : 0);
         gl.uniform1f(u.glass, glass ? 1 : 0); gl.uniform1f(u.soft, any ? 1.5 : 0); gl.uniform1f(u.glow, glows ? 1 : -1);
-        gl.uniform3f(u.tint, ...(glows && lamps ? toneOf(material.emissive) : any ? (own.color ? toneOf(own.color) : own.tone ?? [1, 1, 1]) : material.map?.image ? [1, 1, 1] : userData.tint ?? [1, 1, 1]));
-        if (s.arrays[3] && !material.vertexColors) gl.disableVertexAttribArray(3); else if (s.arrays[3]) gl.enableVertexAttribArray(3);
+        gl.uniform3f(u.tint, ...(glows && lamps ? toneOf(material.emissive) : any ? (own.color ? toneOf(own.color) : own.tone ?? [1, 1, 1]) : material.map?.image ? [1, 1, 1] : userData.tint ?? (userData.kind === undefined && own.color ? toneOf(own.color) : [1, 1, 1])));
+        if (s.arrays[3] && (!material.vertexColors || material.atRest)) gl.disableVertexAttribArray(3); else if (s.arrays[3]) gl.enableVertexAttribArray(3);
         triangles(s, d);
       }
       gl.disable(gl.CULL_FACE);

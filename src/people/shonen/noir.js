@@ -276,7 +276,8 @@ export function noirMaterials(GFX, mats) {
       name: `shonen noir ${name}`, uniforms, vertexColors: held ? held.tint : true,
       glsl: { vertex: glslVertex(held), fragment: glslFragment(kind, held) }, wgsl: wgslSurface(kind, held),
     });
-    m.eye = eye;
+    // (For the press, print.js: his `color` is where he is at rest, and the light on his face is no picture of it.)
+    m.eye = eye; m.atRest = !held; if (!held) m.picture = eye ? eye.map : null;
     all.push(m);
     return m;
   };
