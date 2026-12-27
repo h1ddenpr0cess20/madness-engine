@@ -1668,7 +1668,7 @@ function shonenDesignUi(hero, who, { SHONEN_PIERCINGS, SHONEN_SHAPE, SHONEN_TATT
       { type: 'select', label: 'Colors', options: [...named(Object.keys(outfits)), ['custom', '(as set below)']], get: outfitOf, set: (v) => { if (outfits[v]) hero.setLook(outfits[v]); } },
       ...Object.entries(angst ? {
         gi: 'Shirt / jacket', pants: 'Jeans', belt: 'Ribbing / trim', midnight: 'Underlayer', boots: 'Uppers', soles: 'Soles',
-        wraps: 'Socks', ring: 'Laces / print', gold: 'Hardware', piping: 'Stitching / cords', seams: 'Jean seams', line: 'Ink',
+        wraps: 'Socks', ring: 'Laces', gold: 'Hardware', piping: 'Stitching / cords', seams: 'Jean seams', line: 'Ink',
       } : {
         gi: 'Gi / jacket', pants: 'Trousers', belt: 'Sash / cuffs', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots', emblem: 'Crest', ring: 'Ring / stripes',
         gold: 'Trim', piping: 'Piping', seams: 'Seams', soles: 'Soles', ...(who === 'xx' ? { pins: 'Hairpins' } : {}), line: 'Ink',

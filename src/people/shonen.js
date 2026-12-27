@@ -744,8 +744,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     }
     if (l?.eyes != null && !EYES.includes(l.eyes)) throw new Error(`shonen: no eye shape '${l.eyes}' (${EYES.join(', ')})`);
     if (l?.hairstyle != null && !Object.hasOwn(hairs, l.hairstyle)) throw new Error(`shonen: no hairstyle '${l.hairstyle}' (${Object.keys(hairs).join(', ')})`);
-    if (l?.uniform != null && !choices.uniforms.includes(l.uniform) && !SHONEN_UNIFORMS.includes(l.uniform)) throw new Error(`shonen: no uniform '${l.uniform}' (${choices.uniforms.join(', ')})`);
-    if (l?.shoes != null && !choices.shoes.includes(l.shoes) && !SHONEN_SHOES.includes(l.shoes)) throw new Error(`shonen: no shoes '${l.shoes}' (${choices.shoes.join(', ')})`);
+    if (l?.uniform != null && !choices.uniforms.includes(l.uniform)) throw new Error(`shonen: no uniform '${l.uniform}' (${choices.uniforms.join(', ')})`);
+    if (l?.shoes != null && !choices.shoes.includes(l.shoes)) throw new Error(`shonen: no shoes '${l.shoes}' (${choices.shoes.join(', ')})`);
     for (const [k, v] of Object.entries(s ?? {})) {
       if (!Object.hasOwn(SHONEN_SHAPE, k)) throw new Error(`shonen: no proportion '${k}' (${Object.keys(SHONEN_SHAPE).join(', ')})`);
       if (v != null && !Number.isFinite(v)) throw new Error(`shonen: ${k} is a number (${v})`);

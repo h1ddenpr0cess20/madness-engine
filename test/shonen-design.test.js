@@ -210,7 +210,7 @@ test('the neck carries the head clear of the shoulders, and further when asked',
 });
 
 test('the track suit: cut to each figure, worn instead of the gi, whole, and over the skin', () => {
-  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX, angst_male: ANGST_MALE, angst_female: ANGST_FEMALE })) {
+  for (const [name, figure] of Object.entries({ hero: HERO, heroine: HEROINE, xx: MODEL_XX })) {
     const h = createShonen(GFX, { figure, drawing: 'cel' }), gi = shown(h), made = h.parts.length;
     h.setLook({ uniform: 'tracksuit', shoes: 'own' });
     const on = shown(h);
@@ -247,7 +247,7 @@ test('the track suit: cut to each figure, worn instead of the gi, whole, and ove
 });
 
 test('the gi\'s collar runs round the back of the neck, outside it, and comes off with the gi', () => {
-  for (const figure of [HERO, HEROINE, MODEL_XX, ANGST_MALE, ANGST_FEMALE]) {
+  for (const figure of [HERO, HEROINE, MODEL_XX]) {
     const h = createShonen(GFX, { figure }), { position: P } = part(h, 'collar').rest;
     const joint = figure.BONES.findIndex(([n]) => n === 'neck'), neck = figure.BONES[joint][2];
     const { position: B, skinIndex: I, skinWeight: W } = part(h, 'body').data, { position: R } = part(h, 'body').rest;

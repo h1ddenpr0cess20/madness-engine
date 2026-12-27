@@ -601,9 +601,10 @@ The jaw can be `own`, `tapered`, `angular`, `lean` or `softJaw`. The nose can be
 `lowBridge` or `blunt`. The face sliders have a smaller range here and the original ink stays on the nose.
 Older designs that named fighter features load with the closest Angst styles or the figure's own.
 
-The street clothes are `street` (the original tee), `layered`, `henley`, `hoodie`, `bomber` and `overshirt`.
-The stage clothes `tee`, `biker` and `skirt` are also available. Straight hems sit over ribbed socks with
-`highTops` or `skate` shoes. Set `wraps` for the socks and `piping` for their stripes and the shoe stitching. The color sets are `own`, `charcoal`, `oxblood`, `petrol`, `fatigue` and `ash`.
+Their clothes are `street` (the original tee), `layered`, `henley`, `hoodie`, `bomber` and `overshirt`, with `skate` or
+`highTops` shoes. The jeans come down onto the shoes and bend with them at the ankle, over ribbed socks. The fighter's clothes
+are cut round another build and are not worn here: a design that names one loads with the nearest of these. Set `wraps` for the
+socks and `piping` for their stripes and the shoe stitching. The color sets are `own`, `charcoal`, `oxblood`, `petrol`, `fatigue` and `ash`.
 Use `resetDesign()` for the original portrait and clothes.
 
 `setDrawing('noir', { pixelRatio })` (`people/shonen/noir.js`) draws any of the figures so: two flat tones with a crisp edge, one

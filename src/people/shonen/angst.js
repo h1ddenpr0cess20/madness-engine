@@ -92,7 +92,7 @@ const outfit = (gi, pants, midnight, belt, piping, boots, soles) => Object.freez
 export const ANGST = Object.freeze({
   hair: Object.freeze(Object.keys(cuts)),
   face: Object.freeze({ shape: Object.freeze(Object.keys(jaws)), nose: Object.freeze(Object.keys(noses)), ears: Object.freeze(['own']) }),
-  uniforms: Object.freeze([...STREET_STYLES, 'tee', 'biker', 'skirt']),
+  uniforms: STREET_STYLES,
   shoes: Object.freeze(['skate', 'highTops']),
   outfits: Object.freeze({
     own: outfit(null, null, null, null, null, null, null),
@@ -109,11 +109,14 @@ export const ANGST = Object.freeze({
   }),
 });
 
-// Old saved designs can still be put on, without loading the fighter's meshes.
+// Old saved designs can still be put on, without loading the fighter's meshes. His clothes are cut round
+// another build, so none of them is worn here: a design that names one gets the nearest of their own.
 const legacy = {
   eyes: { bright: 'steady', round: 'steady', doe: 'steady', bold: 'intent', fierce: 'guarded', sharp: 'guarded', calm: 'weary' },
   shape: { oval: 'softJaw', round: 'softJaw', square: 'angular', heart: 'tapered', diamond: 'tapered', long: 'lean', chiseled: 'angular' },
   nose: { button: 'lowBridge', dot: 'fine', snub: 'lowBridge', straight: 'highBridge', pointed: 'fine', broad: 'blunt', aquiline: 'highBridge' },
+  uniform: { gi: 'street', tracksuit: 'bomber', angler: 'hoodie', tee: 'street', biker: 'bomber', skirt: 'street' },
+  shoes: { own: 'skate' },
   hairstyle: { cropped: 'choppy', curtains: 'splitFringe', sidepart: 'sideSwept', windswept: 'sideSwept', long: 'grownOut', bob: 'choppy', mullet: 'looseLayers' },
 };
 export function migrateAngst(design, hairs, oldCuts) {
@@ -124,7 +127,7 @@ export function migrateAngst(design, hairs, oldCuts) {
   const next = { ...design };
   if (look) {
     next.look = { ...look };
-    replace(next.look, 'eyes', legacy.eyes);
+    for (const key of ['eyes', 'uniform', 'shoes']) replace(next.look, key, legacy[key]);
     const hair = look.hairstyle;
     if (!Object.hasOwn(hairs, hair) && (oldCuts.includes(hair) || ['hero', 'heroine', 'xx'].includes(hair))) {
       next.look.hairstyle = legacy.hairstyle[hair] ?? 'own';

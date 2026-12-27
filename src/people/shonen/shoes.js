@@ -5,7 +5,7 @@
  * They are laid out here on the fighter's left foot, in millimeters, and fitted to the box round each figure's soles.
  * The street shoes have their own bend, from the toe up the sock to the shin.
  */
-import { calm, carriedBy, normalsOf, sheet } from './tracksuit.js';
+import { ankleBend, calm, carriedBy, footOf, normalsOf, sheet } from './tracksuit.js';
 
 /** The shoes there are: a figure's `own`, or skate shoes. */
 export const SHONEN_SHOES = Object.freeze(['own', 'skate']);
@@ -98,9 +98,8 @@ export function cobble(parts, style = 'skate', bones) {
   }
 
   // Onto his own feet, left and right.
-  const { position: S } = parts.outsole, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let v = 0; v < S.length; v += 3) if (S[v] > 0) for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], S[v + q]); hi[q] = Math.max(hi[q], S[v + q]); }
-  const across = (hi[0] - lo[0]) / (SOLE[1][0] - SOLE[0][0]), long = (hi[2] - lo[2]) / (SOLE[1][2] - SOLE[0][2]), middle = (lo[0] + hi[0]) / 2;
+  const { lo, hi, size: long, at: onFoot } = footOf(parts.outsole);
+  const across = (hi[0] - lo[0]) / (SOLE[1][0] - SOLE[0][0]), middle = (lo[0] + hi[0]) / 2;
   const fit = ([x, y, z]) => [middle + (x - 105) * across * (bones ? 0.95 : 1), lo[1] - 0.001 + (bones ? y - 5 * ease(0, 27, y) : y) * long, lo[2] + (z - SOLE[0][2]) * long];
   const under = [[parts.slippers], [parts.outsole]];
   return [...made.values()].map(({ name, material, soft, pieces }) => {
@@ -117,13 +116,12 @@ export function cobble(parts, style = 'skate', bones) {
       if (!bones) return carriedBy(under.map(([d]) => [d, (v) => d.position[v * 3] * m > 0]), p);
       // From the toe cap to the laces everything flexes on the same curve. The
       // socks continue up the shin under the jeans, even with the foot pointed.
-      const S = m > 0 ? 'L' : 'R', joints = [bones.get('foot' + S), bones.get('toes' + S), bones.get('shin' + S), 0];
+      const S = m > 0 ? 'L' : 'R', joints = [bones.get('foot' + S), bones.get('toes' + S), bones.get('shin' + S)];
       const skinIndex = new Uint16Array(p.length / 3 * 4), skinWeight = new Float32Array(skinIndex.length);
       for (let i = 0; i < p.length; i += 3) {
-        const y = (p[i + 1] - lo[1]) / long, z = (p[i + 2] - lo[2]) / long - 90;
-        const toe = ease(60, 147, z), shin = (1 - toe) * ease(56, 139, y);
-        skinIndex.set(joints, i / 3 * 4);
-        skinWeight.set([1 - toe - shin, toe, shin, 0], i / 3 * 4);
+        // (The one it goes with most first, as carriedBy has them.)
+        ankleBend(...onFoot(p[i + 1], p[i + 2])).map((w, q) => [w, joints[q]]).sort((a, b) => b[0] - a[0])
+          .forEach(([w, b], q) => { skinIndex[i / 3 * 4 + q] = b; skinWeight[i / 3 * 4 + q] = w; });
       }
       return { skinIndex, skinWeight };
     };
