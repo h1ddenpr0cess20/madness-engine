@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Past Due</title>
+    <meta name="description" content="A one-minute film, engraved like a banknote: Ram Stealin' Sam holds his fortified compound against everybody he owes." />
+    <meta name="theme-color" content="#0a2a20" />
+  </head>
+  <body>
+    <main id="stage"><canvas id="page" role="img" aria-label="Ram Stealin' Sam on the wall of his compound, fighting off his creditors"></canvas><p id="wait" role="status">Printing the money&hellip;</p></main>
+    <footer id="controls">
+      <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M5 2l17 10L5 22z" /></svg></button>
+      <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Where it is" />
+      <label>Picture <select id="picture"><option value="clean">Clean</option><option value="lines" selected>Lines</option><option value="fried">Fried</option></select></label>
+      <label>Volume <input id="volume" type="range" min="0" max="100" value="80" /></label>
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
