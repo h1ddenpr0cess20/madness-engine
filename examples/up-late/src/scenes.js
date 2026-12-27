@@ -39,9 +39,9 @@ const BEHIND = { at: [-0.62, 1.24, -1.62], look: [-0.62, 1.24, 0], fov: 46, x: -
 
 export const DIRECT = {
   // Nothing. Then not quite nothing.
-  spark: (c) => { const { t, b } = c, st = strike(c); return { views: [b < 4 ? { state: st, at: [0.55, 1.36, 1.35], look: [-0.02, 1.40, 0.12], fov: 30, x: 0.34, y: -0.10, k: 0.55, tall: { x: 0.1 } } : { state: st, at: [mix(0.24, 0.18, t), 1.375, mix(0.90, 0.78, t)], look: [-0.015, 1.390, 0.10], fov: 32, roll: -0.05, x: -0.16, y: 0.02, k: 1.08, tall: { x: 0, k: 0.8 } }], dark: b < 4 ? 0.7 : 0.35 }; },
+  spark: (c) => { const { t, b } = c, st = strike(c), near = b >= 4 || c.short; return { views: [!near ? { state: st, at: [0.55, 1.36, 1.35], look: [-0.02, 1.40, 0.12], fov: 30, x: 0.34, y: -0.10, k: 0.55, tall: { x: 0.1 } } : { state: st, at: [mix(0.24, 0.18, t), 1.375, mix(0.90, 0.78, t)], look: [-0.015, 1.390, 0.10], fov: 32, roll: -0.05, x: -0.16, y: 0.02, k: 1.08, tall: { x: 0, k: 0.8 } }], dark: near ? 0.35 : 0.7 }; },
   // He is very small, and so is the television.
-  corner: (c) => ({ views: [{ state: couch(c), at: [-3.6, 1.15, 0.80 + 0.12 * c.t], look: [0, 0.80, 1.20], fov: 34, x: -0.42, y: -0.52, k: 0.42, tall: { x: -0.12, y: -0.55, k: 0.30 } }], clock: true }),
+  corner: (c) => ({ views: [{ state: couch(c), at: [-3.6, 1.15, 0.80 + 0.12 * c.t], look: [0, 0.80, 1.20], fov: 34, x: -0.42, y: -0.52, k: 0.42, tall: { x: c.short ? -0.02 : -0.12, y: c.short ? -0.22 : -0.55, k: c.short ? 0.31 : 0.30 } }], clock: true }),
   face: (c) => ({ views: [{ state: couch(c, { lamp: 0.25 }), ...FACE, at: [mix(-0.34, -0.26, c.t), 0.0, mix(0.80, 0.70, c.t)], roll: -0.05, x: 0.26, y: -0.05, k: 1.05, tall: { x: 0.04, k: 0.62 } }] }),
   // On every beat: his thumb, his eye, what is on, and himself from in there.
   flip: (c) => { const i = Math.min(3, Math.floor(c.b)), st = couch(c); return { views: [[
@@ -59,7 +59,7 @@ export const DIRECT = {
   // Straight down. The ball comes all the way up.
   ball: (c) => { const st = bed(c); return { views: [c.b < 4 ? { state: st, ...PLAN, roll: mix(-0.32, -0.20, c.t), x: 0.16, y: -0.02, k: 0.95, tall: { x: 0, k: 0.86 } } : { state: st, at: [mix(-0.16, -0.20, c.t), 1.90, -0.30], look: [-0.10, 0.45, -0.33], fov: 52, roll: mix(0.42, 0.62, c.t), x: -0.06, k: 1, tall: { k: 0.8 } }] }; },
   fridge: (c) => { const { b, t } = c, st = cold(c); return { views: [b < 1.9 || b >= 6.3 ? { state: st, at: [1.35, 1.25, -1.55], look: [-0.04, 0.98, 0.45], fov: 40, x: b < 6 ? -0.36 : 0.30, y: -0.10, k: 0.80, tall: { x: 0, k: 0.52 } }
-    : b < 4.6 ? { state: st, at: [mix(0.10, 0.06, t), 1.47, 1.12], look: [0.10, 1.41, 0], fov: 60, roll: 0.03, x: 0.05, k: 1, tall: { k: 0.72 } }
+    : b < 4.6 ? { state: st, at: [mix(0.10, 0.06, t), 1.47, 1.12], look: [0.10, 1.41, 0], fov: 60, roll: 0.03, x: 0.05, k: 1, tall: { x: 0.22, k: 0.66 } }
       : { state: st, on: 'head', at: [0.13, -0.10, 0.62], look: [0.0, 0.02, 0.03], fov: 34, roll: -0.08, x: -0.24, k: 1, tall: { x: 0, k: 0.62 } }], dark: st.open < 0.05 ? 0.55 : 0 }; },
   // They come right past.
   rings: (c) => ({ views: [{ state: standing(c, { out: [], smoke: 1.5, loops: all(c.at, 'ring').map((e, i) => ({ born: sec(e), seed: i + 1.3, speed: 1.05, size: 0.022, grow: 0.30, life: 4.2 })) }), on: 'head', at: [0.03, -0.07, mix(1.15, 0.95, c.t)], look: [0, -0.045, 0.1], fov: 50, roll: 0.10 * Math.sin(c.s * 0.6), k: 1, tall: { k: 0.7 } }] }),
@@ -88,14 +88,14 @@ export const DIRECT = {
   hush: (c) => { const { b, t } = c; return { dark: 0.4, views: [b < 4.6 ? { state: standing(c, { lamp: 0.22, smoke: 1.2 }), on: 'mouth', at: [mix(0.30, 0.25, t), -0.03, 0.17], look: [-0.02, -0.004, 0.030], fov: 30, x: mix(0.02, 0.06, t), y: -0.06, k: 1, tall: { x: -0.1, k: 0.66 } }
     : { state: standing(c, { lamp: 1, back: 0.35, smoke: 1.6, out: breaths(c.at, { force: 1.25 }) }), on: 'head', at: [-0.10, -0.06, mix(1.15, 0.92, t)], look: [0, -0.04, 0.10], fov: 34, x: 0.10, y: 0, k: 1, tall: { x: 0, k: 0.62 } }] }; },
   // And off.
-  out: (c) => { const { b } = c, off = last(c.at, c.beat, 'off'), st = couch(c, { sink: 1, nod: 0.6, id: `o${c.at.from}` }); return { clock: b < 7, dark: off ? 0.75 : 0, views: [{ state: { ...st, lamp: off ? 0.05 : 0.34 }, at: [-3.6, 1.15, 0.85], look: [0, 0.80, 1.20], fov: 34, x: 0.36, y: -0.50, k: 0.36, tall: { x: 0.0, y: -0.5, k: 0.28 } }], fade: clamp((b - 6.6) / 0.9) }; },
+  out: (c) => { const { b } = c, long = c.at.to - c.at.from, off = last(c.at, c.beat, 'off'), st = couch(c, { sink: 1, nod: 0.6, id: `o${c.at.from}` }); return { clock: b < long - 1, dark: off ? 0.75 : 0, views: [{ state: { ...st, lamp: off ? 0.05 : 0.34 }, at: [-3.6, 1.15, 0.85], look: [0, 0.80, 1.20], fov: 34, x: 0.36, y: -0.50, k: 0.36, tall: { x: 0.0, y: c.short ? -0.22 : -0.5, k: c.short ? 0.34 : 0.28 } }], fade: clamp((b - long + 1.4) / 0.9) }; },
 };
 /** Where a scene cuts within itself, beats. */
 export const INNER = { spark: [4], flip: [1, 2, 3], desk: [1.5, 3, 6], ball: [4], fridge: [1.9, 4.6, 6.3], three: [1, 2], cutup: [0.5, 1, 1.5, 2, 2.5, 3, 3.5], hush: [4.6] };
 
 /** What is on the page at `beat`. */
 export function plan(score, beat, { tall = false } = {}) {
-  const at = score.sceneAt(beat), b = beat - at.from, made = DIRECT[at.name]({ at, beat, b, s: beat * SECOND, t: clamp(b / (at.to - at.from)), tall }), stand = (v) => (tall && v.tall ? { ...v, ...v.tall } : v);
+  const at = score.sceneAt(beat), b = beat - at.from, made = DIRECT[at.name]({ at, beat, b, s: beat * SECOND, t: clamp(b / (at.to - at.from)), tall, short: score.cut === 'reel' }), stand = (v) => (tall && v.tall ? { ...v, ...v.tall } : v);
   // (No camera of his is quite still.)
   const drift = (v, i) => { const q = beat * 0.21 + i * 2.1; return { ...v, x: (v.x ?? 0) + 0.006 * Math.sin(q), y: (v.y ?? 0) + 0.006 * Math.cos(q * 0.83), k: v.k ?? 1, roll: (v.roll ?? 0) + 0.006 * Math.sin(q * 0.7) }; };
   return { ...made, at, views: made.views.map((v, i) => drift(stand(v), i)), ...(made.view && { view: stand(made.view) }) };

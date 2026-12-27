@@ -50,4 +50,10 @@ node scripts/training-montage/film.mjs sheet http://localhost:5173/ sheet.png
 node scripts/training-montage/film.mjs video http://localhost:5173/ up-late.mp4 --fps 24
 ```
 
-That is the night directed by hand. For another, add `?seed=7&for=60` to the address. `&tape=2` and `&picture=fried` change what it is to and how it looks.
+There is a shorter cut for a phone held upright, 39 seconds, with what matters kept clear of the buttons and captions that apps put over a reel. Its last picture runs into its first:
+
+```bash
+node scripts/training-montage/film.mjs video "http://localhost:5173/?cut=reel" reel.mp4 --size 1080x1920 --fps 24
+```
+
+The first of them is the night directed by hand. For another, add `?seed=7&for=60` to the address. `&tape=2` and `&picture=fried` change what it is to and how it looks.

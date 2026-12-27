@@ -38,6 +38,22 @@ const REEL = [
   ['hush', 2, drag(1.5, 4)],
   ['out', 2, [at(0, 'click', { channel: 'card' }), at(3, 'off', { force: 1 })]],
 ];
+/** The same night for somebody holding a phone: under forty seconds, lit in the first of them, and as dark at the end as it was to begin with, so that it goes round. */
+const SHORT = [
+  ['spark', 1, [at(0, 'spark'), at(0.5, 'spark'), at(1, 'light', { force: 1 }), at(3.4, 'snap', { force: 1 })]],
+  ['corner', 1, [at(0, 'click', { channel: 'movie' }), ...channels(2, [1, 2, 3])]],
+  ['flip', 1, channels(1, [0, 1, 2, 3])],
+  ['desk', 2, typed('you up?')],
+  ['rings', 1, [0, 1, 2, 3].map((b) => at(b, 'ring'))],
+  ['fridge', 2, [at(1, 'door', { force: 1 }), at(7, 'shut', { force: 1 })]],
+  ['mirror', 1, [at(0, 'out'), at(2, 'out')]],
+  ['cutup', 1, [at(0, 'click', { channel: 'snow' }), at(0.5, 'key', { key: 'n' }), at(1, 'toss'), at(1.5, 'click', { channel: 'spiral' }), at(2, 'door', { force: 1 }), at(2.5, 'spark'), at(3, 'key', { key: 'enter' }), at(3.5, 'click', { channel: 'card' })]],
+  ['hush', 2, drag(1.5, 4)],
+  ['out', 1, [at(0, 'click', { channel: 'card' }), at(2, 'off', { force: 1 })]],
+];
+/** Nights directed by hand, and how long each is, in beats. */
+const CUTS = { film: REEL, reel: SHORT };
+export const beatsOf = (cut) => (CUTS[cut] ?? REEL).reduce((n, [, bars]) => n + bars * BEATS, 0);
 /** The rooms a made-up night can be in, and what goes on in each; how long it is. */
 const POOL = {
   corner: [2, (r) => channels(r(6), [0, 2, 4, 6])], face: [1, (r) => channels(r(6), [0, 1, 2, 3])], flip: [1, (r) => channels(r(6), [0, 1, 2, 3])],
@@ -49,8 +65,8 @@ const POOL = {
 };
 const WIDE = new Set(['corner', 'three', 'desk', 'ball']), ODD = new Set(['droste', 'rings', 'mirror', 'cutup']);
 
-/** `seed` 0 is the film made by hand first. `sceneAt(beat)`, and `near(beat, by)`: what happens thereabouts. */
-export function createScore({ seed = 0 } = {}) {
+/** `seed` 0 is a film made by hand first: `cut`, 'film' or 'reel'. `sceneAt(beat)`, and `near(beat, by)`: what happens thereabouts. */
+export function createScore({ seed = 0, cut = 'film' } = {}) {
   const scenes = []; let nights = 0, draws = 0;
   const roll = () => hash(seed * 31.7 + draws++ * 1.317 + 5), r = (n) => Math.floor(roll() * n) % n, end = () => (scenes.length ? scenes.at(-1).to : 0);
   function add(name, bars, lands, more) {
@@ -66,10 +82,10 @@ export function createScore({ seed = 0 } = {}) {
     }
     add('hush', 2, drag(1.5, 4), more()); add('out', 2, [...channels(r(6), [0]), at(3, 'off', { force: 1 })], more());
   }
-  const reach = (beat) => { while (end() <= beat) { if (seed === 0 && !nights) { const night = { n: 0, from: 0, tape: 0, key: 0 }; for (const [name, bars, lands] of REEL) add(name, bars, lands, { night }); } else made(); nights++; } };
+  const reach = (beat) => { while (end() <= beat) { if (seed === 0 && !nights) { const night = { n: 0, from: 0, tape: 0, key: 0 }; for (const [name, bars, lands] of CUTS[cut] ?? REEL) add(name, bars, lands, { night }); } else made(); nights++; } };
   const find = (beat) => { reach(beat + 8); let i = scenes.length - 1; while (i > 0 && scenes[i].from > beat + 1e-6) i--; return i; };
   return {
-    seed, sceneAt: (beat) => scenes[find(beat)],
+    seed, cut, sceneAt: (beat) => scenes[find(beat)],
     near(beat, by = 8) { const out = []; for (let i = find(beat + by); i >= 0 && scenes[i].to > beat - by; i--) out.push(...scenes[i].lands.filter((e) => Math.abs(e.beat - beat) <= by)); return out.sort((a, b) => a.beat - b.beat); },
     get scenes() { reach(0); return scenes; },
     /** From the bar at `beat` on: another night. */
@@ -79,6 +95,6 @@ export function createScore({ seed = 0 } = {}) {
   };
 }
 /** The film's length, in beats. */
-export const LENGTH = REEL.reduce((n, [, bars]) => n + bars * BEATS, 0);
+export const LENGTH = beatsOf('film');
 /** What the clock says at `beat`: it is right, and that is the trouble. */
 export function clockAt(beat) { const m = 187 + Math.floor((beat * SECOND) / 60) % 160; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }

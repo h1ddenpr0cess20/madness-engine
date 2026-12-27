@@ -56,7 +56,7 @@ export async function createFilm(canvas, { score = createScore(), seconds = LENG
       const spots = first ? [first, ...(first.more ?? [])].flatMap((q) => glows(q, W, H)) : [];
       stage.page(W, H, { ...behind, glow: plan.special === 'mirror' ? [] : spots }); f.globalCompositeOperation = 'destination-over'; f.drawImage(stage.canvas, 0, 0); f.globalCompositeOperation = 'source-over';
     }
-    if (plan.clock) { const h = Math.max(15, Math.min(W, H) * 0.040), m = Math.min(W, H) * 0.075; clock(f, idle ? '3:07' : clockAt(beat), W - m, m, h); }
+    if (plan.clock) { const h = Math.max(15, Math.min(W, H) * 0.040), m = Math.min(W, H) * 0.075; clock(f, idle ? '3:07' : clockAt(beat), W - m, score.cut === 'reel' ? Math.max(m, H * 0.17) : m, h); }
     if (plan.fade > 0) { f.globalAlpha = Math.min(1, plan.fade); f.fillStyle = '#000'; f.fillRect(0, 0, W, H); f.globalAlpha = 1; }
     // The page is knocked, all of it.
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#020403'; g.fillRect(0, 0, W, H);
