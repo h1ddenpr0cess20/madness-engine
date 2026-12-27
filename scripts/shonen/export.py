@@ -1,14 +1,16 @@
 """
 Stage 6: author the game-resolution fighter in Blender, save it and pack the engine asset.
 
-    python export.py <work dir> [--out src/people/shonen/data.js] [--from-asset] [--figure heroine|model_xx]
+    python export.py <work dir> [--out src/people/shonen/data.js] [--from-asset] [--figure heroine|model_xx|angst_male|angst_female]
 
 Start from the sculpt's rigged.blend, weights.npz and bones.json. With --from-asset,
 reuse the skeleton and heat-weighted hands in the existing export. This allows
 iterations on the rest of the character without repeating the high-poly sculpt.
 With --figure, build another figure from his asset (which --from-asset is then implied to
 mean): `heroine`, his female counterpart (heroine.py), to src/people/shonen/heroine.js, or
-`model_xx` (model_xx.py), to src/people/shonen/model_xx.js. --out says otherwise.
+`model_xx` (model_xx.py), to src/people/shonen/model_xx.js, `angst_male` (angst_male.py), to
+src/people/shonen/angst_male.js, or `angst_female` (angst_female.py), to src/people/shonen/angst_female.js.
+--out says otherwise.
 """
 
 import argparse
@@ -27,7 +29,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import blend  # noqa: E402
 from finish import build  # noqa: E402
-from portrait import IRIS_HEIGHT, eye_style  # noqa: E402
+from portrait import EYE_STYLES, IRIS_HEIGHT, eye_style  # noqa: E402
 from render import dress  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -151,7 +153,7 @@ def main():
     ap.add_argument('work', type=os.path.abspath)
     ap.add_argument('--out', type=os.path.abspath)
     ap.add_argument('--from-asset', action='store_true', help="reuse the rig and hands in his asset (data.js)")
-    ap.add_argument('--figure', choices=['hero', 'heroine', 'model_xx'], default='hero')
+    ap.add_argument('--figure', choices=['hero', 'heroine', 'model_xx', 'angst_male', 'angst_female'], default='hero')
     a = ap.parse_args(sys.argv[1:])
     his = os.path.join(ROOT, 'src', 'people', 'shonen', 'data.js')
     a.out = a.out or (his if a.figure == 'hero' else os.path.join(os.path.dirname(his), f'{a.figure}.js'))
@@ -188,6 +190,10 @@ def write(path, rig, parts, about):
         if eye_style(p['name']):
             # (The eye shape the part is drawn for: the game shows one shape's eyes, lashes and creases at a time.)
             entry['eyes'] = eye_style(p['name'])
+            small = EYE_STYLES.get(entry['eyes'], {}).get('small')
+            if small and p['uv'] is not None:
+                # (How much shorter its iris is than IRIS_HEIGHT: a lid closing slides over it by that much more of the map.)
+                entry['iris'] = round(small[1], 4)
         if p['uv'] is not None:
             entry['uv'] = b64(np.round(np.clip(p['uv'], 0, 1) * 65535).astype(np.uint16))
         if 'shape' in p:

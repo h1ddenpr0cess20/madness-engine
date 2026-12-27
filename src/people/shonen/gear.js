@@ -1,6 +1,6 @@
 /**
  * What a shonen figure can put on over whatever else is worn (shonen.js's `setGear`): a trucker cap with a patch on its front, round
- * tortoiseshell glasses, a fishing vest and a whistle on a cord.
+ * tortoiseshell glasses, a fishing vest, a whistle on a cord, and a cigarette, between his lips or his fingers.
  *
  * The cap is laid out on the head the haircuts are (hairstyles.js: its box is HAIR_BOX) and fitted to whoever wears it as they
  * are; hair goes under it (`tucked`), whatever the hairstyle, and comes out below its rim. The glasses sit at the figure's own eyes.
@@ -10,7 +10,7 @@ import { HAIR_BOX } from './hairstyles.js';
 import { normalsOf, sheet } from './tracksuit.js';
 
 /** The gear there is, by name. (The vest is cut to go over the angler's sweatshirt, so shows only with that uniform.) */
-export const SHONEN_GEAR = Object.freeze(['cap', 'glasses', 'vest', 'whistle']);
+export const SHONEN_GEAR = Object.freeze(['cap', 'glasses', 'vest', 'whistle', 'cigarette']);
 /** What the patch on the cap says, a line to each, unless told otherwise. */
 export const PATCH_TEXT = Object.freeze(["Jake's", 'Pro', "Fishin'"]);
 
@@ -46,7 +46,7 @@ export function tucked([lo, hi]) {
 }
 
 /** Parts as they are gathered: sheets and loose triangles of a surface each. */
-function maker(bone) {
+export function maker(bone) {
   const out = new Map();
   const part = (name, material, gear) => { const key = `${gear} ${name}`; if (!out.has(key)) out.set(key, { name: key, material, gear, position: [], index: [], normal: [] }); return out.get(key); };
   const api = {
@@ -197,4 +197,76 @@ export function hangWhistle(chest, at, cloth, k = 1) {
   m.tube('whistle', 'slot', 'flecks', [[0.0065, 0.0132], [0.0125, 0.0148]].map(([x, y]) => [c[0] + x * k, c[1] + y * k, c[2]]), 0.0036 * k, { around: 8 });
   m.tube('whistle', 'whistle', 'gold', Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * TAU; return [c[0] - 0.004 * k + 0.0045 * k * Math.cos(a), c[1] + 0.0155 * k + 0.0045 * k * Math.sin(a), c[2]]; }), 0.0009 * k, { loop: true, around: 6 });
   return m.parts();
+}
+
+/** The skin of the front of the face, `body` (at rest) in the frame of `frame` (face.js's headFrame): `lay(x, y)`, the foremost point before (x, y) there and which way it faces. */
+export function faceBefore({ position: P, normal: N, index: T }, frame, [x0, y0, x1, y1]) {
+  const near = [], at = (v) => frame.into([P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
+  for (let i = 0; i < T.length; i += 3) {
+    const q = [0, 1, 2].map((j) => at(T[i + j]));
+    if (q[0][2] > 0.02 && Math.max(q[0][0], q[1][0], q[2][0]) > x0 && Math.min(q[0][0], q[1][0], q[2][0]) < x1 && Math.max(q[0][1], q[1][1], q[2][1]) > y0 && Math.min(q[0][1], q[1][1], q[2][1]) < y1) near.push([i, q]);
+  }
+  return (x, y) => {
+    let best = { p: [x, y, 0.06], n: [0, 0, 1] }, front = -Infinity;
+    for (const [i, [A, B, C]] of near) {
+      const D = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
+      if (Math.abs(D) < 1e-14) continue;
+      const u = ((B[1] - C[1]) * (x - C[0]) + (C[0] - B[0]) * (y - C[1])) / D, v = ((C[1] - A[1]) * (x - C[0]) + (A[0] - C[0]) * (y - C[1])) / D, w = 1 - u - v, z = u * A[2] + v * B[2] + w * C[2];
+      if (u < -1e-6 || v < -1e-6 || w < -1e-6 || z <= front) continue;
+      front = z;
+      best = { p: [x, y, z], n: unit([0, 1, 2].map((j) => u * N[T[i] * 3 + j] + v * N[T[i + 1] * 3 + j] + w * N[T[i + 2] * 3 + j])) };
+    }
+    return best;
+  };
+}
+
+/** A ball `r` across at `c`. */
+export const ball = (c, r) => sheet(9, 14, (i, j) => { const e = (i / 8) * Math.PI, g = (j / 14) * TAU; return [c[0] + r * Math.sin(e) * Math.cos(g), c[1] + r * Math.cos(e), c[2] + r * Math.sin(e) * Math.sin(g)]; }, true, (p) => p.map((v, q) => v - c[q]));
+
+// How far along a cigarette each of its parts goes, from where the lips (or the fingers) have it.
+const FILTER = 0.0270, PAPER = 0.0540, ASH = 0.0675;
+
+/** A cigarette's parts, on maker `m`: `along(t)`, the point so far down it; `inner`, how far back its filter goes; `r` its radius. */
+function rollCigarette(m, along, inner, r) {
+  const run = (name, material, a, b, wide) => m.tube('cigarette', name, material, [a, (a + b) / 2, b].map(along), r * wide, { around: 24 });
+  m.tube('cigarette', 'filter', 'filter', Array.from({ length: 16 }, (_, i) => along(-inner + ((FILTER + inner) * i) / 15)), r, { around: 24 });
+  run('paper', 'paper', FILTER - 0.0003, PAPER, 0.985);
+  run('band', 'flecks', FILTER - 0.0006, FILTER + 0.0002, 1.02);
+  run('char', 'flecks', PAPER - 0.0004, PAPER + 0.0006, 1);
+  run('char', 'flecks', PAPER + 0.0046, PAPER + 0.0053, 1);
+  m.tube('cigarette', 'ash', 'ash', [0, 1, 2, 3].map((i) => along(PAPER + 0.0004 + ((ASH - PAPER) * i) / 3)), (t) => r * (0.99 - 0.07 * t + 0.03 * Math.sin(t * 9)), { around: 24 });
+  return m.parts();
+}
+
+/**
+ * A cigarette between his lips, to one side of the middle, burning. `lip`: the middle of the line they meet in, in the frame of
+ * `frame` (face.js's headFrame). It comes out from between them, across that line, forward and down. It goes with the lower lip when he speaks.
+ */
+export function lightCigarette(head, body, frame, lip) {
+  const m = maker(head), k = frame.k, lay = faceBefore(body, frame, [-0.03, -0.11, 0.02, -0.05]), R = 0.0060;
+  const d = unit([-0.49, -0.66, 1.02]), from = lay(-0.0108, lip[1] - R * 0.5).p;
+  const along = (t) => frame.out(from.map((v, i) => v + d[i] * t));
+  return rollCigarette(m, along, 0.012, R * k).map((p) => {
+    // (Pressed flat on top by the upper lip, which closes over it: nothing of it is above the line they meet in.)
+    for (let v = 0; v < p.position.length; v += 3) { const q = frame.into(p.position.slice(v, v + 3)); if (q[1] > lip[1] - 0.0002) p.position.set(frame.out([q[0], lip[1] - 0.0002, q[2]]), v); }
+    // (Its end dropping as his lip goes down from under it.)
+    const delta = new Float32Array(p.position.length);
+    for (let v = 0; v < delta.length; v += 3) {
+      const q = frame.into(p.position.slice(v, v + 3)), far = clamp((q[2] - from[2]) / 0.058);
+      delta[v + 1] = -(0.007 + 0.012 * far) * k; delta[v + 2] = -0.004 * far * k;
+    }
+    return { ...p, shape: 'speak', delta, where: 'lips' };
+  });
+}
+
+/**
+ * The same held between the first two fingers of hand `S` ('L' or 'R'), out past the back of the hand, the filter on the palm's
+ * side (they are parted for it by the hands' 'smoke': hands.js). `at(bone)`: that joint, as modeled; `bone(name)`: its index.
+ */
+export function pinchCigarette(S, at, bone, k = 1) {
+  const m = maker(bone(`index1${S}`)), side = S === 'L' ? 1 : -1, a = at(`index1${S}`), b = at(`index2${S}`), R = 0.0046 * k;
+  const c = [0, 1, 2].map((i) => mix(a[i], b[i], 0.86)), d = unit([side * 0.96, 0.06, 0.20]);
+  c[2] -= 0.0076 * k + R;
+  const along = (t) => c.map((v, i) => v + d[i] * (t - 0.008) * k);
+  return rollCigarette(m, along, 0.004, R).map((p) => ({ ...p, where: S }));
 }

@@ -8,7 +8,7 @@ export { ROBOT_BUILDS } from './robot-build.js';
 export { STANCES, MOVES, BOWS, BLADE_MOVES } from './human/martial.js';
 export { DANCES } from './human/dance.js';
 export { FLIGHTS } from './human/flight.js';
-export { createShonen, SHONEN_DRAWINGS, SHONEN_PALETTE, SHONEN_HANDS, SHONEN_SHAPE, SHONEN_BUILDS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_EARS, SHONEN_HAIRSTYLES, SHONEN_OUTFITS, SHONEN_UNIFORMS, SHONEN_TONES } from './shonen.js';
+export { createShonen, SHONEN_DRAWINGS, SHONEN_PALETTE, SHONEN_HANDS, SHONEN_SHAPE, SHONEN_BUILDS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, SHONEN_EARS, SHONEN_HAIRSTYLES, SHONEN_OUTFITS, SHONEN_UNIFORMS, SHONEN_SHOES, SHONEN_PIERCINGS, SHONEN_TATTOOS, SHONEN_TONES } from './shonen.js';
 export { createInkMan, INK_HANDS, INK_LOOK } from './ink.js';
 export { createPaintGuy, PAINT_LOOK } from './paint.js';
 export { createAccountant, ACCOUNTANT_LOOK } from './accountant.js';

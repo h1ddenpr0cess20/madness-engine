@@ -35,11 +35,11 @@ def lock(model, points, outward=(0, 0, 1), *, shine=0, mat='hair', lean=.13, bin
         model.loft('hair glints', 'glint', stroke(along, outward, steps=1, count=6), binding)
 
 
-def cap(model):
-    """The dark cap the locks grow from. The hairline climbs in front of the ear, covering the nape at the back."""
+def cap(model, front=1.26):
+    """The dark cap the locks grow from. The hairline climbs in front of the ear, covering the nape at the back. `front`: how high it is over the brow."""
     a = circle(48)
     q = np.linspace(0, 1, 15)[:, None]
-    bottom = -.88 + 1.26*np.maximum(cos(a), 0)**.7 + .60*sin(a)**10
+    bottom = -.88 + front*np.maximum(cos(a), 0)**.7 + .60*sin(a)**10
     angle = bottom + q*(1.55-bottom)
     model.loft('hair cap', 'roots', xyz(103*sin(a)*cos(angle), 1571 + 133*sin(angle),
                                         -18 + 116*cos(a)*cos(angle)))

@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import * as GFX from '../src/gfx/index.js';
+import { moduleSource } from '../src/gfx/shaders/wgsl.js';
+import { programSources } from '../src/gfx/shaders/glsl.js';
+import { createShonen, decodePart, SHONEN_HAIRSTYLES } from '../src/people/shonen.js';
+import * as ANGST_MALE from '../src/people/shonen/angst_male.js';
+import * as ANGST_FEMALE from '../src/people/shonen/angst_female.js';
+import { createMadnessSword } from '../src/weapons/index.js';
+
+const part = (h, name) => h.parts.find((p) => p.name === name), shown = (h) => h.parts.filter((p) => p.mesh.visible).map((p) => p.name);
+const angst = (options = {}) => createShonen(GFX, { figure: ANGST_MALE, ...options });
+/** The middle of all the vertices of the parts whose names are in `names`, that are shown. */
+const middle = (h, names) => {
+  const sum = [0, 0, 0]; let n = 0;
+  for (const p of h.parts) if (p.mesh.visible && names.includes(p.name)) for (let i = 0; i < p.position.array.length; i += 3) { for (let q = 0; q < 3; q++) sum[q] += p.position.array[i + q]; n++; }
+  assert.ok(n, `none of ${names} is shown`);
+  return sum.map((v) => v / n);
+};
+const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+const joint = (h, name) => { const m = h.skeleton, i = m.index.get(name), p = m.pivots[i], M = m.matrices.subarray(i * 12, i * 12 + 12); return [0, 1, 2].map((r) => M[r * 4] * p[0] + M[r * 4 + 1] * p[1] + M[r * 4 + 2] * p[2] + M[r * 4 + 3]); };
+
+test('the male Angst comes dressed: a T-shirt, jeans and skate shoes, his own eyes and hair, a barbell and a cigarette, in low light', () => {
+  const h = angst(), on = shown(h);
+  assert.equal(h.drawing, 'noir');
+  assert.deepEqual([h.look.uniform, h.look.shoes, h.look.eyes, h.look.hairstyle], ['street', 'skate', 'cold', 'own']);
+  for (const n of ['track jacket', 'track pants', 'bare arms', 'nape', 'cloth folds', 'jean seams', 'shoes', 'shoe soles', 'laces', 'nails', 'pierced browL jewelry', 'cigarette filter']) assert.ok(on.includes(n), `${n} (${on.join(', ')})`);
+  for (const n of ['gi', 'pants', 'belt', 'slippers', 'outsole', 'solar rays']) assert.ok(!on.includes(n), `no ${n}`);
+  assert.deepEqual(h.design, createShonen(GFX, { figure: ANGST_MALE, design: h.design }).design);
+});
+
+test('his fingers are round to the end: no edge on one longer than a few millimeters', () => {
+  const d = decodePart(ANGST_MALE.PARTS.find((p) => p.name === 'hands'), ANGST_MALE.BOUNDS), tips = new Set(ANGST_MALE.BONES.flatMap(([n], i) => (/^(index|middle|ring|pinky)3/.test(n) ? [i] : [])));
+  let longest = 0, count = 0;
+  const own = (v) => { let best = 0; for (let j = 1; j < 4; j++) if (d.skinWeight[v * 4 + j] > d.skinWeight[v * 4 + best]) best = j; return tips.has(d.skinIndex[v * 4 + best]); };
+  for (let i = 0; i < d.index.length; i += 3) for (let j = 0; j < 3; j++) {
+    const a = d.index[i + j], b = d.index[i + ((j + 1) % 3)];
+    if (!own(a) || !own(b)) continue;
+    count++; longest = Math.max(longest, Math.hypot(...[0, 1, 2].map((q) => d.position[a * 3 + q] - d.position[b * 3 + q])));
+  }
+  assert.ok(count > 2000 && longest < 0.0045, `${count} edges, the longest ${longest * 1000} mm`);
+});
+
+test('the neck goes with the shirt at its foot and with his head at its top, and the shirt stays when he turns', () => {
+  const h = angst({ drawing: 'cel' }), nape = part(h, 'nape'), jacket = part(h, 'track jacket');
+  h.pose({ clip: 'idle', t: 0, time: 0 });
+  const was = nape.position.array.slice(), shirt = jacket.position.array.slice(), rest = nape.data.position;
+  h.pose({ clip: 'idle', t: 0, time: 0, turns: { neck: [0, 0.5, 0], head: [0, 0.4, 0] } });
+  const ys = Array.from({ length: rest.length / 3 }, (_, v) => rest[v * 3 + 1]), top = Math.max(...ys);
+  const moved = (v) => Math.hypot(...[0, 1, 2].map((q) => nape.position.array[v * 3 + q] - was[v * 3 + q]));
+  assert.ok(moved(0) < 0.002 && moved(30) < 0.002, 'the foot of it is let be');
+  assert.ok(ys.some((y, v) => y === top && moved(v) > 0.02), 'its top turns');
+  jacket.position.array.forEach((v, i) => assert.ok(Math.abs(v - shirt[i]) < 1e-4, 'the shirt is let be'));
+});
+
+test('a cigarette is between his lips, in either hand, or not there, and goes back to his lips for a weapon', () => {
+  const h = angst({ drawing: 'cel' }), CIGARETTE = ['cigarette filter', 'cigarette paper', 'cigarette ash'];
+  const at = () => { h.pose({ clip: 'idle', t: 0, time: 0 }); return middle(h, CIGARETTE); };
+  assert.ok(far(at(), joint(h, 'head')) < 0.16, 'at his mouth');
+  for (const S of ['L', 'R']) {
+    h.customize({ gear: { cigarette: S } });
+    assert.ok(far(at(), joint(h, `index1${S}`)) < 0.09, `in his ${S} hand`);
+  }
+  assert.equal(JSON.parse(JSON.stringify(h.design)).gear.cigarette, 'R');
+  h.hold(createMadnessSword(GFX));
+  assert.ok(far(at(), joint(h, 'head')) < 0.16, 'back at his mouth');
+  h.release();
+  assert.ok(far(at(), joint(h, 'index1R')) < 0.09, 'and in his hand again');
+  h.customize({ gear: { cigarette: false } });
+  assert.ok(!shown(h).some((n) => CIGARETTE.includes(n)));
+  h.customize({ gear: { cigarette: null } });
+  assert.ok(far(at(), joint(h, 'head')) < 0.16);
+});
+
+test('any of it can be changed: hair, clothes, shoes, colors, and the other figures can wear what he does', () => {
+  const h = angst();
+  for (const hairstyle of SHONEN_HAIRSTYLES) { h.setLook({ hairstyle }); assert.ok(h.parts.some((p) => p.hair === hairstyle && p.mesh.visible), hairstyle); }
+  h.setLook({ uniform: 'gi', shoes: 'own', hairstyle: 'own' });
+  for (const n of ['gi', 'pants', 'slippers']) assert.ok(shown(h).includes(n), n);
+  h.resetDesign();
+  assert.ok(shown(h).includes('nape') && shown(h).includes('shoes'));
+  h.setLook({ gi: '#c03030' });
+  assert.equal(h.look.gi, '#c03030');
+  const hero = createShonen(GFX);
+  assert.ok(!shown(hero).includes('shoes') && !shown(hero).includes('cigarette filter'), 'the fighter is as he was');
+  hero.customize({ look: { uniform: 'street', shoes: 'skate' }, gear: { cigarette: true }, piercings: { browL: true } });
+  for (const n of ['nape', 'cloth folds', 'shoes', 'pierced browL jewelry', 'cigarette filter']) assert.ok(shown(hero).includes(n), `the fighter's ${n}`);
+  assert.throws(() => hero.setLook({ shoes: 'clogs' }));
+});
+
+test('drawn in low light: every surface, on both backends, and back; his eyes look where they are told', () => {
+  const h = angst();
+  for (const p of h.parts.filter((q) => q.mesh.visible)) {
+    const m = p.mesh.material;
+    assert.ok(m.isShaderMaterial, p.name);
+    assert.match(moduleSource({ kind: 'custom', output: 'srgb', material: m.id }, m), /@fragment fn fs/);
+    assert.equal(programSources({ kind: 'custom', output: 'srgb', material: m.id }, m).length, 2);
+  }
+  const eye = part(h, 'eyeL cold') ?? h.parts.find((p) => p.name.startsWith('eyeL') && p.mesh.visible);
+  const uv = () => Array.from((eye.mesh.geometry.attributes.uv ?? eye.mesh.geometry.getAttribute('uv')).array).join(), look = () => { h.pose({ clip: 'idle', t: 0, time: 0 }); return eye.position.array.join() + uv(); };
+  const ahead = look();
+  h.setStyle({ gaze: [0.4, 0] });
+  assert.notEqual(look(), ahead);
+  h.setDrawing('cel');
+  assert.ok(h.parts.every((p) => !p.mesh.material.isShaderMaterial));
+});
+
+test('between his lips: none of the cigarette is over the line they meet in, and it goes in past them', () => {
+  for (const figure of [ANGST_MALE, ANGST_FEMALE]) {
+    const h = createShonen(GFX, { figure, drawing: 'cel', design: { gear: { cigarette: true } } });
+    h.pose({ clip: 'idle', t: 0, time: 0 });
+    const mouth = part(h, 'mouth').position.array, filter = part(h, 'cigarette filter').position.array, ys = (a) => Array.from({ length: a.length / 3 }, (_, i) => a[i * 3 + 1]), zs = (a) => Array.from({ length: a.length / 3 }, (_, i) => a[i * 3 + 2]);
+    assert.ok(Math.max(...ys(filter)) < Math.max(...ys(mouth)) + 0.0005 && Math.max(...ys(filter)) > Math.min(...ys(mouth)) - 0.003, `${figure.NAME}: up against the upper lip`);
+    assert.ok(Math.min(...zs(filter)) < Math.max(...zs(mouth)) - 0.004, `${figure.NAME}: in past the lips`);
+  }
+});
+
+test('the female Angst is his counterpart: his clothes cut close on her, black hair of her own, and as much of her can be changed', () => {
+  const her = createShonen(GFX, { figure: ANGST_FEMALE }), his = angst(), on = shown(her);
+  assert.equal(her.drawing, 'noir');
+  assert.deepEqual([her.look.uniform, her.look.shoes, her.look.eyes, her.look.hair], ['street', 'skate', 'cold', his.look.hair]);
+  for (const n of ['track jacket', 'track pants', 'shoes', 'pierced browL jewelry']) assert.ok(on.includes(n), n);
+  assert.ok(!on.includes('cigarette filter'));
+  // (The shirt goes in at her waist; the jeans stay inside it there.)
+  const round = (h, name, y) => { const p = part(h, name).data.position; let x = 0; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 1] - y) < 0.012 && Math.abs(p[i]) < 0.19) x = Math.max(x, Math.abs(p[i])); return x; };
+  const hip = her.skeleton.pivots[her.skeleton.index.get('hips')][1], low = Math.min(...Array.from(part(her, 'track jacket').data.position).filter((_, i) => i % 3 === 1));
+  assert.ok(round(her, 'track jacket', hip + 0.10) < round(her, 'track jacket', low + 0.02) * 0.92, 'a waist');
+  for (let y = low + 0.05; y < hip + 0.03; y += 0.02) { const jeans = round(her, 'track pants', y); assert.ok(jeans < round(her, 'track jacket', y), `at ${y}`); }
+  her.customize({ look: { hair: '#e8c860', hairstyle: 'bob', eyes: 'doe', uniform: 'gi' }, face: { shape: 'heart', nose: 'snub' }, shape: { height: 1.05, waist: 0.9 }, gear: { cigarette: 'R' } });
+  assert.equal(her.look.hair, '#e8c860');
+  assert.ok(shown(her).includes('gi') && shown(her).includes('cigarette filter'));
+  const again = createShonen(GFX, { figure: ANGST_FEMALE, design: JSON.parse(JSON.stringify(her.design)) });
+  assert.deepEqual(again.design, her.design);
+});
+
+test('the back of the T-shirt comes down off the neck in a slope, is furthest out at the shoulder blades, and goes in below them', () => {
+  for (const figure of [ANGST_MALE, ANGST_FEMALE]) {
+    const h = createShonen(GFX, { figure, drawing: 'cel' }), p = part(h, 'track jacket').data.position, arm = h.skeleton.pivots[h.skeleton.index.get('armL')][1], hip = h.skeleton.pivots[h.skeleton.index.get('hips')][1];
+    const back = (y) => { let z = 0; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 1] - y) < 0.010 && Math.abs(Math.abs(p[i]) - 0.06) < 0.025) z = Math.min(z, p[i + 2]); return -z; };
+    const blades = back(arm - 0.075);
+    assert.ok(back(arm + 0.035) < blades - 0.012, `${figure.NAME}: in over the shoulders`);
+    assert.ok(back(hip + 0.17) < blades - 0.008, `${figure.NAME}: in at the small of the back`);
+  }
+});

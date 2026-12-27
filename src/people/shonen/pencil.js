@@ -42,6 +42,7 @@ const SHADING = {
   teeth: { hatch: 0.25, cross: 0 }, tongue: { hatch: 0.4, cross: 0 },
   eye: { hatch: 0.3, cross: 0, lift: 0 },
   light: { hatch: 0, cross: 0, lift: 0, flat: true },
+  tattoo: { hatch: 0.3, cross: 0, lift: 0 }, tattooColor: { hatch: 0.4, cross: 0, lift: 0 },
 };
 
 // ---------------------------------------------------------------- GLSL

@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import * as GFX from '../src/gfx/index.js';
 import { createClaudecaster, createClaudegear, createPart, createTune } from '../src/instruments/index.js';
 import { createHuman, createRobot, createShonen } from '../src/people/index.js';
+import * as ANGST_MALE from '../src/people/shonen/angst_male.js';
+import * as ANGST_FEMALE from '../src/people/shonen/angst_female.js';
 import * as heroine from '../src/people/shonen/heroine.js';
 import * as MODEL_XX from '../src/people/shonen/model_xx.js';
 
@@ -48,7 +50,7 @@ test('what nobody could play is refused', () => {
   assert.throws(() => man.pose({ clip: 'play', time: 0, part: bass }), /for 4 strings, and a claudecaster has 6/);
 });
 
-const FIGURES = { shonen: () => createShonen(GFX), heroine: () => createShonen(GFX, { figure: heroine }), xx: () => createShonen(GFX, { figure: MODEL_XX }), man: () => createHuman(GFX), robot: () => createRobot(GFX) };
+const FIGURES = { shonen: () => createShonen(GFX), heroine: () => createShonen(GFX, { figure: heroine }), xx: () => createShonen(GFX, { figure: MODEL_XX }), angst_male: () => createShonen(GFX, { figure: ANGST_MALE }), angst_female: () => createShonen(GFX, { figure: ANGST_FEMALE }), man: () => createHuman(GFX), robot: () => createRobot(GFX) };
 const tipIn = (person, thing) => {
   const k = person.skeleton, at = (n) => k.pivots[k.index.get(n)];
   return (finger, S) => { const b = at(`${finger}2${S}`), c = at(`${finger}3${S}`); return new GFX.Vector3(...k.point(`${finger}3${S}`, c.map((v, i) => v + (v - b[i]) * 1.08))).applyMatrix4(thing.group.matrix.clone().invert()).toArray(); };
