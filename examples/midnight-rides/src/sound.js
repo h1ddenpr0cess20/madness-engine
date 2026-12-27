@@ -1,4 +1,5 @@
 /** The sound, made from nothing, off the same list of events as the picture. `perform` plays a stretch of a score on any audio context, live or offline. */
+import { createBand } from './band.js';
 import { hash } from './montage.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12), TAU = 2 * Math.PI;
@@ -17,11 +18,12 @@ export function createDesk(ctx, make) {
   const engine = ctx.createBuffer(1, rate * 2, rate), e = engine.getChannelData(0), fires = [];
   if (night) for (let k = 0; k < 20; k++) fires.push([k * 0.1, 1], [k * 0.1 + 0.04375, 0.72]); else for (let k = 0; k < 126; k++) fires.push([k / 63, 0.55 + 0.45 * (k % 6 === 0)]);
   fires.forEach(([at, k], n) => { const from = Math.floor(at * rate), f = night ? 62 + 5 * hash(n) : 74 + 4 * hash(n % 6), tau = night ? 0.022 : 0.012; for (let i = 0; i < rate * 0.16; i++) { const t = i / rate; e[(from + i) % e.length] += k * (0.75 * Math.sin(TAU * f * t) + 0.35 * h[(from * 3 + i) % h.length] * Math.exp(-t / 0.006)) * Math.exp(-t / tau) * Math.min(1, t / 0.0015); } });
-  return { ctx, master, out: soft, room, hiss, engine };
+  const desk = { ctx, master, out: soft, room, hiss, engine }; if (night) desk.band = createBand(desk);
+  return desk;
 }
 
 /** Plays everything of `make` from beat `a` up to `b`, each thing once. `when(beat)` is the time of a beat on the context's own clock. */
-export function perform({ ctx, master, room, hiss, engine }, make, a, b, when) {
+export function perform({ ctx, master, room, hiss, engine, band: players }, make, a, b, when) {
   const { score } = make, S = score.second;
   const out = (level, pan = 0, send = 0) => { const g = ctx.createGain(), p = ctx.createStereoPanner(); g.gain.value = level; p.pan.value = pan; g.connect(p).connect(master); if (send) { const s = ctx.createGain(); s.gain.value = send; p.connect(s).connect(room); } return g; };
   const shape = (at, long, level, attack, hold = 0) => { const v = ctx.createGain(); v.gain.setValueAtTime(0.0001, at); v.gain.linearRampToValueAtTime(level, at + attack); if (hold) v.gain.setValueAtTime(level, at + attack + hold); v.gain.exponentialRampToValueAtTime(0.0003, at + long); return v; };
@@ -48,17 +50,8 @@ export function perform({ ctx, master, room, hiss, engine }, make, a, b, when) {
     v.connect(g); noise(at - 0.02 > ctx.currentTime ? at - 0.02 : at, 0.12, 0.10 * k, { freq: 900, q: 0.6, attack: 0.03, send: 0.3 }); tone(at, 60, 0.3, 0.5 * k, { fall: 44 });
   }
 
+  // (What is not the band: his throttle, and the lamp.)
   const night = {
-    kick: (t, { k }) => { tone(t, 108, 0.34, 0.75 * k, { fall: 42, over: 0.09 }); noise(t, 0.02, 0.12 * k, { freq: 1800 }); },
-    snare: (t, { k }) => { noise(t, 0.05, 0.30 * k, { freq: 1700, q: 1.6, send: 0.9 }); tone(t, 420, 0.05, 0.22 * k, { type: 'triangle', send: 0.9 }); noise(t, 0.30, 0.055 * k, { type: 'highpass', freq: 3800, attack: 0.05, pan: 0.2 }); },
-    brush: (t, { k }) => noise(t, 0.34, 0.07 * k, { type: 'highpass', freq: 3200, attack: 0.09, pan: 0.2, send: 0.4 }),
-    ride: (t, { k }) => { noise(t, 0.22, 0.05 * k, { type: 'highpass', freq: 7200, pan: -0.35, send: 0.2 }); tone(t, 5230, 0.16, 0.009 * k, { type: 'triangle', pan: -0.35 }); },
-    bass: (t, { k, n, long }) => { tone(t, hz(n), long * S * 1.15, 0.52 * k, { type: 'triangle', cut: 260, open: 900, attack: 0.008 }); tone(t, hz(n), long * S, 0.20 * k, {}); noise(t, 0.03, 0.06 * k, { freq: 900 }); },
-    chord: (t, { k, n }) => n.forEach((p, i) => string(t + i * 0.022, p, 3.6 * S, 0.055 * k, { pan: 0.35, send: 0.9, cut: 520, open: 1900, trem: 6.1 })),
-    stab: (t, { k, n }) => n.slice(1).forEach((p) => string(t, p + 12, 0.16, 0.06 * k, { pan: 0.3, send: 0.9, cut: 900, open: 3200 })),
-    // A horn with something in its bell.
-    lead: (t, { k, n, long }) => { for (const [d, m] of [[-3, 0.6], [4, 0.5]]) tone(t, hz(n), long * S * 1.05, 0.085 * k * m, { type: 'sawtooth', from: hz(n - 1), attack: 0.05, hold: long * S * 0.45, cut: 1250, open: 900, q: 3.2, pan: -0.18, send: 1.1, detune: d, wobble: 0.007 }); },
-    big: (t, { k }) => { noise(t, 2.2, 0.20 * k, { type: 'highpass', freq: 3600, send: 0.9 }); tone(t, 74, 1.0, 0.62 * k, { fall: 33, over: 0.3 }); },
     rev: (t, { k }) => { for (const d of [0, 9]) tone(t, 58, 1.25, 0.16 * k, { type: 'sawtooth', attack: 0.10, fall: 118, over: 0.55, cut: 420, open: 900, detune: d, send: 0.3 }); noise(t, 1.0, 0.09 * k, { freq: 240, to: 620, attack: 0.15 }); },
     lamp: (t) => { night.click(t, {}); tone(t, 3100, 1.6, 0.012, { attack: 0.2, send: 0.6 }); },
     click: (t) => { noise(t, 0.02, 0.45, { freq: 2600, q: 2, send: 0.9 }); noise(t + 0.035, 0.015, 0.25, { freq: 3800, q: 2, send: 0.9 }); },
@@ -78,11 +71,11 @@ export function perform({ ctx, master, room, hiss, engine }, make, a, b, when) {
     horn: (t, { k }) => { for (const n of [50, 55, 59, 64]) for (const d of [-5, 5]) tone(t, hz(n), 1.15, 0.085 * k, { type: 'sawtooth', from: hz(n) * 0.965, attack: 0.05, hold: 0.62, cut: 1500, open: 700, detune: d, send: 0.8 }); },
     ho: (t, { k }) => ho(t, k),
   };
-  const band = make.sound === 'night' ? night : winter, now = ctx.currentTime;
-  for (const e of score.between(a, b)) band[e.kind]?.(Math.max(now, when(e.beat)), e);
+  const band = make.sound === 'night' ? { ...night, ...players } : winter, now = ctx.currentTime;
+  for (const e of score.between(a, b)) band[e.kind]?.(Math.max(now, when(e.beat)), e.long ? { ...e, s: e.long * S } : e);
   // The engine, under all of it, a beat at a time.
   for (let q = Math.ceil(a - 1e-9); q < b; q++) {
-    const level = make.engine(q); if (!(level.k > 0)) continue; const t = Math.max(now, when(q)), s = ctx.createBufferSource(), v = ctx.createGain(), f = filter('lowpass', level.cut ?? 420); s.buffer = engine; s.loop = true; s.playbackRate.value = level.rate; v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(level.k, t + 0.05); v.gain.setValueAtTime(level.k, t + S); v.gain.linearRampToValueAtTime(0.0001, t + S + 0.05); s.connect(f).connect(v).connect(master); s.start(t, (q * S * level.rate) % 2); s.stop(t + S + 0.06);
+    const level = make.engine(q); if (!(level.k > 0)) continue; const t = Math.max(now, when(q)), s = ctx.createBufferSource(), v = ctx.createGain(), f = filter('lowpass', level.cut ?? 420); s.buffer = engine; s.loop = true; s.playbackRate.value = level.rate; v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(level.k, t + 0.05); v.gain.setValueAtTime(level.k, t + S); v.gain.linearRampToValueAtTime(0.0001, t + S + 0.05); s.connect(f).connect(filter('highpass', make.sound === 'night' ? 75 : 30)).connect(v).connect(master); s.start(t, (q * S * level.rate) % 2); s.stop(t + S + 0.06);
   }
 }
 

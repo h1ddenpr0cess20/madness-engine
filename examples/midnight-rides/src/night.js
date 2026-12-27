@@ -15,26 +15,53 @@ const REEL = [['lamp', 2], ['blinds', 1], ['visor', 1], ['low', 1], ['ribbon', 2
 const LAP = REEL.reduce((n, [, b]) => n + b, 0), FROM = Object.fromEntries(REEL.map(([name], i) => [name, REEL.slice(0, i).reduce((n, [, b]) => n + b, 0)]));
 const LANDS = 6, CUTS = [0, 1, 1.75, 2.5, 3, 3.5];
 
-// ——— The score: a slow walk in E minor, brushed, with a guitar a long way down the street.
-const CHORDS = [[40, [55, 59, 62, 66]], [36, [55, 59, 64, 66]], [33, [55, 60, 64, 67]], [35, [54, 57, 63, 66]]];
-const LINES = [[[0, 71, 1.5], [1.5, 69, 0.5], [2, 66, 1.8]], [[0.5, 67, 0.5], [1, 71, 0.5], [1.5, 74, 2]], [[0, 76, 1], [1, 74, 0.5], [1.5, 71, 2.2]], [[0.5, 69, 0.5], [1, 66, 1], [2.5, 63, 1.4]]];
+// ——— The score, in E minor. A guitar by itself under a lamp; fingers snapped; the band; violins; and for the drop, the fuzz box.
+const CHORDS = { Em: [40, [55, 59, 64]], C: [36, [55, 60, 64]], Am: [33, [57, 60, 64]], B7: [35, [54, 57, 63]] }, WAY = 'Em Em Em Em Em Em C Am B7 Em C Am B7 Em Em C B7 Em Em'.split(' ');
+/** The tune, by the bar it is in: [beat, note, beats long, how far off it starts]. */
+const TUNE = {
+  low: [[2, 59, 0.5], [2.5, 62, 0.5], [3, 63, 0.5], [3.5, 62, 0.5]],
+  ribbon: [[0, 64, 1.5, -1], [1.5, 67, 0.5], [2, 66, 1], [3, 64, 0.5], [3.5, 62, 0.5]], ribbon2: [[0, 60, 2.4], [2.5, 59, 0.5], [3, 60, 0.5], [3.5, 62, 0.5]],
+  cutup: [[0, 64, 1.5], [1.5, 69, 0.5, -1], [2, 67, 1], [3, 64, 1]], lean: [[0, 63, 1.9, -1], [2, 66, 0.9], [3, 59, 0.9]],
+  pack: [[0, 71, 1.5, -2], [1.5, 74, 0.5], [2, 72, 1], [3, 71, 0.9]], pack2: [[0, 67, 2.4], [2.5, 69, 0.5], [3, 71, 0.9]],
+  wheel: [[0, 72, 1.5, -1], [1.5, 76, 0.5], [2, 74, 1], [3, 72, 0.9]], mirror: [[0, 71, 1.4], [1.5, 69, 0.5], [2, 66, 0.9], [3, 63, 0.9]],
+  hall: [[0, 66, 1.5, -1], [1.5, 69, 0.5], [2, 71, 1], [3, 63, 0.9]],
+};
+/** One line inside the chord, up a half step at a time and down again: every spy there ever was. */
+const CREEP = [59, 60, 61, 60];
 function pattern(bar) {
-  const n = bar % LAP, [low, chord] = CHORDS[bar % 4], events = [], put = (beat, kind, k = 1, more) => events.push({ beat, kind, k, ...more }), quiet = n < FROM.visor || n >= FROM.away;
-  if (n === 0) { put(2, 'lamp'); put(2, 'big', 0.5); return events; }
-  if (n === 1) { put(0, 'chord', 0.7, { n: chord }); put(0, 'bass', 0.8, { n: low, long: 3 }); put(3, 'rev', 0.6); return events; }
-  if (n === LAP - 1) { put(0, 'bass', 0.7, { n: 40, long: 3 }); put(0, 'chord', 0.5, { n: CHORDS[0][1] }); put(3, 'click'); return events; }
-  put(0, 'chord', quiet ? 0.6 : 1, { n: chord });
-  for (const [b, i] of [[0, 0], [1, 7], [2, 12], [2.67, 10], [3, 7]]) put(b, 'bass', b ? 0.75 : 1, { n: low + i, long: 0.9 });
-  if (quiet) { for (const b of [1, 3]) put(b, 'brush', 0.5); return events; }
-  put(0, 'kick'); put(2.67, 'kick', 0.7); put(1, 'snare', 0.8); put(3, 'snare');
-  for (const b of [0, 1, 1.67, 2, 3, 3.67]) put(b, 'ride', b % 1 ? 0.5 : 0.8);
-  if (n === FROM.low) { put(0, 'big'); put(0, 'rev'); }
-  if (n === FROM.cutup || n === FROM.three) for (const b of CUTS.slice(1)) put(b, 'stab', 0.8, { n: chord });
-  if (n === FROM.lean) put(0, 'rev', 0.8);
-  if (n === FROM.rear - 1) for (const b of [3, 3.25, 3.5, 3.75]) put(b, 'snare', 0.4 + (b - 3) * 0.6);
-  if (n === FROM.rear) { put(0, 'big'); put(0, 'rev'); }
-  if (n === FROM.rear + 1) put(LANDS - 4, 'big');
-  if (n > FROM.low) for (const [b, p, long] of LINES[(bar + (hash(bar) < 0.3 ? 1 : 0)) % 4]) put(b, 'lead', 0.8, { n: p, long });
+  const n = bar % LAP, lap = Math.floor(bar / LAP), [low, chord] = CHORDS[WAY[n]], next = CHORDS[WAY[(n + 1) % LAP]][0], events = [];
+  // (Nobody plays quite on the line, or twice as hard as the last time.)
+  const put = (beat, kind, k = 1, more) => events.push({ beat: beat + (beat % 0.5 > 0.01 ? 0.03 : 0), kind, k: k * (0.92 + 0.16 * hash(bar * 31 + beat * 7 + kind.length)), ...more });
+  const [name, i] = (() => { let b = 0; for (const [key, bars] of REEL) { if (n < b + bars) return [key, n - b]; b += bars; } })(), tune = (key, k = 1, up = 0) => { for (const [b, p, long, from] of TUNE[key] ?? []) put(b, 'gtr', k, { n: p + up, long, from }); };
+  const pick = (from, notes, k) => notes.forEach((p, j) => put(from + j * 0.5, 'arp', k * (j ? 0.8 : 1), { n: p, long: 4 - j * 0.3 }));
+  if (name === 'lamp') { if (!i) { put(2, 'lamp'); put(2, 'big', 0.45); pick(2, [40, 47, 52, 55], 1); } else { pick(0, [59, 66, 64, 55], 0.9); put(2.5, 'arp', 0.7, { n: 59, long: 1.5 }); put(0, 'bass', 0.7, { n: 40, long: 3 }); put(3, 'rev', 0.5); } return events; }
+  if (name === 'away') { if (!i) { pick(0, [40, 47, 52, 55, 59, 66, 64], 1); put(0, 'bass', 0.8, { n: 40, long: 3.5 }); put(0, 'strings', 0.6, { n: [64, 67, 71], long: 5 }); } else { put(0, 'arp', 0.8, { n: 40, long: 3 }); put(0.5, 'arp', 0.5, { n: 66, long: 3 }); put(3, 'click'); } return events; }
+  if (name === 'blinds' || name === 'visor') {
+    for (const [b, p] of [[0, 40], [1, 47], [2, 52], [3, name === 'visor' ? 39 : 50]]) put(b, 'bass', b ? 0.8 : 1, { n: p, long: 0.8 });
+    for (const b of [1, 3]) put(b, 'snap'); for (const b of [0, 1, 2, 3]) { put(b, 'brush', b % 2 ? 1 : 0.6); put(b, 'vibe', 0.9, { n: [52, 55, CREEP[b]] }); }
+    if (name === 'visor') { put(2, 'riser', 0.8, { long: 2 }); for (const b of [3, 3.5]) put(b, 'ghost', 1.5 + b - 3); } return events;
+  }
+  if (name === 'rear') {
+    // Half the speed, and twice the size. (His wheel comes down on the third beat of the second bar, and so does everything.)
+    const riff = i ? [[0, 40, 0.7], [0.75, 40, 0.6], [1.5, 43, 0.4], [2, 40, 2]] : [[0, 40, 0.7], [0.75, 40, 0.6], [1.5, 43, 0.45], [2, 45, 0.7], [2.75, 46, 0.45], [3.25, 45, 0.25], [3.5, 43, 0.5]];
+    for (const [b, p, long] of riff) { put(b, 'fuzz', 1, { n: p, long }); put(b, 'bass', 1, { n: p, long }); }
+    if (!i) { put(0, 'big'); put(0, 'rev'); put(0, 'strings', 0.9, { n: [64, 71, 76], long: 5.8 }); put(2.75, 'kick', 0.8); put(3.5, 'kick', 0.7); put(2, 'snare', 1); for (const b of [0, 1, 2, 3]) put(b, 'hat', 1, { open: true }); } else { put(LANDS - 4, 'big'); put(LANDS - 4, 'kick'); put(LANDS - 4, 'snare'); for (const b of [1, 1.25, 1.5, 1.75]) put(b, 'snare', 0.4 + (b - 1) * 0.6); }
+    put(0, 'kick'); put(0.75, 'kick', 0.8); return events;
+  }
+
+  // ——— The groove.
+  const grown = n >= FROM.pack && n < FROM.rear, turn = n === FROM.rear - 1;
+  put(0, 'kick'); put(0.75, 'kick', 0.55); put(2.5, 'kick', 0.85); put(1, 'snare', 0.92); if (!turn) put(3, 'snare'); for (const b of [1.75, 2.25, 3.75]) put(b, 'ghost', 0.8);
+  if (grown) for (const b of [0, 1, 1.5, 2, 3, 3.5]) put(b, 'ride', b % 1 ? 0.6 : 1); else for (let b = 0; b < 4; b += 0.5) put(b, 'hat', b % 1 ? 0.65 : 1, { open: b === 3.5 });
+  const walk = [[0, low + (low < 36 ? 12 : 0), 0.7], [0.75, low + (low < 36 ? 12 : 0), 0.3], [1.5, low + (low < 36 ? 19 : 7), 0.45], [2, low + 12, 0.5], [2.5, low + (low < 36 ? 10 : 10), 0.45], [3, low + (low < 36 ? 19 : 7), 0.45], [3.5, next + (next < 36 ? 12 : 0) + (lap % 2 ? 1 : -1), 0.45]];
+  for (const [b, p, long] of walk) put(b, 'bass', b ? 0.82 : 1, { n: p, long });
+  put(0, 'vibe', 0.8, { n: chord }); put(2.5, 'vibe', 0.5, { n: chord });
+  if (n === FROM.low) { put(0, 'big'); put(0, 'rev', 0.8); put(0, 'fuzz', 0.7, { n: 40, long: 1.6 }); }
+  if (grown || name === 'hall') put(0, 'strings', name === 'mirror' ? 1.2 : 0.9, { n: chord.map((p) => p + 12), long: 3.9 });
+  if (name === 'cutup' || name === 'three') for (const b of CUTS) put(b, 'fuzz', b ? 0.75 : 0.9, { n: low + (low < 36 ? 12 : 0), long: 0.22 });
+  if (n === FROM.lean) put(0, 'rev', 0.7);
+  if (turn) { put(0, 'riser', 1, { long: 4 }); for (const b of [2, 2.5, 3, 3.25, 3.5, 3.75]) put(b, 'snare', 0.35 + (b - 2) * 0.33); }
+  tune(name + (i ? i + 1 : ''), grown ? 1 : 0.92, 0);
   return events;
 }
 
@@ -161,4 +188,4 @@ async function create(press, options) {
 
 export const night = { name: 'Night rider', bpm: BPM, paper: PAPER, reel: REEL, scenes: SCENES, score: createScore({ bpm: BPM, pattern }), create, shadows: 1, sound: 'night',
   /** How its engine sounds at a beat: ticking over, then out on the road, and away. */
-  engine(beat) { const n = Math.floor(beat / 4) % LAP, b = beat % 4; if (n < FROM.low) return { k: n === 0 && b < 2 ? 0 : 0.30, rate: 0.82 }; if (n >= FROM.away) return { k: 0.26 * (1 - ((n - FROM.away) * 4 + b) / 7), rate: 1.5, cut: 260 }; const drop = n >= FROM.rear && n < FROM.rear + 2; return { k: drop ? 0.30 : 0.17, rate: drop ? 1.95 : 1.45 }; }, inner: { cutup: CUTS.slice(1), rear: [3, LANDS] } };
+  engine(beat) { const n = Math.floor(beat / 4) % LAP, b = beat % 4; if (n < FROM.low) return { k: n === 0 && b < 2 ? 0 : n < FROM.blinds ? 0.22 : 0.11, rate: 0.82 }; if (n >= FROM.away) return { k: 0.20 * (1 - ((n - FROM.away) * 4 + b) / 7), rate: 1.5, cut: 260 }; const drop = n >= FROM.rear && n < FROM.rear + 2; return { k: drop ? 0.13 : 0.07, rate: drop ? 1.95 : 1.45 }; }, inner: { cutup: CUTS.slice(1), rear: [3, LANDS] } };

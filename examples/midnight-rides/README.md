@@ -37,6 +37,7 @@ It needs a browser with WebGL 2.
 | `src/montage.js`, `page.js` | Which views are on the page, and where; repeats, mirrors and wheels |
 | `src/glow.js` | What is drawn by hand: lamps, the red ribbon, snow, bursts |
 | `src/press.js`, `film.js` | Draws a view with the engine, and a whole picture at any beat |
-| `src/sound.js` | The band, the engines, the laugh, and the clock it is all drawn to |
+| `src/band.js` | The night rider's band: plucked strings, an amp with a spring in it, vibes, violins, a fuzz box and a kit |
+| `src/sound.js` | The hauler's band, the engines, the laugh, and the clock it is all drawn to |
 
 Everything is a function of time: `film.seek(t)` in the console of `?still` draws any moment, and `?at=12` opens the page at one.
