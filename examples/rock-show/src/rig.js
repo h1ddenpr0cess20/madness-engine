@@ -42,7 +42,7 @@ export const LAMPS = 7;
  * The lights of a `cue` on him at `at`, seen by `view`, at a beat: { lamps: [{ at, dir, spread, color, haze }], wash, gobo }. `gobo` is what is drawn on
  * him in light: { kind: `drawn`: 'spiral', 'dots', 'contour', 'rings' or null, axis, turn, color, second, rings: [{ age, k }] }.
  */
-export function rigOf({ cue, venue, score, beat, t = 0, view, at, power = 1, flashing = true, kicks = true, shift = 0, drawn = null }) {
+export function rigOf({ cue, venue, score, beat, t = 0, view, at, power = 1, flashing = true, kicks = true, shift = 0, drawn = null, tall = false }) {
   const { mood, tempo } = venue, rig = mood.look.rig, look = view.look, [r, u, b] = axes({ ...view, roll: 0 }), out = [], heat = score ? score.heat(beat) : 0.55, second = 60 / tempo;
   const kick = score && kicks ? score.feel('kick', beat, 0.13) : 0, sharp = score && kicks ? score.feel('sharp', beat, 0.1) : 0, crash = score && kicks ? score.feel('crash', beat, 0.45) : 0;
   const place = ([x, y, z]) => add(add(add(at, r, x), u, y), b, z), colorOf = (i) => {
@@ -57,7 +57,7 @@ export function rigOf({ cue, venue, score, beat, t = 0, view, at, power = 1, fla
     if (h.swing) from = [Math.sin(beat * 0.39) * 1.1, h.at[1], h.at[2] + 0.4 * Math.cos(beat * 0.31)];
     if (h.rise) from = [h.at[0] + 0.8 * t, h.at[1] * (0.35 + 0.9 * t), h.at[2]];
     if (h.phase) { const a = 2.9 - 5.4 * t; from = [Math.sin(a) * 4, h.at[1], Math.cos(a) * 4]; }
-    if (h.round !== undefined) { const a = h.round + beat * 0.12; from = [Math.cos(a) * 2.5, Math.sin(a) * 2.1 + 0.2, -3]; to = [Math.cos(a) * 1.5, Math.sin(a) * 1.2, 3]; }
+    if (h.round !== undefined) { const a = h.round + beat * 0.12; from = [Math.cos(a) * (tall ? 1.5 : 2.5), Math.sin(a) * (tall ? 2.6 : 2.1) + 0.2, -3]; to = [Math.cos(a) * 1.5, Math.sin(a) * 1.2, 3]; }
     // A head wanders as it does in the games, but always comes back over him.
     if (h.head) { const [x, z] = spotTarget({ x: 0, z: 0, shift: i, radius: 0.85 }, beat * 1.6); to = [x, z, 0]; }
     const c = h.warm ? gel(light(mood.light.lantern.color)) : colorOf(i), hit = h.warm ? 0.9 + 0.12 * kick : h.quiet ? 0.85 + 0.35 * sharp : 0.5 + 0.35 * levelAt(rig, beat) + 0.75 * kick + (i % 2 ? 0.55 * sharp : 0) + 0.7 * crash;

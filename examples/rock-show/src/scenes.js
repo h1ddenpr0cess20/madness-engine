@@ -29,7 +29,7 @@ export const SCENES = {
   far: { bars: 2, cue: 'ghost', make: ({ t, side, tall }) => ({ view: V(from(side * 0.9, 0.3, 6.5), { fov: 36, x: side * (tall ? 0.1 : mix(0.44, 0.5, t)), y: mix(0.4, 0.46, t), k: 0.24 }) }) },
   phases: { bars: 2, cue: 'phase', make: ({ t, side, tall }) => ({ view: V(from(side * 2.1, 0.12, 4), { fov: 36, x: tall ? 0 : side * 0.42, y: 0.06, k: mix(0.66, 0.74, t) }) }) },
   // ——— The verses.
-  grain: { bars: 1, cue: 'rake', make: ({ t, side, pose }) => ({ view: V([side * mix(-0.75, 0.2, t), 0.62 + pose.y, 1.6], { look: [side * mix(-0.1, 0.5, t), 0.1 + pose.y, 0.3], fov: 50, roll: side * -0.35 }) }) },
+  grain: { bars: 1, cue: 'rake', make: ({ t, side, pose, tall }) => ({ view: V([side * mix(-0.75, 0.2, t), 0.62 + pose.y, tall ? 2.3 : 1.6], { look: [side * mix(-0.1, 0.5, t), 0.1 + pose.y, 0.3], fov: 50, roll: side * -0.35 }) }) },
   giant: { bars: 1, cue: 'pars', drawn: 'rings', make: ({ t, side, tall }) => ({ view: V([side * mix(1.5, 0.9, ease(t)), -1.15, 2], { look: [0, 0.18, 0], fov: 68, roll: side * mix(-0.24, -0.06, t), x: tall ? 0 : side * -0.2, k: tall ? 1 : 1.3 }) }) },
   crossing: { bars: 2, cue: 'heads', make: ({ t, side, pose }) => ({ view: V([0, 0.15, 5], { fov: 38, x: side * mix(-1.05, 1.0, t), y: -0.1, k: 0.62 }), pose: { ...pose, yaw: side * 1.57, pitch: side * t * 9 } }) },
   // He comes at the camera from far off, and over it on the bar line.

@@ -38,7 +38,7 @@ export function createFilm(canvas, { tour = null, venue = venueOf(tour?.venue), 
     const view = { ...plan.view, at: plan.view.at.map((v) => v * RADIUS), look: plan.view.look.map((v) => v * RADIUS), k: plan.view.k * (1 + 0.03 * kick + 0.05 * crash) }, seconds = idle ? wall : beat * score.second, shake = Math.floor(seconds * 30);
     // On a page that stands up he is fitted to its width.
     if (tall) view.k *= Math.min(1, (W / H) * 1.4);
-    const rig = rigOf({ cue: plan.cue, venue: lit, score: idle ? null : score, beat, t: plan.t ?? 0, view, at, flashing, kicks: a.kicks, shift: plan.shift ?? 0, drawn: plan.drawn }), slam = pose.slam && plan.ring ? [0.85 + 5.2 * pose.slam.age, 2.6 * pose.slam.height * Math.exp(-pose.slam.age * 5) * (a.jolt ? 1 : 0.4) * score.heat(beat)] : null;
+    const rig = rigOf({ cue: plan.cue, venue: lit, score: idle ? null : score, beat, t: plan.t ?? 0, view, at, flashing, kicks: a.kicks, shift: plan.shift ?? 0, drawn: plan.drawn, tall }), slam = pose.slam && plan.ring ? [0.85 + 5.2 * pose.slam.age, 2.6 * pose.slam.height * Math.exp(-pose.slam.age * 5) * (a.jolt ? 1 : 0.4) * score.heat(beat)] : null;
     const picture = lamp.draw(view, W, H, { ...pose, rig, at, slam, time: seconds, thick: a.thick, exposure: 1.25, granite: stone ?? plan.granite ?? lit.granite });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     // The whole page is knocked, by the big hits only.
