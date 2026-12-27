@@ -284,9 +284,9 @@ export function createPress({ finish = inkFragment } = {}) {
     /**
      * Prints `scene` (its meshes, their matrices up to date) as `view` has it, on a clear sheet w by h, in `inks` { cream, clay, black, shadow } (0 to 1), or all in the one ink `flat`.
      * `key` is the way to the light, `line` how thick the key line is, `boil` a number that redraws the hand's wobble, `slip` how far out of register clay is. `middle` and `reach` are the ball its
-     * shadows are worked out in.
+     * shadows are worked out in. `lamps` is a kind of the finish's own for whatever glows by itself, in the color it glows.
      */
-    print(scene, view, w, h, { every = false, middle = [0, 1, 0], reach = 1.9, inks, key = [-0.5, 0.62, 0.6], line = 1.5, boil = 0, slip = [1.3, 0.9], flash = false, flat = null, told = {} }) {
+    print(scene, view, w, h, { every = false, middle = [0, 1, 0], reach = 1.9, inks, key = [-0.5, 0.62, 0.6], line = 1.5, boil = 0, slip = [1.3, 0.9], flash = false, flat = null, lamps = 0, told = {} }) {
       size(w, h);
       const long = Math.hypot(...key), sun = key.map((v) => v / long), at = view.look, gone = Math.hypot(...view.at.map((v, i) => v - at[i]));
       const big = reach / 1.9, near = every ? Math.max(gone * 0.02, gone - reach * 1.5) : Math.max(0.03, Math.min(0.2, gone * 0.06)), far = every ? gone + reach * 2 : gone + 40, unit = Math.min(w, h) / 1080 * 1.35;
@@ -304,12 +304,12 @@ export function createPress({ finish = inkFragment } = {}) {
       gl.uniform1i(u.map, 0); gl.uniform1i(u.relief, 1); gl.uniform1i(u.shade, 2); gl.uniformMatrix4fv(u.view, false, seen); gl.uniformMatrix4fv(u.projection, false, lens); gl.uniformMatrix4fv(u.sun, false, light); gl.uniform3fv(u.key, sun);
       gl.uniform1f(u.off, 0.012 * big);
       for (const d of list) {
-        const { mesh, material, kind, glass } = d, any = kind === KIND.any, { userData } = mesh, own = material.isShaderMaterial ? writtenIn(material) : material; bind(0, pictureOf(own.map, plain)); bind(1, pictureOf(material.normalMap, level)); const s = shapeOf(mesh);
+        const { mesh, material, kind, glass } = d, any = kind === KIND.any, glows = any && material.emissive && Math.max(...toneOf(material.emissive)) * material.emissiveIntensity > 0.35 && !material.emissiveMap, { userData } = mesh, own = material.isShaderMaterial ? writtenIn(material) : material; bind(0, pictureOf(own.map, plain)); bind(1, pictureOf(material.normalMap, level)); const s = shapeOf(mesh);
         // (One side of it only, if that is all there is: a hull turned inside out is somebody's outline.)
         if (any && material.side !== 2) { gl.enable(gl.CULL_FACE); gl.cullFace((material.side === 1) !== mesh.matrixWorld.determinant() < 0 ? gl.FRONT : gl.BACK); } else gl.disable(gl.CULL_FACE);
-        gl.uniformMatrix4fv(u.model, false, mesh.matrixWorld.elements); gl.uniformMatrix3fv(u.lay, false, layOf(own.map)); gl.uniform1f(u.kind, kind); gl.uniform1f(u.cut, material.alphaTest || 0); gl.uniform1f(u.level, userData.level ?? (any ? 1 : 3)); gl.uniform1f(u.bumps, material.normalMap?.image ? userData.bumps ?? material.normalScale ?? 1 : 0);
-        gl.uniform1f(u.glass, glass ? 1 : 0); gl.uniform1f(u.soft, any ? 1.5 : 0); gl.uniform1f(u.glow, any && material.emissive && Math.max(...toneOf(material.emissive)) * material.emissiveIntensity > 0.35 && !material.emissiveMap ? 1 : -1);
-        gl.uniform3f(u.tint, ...(any ? (own.color ? toneOf(own.color) : own.tone ?? [1, 1, 1]) : material.map?.image ? [1, 1, 1] : userData.tint ?? [1, 1, 1]));
+        gl.uniformMatrix4fv(u.model, false, mesh.matrixWorld.elements); gl.uniformMatrix3fv(u.lay, false, layOf(own.map)); gl.uniform1f(u.kind, glows && lamps ? lamps : kind); gl.uniform1f(u.cut, material.alphaTest || 0); gl.uniform1f(u.level, userData.level ?? (any ? 1 : 3)); gl.uniform1f(u.bumps, material.normalMap?.image ? userData.bumps ?? material.normalScale ?? 1 : 0);
+        gl.uniform1f(u.glass, glass ? 1 : 0); gl.uniform1f(u.soft, any ? 1.5 : 0); gl.uniform1f(u.glow, glows ? 1 : -1);
+        gl.uniform3f(u.tint, ...(glows && lamps ? toneOf(material.emissive) : any ? (own.color ? toneOf(own.color) : own.tone ?? [1, 1, 1]) : material.map?.image ? [1, 1, 1] : userData.tint ?? [1, 1, 1]));
         if (s.arrays[3] && !material.vertexColors) gl.disableVertexAttribArray(3); else if (s.arrays[3]) gl.enableVertexAttribArray(3);
         triangles(s, d);
       }
