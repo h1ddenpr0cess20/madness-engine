@@ -217,21 +217,44 @@ class Model(Solids):
     def pipe(self, part, mat, path, r, around=20, steps=40, wall=0.0022, open_end=True, inner='pipe bore', **kw):
         """A bent tube along a smooth `path`, its far end open and hollow to look into."""
         P = spline(path, steps) if steps else [np.array(p, float) for p in path]
-        self.tube(part, mat, P, r, around=around, angle=50, **kw)
+        self.tube(part, mat, P, r, around=around, angle=50, caps='first' if open_end else True, **kw)
         if open_end:
             end, way = P[-1], unit(P[-1] - P[-2])
             rr = r if np.isscalar(r) else r[-1]
-            self.mouth(part, mat, end, way, rr, wall, inner)
+            self.mouth(part, mat, end, way, rr, wall, inner, path=P)
 
-    def mouth(self, part, mat, end, way, r, wall=0.0022, inner='pipe bore', deep=0.05):
-        """The open end of a pipe: its lip, and the dark of the inside."""
+    def mouth(self, part, mat, end, way, r, wall=0.0022, inner='pipe bore', deep=0.05, path=None):
+        """The open end of a pipe, to go on one left open there: its lip, its bright inside for a finger's breadth, and the dark further in, `deep` down (along `path`, if it bends)."""
         with self.within(frame(end, way)):
-            ring = lambda rr, y, n=20: [(rr * math.cos(i / n * TAU), y, rr * math.sin(i / n * TAU)) for i in range(n)]
-            self.skin(part, mat, [ring(r, -0.004), ring(r, 0.002), ring(r - wall * 0.4, 0.003)], angle=50)
+            ring = lambda rr, y, n=48: [(rr * math.cos(i / n * TAU), y, rr * math.sin(i / n * TAU)) for i in range(n)]
+            self.skin(part, mat, [ring(r, -0.0005), ring(r, 0.002), ring(r - wall * 0.4, 0.003)], angle=50)
             self.skin(part, mat, [ring(r - wall * 0.4, 0.003), ring(r - wall, 0.002)], angle=50)
-            self.skin(part, inner, [ring(r - wall, 0.002), ring(r - wall, 0.0005)], face='in')
-            n = 20
-            self.raw(part, inner, [(0, 0.0005, 0), *ring(r - wall, 0.0005)], [(0, 1 + (i + 1) % n, 1 + i) for i in range(n)], outward=False, smooth=False)
+        # The middle of the pipe, and the way it goes, `d` back from its end.
+        end, way = np.array(end, float), unit(way)
+        def back(d):
+            if path is None:
+                return end - way * d, way
+            for a, b in zip(path[::-1], path[-2::-1]):
+                long = float(np.linalg.norm(a - b))
+                if d <= long:
+                    return a + (b - a) * (d / long), unit(a - b)
+                d -= long
+            return path[0], unit(path[1] - path[0])
+        across = np.array([0, 1.0, 0]) if abs(way[1]) < 0.9 else np.array([0, 0, 1.0])
+        def hoop(d, n=24):
+            at, t = (end - way * d, way) if d <= 0 else back(d)
+            u = unit(across - t * across.dot(t))
+            v = np.cross(t, u)
+            return [tuple(at + (r - wall) * (u * math.cos(i / n * TAU) + v * math.sin(i / n * TAU))) for i in range(n)]
+        bright = min(0.008, deep / 3)
+        self.skin(part, mat, [hoop(-0.002), hoop(bright)], face='in', angle=50)
+        rows = [hoop(bright + (deep - bright) * i / 5) for i in range(6)]
+        self.skin(part, inner, rows, face='in', angle=50)
+        # (Its floor faces out of the pipe, whichever way round the ring was gone.)
+        n, middle = 24, back(deep)[0]
+        a, b = np.array(rows[-1][0]) - middle, np.array(rows[-1][1]) - middle
+        out = np.dot(np.cross(a, b), back(deep)[1]) > 0
+        self.raw(part, inner, [tuple(middle), *rows[-1]], [(0, 1 + i, 1 + (i + 1) % n) if out else (0, 1 + (i + 1) % n, 1 + i) for i in range(n)], outward=False, smooth=False)
 
     # ———————————————————————————————————————————— out
 

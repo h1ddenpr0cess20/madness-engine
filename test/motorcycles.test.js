@@ -85,6 +85,26 @@ for (const kind of KINDS) {
   });
 }
 
+test('every round exhaust is hollow: a line from behind goes some way up each pipe before it meets anything', async () => {
+  for (const kind of KINDS) for (const exhaust of MOTORCYCLES[kind].choices.exhaust) {
+    // (A fishtail's mouth is a curved slit: no straight line goes down the middle of it.)
+    if (exhaust === 'fishtail') continue;
+    const bike = await createMotorcycle(GFX, kind, { exhaust }); bike.group.updateMatrixWorld(true);
+    // The dark inside of each of its two pipes.
+    const bore = meshesOf(bike).filter((m) => /pipe bore/.test(m.material.name) && /header|mufflers/.test(m.name)), metal = meshesOf(bike).filter((m) => /pipes|pipe bore/.test(m.material.name)), at = new GFX.Vector3(), points = [];
+    for (const m of bore) { const { position } = m.geometry.attributes; for (let i = 0; i < position.count; i++) points.push(at.fromBufferAttribute(position, i).applyMatrix4(m.matrixWorld).toArray()); }
+    const low = Math.min(...points.map((p) => p[1])), high = Math.max(...points.map((p) => p[1])), split = (low + high) / 2;
+    for (const pipe of [points.filter((p) => p[1] < split), points.filter((p) => p[1] >= split)]) {
+      // (Some are turned out at the end: which way it goes is felt for, from a first guess of straight ahead.)
+      const middle = (of) => new GFX.Vector3(...[0, 1, 2].map((k) => of.reduce((n, p) => n + p[k], 0) / of.length)), way = new GFX.Vector3(0, 0, 1); let mouth, floor;
+      for (let i = 0; i < 12; i++) { const along = pipe.map((p) => way.x * p[0] + way.y * p[1] + way.z * p[2]), from = Math.min(...along), to = Math.max(...along); mouth = middle(pipe.filter((_, k) => along[k] < from + (to - from) * 0.15)); floor = middle(pipe.filter((_, k) => along[k] > to - (to - from) * 0.3)); way.copy(floor).sub(mouth).normalize(); }
+      const long = floor.distanceTo(mouth);
+      const ray = new GFX.Raycaster(mouth.clone().addScaledVector(way, -0.015), way), [first] = ray.intersectObjects(metal, false);
+      assert.ok(long > 0.02, `${kind} ${exhaust}: ${long} m deep`); assert.ok(!first || first.distance > 0.015 + 0.02, `${kind} ${exhaust}: closed ${first?.distance} m from behind it`);
+    }
+  }
+});
+
 test('the wheels, bars and chain turn as one, and the chain keeps its length', async () => {
   const bike = await createMotorcycle(GFX, 'chopper');
   bike.place(0, 0, 0);
