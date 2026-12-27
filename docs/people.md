@@ -263,6 +263,9 @@ hero.pose({ clip: 'attack', t, time, from: { clip: 'stance', t, time }, mix }); 
 
 - `pose(state)` takes the human's states (`clip`, `t`, `time`; `from` and `mix` to crossfade from another state;
   `stance` and `attack` to override the style for this state).
+- For a pose no clip has, give the state `posed(skeleton)`: it is called after the clip and turns any bones it likes, and what it returns
+  (`{ L, R }`, each a `SHONEN_HANDS` key or a shape of the same kind) is how the hands are held. His arms are left where it puts them.
+  `keys: { blink, speak, focus }`, 0 to 1, sets his face over the expression (`blink: 0.4` is half asleep).
 - `freeze()` keeps the pose as it is shown, to crossfade from with `pose({ ...state, from: 'frozen', mix })`, so a move that
   cuts in on another never snaps (as the human's does). `point(bone, p)` says where a point of a bone is as he is posed.
 - `setStyle({ stance, attack, dance, bow, hands })`: his fighting style for the clips (`STANCES`, `MOVES`, `DANCES`,
