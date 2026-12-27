@@ -1,0 +1,54 @@
+:root { --page: #12101c; --bar: #1a1728; --raised: #252138; --ink: #f6efe0; --dim: #aaa2bd; --line: #3b3554; --hot: #ffd05a; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--bar); color: var(--ink); font: 500 15px/1.25 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--page); }
+#page { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.ready #page { opacity: 1; transition: opacity 0.6s; }
+.still #page { transition: none; }
+#wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; font-size: 18px; color: var(--dim); }
+.ready #wait { inset: auto 0 16px; }
+.still #controls, .live #controls, .live .sheet { display: none; }
+.live { cursor: none; }
+button, select, input { font: inherit; color: inherit; }
+button, select { min-height: 44px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+#controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+#play { width: 52px; height: 52px; padding: 0; border-radius: 50%; background: var(--hot); color: #1a1420; }
+svg { display: block; width: 22px; height: 22px; margin: auto; fill: currentColor; }
+.pick { display: flex; align-items: center; }
+.pick button { width: 44px; padding: 0; color: var(--dim); }
+.pick button:hover { color: var(--ink); }
+.pick svg { width: 16px; }
+#track { width: 176px; padding: 0 8px; font-weight: 650; font-size: 16px; background: var(--raised); }
+.word { padding: 0 8px; color: var(--dim); }
+.word:hover, .word[aria-expanded='true'] { color: var(--ink); }
+.word[aria-expanded='true'] { background: var(--raised); }
+#write { margin-left: auto; }
+label { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--dim); }
+label select { padding: 0 6px; color: var(--ink); background: var(--raised); }
+option { background: var(--bar); color: var(--ink); }
+input[type='range'] { width: 84px; height: 44px; margin: 0; accent-color: var(--hot); cursor: pointer; }
+input[type='text'] { height: 44px; width: 180px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); }
+input[type='color'] { width: 44px; height: 44px; padding: 6px; border: 0; border-radius: 6px; background: var(--raised); cursor: pointer; }
+.sheet { max-height: 56%; overflow: auto; padding: 12px 16px; background: var(--bar); border-bottom: 1px solid var(--line); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.row + .row { margin-top: 6px; }
+.row > b { width: 76px; font-weight: 600; }
+.bars { display: flex; flex-wrap: wrap; gap: 6px; }
+.bars select { min-width: 78px; padding: 0 6px; background: var(--raised); }
+.act { padding: 0 14px; background: var(--raised); color: var(--ink); }
+.act:hover { background: var(--line); }
+.act.main { background: var(--hot); color: #1a1420; }
+.grid { display: grid; grid-template-columns: 76px repeat(16, minmax(20px, 40px)); gap: 3px; margin: 10px 0; align-items: center; }
+.grid b { font-weight: 600; }
+.grid button { min-height: 30px; height: 30px; padding: 0; border-radius: 4px; background: var(--raised); }
+.grid button:nth-of-type(4n + 1) { box-shadow: inset 2px 0 0 var(--line); }
+.grid button[aria-pressed='true'] { background: var(--hot); }
+.people { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 24px; }
+.people h2 { margin: 0; font-size: 16px; }
+.people label { justify-content: space-between; min-height: 46px; }
+.people label select { width: 132px; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+@media (max-width: 720px) { #controls { gap: 0 10px; } #track { width: 150px; } .word, label { font-size: 14px; padding-left: 0; } #write { margin-left: 0; } input[type='range'] { width: 84px; } .row > b { width: 100%; } .grid { grid-template-columns: 62px repeat(16, 1fr); gap: 2px; } .grid b { font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { .ready #page { transition: none; } }
