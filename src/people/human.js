@@ -699,6 +699,8 @@ const SOUNDS = [
   { jaw: 0.02, pucker: 0.15 }, // "m", "b", "p"
   { jaw: 0.12, lipUp: 0.25, lipDown: 0.2 }, // "f", "s", "t"
 ];
+/** The same by name, for a tune (instruments/part.js), and one more. */
+const NAMED = { ah: SOUNDS[0], ee: SOUNDS[1], oo: SOUNDS[2], eh: SOUNDS[3], m: SOUNDS[4], s: SOUNDS[5], oh: { jaw: 0.38, pucker: 0.5 } };
 
 /**
  * What speech does to the face at `time`: syllables at a talking pace, each
@@ -739,14 +741,14 @@ export function speech(time, { amount = 1, loud = 0 } = {}) {
 
 /** What is sung in a line of four bars: each note's beat, how long it is held, and its sound (one of SOUNDS). */
 const SUNG = [[0, 1, 0], [1, 0.5, 3], [1.5, 0.5, 1], [2, 1.6, 2], [4, 0.5, 3], [4.5, 1, 0], [5.5, 0.5, 1], [6, 1.7, 0], [8, 1, 1], [9, 0.5, 0], [9.5, 0.5, 3], [10, 1.5, 2], [12, 3.2, 0]];
-/** Singing at `time`, on the beat that `play` keeps: vowels held as long as their notes, a breath between phrases, wide open on the long ones. */
-export function singing(time) {
-  const beat = (((time * TEMPO) % 16) + 16) % 16, out = { jaw: 0, wide: 0, pucker: 0, lipUp: 0, lipDown: 0, brows: 0 };
-  for (const [at, long, sound] of SUNG) {
+/** Singing at `time` (`tune`, or a line of its own), on the beat that `play` keeps: vowels held as long as their notes, a breath between phrases, wide open on the long ones. */
+export function singing(time, tune = null) {
+  const long = tune?.round ?? 16, beat = (((time * TEMPO) % long) + long) % long, out = { jaw: 0, wide: 0, pucker: 0, lipUp: 0, lipDown: 0, brows: 0 };
+  for (const [at, long, sound] of tune ? tune.notes.map((n) => [n.beat, n.long, n.sound]) : SUNG) {
     const into = beat - at, on = ease01(into / 0.14) * ease01((long - into) / 0.16);
     if (into <= 0 || on <= 0) continue;
     const held = ease01((long - 0.9) / 0.8), shake = held * ease01((into - 0.6) / 0.6) * Math.sin(time * 36) * 0.03;
-    for (const [key, v] of Object.entries(SOUNDS[sound])) out[key] += v * on * (key === 'jaw' ? 1.25 + 0.55 * held : 0.9);
+    for (const [key, v] of Object.entries(SOUNDS[sound] ?? NAMED[sound])) out[key] += v * on * (key === 'jaw' ? 1.25 + 0.55 * held : 0.9);
     out.jaw += shake * on; out.lipUp += 0.18 * held * on; out.brows += 0.55 * held * on;
   }
   return out;
@@ -1862,7 +1864,7 @@ export function createHuman(GFX, options = {}) {
     }
     // Speech, when he is talking (or shouting) and his face has not been told otherwise.
     const said = state.clip === 'yell' ? yelling(state.time ?? 0)
-      : state.clip === 'sing' ? singing(state.time ?? 0)
+      : state.clip === 'sing' ? singing(state.time ?? 0, state.tune)
       : state.clip === 'talk' || state.speaking ? speech(state.time ?? 0, { amount: state.talk ?? 1, loud: state.yell ? 1 : state.loud ?? 0 })
       : null;
     // Reading, the eyes are down on the page.

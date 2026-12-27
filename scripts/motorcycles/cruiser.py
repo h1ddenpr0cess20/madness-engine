@@ -510,7 +510,7 @@ def pipes(m):
                 m.skin('mufflers', 'pipe bore', [ring(R - 0.0024, long * 0.95, 1.0), ring(R - 0.0024, long * 0.72, 0), ring(0.0005, long * 0.71, 0)], face='in', angle=40)
             else:
                 R = 0.0385
-                m.lathe('mufflers', 'pipes', [(r + 0.002, -0.020), (r + 0.004, 0.0), (0.0290, 0.050), (R, long * 0.40), (0.0415, long - 0.010), (0.0420, long), (0.0412, long + 0.0015)], around=36, angle=40)
+                m.lathe('mufflers', 'pipes', [(r + 0.002, -0.020), (r + 0.004, 0.0), (0.0290, 0.050), (R, long * 0.40), (0.0415, long - 0.010), (0.0420, long), (0.0412, long + 0.0015)], around=36, angle=40, caps='first')
                 m.mouth('mufflers', 'pipes', (0, long, 0), (0, 1, 0), 0.0412, 0.0030)
             m.rod('mufflers', 'bolt', (0, 0.004, 0), (0, 0.016, 0), 0.0305, around=28, bevel=0.0012)
         return a, w

@@ -124,7 +124,7 @@ function joined(sheets) {
 
 /** Each point's bones and their weights: those of the nearest points of `sources` ([data, keep(v)]), the nearer the more. */
 export function carriedBy(sources, position) {
-  const from = [], CELL = 0.03, grid = new Map(), cell = (x, y, z) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`;
+  const from = [], CELL = 0.03, grid = new Map(), key = (a, b, c) => ((a + 4096) * 8192 + b + 4096) * 8192 + c + 4096, cell = (x, y, z) => key(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL));
   for (const [data, keep] of sources) {
     for (let v = 0; v < data.count; v++) {
       if (keep && !keep(v)) continue;
@@ -142,7 +142,7 @@ export function carriedBy(sources, position) {
     for (let ring = 0, last = 12; ring <= last; ring++) {
       for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) for (let c = -ring; c <= ring; c++) {
         if (Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) !== ring) continue;
-        for (const i of grid.get(`${ci[0] + a},${ci[1] + b},${ci[2] + c}`) ?? []) { const { p } = from[i]; best.push([(p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2, i]); }
+        for (const i of grid.get(key(ci[0] + a, ci[1] + b, ci[2] + c)) ?? []) { const { p } = from[i]; best.push([(p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2, i]); }
       }
       if (best.length >= NEAR && last === 12) last = ring + 1;
     }
@@ -162,8 +162,10 @@ export function carriedBy(sources, position) {
  * The track suit's parts, as rest data (decodePart's), for a figure whose own are `parts` (decoded, by name) and whose
  * joints are at `at(bone)` (`bone(name)` its index). With `crew` it is the angler's instead: the jacket a sweatshirt, a ribbed
  * round neck where the collar was, no zip, stripes or crest, and a fishing vest to go over it (its parts' `gear`: 'vest').
+ * `stage` cuts what a band wears instead: 'tee', a printed T-shirt and slim jeans rolled at the ankle; 'biker', an open leather jacket over
+ * a shirt, and jeans; or 'skirt', a shirt and a pleated skirt over leggings. All of them have a studded belt.
  */
-export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
+export function cutTracksuit(parts, at, bone, { crew = false, stage = null } = {}) {
   const k = at('hips')[1] / 0.925, { body, hands, gi, pants } = parts;
   const armBones = new Set(['L', 'R'].flatMap((S) => ['arm', 'fore', 'hand'].map((n) => bone(n + S)))), headBones = new Set([bone('head')]);
   const share = (data, set) => (v) => { let s = 0; for (let j = 0; j < 4; j++) if (set.has(data.skinIndex[v * 4 + j])) s += data.skinWeight[v * 4 + j]; return s; };
@@ -220,7 +222,8 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
   const banded = (y, a) => trunkR(y0 + 0.004 * k, a) * 0.5 + trunkR(y, a) * 0.5;
   // (The jacket's own lower edge goes on down inside the band, so nothing under it shows between the two as he bends.)
   const tuck = [0.012, 0.024].map((v) => y0 + v * k);
-  add('track jacket', 'gi', [[sheet(rows.length + 2, COLS, (i, j) => {
+  const shirt = stage && stage !== 'tee' ? 'midnight' : 'gi';
+  add('track jacket', shirt, [[sheet(rows.length + 2, COLS, (i, j) => {
     const a = (j / COLS) * TAU;
     if (i > 1) return round(rows[i - 2], a);
     const r = banded(tuck[i], a) - 0.004 * k;
@@ -250,7 +253,8 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
     const e = round(Math.min(y, y1), a, lift * k), r = Math.hypot(e[0], e[2] - neckZ), q = Math.max(0.004, r - into * 0.55 * k);
     return [(e[0] / r) * q, y + (lift > 0 ? lift * 0.5 : 0) * k, neckZ + ((e[2] - neckZ) / r) * q];
   }, true, (p, i) => [p[0], i > 1 ? 0.06 : 0, p[2] - neckZ]);
-  bands.push([crew ? rib() : collar, cloths]);
+  if (stage) bands.length = 0;
+  bands.push([crew || stage ? rib() : collar, cloths]);
 
   // The zip, up the front, and its pull.
   const zipRows = 40, zip = sheet(zipRows, 3, (i, j) => { const y = mix(y0 + 0.002 * k, y1 - 0.004 * k, i / (zipRows - 1)); return round(y, (j - 1) * 0.026, 0.0012 * k + (j === 1 ? 0.0012 * k : 0)); }, false, () => [0, 0, 1]);
@@ -283,7 +287,13 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
     const CUFF = 3, wrist = (j) => { let r = 0; for (let i = SLEEVE - 5; i < SLEEVE; i++) r = Math.max(r, eased[i * SC + j]); return r + 0.008 * k; };
     const place = (i, j, lift = 0) => { const s = mix(head, end, i / (SLEEVE - 1)), o = on(s), [u, w] = square(s), g = (j / SC) * TAU, r = radius(i, j) + lift; return o.map((v, q) => v + (u[q] * Math.cos(g) + w[q] * Math.sin(g)) * r); };
     const away = (p) => sub(p, on(upto(p)));
-    sleeves.push([sheet(SLEEVE - CUFF, SC, place, true, away), under]);
+    if (stage && stage !== 'biker') {
+      // A short sleeve: half way to the elbow, wide of the arm there, its edge turned under.
+      const last = Math.round(rowOf(l1 * (stage === 'skirt' ? 0.42 : 0.6)));
+      sleeves.push([sheet(last + 2, SC, (i, j) => place(Math.min(i, last), j, i > last ? -0.012 * k : 0.007 * k * ease(last * 0.45, last, i)), true, away), under]);
+      continue;
+    }
+    sleeves.push([sheet(SLEEVE - CUFF, SC, (i, j) => place(i, j, stage ? 0.003 * k : 0), true, away), under]);
     // The cuff: drawn in to the wrist, turned under at its edge.
     const cuff = crew ? [[-0.050, -0.012], [-0.049, 0.0005], [-0.040, 0.0025], [-0.016, 0.0025], [0.001, 0.002], [0.003, -0.005], [-0.002, -0.012]] : [[-0.036, -0.012], [-0.034, -0.003], [-0.026, 0], [-0.012, 0], [-0.001, -0.001], [0.001, -0.006], [-0.004, -0.012]];
     bands.push([sheet(cuff.length, SC, (i, j) => { const s = end + cuff[i][0] * k, o = on(s), [u, w] = square(s), g = (j / SC) * TAU, r = wrist(j) + cuff[i][1] * k; return o.map((v, q) => v + (u[q] * Math.cos(g) + w[q] * Math.sin(g)) * r); }, true, away), under]);
@@ -295,6 +305,7 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
     }, false, away), under]);
   }
   add('track sleeves', 'gi', sleeves, true);
+  if (stage === 'skirt') out[out.length - 1].material = shirt;
 
   // ———— the trousers: the gi's, smoothed, each leg let down from the knee to the ankle and drawn to a straight taper
   const P = pants.position.slice(), T = pants.index, count = pants.count;
@@ -317,6 +328,7 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
   let bottom = Infinity;
   for (let v = 0; v < count; v++) bottom = Math.min(bottom, P[v * 3 + 1]);
   const hip = at('thighL'), knee = at('shinL'), ankle = at('footL'), ends = ankle[1] - 0.012 * k, crotch = hip[1] - 0.10 * k;
+  const slim = stage ? (stage === 'skirt' ? 0.048 : 0.055) : 0.062, tight = stage ? 0.93 : 0.98;
   const line = (y) => (y > knee[1] ? [0, 2].map((q) => mix(knee[q], hip[q], (y - knee[1]) / (hip[1] - knee[1]))) : [0, 2].map((q) => mix(ankle[q], knee[q], (y - ankle[1]) / (knee[1] - ankle[1]))));
   // Each leg's middle and mean radius at the thigh, from which it tapers.
   let sum = 0, some = 0;
@@ -330,7 +342,7 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
     const t = ease(crotch, crotch - 0.12 * k, y), n = line(y), g = Math.atan2(dz, dx), d = (y - knee[1]) / k, low = (y - ends) / k;
     // (Straight, a little deeper than wide; a few soft folds at the knee, and where it breaks on the shoe.)
     const fold = 0.0032 * Math.sin(d * 120 + 1.7 * Math.sin(g + 0.4)) * bump(d / 0.11) + 0.0042 * Math.sin(low * 135 + 1.2 * Math.cos(g)) * bump((low - 0.055) / 0.06);
-    const want = (mix(0.062 * k, thigh * 0.98, ease(ends - 0.05 * k, crotch, y)) + fold * k) * (1 + 0.10 * Math.sin(g) ** 2 * (1 - ease(ends, crotch, y)));
+    const want = (mix(slim * k, thigh * tight, ease(ends - 0.05 * k, crotch, y)) + fold * k) * (1 + 0.10 * Math.sin(g) ** 2 * (1 - ease(ends, crotch, y)));
     const q = mix(r, want, t);
     P[v * 3] = m * (n[0] + (dx / r) * q); P[v * 3 + 1] = y; P[v * 3 + 2] = n[1] + (dz / r) * q;
   }
@@ -340,6 +352,83 @@ export function cutTracksuit(parts, at, bone, { crew = false } = {}) {
   for (let v = 0; v < count; v++) for (let q = 0; q < 3; q++) cloth.normal[v * 3 + q] = cloth.normal[of[v] * 3 + q];
   out.push(cloth);
 
+  /** A band's belt, and what each kind of its clothes has besides. */
+  function dressStage() {
+    const waist = y0 + 0.016 * k, ring = (a) => trunkR(waist, a) + 0.004 * k, ON = [[-0.017, -0.008], [-0.017, 0.002], [-0.012, 0.005], [0.012, 0.005], [0.017, 0.002], [0.017, -0.008]];
+    const at0 = (up, a, lift) => { const q = ring(a) + lift; return [Math.sin(a) * q, waist + up, mid + Math.cos(a) * q]; }, hips = [...cloths, [pants, (v) => pants.position[v * 3 + 1] > hip[1]]];
+    add('stage belt', 'belt', [[sheet(ON.length, COLS, (i, j) => at0(ON[i][0] * k, (j / COLS) * TAU, ON[i][1] * k), true, awayTrunk), hips]]);
+    /** A small dome (or, `points` 4, a pyramid) on what `on(up, a, lift)` lays it on. */
+    const stud = (on, up, a, size, high, points = 8) => sheet(3, points, (i, j) => { const g = (j / points) * TAU, t = [1, 0.62, 0][i], [x] = [Math.cos(g) * size * t], y = Math.sin(g) * size * t; return on(up + y, a + x / (0.13 * k), high * [0, 0.75, 1][i]); }, true, awayTrunk);
+    const metal = [];
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; if (Math.cos(a) < 0.96) metal.push([stud((u, b, l) => at0(u, b, 0.0055 * k + l), 0, a, 0.0062 * k, 0.005 * k, 4), hips]); }
+    // The buckle: a frame, and its tongue.
+    const FRAME = [[0.024, 0.021], [0.024, 0.021], [0.017, 0.0145], [0.017, 0.0145]], HIGH = [0.004, 0.010, 0.010, 0.004];
+    metal.push([sheet(4, 24, (i, j) => { const g = (j / 24) * TAU, box = 1 / Math.max(Math.abs(Math.cos(g)), Math.abs(Math.sin(g))) ** 0.8; return at0(Math.sin(g) * box * FRAME[i][1] * k, (Math.cos(g) * box * FRAME[i][0]) / 0.13, HIGH[i] * k); }, true, awayTrunk), hips]);
+    metal.push([sheet(4, 3, (i, j) => at0((j - 1) * 0.003 * k, (i / 3 - 0.5) * 0.30, (0.009 + (j === 1 ? 0.002 : 0)) * k), false, awayTrunk), hips]);
+
+    // What is printed on the shirt: a bolt through a ring, or a star.
+    const chest = over - 0.045 * k, on = (x, y, lift) => { const a = x / 0.115; return round(chest + y * k, a, lift * k); };
+    const flat = (rows, cols, fn, closed) => [sheet(rows, cols, fn, closed, () => [0, 0, 1]), cloths];
+    if (stage === 'skirt') add('stage print', 'emblem', [flat(5, 40, (i, j) => { const e = j / 4, n = Math.floor(e), tip = (m) => { const g = (m / 10) * TAU, q = m % 2 ? 0.023 : 0.058; return [Math.sin(g) * q, Math.cos(g) * q]; }, a = tip(n), b = tip(n + 1); return on(mix(a[0], b[0], e - n) * (i / 4), mix(a[1], b[1], e - n) * (i / 4), 0.0022); }, true)]);
+    else {
+      add('stage print', 'ivory', [flat(2, 48, (i, j) => { const g = (j / 48) * TAU, r0 = [0.058, 0.049][i]; return on(Math.sin(g) * r0, Math.cos(g) * r0, 0.0020); }, true)]);
+      // (The bolt: down from its top edge to its point, left edge and right.)
+      const L = [[0.004, 0.074], [-0.011, 0.034], [-0.026, -0.004], [-0.004, -0.001], [-0.011, -0.036], [-0.020, -0.076]], Q = [[0.030, 0.074], [0.017, 0.044], [0.006, 0.016], [0.027, 0.013], [0.005, -0.030], [-0.020, -0.076]];
+      add('stage bolt', 'emblem', [flat(26, 5, (i, j) => { const e = (i / 25) * (L.length - 1), n = Math.min(L.length - 2, Math.floor(e)), f = e - n, t = j / 4, side = (P2) => [mix(P2[n][0], P2[n + 1][0], f), mix(P2[n][1], P2[n + 1][1], f)], [a, b] = [side(L), side(Q)]; return on(mix(a[0], b[0], t), mix(a[1], b[1], t), 0.0034); }, false)]);
+    }
+
+    if (stage === 'tee') {
+      // The jeans turned up.
+      const rolls = [1, -1].map((m) => { const c = line(ends + 0.03 * k), R0 = [[0.0, 0.004], [-0.004, 0.009], [0.004, 0.0125], [0.030, 0.0125], [0.036, 0.009], [0.034, 0.001]]; return [sheet(R0.length, 26, (i, j) => { const g = (j / 26) * TAU, q = (slim + 0.004 + R0[i][1]) * k * (1 + 0.10 * Math.sin(g) ** 2); return [m * (c[0] + Math.cos(g) * q), ends + R0[i][0] * k, c[1] + Math.sin(g) * q]; }, true, (p) => [p[0] - m * c[0], 0, p[2] - c[1]]), [[cloth, (v) => cloth.position[v * 3] * m > 0]]]; });
+      add('stage rolls', 'ivory', rolls);
+    }
+    if (stage === 'skirt') {
+      const PLEATS = 22, n = PLEATS * 4, low = hip[1] - 0.155 * k, top = waist - 0.019 * k, SR = 12, far = mix(thigh, 0.09 * k, 0.3) + hip[0];
+      // (Clear of the legs under it, all the way round and down.)
+      const legs = easeRadii(measureRound([[{ position: P, count }]], SR, 44, (p) => (p[1] > low - 0.02 * k ? [((top - p[1]) / (top - low)) * (SR - 2), Math.atan2(p[0], p[2] - mid), Math.hypot(p[0], p[2] - mid)] : null)), SR, 44, 3);
+      const under = (i, a) => { let q = 0; const j = (((a / TAU) * 44) % 44 + 44) % 44; for (let row = 0; row <= Math.min(SR - 1, i + 1); row++) for (const c of [Math.floor(j), Math.ceil(j)]) q = Math.max(q, legs[row * 44 + (c % 44)]); return q; };
+      const skirt = sheet(SR, n, (i, j) => {
+        const t = Math.min(1, i / (SR - 2)), a = (j / n) * TAU, y = mix(top, low, t) + (i === SR - 1 ? 0.003 * k : 0), pleat = [0, 1, 0.55, 0.12][j % 4] * mix(0.004, 0.022, t) * k;
+        const wide = Math.hypot(Math.sin(a) * (far + 0.050 * k), Math.cos(a) * (thigh + 0.062 * k)), q = Math.max(mix(ring(a) + 0.002 * k, wide, ease(0, 0.75, t) * 0.65 + 0.35 * t), under(Math.min(i, SR - 2), a) + 0.009 * k) + pleat - (i === SR - 1 ? 0.004 * k : 0);
+        return [Math.sin(a) * q, y, mid + Math.cos(a) * q];
+      }, true, awayTrunk);
+      add('stage skirt', 'gi', [[skirt, hips]]);
+      // (It hangs from the hips, and gives a little with the legs.)
+      const s0 = out[out.length - 1], hipBone = bone('hips'), by = carriedBy([[pants]], s0.position);
+      for (let v = 0; v < s0.count; v++) { const t = clamp((top - s0.position[v * 3 + 1]) / (top - low), 0, 1) * 0.45; for (let q = 0; q < 3; q++) { s0.skinIndex[v * 4 + q] = by.skinIndex[v * 4 + q]; s0.skinWeight[v * 4 + q] = by.skinWeight[v * 4 + q] * t; } const left = 1 - s0.skinWeight[v * 4] - s0.skinWeight[v * 4 + 1] - s0.skinWeight[v * 4 + 2]; s0.skinIndex[v * 4 + 3] = hipBone; s0.skinWeight[v * 4 + 3] = left; }
+      const trim = sheet(2, n, (i, j) => { const o = ((i ? SR - 3 : SR - 4) * n + j) * 3, p = [...skirt.position.slice(o, o + 3)], l = Math.hypot(p[0], p[2] - mid); return [p[0] * (1 + 0.0016 * k / l), p[1], mid + (p[2] - mid) * (1 + 0.0016 * k / l)]; }, true, awayTrunk);
+      add('stage trim', 'emblem', [[trim, hips]]);
+      const t0 = out[out.length - 1];
+      for (let v = 0; v < t0.count; v++) { const o = ((v < n ? SR - 4 : SR - 3) * n + (v % n)) * 4; for (let q = 0; q < 4; q++) { t0.skinIndex[v * 4 + q] = s0.skinIndex[o + q]; t0.skinWeight[v * 4 + q] = s0.skinWeight[o + q]; } }
+    }
+    if (stage === 'biker') {
+      // The jacket: a shell of the shirt, open down the front, short in the body, its wide lapels lying back on it.
+      const V = 36, W = 61, v0 = y0 + 0.030 * k, v1 = y1 - 0.010 * k, gap = (y) => 0.42 + 0.10 * ease(over, v0, y) + 0.12 * ease(over - 0.02 * k, y1, y), LIFT = 0.0105;
+      const shell = (i, j) => { const y = mix(v0, v1, clamp((i - 1) / (V - 3), 0, 1)), g = gap(y), edge = i === 0 || i === V - 1 || j === 0 || j === W - 1, a = mix(g, TAU - g, clamp((j - 1) / (W - 3), 0, 1)); return round(y, a, (edge ? 0.002 : LIFT + 0.003 * bump((y - v0) / (0.10 * k))) * k); };
+      add('stage jacket', 'gi', [[sheet(V, W, shell, false, awayTrunk), trunk]], true);
+      const lapels = [], zips = [];
+      for (const m of [1, -1]) {
+        // (Down the edge from the neck to its point: how far back it lies, notched where it meets the collar.)
+        const LW = 24, wide = (t) => (t < 0.24 ? mix(0.30, 0.40, t / 0.24) : t < 0.27 ? mix(0.40, 0.27, (t - 0.24) / 0.03) : t < 0.36 ? mix(0.27, 0.62, (t - 0.27) / 0.09) : mix(0.62, 0.02, ((t - 0.36) / 0.64) ** 1.15));
+        lapels.push([sheet(LW, 7, (i, j) => { const t = i / (LW - 1), y = mix(y1 - 0.012 * k, over - 0.155 * k, t), g = gap(y) - 0.02, u = j / 6, edge = j === 0 || j === 6; return round(y - 0.012 * k * u * (t < 0.27 ? 1 : 0), m * (g + wide(t) * u), (LIFT + (edge ? 0.0015 : 0.0075 - 0.002 * u)) * k); }, false, awayTrunk), trunk]);
+        zips.push([sheet(40, 3, (i, j) => { const y = mix(v0, over - 0.150 * k, i / 39); return round(y, m * (gap(y) + (j - 1) * 0.026), (LIFT + 0.0005 + (j === 1 ? 0.002 : 0)) * k); }, false, awayTrunk), trunk]);
+        // A slanted pocket's zip, and three studs on each point of the lapel.
+        zips.push([sheet(12, 3, (i, j) => { const t = i / 11; return round(y0 + mix(0.075, 0.125, t) * k + (j - 1) * 0.0032 * k, m * mix(0.78, 1.10, t), (LIFT + 0.0022 + (j === 1 ? 0.0018 : 0)) * k); }, false, awayTrunk), trunk]);
+        for (const [y, a] of [[-0.012, 0.80], [-0.026, 0.78], [-0.020, 0.92]]) zips.push([stud((u, b, l) => round(u, b, (LIFT + 0.0062) * k + l), over + y * k, m * a, 0.0042 * k, 0.004 * k), trunk]);
+      }
+      // The collar, turned down round the back of the neck.
+      const back = sheet(5, 34, (i, j) => { const g = gap(y1) + 0.10, a = mix(g, TAU - g, j / 33), t = i / 4, y = y1 + (0.008 - 0.036 * t * t) * k, p = round(Math.min(y, y1 - 0.001 * k), a, (LIFT + 0.006 + 0.006 * Math.sin(Math.PI * t)) * k); return [p[0], Math.max(p[1], y), p[2]]; }, false, awayTrunk);
+      add('stage lapels', 'gi', [...lapels, [back, trunk]]);
+      metal.push(...zips);
+    }
+    add('stage metal', 'gold', metal);
+  }
+
+  if (stage) {
+    add('track bands', stage === 'biker' ? 'midnight' : 'belt', bands);
+    dressStage();
+    return out;
+  }
   if (crew) {
     add('track bands', 'belt', bands);
     // The vest: a shell of the sweatshirt, open down the front, its edges turned in and bound; pockets with flaps on it.

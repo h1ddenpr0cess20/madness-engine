@@ -345,11 +345,15 @@ got (an eye shape, a hairstyle, a piece) throws, and nothing of that design is p
 - A pale dye softens the shadow of a surface made black, so blond hair does not have black shadows.
 - `SHONEN_OUTFITS` has whole sets for the clothes: `crimson`, `frost`, `jade`, `violet`, `shadow`, `ivory`, and `own`.
 
-**Uniform** (`setLook({ uniform })`, `SHONEN_UNIFORMS`): `gi`, the training gi, or `tracksuit`, a zipped jacket with a
+**Uniform** (`setLook({ uniform })`, `SHONEN_UNIFORMS`): `gi`, the training gi; or `tracksuit`, a zipped jacket with a
 standing collar and the crest, and straight trousers over the shoes. The track suit is cut to the figure the first time
 it is put on, from its own measurements (`people/shonen/tracksuit.js`), so it needs no model of its own; it moves, takes
 a build and is drawn in every style as the gi is. It wears the same colors: `gi` is the jacket, `pants` the trousers,
 `belt` the collar, hem and cuffs, `ring` the stripes, `gold` the zip and `boots` the shoes.
+
+Three more are for a stage, cut the same way, all with a studded `belt`: `tee`, a printed T-shirt (`gi`, its print `ring` and `emblem`) and slim
+jeans (`pants`) rolled at the ankle; `biker`, an open leather jacket (`gi`) with wide lapels and zips (`gold`) over a shirt (`midnight`); and `skirt`, a shirt
+(`midnight`) with a star (`emblem`) and a pleated skirt (`gi`) over leggings (`pants`).
 
 **Hair** (`setLook({ hairstyle })`): `own`; one of the haircuts every figure has (`SHONEN_HAIRSTYLES`): `buzz`,
 `undercut`, `mohawk`, `windswept`, `bob`, `long`, `twintails`, `braid`, `topknot`, `afro`, `curly`, `spiky`, `flattop`,

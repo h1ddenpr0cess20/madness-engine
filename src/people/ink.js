@@ -58,7 +58,7 @@ const unitOf = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x /
 function faceOf(state) {
   const { clip, time = 0 } = state;
   const shut = Math.max(0, 1 - Math.abs(((time + 0.78) % 3.7) - 1.85) / 0.095);
-  const said = clip === 'yell' || state.yell ? yelling(time) : clip === 'sing' ? singing(time) : clip === 'talk' || state.speaking ? speech(time) : null;
+  const said = clip === 'yell' || state.yell ? yelling(time) : clip === 'sing' ? singing(time, state.tune) : clip === 'talk' || state.speaking ? speech(time) : null;
   return { blink: clip === 'ko' ? Math.min(1, (state.t ?? 1) * 2) : shut * shut * (3 - 2 * shut), open: Math.min(1, Math.max(0, said?.jaw ?? 0)) };
 }
 

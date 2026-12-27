@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pencil Band</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <main id="stage"><canvas id="page" role="img" aria-label="A five-piece manga band in colored pencil, playing under stage lights"></canvas><p id="wait" role="status">Sharpening the pencils…</p></main>
+  <section id="maker" class="sheet" aria-label="Write a song" hidden></section>
+  <section id="wardrobe" class="sheet" aria-label="Dress the band" hidden></section>
+  <form id="controls" aria-label="Controls">
+    <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg></button>
+    <div class="pick"><button id="prev" type="button" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3L6 12l11 9z"/></svg></button><select id="track" aria-label="Track"></select><button id="next" type="button" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3l11 9L7 21z"/></svg></button></div>
+    <button id="write" class="word" type="button" aria-expanded="false" aria-controls="maker">Write a song</button>
+    <button id="dress" class="word" type="button" aria-expanded="false" aria-controls="wardrobe">Dress the band</button>
+    <label>Camera <select id="camera"></select></label>
+    <label>Effects <select id="amount"><option value="clean">Clean</option><option value="lines" selected>Lines</option><option value="fried">Fried</option></select></label>
+    <label>Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+    <button id="live" class="word" type="button">Stream</button>
+  </form>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

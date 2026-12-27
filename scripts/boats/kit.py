@@ -126,7 +126,7 @@ class Model:
                 me.update()
 
     def grid(self, part, mat, rows, closed=False, caps=False, **kw):
-        """A skin over `rows` of points; `closed` joins each row round, `caps` fills the first and last."""
+        """A skin over `rows` of points; `closed` joins each row round, `caps` fills the first and last, or only the first ('first')."""
         n = len(rows[0])
         verts = [p for r in rows for p in r]
         faces = []
@@ -136,7 +136,8 @@ class Model:
                 faces.append((a, b, b + n, a + n))
         if caps:
             faces.append(tuple(range(n)))
-            faces.append(tuple(range((len(rows) - 1) * n, len(rows) * n)))
+            if caps != 'first':
+                faces.append(tuple(range((len(rows) - 1) * n, len(rows) * n)))
         return self.raw(part, mat, verts, faces, **kw)
 
     def box(self, part, mat, at, size, bevel=0.01, turn=(0, 0, 0), taper=(1, 1), **kw):
@@ -162,7 +163,7 @@ class Model:
         f = [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
         return self.raw(part, mat, v, f, bevel=bevel, **kw)
 
-    def tube(self, part, mat, path, r, around=10, closed=False, smooth_path=0, flat=1.0, **kw):
+    def tube(self, part, mat, path, r, around=10, closed=False, smooth_path=0, flat=1.0, caps=True, **kw):
         """A round bar along `path`; `r` a radius, or one for each point."""
         P = [np.array(p, float) for p in (spline(path, smooth_path) if smooth_path else path)]
         n = len(P)
@@ -179,10 +180,10 @@ class Model:
             rows.append([p + R[i] * (side * math.cos(k / around * 2 * math.pi) * flat + up * math.sin(k / around * 2 * math.pi)) for k in range(around)])
         if closed:
             rows.append(rows[0])
-        return self.grid(part, mat, rows, closed=True, caps=not closed, **kw)
+        return self.grid(part, mat, rows, closed=True, caps=False if closed else caps, **kw)
 
-    def lathe(self, part, mat, profile, at=(0, 0, 0), axis='y', around=24, squash=(1, 1), **kw):
-        """A turned solid: `profile` as (radius, along) about `axis` through `at`."""
+    def lathe(self, part, mat, profile, at=(0, 0, 0), axis='y', around=24, squash=(1, 1), caps=True, **kw):
+        """A turned solid: `profile` as (radius, along) about `axis` through `at`; its last end is left open with `caps='first'`."""
         rows = []
         for r, h in profile:
             row = []
@@ -192,7 +193,7 @@ class Model:
                 q = {'y': (u, h, w), 'z': (u, w, h), 'x': (h, u, w)}[axis]
                 row.append((at[0] + q[0], at[1] + q[1], at[2] + q[2]))
             rows.append(row)
-        return self.grid(part, mat, rows, closed=True, caps=True, **kw)
+        return self.grid(part, mat, rows, closed=True, caps=caps, **kw)
 
     def cushion(self, part, mat, at, size, turn=(0, 0, 0), puff=0.35, taper=(1, 1), levels=2):
         """An upholstered pad: a box rounded all over, fuller in its middle."""

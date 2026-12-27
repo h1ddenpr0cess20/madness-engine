@@ -1,0 +1,43 @@
+/**
+ * The songs. Chords are a bar each; a tune is note:beats, `-` a rest, `|` a bar line (only to read by). What is not written is made up by the band
+ * (arrange.js), from the feel. `words` are sung round and round, a syllable a note.
+ */
+export const SONGS = [
+  { name: 'Royal Road', by: 'a sprint for the last bell', bpm: 168, key: 'A', mode: 'minor', feel: 'rock', lights: ['#ff5a4e', '#ffd05a', '#5aa9ff'],
+    chords: { intro: 'F G Am Am', verse: 'Am F C G', build: 'Dm Em F G', chorus: 'F G Em Am F G C C', solo: 'Am F C G' },
+    words: 'ha shi re yo ru no mu ko u e ko e o ka ra shi te ki mi to i ma to be',
+    verse: 'A4:.5 C5:.5 E5:1 D5:.5 C5:1.5 | A4:.5 C5:.5 D5:.5 C5:1.5 -:1 | G4:.5 C5:.5 E5:1 D5:.5 C5:.5 D5:1 | B4:2.5 -:1.5 | A4:.5 C5:.5 E5:1 D5:.5 C5:1.5 | C5:.5 D5:.5 E5:.5 F5:1.5 -:1 | E5:1 D5:.5 C5:.5 E5:1 C5:1 | D5:3 -:1',
+    build: 'D5:1 E5:.5 F5:1.5 -:1 | E5:1 D5:.5 B4:1.5 -:1 | C5:1 D5:.5 E5:.5 F5:1 C5:1 | D5:2 G5:1.5 -:.5',
+    chorus: 'C5:.5 F5:1 E5:.5 F5:.5 G5:1.5 | B4:.5 G5:1 F5:.5 E5:.5 D5:1.5 | E5:1 G5:1 E5:.5 D5:.5 B4:1 | C5:2.5 -:.5 A4:.5 B4:.5 | C5:.5 F5:1 E5:.5 F5:.5 G5:1.5 | A5:1 G5:1 F5:.5 E5:.5 D5:1 | E5:3.5 -:.5 | -:4',
+    hook: 'E5:.5 C5:.5 A4:.5 C5:.5 E5:.5 F5:.5 E5:.5 C5:.5 | D5:.5 B4:.5 G4:.5 B4:.5 D5:.5 E5:.5 D5:.5 B4:.5 | C5:1 A4:.5 C5:.5 E5:1 D5:.5 C5:.5 | A4:2 E5:.5 D5:.5 C5:.5 B4:.5' },
+  { name: 'Soft Lead', by: 'the last bus, all the windows open', bpm: 106, swing: 0.25, key: 'A', mode: 'minor', feel: 'city', lights: ['#ff7ac0', '#7a8cff', '#5fe0d0'],
+    chords: { intro: 'Fmaj7 E7 Am7 C7', verse: 'Fmaj7 Em7 Dm7 Cmaj7', build: 'Dm7 Em7 Fmaj7 E7', chorus: 'Fmaj7 E7 Am7 C7', solo: 'Fmaj7 E7 Am7 C7' },
+    words: 'yo ru no ma do ni yu re ru hi ka ri so t to na zo ru ki mi no yo ko ga o',
+    verse: '-:.5 E5:.5 D5:.5 C5:.5 A4:1 C5:1 | B4:1.5 G4:.5 -:2 | -:.5 A4:.5 C5:.5 D5:.5 E5:1 C5:1 | B4:.5 G4:2 -:1.5 | -:.5 E5:.5 D5:.5 C5:.5 A4:1 C5:1 | D5:1.5 B4:.5 -:1 G4:.5 B4:.5 | A4:.5 C5:.5 F5:1 E5:.5 D5:.5 C5:1 | E5:2.5 -:1.5',
+    build: 'F5:.75 E5:.75 D5:1.5 -:1 | G5:.75 E5:.75 D5:.5 B4:1 -:1 | A4:.5 C5:.5 E5:1 D5:.5 C5:.5 A4:1 | B4:1 D5:1 E5:1.5 -:.5',
+    chorus: 'A4:.5 C5:.5 E5:1.5 D5:.5 C5:1 | B4:1 D5:.5 E5:1.5 -:1 | C5:.5 B4:.5 A4:1 G4:.5 A4:1.5 | Bb4:1 C5:1 E5:1.5 -:.5 | A4:.5 C5:.5 E5:1.5 G5:.5 E5:1 | D5:1 B4:.5 G#4:1.5 -:1 | A4:.5 C5:.5 B4:.5 A4:2.5 | -:4',
+    hook: 'E5:.75 C5:.75 A4:1 -:.5 C5:.5 D5:.5 | E5:.75 D5:.75 B4:1.5 -:1 | C5:.75 A4:.75 G4:1 -:.5 A4:.5 C5:.5 | Bb4:.75 C5:.75 E5:2.5' },
+  { name: 'Eraser Burn', by: 'two minutes to break everything', bpm: 184, key: 'E', mode: 'minor', feel: 'punk', lights: ['#ff3b30', '#f4f1e6', '#ffb020'],
+    chords: { intro: 'Em G D C', verse: 'Em Em C D', build: 'Am Am B7 B7', chorus: 'C D Em G C D Em Em', solo: 'Em G D C' },
+    words: 'ke se ke se ke se ya shi na i mo ya se ka mi no u e a ba re ro',
+    verse: 'E5:.5 E5:.5 D5:.5 E5:.5 -:1 B4:.5 D5:.5 | E5:1.5 -:2.5 | G5:.5 G5:.5 E5:.5 G5:.5 -:1 E5:.5 D5:.5 | F#5:1 D5:1 -:2 | E5:.5 E5:.5 D5:.5 E5:.5 -:1 B4:.5 D5:.5 | E5:.5 G5:1.5 -:2 | G5:.5 G5:.5 E5:.5 G5:.5 -:1 E5:.5 G5:.5 | A5:2 -:2',
+    build: 'E5:1 E5:.5 C5:1.5 -:1 | E5:.5 E5:.5 G5:1 E5:1 -:1 | D#5:1 D#5:.5 F#5:1.5 -:1 | A5:3 -:1',
+    chorus: 'G5:1.5 E5:.5 G5:1 E5:1 | F#5:1.5 D5:.5 F#5:1 A5:1 | G5:2 E5:1 D5:.5 B4:.5 | D5:2.5 -:.5 D5:.5 E5:.5 | G5:1.5 E5:.5 G5:1 E5:1 | A5:1.5 F#5:.5 D5:1 F#5:1 | E5:3.5 -:.5 | -:4',
+    hook: 'E5:.5 G5:.5 E5:.5 B4:.5 E5:.5 G5:.5 E5:.5 B4:.5 | D5:.5 G5:.5 D5:.5 B4:.5 D5:.5 G5:.5 D5:.5 B4:.5 | D5:.5 F#5:.5 D5:.5 A4:.5 D5:.5 F#5:.5 D5:.5 A4:.5 | C5:.5 E5:.5 C5:.5 G4:.5 D5:.5 F#5:.5 D5:.5 A4:.5' },
+  { name: 'Graphite Heart', by: 'for the back row, slowly', bpm: 82, key: 'G', mode: 'major', feel: 'ballad', lights: ['#8fb4ff', '#ffc9a0', '#c79bff'],
+    chords: { intro: 'G D Em C', verse: 'G D Em C', build: 'Am Bm C D', chorus: 'C D Bm Em C D G G', solo: 'C D Bm Em C D G G' },
+    words: 'to ke te yu ku ke shi ki no na ka ki mi no te no a ta ta ka sa',
+    verse: 'B4:1.5 A4:.5 G4:1 B4:1 | A4:2.5 -:1.5 | G4:1 B4:1 D5:1.5 B4:.5 | C5:2 B4:.5 A4:1 -:.5 | B4:1.5 A4:.5 G4:1 D5:1 | A4:3 -:1 | G4:1 A4:1 B4:1.5 D5:.5 | C5:2.5 -:1.5',
+    build: 'E5:1.5 D5:.5 C5:1 A4:1 | D5:1.5 C#5:.5 B4:1.5 -:.5 | E5:1 E5:.5 D5:.5 E5:1 G5:1 | F#5:3 -:1',
+    chorus: 'E5:1.5 D5:.5 C5:1 E5:1 | F#5:1.5 E5:.5 D5:2 | D5:1 F#5:1 E5:.5 D5:1.5 | E5:2.5 -:.5 B4:.5 D5:.5 | E5:1.5 D5:.5 E5:1 G5:1 | F#5:1.5 G5:.5 A5:2 | G5:3.5 -:.5 | -:4',
+    hook: 'D5:1.5 B4:.5 G4:1 B4:1 | A4:1.5 D5:.5 F#5:2 | E5:1.5 G5:.5 F#5:1 E5:1 | D5:1 E5:.5 D5:.5 C5:2' },
+  { name: '2B', by: 'a strut in low-top shoes', bpm: 114, swing: 0.35, key: 'E', mode: 'minor', feel: 'funk', lights: ['#b56bff', '#ffd23f', '#3fd6a0'],
+    chords: { intro: 'Em7 Em7 Em7 Em7', verse: 'Em7 Em7 A7 A7', build: 'C C D D', chorus: 'G A Em Em C D Em Em', solo: 'Em7 Em7 A7 A7' },
+    words: 'sa n ni i chi fu mi na ra shi te su mi o ta ta ke ka ka to de o do re',
+    verse: '-:1 B4:.5 D5:.5 E5:.5 D5:.5 B4:1 | -:1 G4:.5 A4:.5 B4:1.5 -:.5 | -:1 C#5:.5 E5:.5 G5:.5 E5:.5 C#5:1 | E5:.75 D5:.75 B4:1 -:1.5 | -:1 B4:.5 D5:.5 E5:.5 G5:.5 E5:1 | -:1 D5:.5 E5:.5 B4:1.5 -:.5 | -:.5 E5:.5 E5:.5 G5:.5 E5:.5 C#5:.5 A4:1 | B4:.75 D5:.75 E5:1.5 -:1',
+    build: 'E5:1 G5:.5 E5:1 D5:.5 C5:1 | E5:1.5 G5:1.5 -:1 | F#5:1 A5:.5 F#5:1 E5:.5 D5:1 | F#5:3 -:1',
+    chorus: 'D5:.75 D5:.75 G5:1.5 D5:1 | E5:.75 E5:.75 A5:1.5 E5:1 | G5:1 E5:.5 D5:.5 B4:1 D5:1 | E5:2.5 -:1.5 | G5:.75 E5:.75 G5:1.5 E5:1 | A5:.75 F#5:.75 D5:1.5 F#5:1 | E5:3 -:1 | -:4',
+    riff: [[0, 40], [0.75, 40], [1, 43], [1.5, 45], [2, 46], [2.25, 45], [2.75, 43], [3.25, 40], [3.5, 43]],
+    hook: '-:2 E5:.25 G5:.25 E5:.5 D5:.5 B4:.5 | D5:.5 E5:1.5 -:2 | -:2 B4:.25 D5:.25 E5:.5 G5:.5 A5:.5 | G5:.5 E5:1.5 D5:.5 B4:.5 E5:1' },
+];
+export const FEELS = Object.freeze({ rock: 'Rock', punk: 'Punk', city: 'City pop', funk: 'Funk', ballad: 'Ballad' });
