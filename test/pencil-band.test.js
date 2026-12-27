@@ -3,8 +3,7 @@ import { register } from 'node:module';
 import { test } from 'node:test';
 
 // The example asks for `madness-engine` as an installed package. Here it is this one, whether or not the example has been installed.
-const ENGINE = `export const resolve = (name, about, next) => next(name, /^madness-engine(\\/|$)/.test(name) ? { ...about, parentURL: ${JSON.stringify(import.meta.url)} } : about);`;
-register(`data:text/javascript,${encodeURIComponent(ENGINE)}`);
+register('./helpers/engine-by-name.js', import.meta.url);
 const { arrange, BARS, FORM, makeLine, readLine, ROUND } = await import('../examples/pencil-band/src/arrange.js');
 const { chordsIn, songFrom } = await import('../examples/pencil-band/src/panels.js');
 const { FEELS, SONGS } = await import('../examples/pencil-band/src/songs.js');
