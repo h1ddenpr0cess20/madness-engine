@@ -1,0 +1,23 @@
+:root { --clay: #e4562f; --mint: #2cd3a0; --black: #0c0b0e; --bone: #f6ecdb; --strip: 52px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--black); }
+body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#page { display: block; width: 100%; height: 100%; min-height: 0; }
+#strip { display: flex; align-items: stretch; height: calc(var(--strip) + env(safe-area-inset-bottom)); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--black); }
+button { flex: none; min-width: 104px; padding: 0 16px; border: 0; border-radius: 0; background: var(--black); color: var(--bone); font: 700 15px/1 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif; cursor: pointer; touch-action: manipulation; }
+#play { background: var(--bone); color: var(--black); clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+button:hover:not(:disabled) { background: var(--clay); color: var(--black); }
+button:disabled { cursor: progress; }
+#sound[aria-pressed='false'] { color: var(--mint); }
+:focus-visible { outline: 3px solid var(--mint); outline-offset: -4px; }
+
+/* A scrap of paper for each scene, in the color of its page: it stands up once it has been played. */
+#reel { position: relative; flex: 1; min-width: 0; margin: 0 14px 0 8px; cursor: pointer; touch-action: none; }
+#reel i { position: absolute; bottom: 14px; height: 8px; transition: height 0.12s; }
+#reel i.gone { height: 24px; }
+#reel b { position: absolute; top: 6px; bottom: 6px; width: 5px; margin-left: -2px; background: var(--bone); clip-path: polygon(20% 0, 100% 0, 80% 100%, 0 100%); }
+
+.still #strip { display: none; }
+.lost::before { content: attr(data-said); position: fixed; inset: 0 0 var(--strip); display: grid; place-content: center; padding: 24px; background: var(--clay); color: var(--black); font: 700 22px/1.35 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif; text-align: center; }
+@media (max-width: 640px) { button { min-width: 0; padding: 0 12px; } #play { min-width: 82px; } #full { display: none; } }
+@media (prefers-reduced-motion: reduce) { #reel i { transition: none; } }

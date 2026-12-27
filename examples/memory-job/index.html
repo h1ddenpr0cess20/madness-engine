@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0b0e" />
+    <title>The Memory Job</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23e4562f' d='M0 0h9L6 16H0z'/%3E%3Cpath fill='%232cd3a0' d='M10 0h6v16H7z'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <canvas id="page" role="img" aria-label="Captain Claude and Ram Stealin' Sam fight over a stick of memory, in cut paper"></canvas>
+    <div id="strip">
+      <button id="play" type="button" disabled>Loading</button>
+      <div id="reel" role="slider" tabindex="0" aria-label="Place in the film" aria-valuemin="0"></div>
+      <button id="sound" type="button" aria-pressed="true">Sound on</button>
+      <button id="full" type="button">Full screen</button>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
