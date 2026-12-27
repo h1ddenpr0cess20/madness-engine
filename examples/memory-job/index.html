@@ -2,14 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0c0b0e" />
     <title>The Memory Job</title>
+    <meta name="claude:search" content="A one-minute animated fight film that plays live in the page: Captain Claude against Ram Stealin' Sam over a stick of memory, drawn as flat cut paper in clay, mint, black and bone. Press play to watch it with an original surf-rock soundtrack, and scrub through its scenes. Like a 1960s title sequence or a music video." />
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23e4562f' d='M0 0h9L6 16H0z'/%3E%3Cpath fill='%232cd3a0' d='M10 0h6v16H7z'/%3E%3C/svg%3E" />
   </head>
   <body>
-    <canvas id="page" role="img" aria-label="Captain Claude and Ram Stealin' Sam fight over a stick of memory, in cut paper"></canvas>
+    <canvas id="page" role="img" style="background: #e4562f url('./poster.jpg') center / cover" aria-label="Captain Claude and Ram Stealin' Sam fight over a stick of memory, in cut paper"></canvas>
     <div id="strip">
       <button id="play" type="button" disabled>Loading</button>
       <div id="reel" role="slider" tabindex="0" aria-label="Place in the film" aria-valuemin="0"></div>
