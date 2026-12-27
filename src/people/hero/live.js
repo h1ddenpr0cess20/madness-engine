@@ -1,5 +1,6 @@
 import { createHuman, CLIPS, HAND_POSES } from '../human.js';
 import { MOVES, STANCES, BOWS } from '../human/martial.js';
+import { slouched } from '../human/motion.js';
 import { DANCES } from '../human/dance.js';
 import { FLIGHTS } from '../human/flight.js';
 import { boneAt } from '../human/carry.js';
@@ -13,6 +14,8 @@ const seconds = { idle: 3, dance: 6, wave: 2.1, stance: 2, talk: 3, read: 4, yel
 // include a recovery. Explicit t still reaches and holds the authored end.
 const recovery = { ko: 0.52, sit: 0.64, read: 0.78, noto: 0.62 };
 function replay(clip, t) {
+  // (Slouched in a seat, he stays in it.)
+  if (clip === 'slouch') return 1;
   const start = recovery[clip];
   if (!start) return t;
   const end = clip === 'ko' || clip === 'noto' ? 0.85 : start;
@@ -24,7 +27,8 @@ function replay(clip, t) {
 export function liveMotion(GFX, hero, body, sampled, ratio) {
   const clips = [...new Set([...sampled.clips, ...CLIPS, ...attacks])];
   const actions = { attacks, stances: STANCES, dances: DANCES, flights: FLIGHTS, bows: Object.keys(BOWS), hands: Object.keys(HAND_POSES) };
-  let guide, current = { clip: 'idle' }, style = {}, custom = false, frozen;
+  // (`laid`: how far the hands are to lying on the thighs, and were in the pose that was frozen.)
+  let guide, current = { clip: 'idle' }, style = {}, custom = false, frozen, laid = 0, settled = 0;
   function driver() {
     if (!guide) {
       guide = createHuman(GFX, { sex: hero.sex, outfit: [], detail: 0.3, motionOnly: true,
@@ -88,6 +92,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
   // apply shoulder, finger and grip corrections to it a second time.
   function freeze() {
     frozen ??= hero.skeleton.pose.map(() => new Float64Array(9));
+    settled = laid;
     hero.skeleton.pose.forEach((p, i) => {
       frozen[i].set(p.rot);
       frozen[i].set(p.move, 3);
@@ -120,6 +125,8 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
     current = state;
     const snapshot = frozen && resolved.from === 'frozen' && resolved.mix < 1;
     const armed = held('L') || held('R');
+    const on = resolved.from ? Math.max(0, Math.min(1, resolved.mix ?? 1)) : 1;
+    laid = armed ? 0 : slouched(resolved) * on + (snapshot ? settled : slouched(resolved.from)) * (1 - on);
     if (snapshot && !armed) delete resolved.from;
     driver().pose(resolved);
     sampled.follow(guide.skeleton, ratio, (dst) => {
@@ -145,7 +152,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
         const mix = armed ? 1 - (1 - u) ** 4 : u;
         blendSnapshot(dst, mix);
       }
-      state.after?.(dst);
+      state.after?.(dst, laid);
     }, { ...resolved, dance: state.dance ?? style.dance, from: snapshot ? 'frozen' : resolved.from });
     place(true);
     return hero;
@@ -161,6 +168,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
     if (custom || held('L') || held('R') || !baked(state) || !baked(state.from)) return livePose(state);
     sampled.pose(state);
     current = state;
+    laid = 0;
     return hero;
   }
   function hold(thing, options) {
@@ -182,7 +190,7 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
   }
   const api = {
     clips, actions, duration, bakedClips: sampled.clips, pose, livePose, hold, held, release,
-    follow(skeleton, scale) { sampled.follow(skeleton, scale); place(false); return hero; },
+    follow(skeleton, scale) { sampled.follow(skeleton, scale); laid = 0; place(false); return hero; },
     /** Poses again as last posed, after a change to what is worn. */
     repose() { return pose(current); },
     setStyle(next) { style = next; custom = true; driver().setStyle(style); return livePose(current); },

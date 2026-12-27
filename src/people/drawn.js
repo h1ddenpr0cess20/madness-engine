@@ -17,6 +17,7 @@ import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
 import { onHands } from './human/dance.js';
 import { BLADE_MOVES, BOWS, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import { createKeeper, pointsOf, ROOM } from './human/keep.js';
+import { elbowsOf, laidIn, laidOn } from './human/lap.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { decodePart } from './shonen.js';
@@ -139,16 +140,19 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   });
   const dresser = createDresser(GFX);
 
+  /** How far out his elbows go, sitting with his hands on his thighs: worked out when he first does. */
+  let elbows = null;
   /** The clip `state` names, posed, his face too; `mix` of the way on from what it crossfades from. */
   function move(state) {
     const armed = wields('R') && wields('L') ? 'both' : wields('R') ? 'R' : wields('L') ? 'L' : null;
     const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
     const play = (s) => {
       skeleton.reset();
-      moveHuman(skeleton, s, { ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0 });
+      moveHuman(skeleton, s, { ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, ...(elbows ? { elbows } : {}) });
       face(skeleton, faceOf(s));
     };
     const from = cameFrom(state), mix = mixOf(state);
+    if (laidIn(state, from, mix)) elbows ??= elbowsOf(body, skeleton);
     if (mix < 1 && state.from === 'frozen') fromPose.set(frozen.pose);
     else if (mix < 1) { play(from); store(fromPose); }
     play(state);
@@ -216,18 +220,18 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   }
 
   /** Keeps his arms out of his body: one that would pass into it is swung out from the shoulder just enough. */
-  function clear(sides) {
+  function clear(sides, him = body) {
     if (!sides.length) return;
-    const was = armDepth(skeleton, body), clip = sides.map((S) => skeleton.bone(`arm${S}`).rot.slice());
-    if (!clearArms(skeleton, body, skeleton.pivots, sides)) return;
+    const was = armDepth(skeleton, him), clip = sides.map((S) => skeleton.bone(`arm${S}`).rot.slice());
+    if (!clearArms(skeleton, him, skeleton.pivots, sides)) return;
     skeleton.compute();
     for (let pass = 0; pass < 3; pass++) {
-      const deep = armDepth(skeleton, body), inside = sides.filter((S) => deep[S] > 0.002);
-      if (!inside.length || !clearArms(skeleton, body, skeleton.pivots, inside, 0.16)) break;
+      const deep = armDepth(skeleton, him), inside = sides.filter((S) => deep[S] > 0.002);
+      if (!inside.length || !clearArms(skeleton, him, skeleton.pivots, inside, 0.16)) break;
       skeleton.compute();
     }
     // (An arm the turn left further in, across the chest say, goes back to where the clip has it.)
-    const now = armDepth(skeleton, body), worse = sides.filter((S) => now[S] > was[S] + 0.01);
+    const now = armDepth(skeleton, him), worse = sides.filter((S) => now[S] > was[S] + 0.01);
     for (const S of worse) skeleton.bone(`arm${S}`).rot.splice(0, 3, ...clip[sides.indexOf(S)]);
     if (worse.length) skeleton.compute();
   }
@@ -266,13 +270,14 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     const fighting = state.clip === 'stance' || state.clip === 'attack';
     const kneeling = state.clip === 'stance' ? Boolean(STANCE_DATA[state.stance ?? style.stance]?.kneeling) : state.clip === 'bow' && Boolean(BOWS[state.bow ?? style.bow]?.kneeling) || onHands(state, style);
     for (const S of SIDES) {
-      const shape = closed[S] ?? (held[S] ? wrapShape(FINGERS, held[S].fist, held[S].slant) : carrying.shape(S) ?? style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed'));
+      const shape = closed[S] ?? (held[S] ? wrapShape(FINGERS, held[S].fist, held[S].slant) : carrying.shape(S) ?? style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed'));
       curlFingers(skeleton, FINGERS, shape, S);
     }
     skeleton.compute();
     // (Not arms on a grip held in both hands, nor laid on his thighs or the floor: they are where they should be.)
     const placed = (S) => Boolean(grips[S]);
-    if (!(grip > 0) && !kneeling) clear(SIDES.filter((S) => !placed(S)));
+    const laid = laidIn(state, cameFrom(state), mix);
+    if (!(grip > 0) && !kneeling) clear(SIDES.filter((S) => !placed(S)), laidOn(body, laid, SIDES.filter((S) => !held[S])));
     // (A shield is carried at his side, and brought up before him in a fight, whatever that arm would have done.)
     for (const S of SIDES) {
       if (!held[S]?.strapped || placed(S)) continue;
@@ -284,7 +289,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
       SIDES.forEach((S) => keep.elbow(S));
     }
     else {
-      keep.clear(kneeling ? [] : SIDES.filter((S) => !placed(S) && !carrying.has(S) && !held[S]?.strapped),
+      keep.clear(kneeling ? [] : SIDES.filter((S) => !placed(S) && !carrying.has(S) && (held[S] ? !held[S].strapped : !laid)),
         Object.fromEntries(SIDES.filter((S) => held[S] && !placed(S)).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
     }
     carrying.reach(state);

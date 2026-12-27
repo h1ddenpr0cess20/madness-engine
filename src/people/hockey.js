@@ -51,7 +51,7 @@ export async function createHockeyPlayer(GFX, options = {}) {
     const standing = (s) => (playOf(s?.clip) ? { ...s, clip: 'idle', t: undefined, time: s.time ?? 0 } : s);
     const turns = (state.time ?? 0) * (state.speed ?? 1) / (seconds ?? HOCKEY_PLAYS.glide.seconds), t = play && state.t != null ? Math.min(1, Math.max(0, state.t)) : turns - Math.floor(turns);
     const blend = state.from === 'frozen' ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1, still = (state.clip ?? 'idle') === 'idle';
-    return { ...standing(state), from: standing(state.from), after(skeleton) { state.after?.(skeleton); handling.pose(play, t, { still, blend, side, foe }); } };
+    return { ...standing(state), from: standing(state.from), after(skeleton, laid) { state.after?.(skeleton, laid); handling.pose(play, t, { still, blend, side, foe, laid }); } };
   }
   let gloves = HOCKEY_GEAR.Gloves[0], mask = null;
   const clear = (needed = true) => { if (handling.stick && needed) handling.drop(); };

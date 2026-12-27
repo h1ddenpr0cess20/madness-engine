@@ -59,7 +59,7 @@ export async function createFootballPlayer(GFX, options = {}) {
     const standing = (s) => (playOf(s?.clip) ? { ...s, clip: 'idle', t: undefined, time: s.time ?? 0 } : s);
     const turns = play ? (state.time ?? 0) * (state.speed ?? 1) / seconds : 0, t = Math.min(1, Math.max(0, state.t ?? turns - Math.floor(turns)));
     const blend = state.from === 'frozen' ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
-    return { ...standing(state), from: standing(state.from), after(skeleton) { state.after?.(skeleton); handling.pose(play, t, blend); } };
+    return { ...standing(state), from: standing(state.from), after(skeleton, laid) { state.after?.(skeleton, laid); handling.pose(play, t, blend, laid); } };
   }
   /** Puts the ball away, if `needed` (or always) of the hand it is in. */
   const clear = (needed = true) => { if (handling.ball && needed) handling.drop(); };

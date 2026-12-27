@@ -250,7 +250,7 @@ materials again when he puts them down (`people/shonen/held.js`). The ink man's,
   behind its fret, with the thumb on the back of the neck. The `play` clip goes round A minor, C, G and D, or plays [whatever it is given](#playing-anything-on-a-guitar-or-a-bass).
 - **The right hand strums** with a pick, across all six strings, down on the beats and up between them. On the bass it plucks instead: the thumb
   set down beside the low string, the first two fingers taking turns, while the left hand holds the root, its fifth and its octave.
-- **The hands leave it when a move needs them.** In `idle`, `walk`, `run`, `jump`, `leap`, `talk`, `yell` and `sit` they rest on
+- **The hands leave it when a move needs them.** In `idle`, `walk`, `run`, `jump`, `leap`, `talk`, `yell`, `sit` and `slouch` they rest on
   the strings; in `play`, `sing`, and the `headbang` dance, they play; in `wave` one hand stays; in the rest (attacks, stances, casting,
   other dances) the clip has both. A hand that holds something does not play. Crossfades ease the hands on and off.
 

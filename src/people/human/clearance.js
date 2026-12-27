@@ -136,7 +136,8 @@ export function measure(meshes, names, pivots, scale = 1, { fingers = false, fin
         const j2 = at(`${f}2${S}`), j3 = at(`${f}3${S}`);
         return j2 && j3 ? [{ bone: `${f}2${S}`, a: j2, b: j3, k: 1 }, { bone: `${f}3${S}`, a: j2, b: j3, k: 1.8 }] : [];
       }) : []),
-    ].map(({ bone, a, b, k }) => ({ bone: names.indexOf(bone), p: [0, 1, 2].map((x) => a[x] + (b[x] - a[x]) * k), dir: [0, 1, 2].map((x) => b[x] - a[x]), r: 0 }));
+      // (`lies`: what lies on his thigh with his hand laid there, from past the middle of the forearm: see lap.js.)
+    ].map(({ bone, a, b, k }) => ({ bone: names.indexOf(bone), p: [0, 1, 2].map((x) => a[x] + (b[x] - a[x]) * k), dir: [0, 1, 2].map((x) => b[x] - a[x]), r: 0, lies: !(a === sh || (a === el && k <= 0.5)) }));
     for (const data of meshes) {
       const P = data.position;
       for (let v = 0; v < data.count; v++) {

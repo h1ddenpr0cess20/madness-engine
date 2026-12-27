@@ -17,7 +17,8 @@ import { armDepth, clearArms, inBody, measure } from './human/clearance.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { singing } from './human.js';
 import { onHands } from './human/dance.js';
-import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, THIGH_REST, stanceTakesBoth } from './human/martial.js';
+import { elbowsOf, laidIn, laidOn, lapOf } from './human/lap.js';
+import { BLADE_MOVES, BOWS, MOVES, STANCE_DATA, stanceTakesBoth } from './human/martial.js';
 import {
   COLORS, HAIR_PARTS, LINKS, PIECES, SHONEN_BUILDS, SHONEN_OUTFITS, SHONEN_SHAPE, SHONEN_TONES,
   baseSurface, boxOf, fitTo, fuller, linked, mendCuffs, put, shadeFor, surfaceOf, warpOf, warpPart,
@@ -136,57 +137,6 @@ function bytes(s) {
   const b = atob(s), out = new Uint8Array(b.length);
   for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
   return out;
-}
-
-/**
- * What his hands are laid on, kneeling (martial.js's handsOnThighs: `style.thigh` and `style.lap`): how high his
- * trousers stand over the line from his hip to his knee as he sits in seiza (the hip's fold bunches them), every
- * tenth of the way down it and a little past the knee, across the breadth a hand lying on it covers; and so how
- * far over that line his knuckles lie there, with as much again as his hand is thick below them. Worked out once,
- * posing him so; the left side (he is the same both sides).
- */
-function lapOf(parts, skeleton) {
-  const at = (n) => skeleton.pivots[skeleton.index.get(n)];
-  const topBone = (d, v) => { let b = 0; for (let j = 1; j < 4; j++) if (d.skinWeight[v * 4 + j] > d.skinWeight[v * 4 + b]) b = j; return d.skinIndex[v * 4 + b]; };
-  skeleton.reset();
-  moveHuman(skeleton, { clip: 'stance', t: 0, time: 0 }, { stance: 'seiza' });
-  skeleton.compute();
-  const hip = skeleton.point('thighL', at('thighL')), knee = skeleton.point('shinL', at('shinL'));
-  const run = [0, 1, 2].map((i) => knee[i] - hip[i]), len = Math.hypot(...run), t = run.map((v) => v / len);
-  // (Thirteen heights, from the hip to a fifth past the knee.)
-  const thigh = new Array(13).fill(-Infinity), step = 1.2 / (thigh.length - 1);
-  for (const name of ['pants', 'belt tails', 'track pants']) {
-    const d = parts.find((p) => p.name === name)?.data;
-    if (!d) continue;
-    const P = new Float32Array(d.position.length), N = new Float32Array(d.position.length);
-    skinDual(d, skeleton, P, N);
-    for (let v = 0; v < d.count; v++) {
-      const e = [P[v * 3] - hip[0], P[v * 3 + 1] - hip[1], P[v * 3 + 2] - hip[2]], a = e[0] * t[0] + e[1] * t[1] + e[2] * t[2];
-      const side = e[0] - a * t[0];
-      if (side < -0.09 || side > 0.06) continue;
-      const i = Math.round(a / len / step);
-      if (i >= 0 && i < thigh.length) thigh[i] = Math.max(thigh[i], e[1] - a * t[1]);
-    }
-  }
-  for (let i = 0; i < thigh.length; i++) if (!Number.isFinite(thigh[i])) thigh[i] = i ? thigh[i - 1] : 0;
-  skeleton.reset();
-  skeleton.compute();
-  // How far the hand reaches below its knuckles, palm down: across it, square to the wrist-to-knuckle line and the
-  // knuckles' row (the thumb too).
-  const hands = parts.find((p) => p.name === 'hands').data;
-  const mine = new Set(['handL', 'thumb1L', 'thumb2L', 'thumb3L'].map((n) => skeleton.index.get(n)));
-  const wr = at('handL'), kn = at('middle1L'), along = [0, 1, 2].map((i) => kn[i] - wr[i]);
-  const row = [0, 1, 2].map((i) => at('index1L')[i] - at('pinky1L')[i]);
-  const n0 = [along[1] * row[2] - along[2] * row[1], along[2] * row[0] - along[0] * row[2], along[0] * row[1] - along[1] * row[0]];
-  const nl = Math.hypot(...n0), normal = n0.map((v) => v / nl);
-  let below = 0;
-  for (let v = 0; v < hands.count; v++) {
-    if (!mine.has(topBone(hands, v))) continue;
-    const e = [0, 1, 2].map((i) => hands.position[v * 3 + i] - kn[i]);
-    below = Math.max(below, e[0] * normal[0] + e[1] * normal[1] + e[2] * normal[2]);
-  }
-  const k = THIGH_REST / step, i0 = Math.min(thigh.length - 2, Math.floor(k));
-  return { thigh, lap: thigh[i0] + (thigh[i0 + 1] - thigh[i0]) * (k - i0) + below };
 }
 
 /** A part's rest data, decoded: positions, normals, the triangles, its bones and their weights, its UVs. */
@@ -871,8 +821,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     // Only a weapon in his hand puts him in a fighting stance with it; one made for two hands is swung with both.
     const armed = wields('R') && wields('L') ? 'both' : wields('R') ? 'R' : wields('L') ? 'L' : null;
     const both = armed === 'R' || armed === 'L' ? held[armed].hands === 'two-handed' : false;
-    const { lap, thigh } = laid ??= lapOf(wornParts(), skeleton);
-    const styled = (s) => ({ ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, lap, thigh });
+    laid ??= lapOf(['pants', 'belt tails', 'track pants'].map((n) => wornParts().find((p) => p.name === n)?.data).filter(Boolean), wornParts().find((p) => p.name === 'hands').data, skeleton);
+    if (laidIn(state, cameFrom(state), mix)) laid.elbows ??= elbowsOf(measureHim(), skeleton, laid);
+    const styled = (s) => ({ ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, ...laid });
     const still = state.from === 'frozen' && frozen.state;
     if (mix < 1 && still) fromPose.set(frozen.pose);
     else if (mix < 1 && typeof state.from === 'object') {
@@ -990,7 +941,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     for (const S of ['L', 'R']) {
       const O = S === 'R' ? 'L' : 'R';
       const shape = closed[S] ? closed[S] : held[S] ? wrapShape(joints, held[S].fist, held[S].slant)
-        : held[O] && grip > 0.5 ? wrapShape(joints, held[O].fist) : gear.has('cigarette') && smokes() === S ? 'smoke' : style.hands ?? (kneeling ? 'flat' : fighting ? 'fist' : 'relaxed');
+        : held[O] && grip > 0.5 ? wrapShape(joints, held[O].fist) : gear.has('cigarette') && smokes() === S ? 'smoke' : style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, joints, shape, S);
     }
     // (A pose set by hand, over the clip's: `posed` turns his bones as it likes, and says how each hand is held.)
@@ -1002,18 +953,20 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     measureHim();
     // (Nor those laid on his thighs or on the floor, kneeling: they are put down on him, or it, as they should be.)
     const clearing = grip > 0 || kneeling || state.posed ? [] : ['L', 'R'].filter((S) => !closed[S]);
-    const was = armDepth(skeleton, clearance), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());
-    if (clearing.length && clearArms(skeleton, clearance, skeleton.pivots, clearing)) {
+    // (Sitting with them on his thighs, as much as they are there: past the middle of the forearm the arms lie on him.)
+    const resting = laidIn(state, cameFrom(state), mix), him = laidOn(clearance, resting, ['L', 'R'].filter((S) => !held[S]));
+    const was = armDepth(skeleton, him), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());
+    if (clearing.length && clearArms(skeleton, him, skeleton.pivots, clearing)) {
       skeleton.compute();
       // (Again after the shoulder's turn has carried the rest of the arm: a bent elbow can still meet a lapel.)
       for (let pass = 0; pass < 3; pass++) {
-        const deep = armDepth(skeleton, clearance), inside = clearing.filter((S) => deep[S] > 0.002);
-        if (!inside.length || !clearArms(skeleton, clearance, skeleton.pivots, inside, 0.16)) break;
+        const deep = armDepth(skeleton, him), inside = clearing.filter((S) => deep[S] > 0.002);
+        if (!inside.length || !clearArms(skeleton, him, skeleton.pivots, inside, 0.16)) break;
         skeleton.compute();
       }
       // An arm the turn could not clear, and left further in (arms folded across the chest, the hands swung into
       // it), goes back to where the clip has it.
-      const now = armDepth(skeleton, clearance);
+      const now = armDepth(skeleton, him);
       let back = false;
       clearing.forEach((S, i) => {
         if (now[S] <= was[S] + 0.01) return;
@@ -1028,7 +981,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       const O = holder === 'R' ? 'L' : 'R';
       if (grip < 0.98 && keeper.handDepth(O) > 0) { keeper.hand(O); skeleton.compute(); }
       for (const S of ['L', 'R']) keeper.elbow(S);
-    } else keeper.clear(clearing.filter((S) => !held[S]?.strapped), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S]).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
+    } else keeper.clear(clearing.filter((S) => (held[S] ? !held[S].strapped : !resting)), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S]).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, held);
     for (const S of ['L', 'R']) {

@@ -106,7 +106,7 @@ export async function createReferee(GFX, options = {}) {
     const clip = mine(state.clip), standing = (s) => (mine(s?.clip) ? { ...s, clip: 'idle', t: undefined, time: s.time ?? 0 } : s);
     const turns = (state.time ?? 0) * (state.speed ?? 1) / (seconds[clip] ?? 1), t = state.t != null ? Math.min(1, Math.max(0, state.t)) : turns - Math.floor(turns);
     const blend = state.from === 'frozen' ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
-    return { ...standing(state), from: standing(state.from), after(skeleton) { state.after?.(skeleton); if (clip) act(clip, t, sides[state.side] ?? -1, blend); else { k.compute(); room.clear([1, -1]); } } };
+    return { ...standing(state), from: standing(state.from), after(skeleton, laid) { state.after?.(skeleton, laid); if (clip) act(clip, t, sides[state.side] ?? -1, blend); else { k.compute(); room.clear([1, -1], laid); } } };
   }
   Object.assign(player, {
     clips: [...player.clips, ...Object.keys(seconds)],

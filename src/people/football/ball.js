@@ -233,10 +233,10 @@ export function createBallHandling(GFX, { skeleton: k, body, girth, worn }) {
     ball.group.matrixWorldNeedsUpdate = true;
   }
 
-  /** The skeleton, posed by a clip, given the ball or the play it is in (`play`, at `t`). `blend`: how far he is from how he was when frozen. */
-  function pose(play, t, blend = 1) {
+  /** The skeleton, posed by a clip, given the ball or the play it is in (`play`, at `t`). `blend`: how far he is from how he was when frozen. `laid`: how far his hands are to lying on his thighs. */
+  function pose(play, t, blend = 1, laid = 0) {
     k.compute();
-    if (!ball && !play) { room.clear(); return; }
+    if (!ball && !play) { room.clear([1, -1], laid); return; }
     if (play === 'throw' && !leaving[hand]) {
       // Where it leaves the hand is where the swing has it at that moment.
       const was = k.pose.map((p) => [p.rot.slice(), p.move.slice()]);
