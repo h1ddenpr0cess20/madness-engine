@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
 import { test } from 'node:test';
-import { arrange, BARS, FORM, makeLine, readLine, ROUND } from '../examples/pencil-band/src/arrange.js';
-import { chordsIn, songFrom } from '../examples/pencil-band/src/panels.js';
-import { FEELS, SONGS } from '../examples/pencil-band/src/songs.js';
-import { BASS, GUITAR } from '../examples/pencil-band/src/theory.js';
+
+// The example asks for `madness-engine` as an installed package. Here it is this one, whether or not the example has been installed.
+const ENGINE = `export const resolve = (name, about, next) => next(name, /^madness-engine(\\/|$)/.test(name) ? { ...about, parentURL: ${JSON.stringify(import.meta.url)} } : about);`;
+register(`data:text/javascript,${encodeURIComponent(ENGINE)}`);
+const { arrange, BARS, FORM, makeLine, readLine, ROUND } = await import('../examples/pencil-band/src/arrange.js');
+const { chordsIn, songFrom } = await import('../examples/pencil-band/src/panels.js');
+const { FEELS, SONGS } = await import('../examples/pencil-band/src/songs.js');
+const { BASS, GUITAR } = await import('../examples/pencil-band/src/theory.js');
 
 const OWN = Object.keys(FEELS).flatMap((feel, i) => ['major', 'minor'].map((mode, j) => songFrom({ name: `${feel} ${mode}`, bpm: 90 + 15 * i, key: ['C', 'F#', 'A', 'D#', 'B'][(i + 2 * j) % 5], mode, feel, seed: 11 + i * 7 + j, verse: [0, 1, 4, 5], chorus: [3, 5, 6, 2], beat: i % 2 ? ['h...h...h...h...', '....s..s....s...', 'k.k.....k.k.....'] : null })));
 
