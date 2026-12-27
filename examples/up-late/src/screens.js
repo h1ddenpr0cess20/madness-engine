@@ -1,5 +1,5 @@
 /** What is on: the television's channels, and the one conversation he is not having. Each is drawn on a canvas, and has the color it throws into the room. */
-import { hash, mix } from './montage.js';
+import { hash, mix } from './sums.js';
 
 const TAU = 2 * Math.PI, W = 512, H = 384;
 const fill = (g, c, x = 0, y = 0, w = W, h = H) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, blob = (g, c, points) => { g.fillStyle = c; g.beginPath(); points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.fill(); };

@@ -5,7 +5,7 @@
  * It has no end. A night goes from the lighter to the television going off, and when it is over there is another, in another order: he is still up.
  * All of it comes from a seed, so the same seed is the same film.
  */
-import { hash } from './montage.js';
+import { hash } from './sums.js';
 import { CHANNELS } from './screens.js';
 
 export const BPM = 80, BEATS = 4, SECOND = 60 / BPM;
