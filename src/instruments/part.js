@@ -46,6 +46,7 @@ const roundOf = (round) => { if (!(round > 0 && Number.isFinite(round))) throw n
 /**
  * Something to play over and over on an instrument of `strings` strings: `round` beats of `notes`, each { beat, long, force } and either
  * { string, fret } or { frets }, a chord: the fret of each string from the lowest, null for one not played, 0 for one open.
+ * A note may have a `hold`, the frets of a chord it is picked out of: the hand keeps to all of that.
  * `stroke` is 'down' or 'up' (left out: down on the beats and up between them, or by turns when it is faster than eighths), `mute` the side of the hand laid on
  * the strings, `shake` a note shaken as it is held. It is { round, strings, notes, holds, strokes, plucks }, and never changes.
  */
@@ -60,14 +61,15 @@ export function createPart({ round, strings = 6, notes: given = [] } = {}) {
     if (n.frets ? n.frets.length !== strings : !(Number.isInteger(n.string) && n.string >= 0 && n.string < strings)) throw new TypeError(`a note needs a string of ${strings}, 0 the lowest, or the frets of all ${strings}`);
     const played = chord.flatMap((f, i) => (f === null || f === undefined ? [] : [i]));
     if (!played.length || played.some((i) => !fretOk(chord[i]))) throw new TypeError(`frets are whole numbers from 0 to ${FRETS}: [${chord.map((f) => f ?? 'x')}]`);
+    if (n.hold && (n.hold.length !== strings || played.some((i) => n.hold[i] !== chord[i]))) throw new TypeError('hold is the frets of all the strings, those that sound among them');
     if (n.stroke !== undefined && n.stroke !== 'down' && n.stroke !== 'up') throw new TypeError("stroke is 'down' or 'up'");
-    return { ...n, frets: Object.freeze(chord.map((f) => f ?? null)), force: n.force ?? 1, low: played[0], high: played[played.length - 1], down: played.filter((i) => chord[i] > 0) };
+    return { ...n, frets: Object.freeze(chord.map((f) => f ?? null)), force: n.force ?? 1, low: played[0], high: played[played.length - 1], down: n.hold ? n.hold.flatMap((f, i) => (f > 0 ? [i] : [])) : played.filter((i) => chord[i] > 0) };
   }).sort((a, b) => a.beat - b.beat);
   notes.forEach((n, i) => { const next = notes[i + 1]; if (next && next.beat - n.beat < 1e-6) throw new TypeError(`two notes at beat ${n.beat}: write them as one, with frets`); });
   const gapTo = (i) => { const next = notes[(i + 1) % notes.length]; return ((next.beat - notes[i].beat + round) % round) || round; };
 
   // Where the hand is for each: the least going up and down the neck, and the less the more time there is for it. (Round twice, so that the end leads into the start.)
-  const can = notes.map((n) => (n.down.length === 0 ? null : n.down.length === 1 ? reachesOf({ string: n.down[0], fret: n.frets[n.down[0]], shake: n.shake }, strings) : (() => { const hold = chordOf(n.frets, strings); return [{ at: hold.fret, cost: 0, hold: () => hold }]; })()));
+  const can = notes.map((n) => (n.down.length === 0 ? null : n.down.length === 1 ? reachesOf({ string: n.down[0], fret: (n.hold ?? n.frets)[n.down[0]], shake: n.shake }, strings) : (() => { const hold = chordOf(n.hold ?? n.frets, strings); return [{ at: hold.fret, cost: 0, hold: () => hold }]; })()));
   const fretted = notes.flatMap((n, i) => (can[i] ? [i] : [])), way = [...fretted, ...fretted, ...fretted], holds = [];
   let least = [];
   const back = [];

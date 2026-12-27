@@ -239,10 +239,10 @@ const PENCIL_LINE = 1.4;
  * The surfaces the arms are kept out of, and measured off (the skin first: its middle is the body's): the skin, the gi
  * and what is under it, the sash wound round, the trousers; the arms' own sleeves, bands and hands.
  */
-const SURFACES = ['body', 'hands', 'gi', 'lapel', 'collar', 'undershirt', 'base layer', 'shoulder rolls', 'sleeve binding', 'wrapL', 'wrapR', 'belt', 'sash tucks', 'pants', 'track jacket', 'track sleeves', 'track bands', 'track pants'];
+const SURFACES = ['body', 'hands', 'gi', 'lapel', 'collar', 'undershirt', 'base layer', 'shoulder rolls', 'sleeve binding', 'wrapL', 'wrapR', 'belt', 'sash tucks', 'pants', 'track jacket', 'track sleeves', 'track bands', 'track pants', 'stage jacket', 'stage lapels', 'stage belt', 'stage skirt'];
 
-/** What the figures can wear: the training gi, or a track suit, or an angler's sweatshirt and trousers, cut to them (shonen/tracksuit.js). */
-export const SHONEN_UNIFORMS = Object.freeze(['gi', 'tracksuit', 'angler']);
+/** What the figures can wear: the training gi, or a track suit, or an angler's sweatshirt and trousers, or what a band wears on a stage (a tee, a biker jacket, a skirt), cut to them (shonen/tracksuit.js). */
+export const SHONEN_UNIFORMS = Object.freeze(['gi', 'tracksuit', 'angler', 'tee', 'biker', 'skirt']);
 const OWN_SHAPE = Object.freeze(Object.fromEntries(Object.keys(SHONEN_SHAPE).map((k) => [k, 1])));
 const OWN_FACE = Object.freeze({ shape: 'own', nose: 'own', ears: 'own', ...Object.fromEntries(SHONEN_FACE.map((k) => [k, 0])) });
 const FACE_STYLES = { shape: SHONEN_FACES, nose: SHONEN_NOSES, ears: SHONEN_EARS };
@@ -520,7 +520,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
   /** The track suit's parts, or the angler's, cut from the figure as it was modeled. */
   function cutFor(name) {
     const modeled = Object.fromEntries(parts.filter((p) => !p.hair && !p.gear && (!p.uniform || p.uniform === 'gi')).map((p) => [p.name, { ...p.data, ...p.rest }]));
-    return cutTracksuit(modeled, (n) => BONES[skeleton.index.get(n)][2], (n) => skeleton.index.get(n), { crew: name === 'angler' });
+    return cutTracksuit(modeled, (n) => BONES[skeleton.index.get(n)][2], (n) => skeleton.index.get(n), { crew: name === 'angler', stage: ['tee', 'biker', 'skirt'].includes(name) ? name : null });
   }
   /** Makes gear `name` the first time it is put on. (The vest comes with the angler's clothes.) */
   function fetchGear(name) {

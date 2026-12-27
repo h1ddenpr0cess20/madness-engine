@@ -27,6 +27,13 @@ test('a run up a scale stays in one place, a finger to a fret, and goes no furth
   assert.deepEqual(strokes.map((s) => s.stroke), ['down', 'up', 'down', 'up', 'down', 'up', 'down', 'up']);
 });
 
+test('notes picked out of a chord leave the hand on all of it', () => {
+  const hold = chord('x32010'), part = createPart({ round: 4, notes: [[1, 3], [2, 2], [3, 0], [4, 1]].map(([string, fret], i) => ({ beat: i, string, fret, hold })) });
+  for (const h of part.holds) assert.deepEqual(down(h), { index: [4, 1], middle: [2, 2], ring: [1, 3] });
+  assert.deepEqual(part.strokes.map((s) => [s.low, s.high]), [[1, 1], [2, 2], [3, 3], [4, 4]]);
+  assert.throws(() => createPart({ round: 4, notes: [{ beat: 0, string: 1, fret: 5, hold }] }), /those that sound/);
+});
+
 test('what nobody could play is refused', () => {
   const part = (note, more) => () => createPart({ round: 4, notes: [{ beat: 0, ...note }], ...more });
   assert.throws(part({ frets: chord('1xxxx9') }), /no hand reaches/);

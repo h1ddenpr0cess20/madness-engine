@@ -281,3 +281,20 @@ test('no part is culled while any of the figure is in view: each one\'s sphere h
     }
   }
 });
+
+test('the clothes of a band are cut to either figure, one set at a time, and are whole', () => {
+  for (const figure of [undefined, HEROINE]) {
+    const h = createShonen(GFX, figure ? { figure } : {});
+    for (const [uniform, has] of [['tee', ['stage belt', 'stage bolt', 'stage rolls']], ['biker', ['stage jacket', 'stage lapels', 'stage metal']], ['skirt', ['stage skirt', 'stage trim', 'stage print']]]) {
+      h.setLook({ uniform }).pose({ clip: 'sing', time: 0.4 });
+      const shown = h.parts.filter((p) => p.mesh.visible && p.uniform), names = shown.map((p) => p.name);
+      assert.ok(shown.every((p) => p.uniform === uniform), `${uniform}: ${names}`);
+      for (const name of [...has, 'track jacket', 'track sleeves', 'track pants']) assert.ok(names.includes(name), `${uniform} has a ${name}`);
+      for (const p of shown) for (const a of [p.position, p.normal]) assert.ok(a.array.every(Number.isFinite), `${uniform}: ${p.name}`);
+    }
+    // The skirt goes round the leggings, not through them.
+    const [skirt, legs] = ['stage skirt', 'track pants'].map((n) => h.parts.find((p) => p.name === n && p.uniform === 'skirt').data.position), low = Math.min(...skirt.filter((_, i) => i % 3 === 1)), top = Math.max(...skirt.filter((_, i) => i % 3 === 1));
+    const round = (P, y, a) => { let far = 0; for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i + 1] - y) < 0.012 && Math.abs(Math.atan2(P[i], P[i + 2] + 0.022) - a) < 0.09) far = Math.max(far, Math.hypot(P[i], P[i + 2] + 0.022)); return far; };
+    for (let t = 0.1; t < 0.95; t += 0.1) for (let a = -3; a < 3; a += 0.3) { const y = top + (low - top) * t, leg = round(legs, y, a), cloth = round(skirt, y, a); if (leg && cloth) assert.ok(cloth > leg, `at ${t.toFixed(1)} down and ${a.toFixed(1)} round: ${((cloth - leg) * 1000).toFixed(1)} mm`); }
+  }
+});

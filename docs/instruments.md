@@ -219,7 +219,8 @@ woman.putOn(bass).pose({ clip: 'play', time: beat / 2, part: low });
 The hands are worked out from the notes. Chords are fingered as the books have them, with a barre when there are not fingers enough; a run is
 played in the place on the neck that needs the least moving about, a finger to a fret. Each finger is on its fret as its note sounds, and
 leaves early for a long way. The pick crosses the first string of each stroke on the beat, down on the beats and up between them (or by turns, for
-anything quicker than eighths) unless `stroke` says. On a bass the first two fingers take turns. A chord no hand could hold is refused. The hands' places
+anything quicker than eighths) unless `stroke` says. On a bass the first two fingers take turns. A single note with a `hold` (the frets of a
+chord) is picked out of that chord, the hand staying on all of it. A chord no hand could hold is refused. The hands' places
 are worked out when a part is first played, about a twentieth of a second for each different one: pose it once before it is wanted.
 
 `createTune` is the same for a singer: `pose({ clip: 'sing', time, tune })`, `tune` made of `{ round, notes: [{ beat, long, sound }] }`,

@@ -1643,7 +1643,7 @@ function shonenDesignUi(hero, who, { SHONEN_BUILDS, SHONEN_EARS, SHONEN_FACES, S
       ...Object.keys(SHONEN_SHAPE).filter((k) => k !== 'hair').map(size),
       color('skin', 'Skin'), color('iris', 'Left eye'), color('irisR', 'Right eye'),
       heading('Clothes'),
-      { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, ({ gi: 'Training gi', angler: "Angler's clothes" })[u] ?? 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
+      { type: 'select', label: 'Uniform', options: SHONEN_UNIFORMS.map((u) => [u, ({ gi: 'Training gi', angler: "Angler's clothes", tee: 'Band tee and jeans', biker: 'Biker jacket and jeans', skirt: 'Tee and pleated skirt' })[u] ?? 'Track suit']), get: () => hero.look.uniform, set: (v) => hero.setLook({ uniform: v }) },
       { type: 'select', label: 'Colors', options: [...named(Object.keys(SHONEN_OUTFITS)), ['custom', '(as set below)']], get: outfitOf, set: (v) => { if (SHONEN_OUTFITS[v]) hero.setLook(SHONEN_OUTFITS[v]); } },
       ...Object.entries({
         gi: 'Gi / jacket', pants: 'Trousers', belt: 'Sash / cuffs', wraps: 'Wristbands', midnight: 'Base layer', boots: 'Boots', emblem: 'Crest', ring: 'Ring / stripes',
