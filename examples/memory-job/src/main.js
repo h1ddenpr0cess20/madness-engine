@@ -24,17 +24,19 @@ let dpr = Math.min(still ? 2 : 1.5, devicePixelRatio || 1);
 const size = () => { const { clientWidth: w, clientHeight: h } = stage, W = Math.round(w * dpr), H = Math.round(h * dpr); if (W && H && (canvas.width !== W || canvas.height !== H)) { canvas.width = W; canvas.height = H; } };
 size();
 const failed = (e) => { note.textContent = /WebGL/.test(e.message) ? 'This is drawn with WebGL 2, which this browser does not have.' : 'They could not be loaded. Reload the page to try again.'; throw e; };
-const player = new Player(), tuned = still ? null : player.tuneUp(), film = await createFilm(canvas, { textureSize: Math.min(innerWidth, innerHeight) < 600 && !still ? 512 : 1024 }).catch(failed);
+// (Pressed before they are ready, it starts them as soon as they are.)
+let asked = false; const ask = (e) => { if (e.target.closest?.('#play, #page')) { asked = true; player.open(); note.textContent = 'Starting\u2026'; } };
+const player = new Player(), tuned = still ? null : (addEventListener('click', ask), player.tuneUp()), film = await createFilm(canvas, { textureSize: Math.min(innerWidth, innerHeight) < 600 && !still ? 512 : 1024 }).catch(failed);
 if (still) {
   // A stretch of one fight, for whoever takes pictures of it.
   const fight = makeFight(FIGHTS[Number(params.get('fight') ?? 0)]), score = createScore({ seed: Number(params.get('seed') ?? 1), fight: partOf(fight) }), S = 60 / fight.bpm, duration = Number(params.get('for')) || 60; setTempo(fight.bpm);
   globalThis.film = { ...film, score, duration, cuts: score.cuts(duration / S).map((b) => b * S), reset() {}, seek: (t) => film.draw(score, t / S), sound: async (rate, music = musicOf(params.get('music'))) => { const b = await renderSound(score, S, rate, duration, music); return [b.getChannelData(0), b.getChannelData(1)]; } };
   globalThis.film.seek(Number(params.get('at') ?? 0)); note.remove(); body.add('ready');
 } else {
-  film.draw(null, 0, { idle: true }); body.add('ready'); note.textContent = 'Tuning up\u2026';
+  film.draw(null, 0, { idle: true }); body.add('ready'); if (!asked) note.textContent = 'Tuning up\u2026';
   // (It can begin with a part of the band, and the rest come in as they are ready.)
   while (!player.able) await Promise.race([new Promise((r) => { setTimeout(r, 60); }), tuned.then(() => {})]).catch(failed);
-  note.remove(); run();
+  note.remove(); removeEventListener('click', ask); run();
 }
 
 function run() {
@@ -63,6 +65,11 @@ function run() {
   addEventListener('hashchange', () => (wanted() ? goLive() : leave()));
   addEventListener('film-lost', () => { if (live) setTimeout(() => location.reload(), 1500); });
 
+  // If nothing moves, it says why.
+  const say = (text) => { if (live) return; if (!text) { if (note.isConnected) note.remove(); } else if (note.textContent !== text || !note.isConnected) { note.textContent = text; stage.append(note); } };
+  let heard = -1, stuck = 0;
+  setInterval(() => { const t = player.ctx?.currentTime ?? -1; if (!player.playing || t !== heard) { stuck = 0; say(''); } else if (++stuck > 3) { player.open(); say('The browser is holding the sound back. Press Play again.'); } heard = t; }, 500);
+
   let slow = 0, before = 0, idle = '';
   requestAnimationFrame(function turn() {
     requestAnimationFrame(turn);
@@ -75,6 +82,6 @@ function run() {
     if (slow > 0.6 && dpr > 0.6) { dpr = Math.max(0.6, dpr - 0.25); slow = 0; size(); }
   });
   new ResizeObserver(size).observe(stage);
-  if (wanted()) goLive();
+  if (wanted()) goLive(); else if (asked) begin(ui.now);
   Object.assign(globalThis, { job: { player, ui, film, goLive, leave } });
 }

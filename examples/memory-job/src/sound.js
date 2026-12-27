@@ -1,6 +1,7 @@
 /** The desk: the band's notes as buffers, a track for each player, two echoes, and what is between them and the speakers. */
 import { BANK, record } from './band.js';
 import { perform } from './perform.js';
+import Recorder from './recorder.js?worker&inline';
 
 /** Each player's track: how loud, how much of it goes to the room, and to the spring. */
 const TRACKS = { drums: [0.72, 0.12], metal: [2.4, 0.03], hall: [1, 0.6], bass: [0.62, 0], guitar: [2.3, 0.06, 0.3], strum: [1.5, 0.08, 0.2], organ: [1.9, 0.2], brass: [1.7, 0.35], horn: [2.6, 0.35], vibes: [2.5, 0.35], blows: [0.72, 0.2] };
@@ -8,13 +9,18 @@ const ON = { bass: 'bass', fuzz: 'bass', guitar: 'guitar', mute: 'strum', tremol
 /** What the music cannot start without. */
 export const NEEDED = ['room', 'spring', 'kick', 'snare', 'ghost', 'hat', 'open', 'ride', 'tom', 'whoosh', 'smack', 'bass', 'guitar'];
 
-/** All the notes, as they come in: `bank[name][i]` is an AudioBuffer. */
-export function createBank(rate, { workers = 2 } = {}) {
-  const bank = {}, ready = Promise.all(Array.from({ length: workers }, (_, part) => new Promise((done, failed) => {
-    const w = new Worker(new URL('./recorder.js', import.meta.url), { type: 'module' });
-    w.onmessage = ({ data }) => { if (!data) { w.terminate(); done(); return; } (bank[data.name] ??= [])[data.i] = bufferOf(data.sides, rate); }; w.onerror = (e) => { w.terminate(); failed(new Error(e.message || 'the recorder stopped')); }; w.postMessage({ rate, part, parts: workers });
-  })));
-  return { bank, ready };
+/**
+ * All the notes, as they come in: `bank[name][i]` is an AudioBuffer. They are made in workers; where the page may not have any (a frame that is kept apart
+ * from its own address, as some hosts do), or one of them says nothing, they are made here, a few at a time.
+ */
+export function createBank(rate, { workers = 2, patience = 6000 } = {}) {
+  const bank = {}, keep = ({ name, i, sides }) => { (bank[name] ??= [])[i] ??= bufferOf(sides, rate); };
+  async function here(part) { const slices = 40; for (let j = 0; j < slices; j++) { record(rate, (name, i, sides) => keep({ name, i, sides }), part + workers * j, workers * slices); await new Promise((r) => { setTimeout(r); }); } }
+  const away = (part) => new Promise((done, failed) => {
+    const w = new Recorder(), quit = (then, e) => { clearTimeout(timer); w.terminate(); then(e); }, timer = setTimeout(() => quit(failed, new Error('the recorder says nothing')), patience);
+    w.onmessage = ({ data }) => { clearTimeout(timer); if (data) keep(data); else quit(done); }; w.onerror = (e) => { e.preventDefault?.(); quit(failed, new Error(e.message || 'the recorder stopped')); }; w.postMessage({ rate, part, parts: workers });
+  });
+  return { bank, ready: Promise.all(Array.from({ length: workers }, (_, part) => away(part).catch(() => here(part)))) };
 }
 export function bufferOf(sides, rate) { const b = new AudioBuffer({ length: sides[0].length, numberOfChannels: 2, sampleRate: rate }); sides.forEach((x, i) => b.copyToChannel(x, i)); return b; }
 
