@@ -879,7 +879,7 @@ function humanItem(sex) {
     source: 'people/human',
     kind: 'object',
     async build() {
-      const [{ createHuman, CLIPS: clips, garmentsFor, HAND_POSES, customizationFor, DEFAULT_OUTFIT, DEFAULT_OUTFIT_FEMALE }, { STANCES, MOVES, BOWS }, { DANCES }, weapons, metals] = await Promise.all([
+      const [{ createHuman, CLIPS: clips, garmentsFor, wardrobeLooks, HAND_POSES, customizationFor, DEFAULT_OUTFIT, DEFAULT_OUTFIT_FEMALE }, { STANCES, MOVES, BOWS }, { DANCES }, weapons, metals] = await Promise.all([
         import('../../../src/people/human.js'),
         import('../../../src/people/human/martial.js'),
         import('../../../src/people/human/dance.js'),
@@ -913,11 +913,11 @@ function humanItem(sex) {
       };
       const wardrobe = garmentsFor(sex);
       const clothing = [
-        ['Top', ['tshirt', 'dressShirt', 'tank', 'giTop']],
-        ['Sweater or hoodie', ['sweater', 'hoodie']],
-        ['Bottoms', ['jeans', 'trousers', 'shorts', 'giPants', 'skirt', 'miniSkirt']],
+        ['Top', ['tshirt', 'dressShirt', 'campShirt', 'tank', 'giTop']],
+        ['Sweater or hoodie', ['sweater', 'rollneck', 'hoodie']],
+        ['Bottoms', ['jeans', 'trousers', 'chinos', 'joggers', 'shorts', 'giPants', 'skirt', 'miniSkirt']],
         ['Dress', ['dress', 'miniDress']],
-        ['Jacket', ['jacket', 'jacketZipped', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']],
+        ['Jacket', ['jacket', 'jacketZipped', 'fieldJacket', 'varsityJacket', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']],
         ['Shoes', ['sneakers', 'dressShoes', 'boots']],
       ];
       const accessory = [['Hat', ['cap', 'beanie', 'fedora', 'cowboy', 'topHat']], ['Belt', ['belt', 'dressBelt']], ['Tie', ['tie']]];
@@ -925,6 +925,8 @@ function humanItem(sex) {
       // (A dress takes a top and legs off itself: see slots.)
       const presets = {
         Default: sex === 'female' ? DEFAULT_OUTFIT_FEMALE : DEFAULT_OUTFIT,
+        ...Object.fromEntries(Object.entries(wardrobeLooks(sex)).map(([name, pieces]) =>
+          [name, sex === 'female' ? ['bra', ...pieces] : pieces])),
         'Business suit': [...(sex === 'female' ? ['bra'] : []), 'briefs', 'socks', 'dressShirt', 'tie', 'blazer', 'trousers', 'dressBelt', 'dressShoes'],
         Gi: ['briefs', ...(sex === 'female' ? ['bra'] : []), 'giTop', 'giPants', 'belt'],
         Casual: [...(sex === 'female' ? ['bra'] : []), 'briefs', 'socks', 'hoodie', 'jeans', 'sneakers', 'beanie'],
@@ -978,6 +980,9 @@ function humanItem(sex) {
         { type: 'color', label: 'Belt', get: () => man.look.belt, set: (c) => man.setLook({ belt: c }) },
         { type: 'color', label: 'Cap', get: () => man.look.cap, set: (c) => man.setLook({ cap: c }) },
         { type: 'color', label: 'Shorts', get: () => man.look.canvas, set: (c) => man.setLook({ canvas: c }) },
+        ...Object.entries({ field: 'Field jacket', varsity: 'Varsity jacket', sleeves: 'Varsity sleeves',
+          linen: 'Camp shirt', chino: 'Chinos', fleece: 'Joggers' }).map(([key, label]) =>
+          ({ type: 'color', label, get: () => man.look[key], set: c => man.setLook({ [key]: c }) })),
         { type: 'color', label: 'Dress belt', get: () => man.look.beltLeather, set: (c) => man.setLook({ beltLeather: c }) },
         { type: 'color', label: 'Dress shoes', get: () => man.look.dressShoe, set: (c) => man.setLook({ dressShoe: c }) },
         { type: 'color', label: 'Boots', get: () => man.look.boot, set: (c) => man.setLook({ boot: c }) },

@@ -34,6 +34,7 @@ by casting rays onto that body.
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
+- [Checking the wardrobe in Blender](#checking-the-wardrobe-in-blender)
 - [Character creator](#character-creator)
 - [Hair](#hair)
 - [Arms clear of the body](#arms-clear-of-the-body)
@@ -1363,14 +1364,12 @@ man.outfit;                      // what he has on
 man.garment('jeans');            // that garment's mesh
 ```
 
-Nothing shows through clothes. Every vertex of the body (and of every
-garment) is tagged with where it is: `{ zone, y, d }`, e.g. the trunk at a
-height, an arm at a distance from the shoulder. Each garment says what it
-`covers`; while it is worn, the triangles it covers on the body, and on
-garments in lower layers, are not drawn at all. So however he moves,
-there is no skin under the shirt to push through it. Skin is kept 6 cm
-inside every opening (collar, cuffs, hems), so looking in never shows a
-hole.
+Each vertex on the body and garments carries a `{ zone, y, d }` tag.
+It identifies a region and a position, such as the distance down an arm
+from the shoulder. Each garment's `covers` function hides triangles on the
+body and inner layers when all three vertices are covered. Skin extends
+inside openings at the collar, cuffs and hems, usually by 6 cm. The
+shoulder caps stay under the sleeves as the arms lift.
 
 The tails are the exception to moving as the skin does. A t-shirt's tail
 behind the hips, and a jacket's bottom all round, hang from the hips and
@@ -1421,6 +1420,8 @@ either wardrobe):
 | Martial | `giTop` (a crossed front, wide sleeves), `giPants` (loose, to mid-calf), `belt` (a cloth belt with a knot and ends: its color is `look.belt`) |
 | The business suit | `dressShirt`, `tie`, `blazer` / `blazerButtoned` (notch lapels), `trousers`, `dressBelt`, `dressShoes` |
 | Casual | `tank`, `sweater`, `hoodie` (hood down), `denimJacket` / `denimJacketButtoned`, `shorts`, `boots` |
+| Outerwear | `fieldJacket` with four flapped pockets, `varsityJacket` with contrast sleeves |
+| Separates | `campShirt`, `rollneck`, `chinos`, `joggers` |
 | Hats | `cap`, `beanie`, `fedora`, `cowboy`, `topHat` |
 | Hers only | `dress`, `miniDress`, `skirt`, `miniSkirt` |
 
@@ -1434,12 +1435,18 @@ they stand off it by what it stands off the skin. So they layer by the same rule
 Each garment has a `slot` (`top`, `legs`, `outer`, `mid`, `shoes`, `belt`, `tie`,
 `head`) and wearing one takes off what is in the same slot; a dress is in two, `top`
 and `legs`. A sweater or hoodie (`mid`) goes under a jacket (`outer`) and over a
-shirt (`top`), and each is fitted over what is under it.
+shirt (`top`). After the cut is fitted, `fitLayers` measures how far the
+shirt and knit extend at each height and angle around the torso. The
+outer layer, its pockets and its trim move outward together. The measurements
+are cached with the cut and recomputed when the layers change.
 
 The skirts are the one new shape: a loft hung from the hips that bridges the legs and
 is kept outside the widest the body is at each height. Near the body it takes the
 skin's own weights, so it moves as the skin does at the hip's crease; farther out it
 rides on the thighs, each side on its own, so a stride or a kick lifts it with the leg.
+As the knees bend, `drapeSkirt` lifts the front over the lap and draws the back
+away from the calves. The surface normals follow the corrected triangles.
+The arm clearance check includes the fingertips with a skirt or dress.
 
 A hat is carried by the head as the hair is, and hides the hair it covers: it says
 which points of the hair it lies over (`hairHides`, in his rest shape), and the cards
@@ -1447,6 +1454,72 @@ touching them are not drawn while it is worn; take it off and the hair is whole.
 
 colors: `setLook({ wool, poplin, tie, tank, knit, hoodie, gi, canvas, dress, belt,
 beltLeather, dressShoe, boot, cap, beanie, felt, cowboyFelt, topHatFelt, hatBand })`.
+
+## Checking the wardrobe in Blender
+
+Build the fitting scene from this checkout with Node 22.12 or newer and Blender
+4.3. Run these commands from the repository root. The exporter uses Canvas
+to run the same texture painters as the viewer.
+
+```sh
+npm install --prefix scripts/human --no-save --package-lock=false @napi-rs/canvas@1.2.1
+node scripts/human/export.mjs scripts/human/.work
+blender -b --factory-startup --python-exit-code 1 -P scripts/human/blend.py -- scripts/human/.work scripts/human/.work/Human.blend
+```
+
+Open the resulting file and choose **F | Outfit control** or **M | Outfit control**
+in the Outliner. In **Object Properties → Custom Properties**, set **Outfit**
+to a number from 1 to 9. Each rig has its own selector.
+
+| Outfit | Female | Male |
+|---|---|---|
+| 1 | Skirt, tank, cropped denim jacket and boots | Sweater under a leather jacket, jeans and sneakers |
+| 2 | T-shirt, jeans, sneakers and leather jacket | T-shirt, jeans, sneakers and leather jacket |
+| 3 | Shirt, tie, blazer and trousers | Shirt, tie, blazer and trousers |
+| 4 | Dress and dress shoes | Gi and belt |
+| 5 | Field jacket, chinos and boots | Field jacket, chinos and boots |
+| 6 | Varsity jacket, jeans and sneakers | Varsity jacket, jeans and sneakers |
+| 7 | Camp shirt, shorts and sneakers | Camp shirt, shorts and sneakers |
+| 8 | Rollneck, mini skirt and boots | Rollneck, trousers and dress shoes |
+| 9 | Hoodie, joggers and sneakers | Hoodie, joggers and sneakers |
+
+The viewer also offers looks 5–9 as **Field**, **Varsity**, **Coast**,
+**Autumn** and **Track**. Import `wardrobeLooks(sex)` from
+`src/people/human.js` for the garment lists. The two interfaces add
+the sports bra for the female rig. Adjust colors with
+`setLook({ field, varsity, sleeves, linen, chino, fleece, knit })`.
+
+Play the marked sequence at 24 fps to check a stride, run, seated bend and
+overhead reach. Use **Rendered** shading or press **F12** to see the studio
+lighting, skin detail and cloth folds. Solid view uses simplified colors
+for playback. The file includes all textures. The two rigs turn slightly
+inward for the camera. Their eyes turn partway back toward the lens and
+their blinks are staggered. Set object Z rotations to zero for a front view.
+The **Fine strands** modifier adds tapered hairs along the edges of the
+animated hair cards. Disable it on the hair, brows or beard to see the
+original game geometry.
+
+Each figure shares one 66-bone rig across its nine looks. The arm motion
+comes from look 1. The **Floor contact** channel adjusts each rig's height
+from the soles of that look, including during the transition to sitting.
+Each outfit has its own fitted cuts, face masks and corrective shape keys
+for this sequence. Disable the **Covered** modifiers
+to inspect hidden geometry. For a different animation, clear the fitting
+actions on the rig and shape keys and check the fit again.
+
+Run the following command to check outfit switching, material maps, floor
+contact, camera headroom and the skirt against the body and briefs on each
+frame of look 1.
+
+```sh
+blender -b scripts/human/.work/Human.blend --python-exit-code 1 -P scripts/human/check.py
+```
+
+The exporter reads the shared rest buffers through the optional
+`createHuman` callback `onBind(mesh, data)`. Treat the data as read-only.
+The engine builds clothes from the JavaScript patterns, so edit those
+patterns and rebuild to carry a Blender adjustment into games. The scene
+does not write back into the engine.
 
 ## Character creator
 
@@ -1659,10 +1732,9 @@ blow, and a bone comes to rest only where its motion turns back, where two
 keys hold it, and at the ends. The curve never overshoots a key, so a joint
 never turns further than a key says.
 
-Clearing the tails (a shirt's tail over a lifted knee, see Dressing) follows
-the nearest cloth under each point from one frame to the next rather than
-searching for it each time, so running, kicking and sitting cost about what
-standing does to pose.
+When clearing a shirt or jacket over a lifted knee, the search along the
+cloth starts at the same cached rest point on every frame. Seeking directly
+to a stride and playing into it from a seated posture give the same hem.
 
 A weapon made for two hands (its `handling.hands` is `'two-handed'`, see
 [Categories](weapons.md#categories)), such as a greatsword, is swung with

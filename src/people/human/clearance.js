@@ -55,7 +55,7 @@ function close(prof) {
  * `shins`, each shin as each thigh is (for trousers that bag out below the
  * knee, where a hand laid on the floor before the knees can meet them).
  */
-export function measure(meshes, names, pivots, scale = 1, { fingers = false, fingerRoom = 0, toNeck = false, shins = false } = {}) {
+export function measure(meshes, names, pivots, scale = 1, { fingers = false, fingerRoom = 0, toNeck = false, shins = false, lateralFirst = false } = {}) {
   // Sample the same cross-sections when resizing. Fixed world-space bins
   // would move the arm probes and change the pose as height is adjusted.
   const bin = BIN * scale, pad = 0.1 * scale;
@@ -238,7 +238,7 @@ export function measure(meshes, names, pivots, scale = 1, { fingers = false, fin
     rs.sort((x, y) => x - y);
     sleeves[S] = rs.length ? rs[Math.floor(rs.length * 0.96)] : 0;
   }
-  const body = { trunk, thighs, arms, sleeves, head, rods, bin, pad, gap: GAP * scale };
+  const body = { trunk, thighs, arms, sleeves, head, rods, bin, pad, gap: GAP * scale, lateralFirst };
   // As he stands at rest (the pose he is modeled in) the upper arm already lies against his side, under
   // the arm: there only what a pose takes it further in than that counts. The forearm and hand have no such
   // allowance: a heavier body is cleared of them however it stands.
@@ -433,7 +433,11 @@ export function clearArms(skeleton, body, pivots, sides = ['L', 'R'], most = 0.6
     const out = ease(spots, kz, arm.out, most);
     const turned = out ? spots.map((s) => ({ ...s, p: turnAbout(s.p, o, kz, arm.out * out) })) : spots;
     // (Forward it may go further: a hand swung across the chest has further to come out.)
-    const fwd = ease(turned, kx, -1, most * 1.5);
+    // Once the lateral turn clears a hanging arm, probing backward for
+    // the forward turn can hit a fold behind the hand for just one frame.
+    // Bring in the second axis smoothly as the first runs out of travel.
+    const blend = body.lateralFirst ? Math.max(0, 1 - (most - out) / SOFT) : 1;
+    const fwd = blend ? ease(turned, kx, -1, most * 1.5) * blend * blend * (3 - 2 * blend) : 0;
     if (!out && !fwd) continue;
     // As turns about the parent's own axes, before the arm's own turn, in its parent's frame.
     const rot = skeleton.bone(skeleton.names[arm.shoulder]).rot;
