@@ -210,7 +210,7 @@ function expression(state, style) {
   if (automatic) {
     if (clip === 'yell') speak = 0.94 + Math.sin(time * 24) * 0.06;
     else if (clip === 'talk') speak = 0.06 + 0.62 * Math.abs(Math.sin(time * 10) * Math.cos(time * 3.8));
-    else if (clip === 'sing') speak = Math.min(1, 1.15 * singing(time).jaw);
+    else if (clip === 'sing') speak = Math.min(1, 1.15 * singing(time, state.tune).jaw);
     else speak = 0.54 * attack;
   }
   const blink = face === 'closed' || (automatic && clip === 'ko') ? 1 : closing * closing * (3 - 2 * closing);

@@ -194,6 +194,37 @@ to it however the body moves, and a free hand goes round the straight stand (a b
 on, both hands play. `sing` moves as `play` does
 and plays what is worn, the mouth on the same beat. The kit's player has no microphone.
 
+## Playing anything on a guitar or a bass
+
+`createPart` writes a part for either, as `createGroove` does for the drums, and `play` plays it:
+
+```js
+import { createPart, createTune } from 'madness-engine/instruments';
+
+const part = createPart({
+  round: 4,                                                       // beats, played over and over
+  notes: [
+    { beat: 0, frets: [5, 7, 7, null, null, null], mute: true },  // a chord: each string's fret from the lowest, 0 open, null not played
+    { beat: 1, frets: [0, 2, 2, 1, 0, 0], long: 1 },
+    { beat: 2, string: 3, fret: 14, long: 1.5, shake: true },     // one note
+    { beat: 3.5, string: 4, fret: 12, stroke: 'up' },
+  ],
+});
+man.putOn(guitar).pose({ clip: 'play', time: beat / 2, part });   // `time` runs at two beats a second: any tempo is a matter of `time`
+
+const low = createPart({ round: 4, strings: 4, notes: [{ beat: 0, string: 0, fret: 5 }, { beat: 1.5, string: 1, fret: 7 }] });
+woman.putOn(bass).pose({ clip: 'play', time: beat / 2, part: low });
+```
+
+The hands are worked out from the notes. Chords are fingered as the books have them, with a barre when there are not fingers enough; a run is
+played in the place on the neck that needs the least moving about, a finger to a fret. Each finger is on its fret as its note sounds, and
+leaves early for a long way. The pick crosses the first string of each stroke on the beat, down on the beats and up between them (or by turns, for
+anything quicker than eighths) unless `stroke` says. On a bass the first two fingers take turns. A chord no hand could hold is refused. The hands' places
+are worked out when a part is first played, about a twentieth of a second for each different one: pose it once before it is wanted.
+
+`createTune` is the same for a singer: `pose({ clip: 'sing', time, tune })`, `tune` made of `{ round, notes: [{ beat, long, sound }] }`,
+each `sound` one of `SUNG_SOUNDS` (`ah`, `ee`, `oo`, `eh`, `oh`, `m`, `s`). Someone who sings and plays takes a `tune` and a `part` together.
+
 ## The band together
 
 A guitar, a bass, a drum kit and a singer posed with the same `time` keep together: `play` and `sing` are eight seconds long, sixteen
@@ -215,7 +246,7 @@ materials again when he puts them down (`people/shonen/held.js`). The ink man's,
   up on the thighs of someone sitting.
 - **The strap is pulled taut** over the left shoulder and round the back, between the two buttons, over whatever is worn.
 - **The left hand frets chords.** The hand, wrist and fingers are solved so that each fingertip comes down on its string
-  behind its fret, with the thumb on the back of the neck. The `play` clip goes round A minor, C, G and D.
+  behind its fret, with the thumb on the back of the neck. The `play` clip goes round A minor, C, G and D, or plays [whatever it is given](#playing-anything-on-a-guitar-or-a-bass).
 - **The right hand strums** with a pick, across all six strings, down on the beats and up between them. On the bass it plucks instead: the thumb
   set down beside the low string, the first two fingers taking turns, while the left hand holds the root, its fifth and its octave.
 - **The hands leave it when a move needs them.** In `idle`, `walk`, `run`, `jump`, `leap`, `talk`, `yell` and `sit` they rest on
@@ -240,6 +271,7 @@ the hands; `strings`, how many it has, and `played`, `'strummed'` or `'fingers'`
 | `instruments/claudecaster/`, `claudegear/` | `body.js`, `neck.js`, `hardware.js`, `pickups.js`: the parts; `finish.js`: colors and lettering. |
 | `instruments/microphone.js`, `instruments/microphone/` | `createMicrophone`: `layout.js`, `parts.js` (it, its clip, stands and cable), `finish.js` (the weave, the name). |
 | `instruments/drumkit/` | `shells.js`, `stands.js`: the parts; `finish.js`: wraps, heads, bronze; `groove.js`: what is played. |
+| `instruments/part.js` | What is played on strings and sung: `createPart`, `createTune`, and the fingering. |
 | `instruments/shape.js` | The modeling kit: outlines, beveled plates, lathes, swept grids. |
 | `instruments/slab.js`, `fittings.js` | A guitar's body from its outline; screws and strap buttons. |
 | `instruments/finish.js`, `tonewood.js` | Colors, bursts, celluloid; the woods' grain. |

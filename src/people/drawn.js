@@ -56,7 +56,7 @@ const joined = (all) => {
 function faceOf(state) {
   const { clip, time = 0, t = 0 } = state;
   const swing = clip === 'attack' ? Math.sin(Math.PI * clamp(t)) ** 2 : 0;
-  const said = clip === 'yell' || state.yell ? yelling(time) : clip === 'sing' ? singing(time) : clip === 'talk' || state.speaking ? speech(time) : null;
+  const said = clip === 'yell' || state.yell ? yelling(time) : clip === 'sing' ? singing(time, state.tune) : clip === 'talk' || state.speaking ? speech(time) : null;
   const shut = Math.max(0, 1 - Math.abs(((time + 0.78) % 3.7) - 1.85) / 0.095);
   return {
     speaking: Boolean(said),
