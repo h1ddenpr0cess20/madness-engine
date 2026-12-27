@@ -31,7 +31,8 @@ It needs a browser with WebGL 2.
 - `src/songs.js` is the songs as they are written: chords, words, and tunes as `NOTE:beats`. `src/theory.js` finds the chords and notes on the strings.
 - `src/arrange.js` turns a song into five parts and one list of events. The engine's `createPart`, `createTune` and `createGroove` move the hands and
   mouth from it, and everything else reads the same list.
-- `src/sound.js` makes the sound: strings plucked in a loop, two amps, a kit and a voice. There are no recordings.
+- `src/synth.js` works out the instruments sample by sample, with no recordings: strings, drum skins, bronze, a singer's throat, speaker boxes and rooms.
+- `src/sound.js` plugs them in and mixes them: amps, two takes of the rhythm guitar, a kit in a room, and the singer a line at a time.
 - `src/band.js` is the five of them. `src/lights.js`, `src/waves.js` and `src/pencils.js` are the beams, the sound drawn as waves, and the pencil strokes both are
   made of.
 - `src/worlds.js` is the twelve places they play in: a stage, a sunset, the moon, a page of speed lines. Each song goes through its own.

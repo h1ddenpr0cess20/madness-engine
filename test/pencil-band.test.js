@@ -7,6 +7,7 @@ register('./helpers/engine-by-name.js', import.meta.url);
 const { arrange, BARS, FORM, makeLine, readLine, ROUND } = await import('../examples/pencil-band/src/arrange.js');
 const { direct } = await import('../examples/pencil-band/src/scenes.js');
 const { worldAt } = await import('../examples/pencil-band/src/worlds.js');
+const synth = await import('../examples/pencil-band/src/synth.js');
 const { chordsIn, songFrom } = await import('../examples/pencil-band/src/panels.js');
 const { FEELS, SONGS } = await import('../examples/pencil-band/src/songs.js');
 const { BASS, GUITAR } = await import('../examples/pencil-band/src/theory.js');
@@ -58,4 +59,18 @@ test('no song is shown as another is, or as it was the time before', () => {
 
 test('every scene can be shown at every beat, on a wide page or a tall one, the same each time', () => {
   for (const song of [SONGS[0], OWN[3]]) { const arr = arrange(song), film = direct(arr), again = direct(arr); again.plan(3 * ROUND); for (let beat = 0; beat < 3 * ROUND; beat += 0.5) for (const tall of [false, true]) { const plan = film.plan(beat, { tall }); assert.ok(plan.views.length, plan.name); for (const v of plan.views) assert.ok([...v.at, ...v.look, v.x, v.y, v.k, v.fov].every(Number.isFinite), `${plan.name} at ${beat}`); assert.deepEqual(plan, again.plan(beat, { tall })); } }
+});
+
+const RATE = 48000, level = (d, from, to) => { let s = 0; for (let i = Math.floor(from * RATE); i < to * RATE; i++) s += d[i] ** 2; return 10 * Math.log10(s / ((to - from) * RATE) + 1e-12); };
+/** How many cents `d` is off `f`, from how its phase turns between two moments. */
+const off = (d, f, from, to) => { const n = 4096, phase = (at) => { let x = 0, y = 0; for (let i = 0; i < n; i++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n), p = (2 * Math.PI * f * (at + i)) / RATE; x += d[at + i] * w * Math.cos(p); y -= d[at + i] * w * Math.sin(p); } return Math.atan2(y, x); }; let turns = 0, count = 0; for (let at = Math.floor(from * RATE); at < to * RATE; at += 480) { const q = (phase(at + 480) - phase(at)) / (2 * Math.PI); turns += q - Math.round(q); count++; } return 1200 * Math.log2(1 + (turns / count) * 100 / f); };
+test('strings are in tune and die away, and the singer is in tune and says their consonants', () => {
+  for (const n of [28, 40, 52, 64, 76, 83]) { const d = synth.string(RATE, synth.hz(n), 1.5); assert.ok(d.every(Number.isFinite)); assert.ok(Math.abs(off(d, synth.hz(n), 0.3, 0.6)) < 3, `string ${n}`); assert.ok(level(d, 0, 0.1) > level(d, 0.6, 0.7) + 3 && level(d, 0.6, 0.7) > -60, `string ${n} rings`); }
+  const line = [[0, 69, 'ah', 'ha'], [0.8, 76, 'ee', 'shi'], [1.6, 72, 'oh', 'ko']].map(([at, note, sound, word]) => ({ at, long: 0.8, note, sound, word, k: 1 })), d = synth.sing(RATE, line), high = synth.filter(RATE, 'high', 3000), top = d.map((x) => high(x)); assert.ok(d.every(Number.isFinite));
+  // (Past the slide into each, and before the shake.)
+  line.forEach(({ at, note }) => assert.ok(Math.abs(off(d, synth.hz(note), synth.BREATH + at + 0.12, synth.BREATH + at + 0.20)) < 15, `sung ${note}`)); const sh = synth.BREATH + 0.8; assert.ok(level(top, sh - 0.08, sh - 0.04) > level(top, sh + 0.1, sh + 0.3) + 3, 'sh is a hiss');
+});
+
+test('drums, bronze, boxes and rooms are sound, and the same each time', () => {
+  for (const make of [() => synth.kick(RATE), () => synth.snare(RATE, { seed: 2 }), () => synth.tom(RATE, 118), () => synth.bronze(RATE, { seconds: 0.3, low: 3000, high: 15000, count: 40, tau: 0.06 }), () => synth.box(RATE, synth.BOXES.guitar), () => synth.room(RATE, { die: [0.4, 0.4, 0.3] })]) { const d = make(); assert.ok(d.every(Number.isFinite) && d.some((x) => Math.abs(x) > 0.01)); assert.deepEqual(d, make()); }
 });
