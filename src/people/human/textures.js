@@ -661,6 +661,42 @@ export function foldPixels(size) {
   }, [128, 128, 230]);
 }
 
+/** Woven outerwear and trousers share a layout. Draw the stitches in
+ * rest space so they cross UV islands without changing their spacing. */
+function wovenCloth(linen) {
+  const size = 1024;
+  const rgba = bodyPixels(size, (p, n, zone) => {
+    const [x, y, z] = p;
+    const fleck = noise3(x * 360, y * 420, z * 360);
+    const grain = noise3(x * 75, y * 90, z * 75);
+    let c = 240 + 10 * fleck + 5 * grain;
+    const stitch = (offset, along) => {
+      const dash = 0.5 + 0.5 * Math.sin(along * 920);
+      c -= 44 * G(offset / 0.0018) + 18 * G((offset - 0.004) / 0.0013) * dash;
+    };
+    if (linen) {
+      // Twin woven stripes down the front and around the short sleeves.
+      const across = zone === 'arm' ? z : x;
+      const phase = (across + 0.00045 * grain) * Math.PI / 0.032;
+      c -= 54 * G(Math.sin(phase) / 0.26) + 29 * G(Math.sin(phase + 0.56) / 0.12);
+      if (zone === 'arm') stitch(armDistance(p, x > 0 ? 1 : -1) - 0.22, z);
+    } else if (zone === 'leg') {
+      const { th } = legAngle(p);
+      const side = Math.cos(th);
+      if (Math.sin(th) > 0) stitch(0.092 * side, y);
+      if (z > 0 && y > 0.78 && y < 0.94) stitch(Math.abs(x) - 0.164 + (y - 0.78) * 0.31, y);
+      if (z < 0 && Math.abs(Math.abs(x) - 0.092) < 0.049) stitch(y - 0.87, x);
+    } else if (zone === 'arm') {
+      stitch(armDistance(p, x > 0 ? 1 : -1) - 0.055, z);
+    } else if (zone === 'trunk' && y > 1.07) {
+      stitch(y - 1.368 - 0.06 * Math.abs(x), x);
+      if (z > SHIRT_Z) stitch(Math.abs(x) - 0.017, y);
+    }
+    return [c, c, c];
+  }, [240, 240, 240]);
+  return canvasOf(rgba, size);
+}
+
 /** Heather jersey, including the seams and double stitching at the hems. */
 function shirtMaps() {
   // Painted on the body's own layout (the shirt is cut from the skin), by where each texel is on him.
@@ -963,6 +999,8 @@ export function humanTextures(GFX, { skin = '#c08a6c', iris = '#5a4632', size = 
     const fabrics = fabricTiles(), suit = woolMap();
     const shirt = shirtMaps(), denim = denimMaps(), shoes = shoeMaps(), sock = sockMaps(), hide = leatherMaps(), ribs = ribMaps();
     const g = {
+      twill: texture(GFX, wovenCloth(false)),
+      linen: texture(GFX, wovenCloth(true)),
       folds: texture(GFX, canvasOf(foldPixels(1024), 1024), { color: false }),
       shirt: { map: texture(GFX, shirt.map), bump: texture(GFX, shirt.bump, { color: false, repeat: [140, 140] }) },
       denim: { map: texture(GFX, denim.map), facing: texture(GFX, denim.facing), bump: texture(GFX, denim.bump, { color: false, repeat: [150, 150] }) },

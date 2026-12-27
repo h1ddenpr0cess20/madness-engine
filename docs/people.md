@@ -1416,6 +1416,8 @@ either wardrobe):
 | Martial | `giTop` (a crossed front, wide sleeves), `giPants` (loose, to mid-calf), `belt` (a cloth belt with a knot and ends: its color is `look.belt`) |
 | The business suit | `dressShirt`, `tie`, `blazer` / `blazerButtoned` (notch lapels), `trousers`, `dressBelt`, `dressShoes` |
 | Casual | `tank`, `sweater`, `hoodie` (hood down), `denimJacket` / `denimJacketButtoned`, `shorts`, `boots` |
+| Outerwear | `fieldJacket` with four flapped pockets, `varsityJacket` with contrast sleeves |
+| Separates | `campShirt`, `rollneck`, `chinos`, `joggers` |
 | Hats | `cap`, `beanie`, `fedora`, `cowboy`, `topHat` |
 | Hers only | `dress`, `miniDress`, `skirt`, `miniSkirt` |
 
@@ -1452,8 +1454,8 @@ beltLeather, dressShoe, boot, cap, beanie, felt, cowboyFelt, topHatFelt, hatBand
 ## Checking the wardrobe in Blender
 
 Build the fitting scene from this checkout with Node 22.12 or newer and Blender
-4.3. Run these commands from the repository root. The optional Canvas package
-lets the exporter run the same texture painters as the viewer.
+4.3. Run these commands from the repository root. The exporter uses Canvas
+to run the same texture painters as the viewer.
 
 ```sh
 npm install --prefix scripts/human --no-save --package-lock=false @napi-rs/canvas@1.2.1
@@ -1463,7 +1465,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/human/blend.py -- s
 
 Open the resulting file and choose **F | Outfit control** or **M | Outfit control**
 in the Outliner. In **Object Properties → Custom Properties**, set **Outfit**
-to a number from 1 to 4. Each rig has its own selector.
+to a number from 1 to 9. Each rig has its own selector.
 
 | Outfit | Female | Male |
 |---|---|---|
@@ -1471,10 +1473,29 @@ to a number from 1 to 4. Each rig has its own selector.
 | 2 | T-shirt, jeans, sneakers and leather jacket | T-shirt, jeans, sneakers and leather jacket |
 | 3 | Shirt, tie, blazer and trousers | Shirt, tie, blazer and trousers |
 | 4 | Dress and dress shoes | Gi and belt |
+| 5 | Field jacket, chinos and boots | Field jacket, chinos and boots |
+| 6 | Varsity jacket, jeans and sneakers | Varsity jacket, jeans and sneakers |
+| 7 | Camp shirt, shorts and sneakers | Camp shirt, shorts and sneakers |
+| 8 | Rollneck, mini skirt and boots | Rollneck, trousers and dress shoes |
+| 9 | Hoodie, joggers and sneakers | Hoodie, joggers and sneakers |
+
+The viewer also offers looks 5–9 as **Field**, **Varsity**, **Coast**,
+**Autumn** and **Track**. Import `wardrobeLooks(sex)` from
+`src/people/human.js` for the garment lists. The two interfaces add
+the sports bra for the female rig. Adjust colors with
+`setLook({ field, varsity, sleeves, linen, chino, fleece, knit })`.
 
 Play the marked sequence at 24 fps to check a stride, run, seated bend and
-overhead reach. Press F12 for the studio camera. Textures are packed.
-Each figure shares one 66-bone rig across its four looks. The arm motion
+overhead reach. Use **Rendered** shading or press **F12** to see the studio
+lighting, skin detail and cloth folds. Solid view uses simplified colors
+for playback. The file includes all textures. The two rigs turn slightly
+inward for the camera. Their eyes turn partway back toward the lens and
+their blinks are staggered. Set object Z rotations to zero for a front view.
+The **Fine strands** modifier adds tapered hairs along the edges of the
+animated hair cards. Disable it on the hair, brows or beard to see the
+original game geometry.
+
+Each figure shares one 66-bone rig across its nine looks. The arm motion
 comes from look 1. The **Floor contact** channel adjusts each rig's height
 from the soles of that look, including during the transition to sitting.
 Each outfit has its own fitted cuts, face masks and corrective shape keys
@@ -1482,7 +1503,7 @@ for this sequence. Disable the **Covered** modifiers
 to inspect hidden geometry. For a different animation, clear the fitting
 actions on the rig and shape keys and check the fit again.
 
-Run the following command to check outfit switching, packed images, floor
+Run the following command to check outfit switching, material maps, floor
 contact, camera headroom and the skirt against the body and briefs on each
 frame of look 1.
 

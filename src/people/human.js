@@ -9,7 +9,7 @@ import { buildEyes, buildLashes, buildMouth, withLipCorners } from './human/head
 import { bodyLevel } from './human/basemesh.js';
 import { zoneOf } from './human/body.js';
 import { BONES as BAKED_BONES } from './human/data/base.js';
-import { DEFAULT_OUTFIT, GARMENTS, GARMENTS_FEMALE, garmentsFor, OUTFIT_HANGS, TAIL_GARMENTS } from './human/outfits.js';
+import { DEFAULT_OUTFIT, GARMENTS, GARMENTS_FEMALE, garmentsFor, OUTFIT_HANGS, TAIL_GARMENTS, wardrobeLooks } from './human/outfits.js';
 import { humanTextures } from './human/textures.js';
 import { CLIPS, moveHuman, TEMPO } from './human/motion.js';
 import { onHands } from './human/dance.js';
@@ -56,7 +56,7 @@ import { blendPose, ease, pacer } from '../motion.js';
  * `hands` set the rest, and `pose` takes them on every frame.
  */
 
-export { CLIPS, GARMENTS, GARMENTS_FEMALE, garmentsFor, DEFAULT_OUTFIT, HEIGHT, HAIRSTYLES, BEARDS, BROWS, SUNGLASSES, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES, FIGURES, BUILDS };
+export { CLIPS, GARMENTS, GARMENTS_FEMALE, garmentsFor, wardrobeLooks, DEFAULT_OUTFIT, HEIGHT, HAIRSTYLES, BEARDS, BROWS, SUNGLASSES, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES, FIGURES, BUILDS };
 export const HUMAN_DIMENSIONS = Object.freeze({ height: HEIGHT, headHeight: 0.22, shoulderWidth: 0.46, inseam: 0.8, armLength: 0.62, handLength: 0.19, footLength: 0.27, unit: 'm' });
 /** Each figure's measures (meters), as HUMAN_DIMENSIONS gives the man's. */
 export const DIMENSIONS = Object.freeze({
@@ -271,19 +271,25 @@ function garmentData(name, garment, detail, below, sex = 'male') {
   // Made on him, worn by her: carried onto her, and hung from her bust.
   if (sex !== 'male') {
     const pattern = data;
-    data = fitData(data, sex, { surface: true, levelHem: name === 'jacket' || name === 'jacketZipped' || name === 'tshirt' });
+    const levelHem = ['jacket', 'jacketZipped', 'tshirt', 'varsityJacket', 'rollneck'].includes(name);
+    data = fitData(data, sex, { surface: true, levelHem });
     const h = garment.hang ?? HANGS[name];
     if (h) data = h.ball ? wrap(data, sex, h) : hang(data, sex, h);
     if ((h && name !== 'bra') || name === 'tie') {
       const closeCut = name === 'jacket' || name === 'tshirt' || name === 'jacketZipped';
       const hemEase = name === 'denimJacket' || name === 'denimJacketButtoned' ? 0.014
-        : name === 'sweater' || name === 'hoodie' ? 0.012 : 0;
+        : garment.slot === 'mid' || name === 'varsityJacket' ? 0.012 : 0;
       data = fairChest(pattern, data, sex, { closeCut, sleeveless: !!h?.ball, hemEase });
     }
     const tucked = name === 'tank' && below.names.some((n) => n === 'skirt' || n === 'miniSkirt');
     if (tucked || ['skirt', 'miniSkirt', 'dress', 'miniDress'].includes(name)) data = fitWaist(data, NAMES.indexOf('hips'));
   }
-  if (over && (garment.slot === 'outer' || garment.slot === 'mid')) data = fitLayers(data, below.tops, sex);
+  if (over && (garment.slot === 'outer' || garment.slot === 'mid')) {
+    // A ribbed waist sits outside the skirt's sewn band, including its
+    // flared edge. Skirts have no skin lift, so use the actual panel.
+    const layers = garment.slot === 'mid' && below.skirt ? [...below.tops, below.skirt] : below.tops;
+    data = fitLayers(data, layers, sex);
+  }
   // How far off the skin it stands, by skin vertex, for what goes over it.
   for (const part of parts) {
     if (!part.lift) continue;
@@ -298,6 +304,7 @@ function garmentData(name, garment, detail, below, sex = 'male') {
 export const FEMALE_FEATURES = Object.freeze({ beard: 'none', hair: 'long', hairColor: '#d6b57c', iris: '#4f7fb8', brows: 'fine', lipColor: '#b0626a' });
 
 const DEFAULT_LOOK = Object.freeze({
+  field: '#4f5a43', varsity: '#70303d', sleeves: '#e4d5b9', linen: '#7fa9af', chino: '#b3946b', fleece: '#39404b',
   skin: '#b98a70', iris: '#5a4632', hair: '#3b2a1f',
   shirt: '#8f9399', denim: '#ffffff', shoe: '#2c2c30', sole: '#efece6', briefs: '#2a2b30',
   socks: '#e9e7e1', jacket: '#3a2a22', rib: '#232224',
@@ -312,6 +319,12 @@ const DEFAULT_LOOK = Object.freeze({
  * edges, and whether it is rough-woven (it takes the t-shirt's weave for its bump).
  */
 const FABRICS = Object.freeze({
+  field: { rough: 0.77, sheen: 0.28, weave: 'coarse' }, fieldTrim: { of: 'field', rough: 0.73, sheen: 0.25, weave: 'twill' },
+  varsity: { rough: 0.86, sheen: 0.43, weave: 'felt' }, sleeves: { rough: 0.55, sheen: 0.21, weave: 'plain' },
+  varsityRib: { of: 'varsity', rough: 0.93, sheen: 0.56, tile: true },
+  linen: { rough: 0.82, sheen: 0.44, weave: 'plain' }, linenTrim: { of: 'linen', rough: 0.85, sheen: 0.42, weave: 'plain' },
+  chino: { rough: 0.82, sheen: 0.32, weave: 'twill' }, fleece: { rough: 0.95, sheen: 0.66, weave: 'felt' },
+  fleeceRib: { of: 'fleece', rough: 0.92, sheen: 0.6, tile: true },
   woolFacing: { of: 'wool', rough: 0.85, sheen: 0.3, weave: 'twill' },
   wool: { rough: 0.85, sheen: 0.3, weave: 'twill', stripe: true }, poplin: { rough: 0.8, sheen: 0.5, weave: 'plain' }, tie: { rough: 0.45, sheen: 0.9, weave: 'twill' }, tank: { rough: 0.9, sheen: 0.7, weave: 'knit', scale: 0.00015 },
   knit: { rough: 0.95, sheen: 0.8, weave: 'knit', scale: 0.0007 }, knitRib: { of: 'knit', rough: 0.95, sheen: 0.8 }, knitRibTrim: { of: 'knit', rough: 0.95, sheen: 0.8, tile: true },
@@ -389,9 +402,11 @@ function makeMaterials(GFX, look, tex) {
     frameAcetate: M('frame', { color: '#121214', roughness: 0.18, clearcoat: 0.9, clearcoatRoughness: 0.1 }),
     ...Object.fromEntries(Object.entries(FABRICS).map(([n, f]) => [n, M(n, {
       color: look[f.of ?? n], roughness: f.rough, sheen: f.sheen, sheenColor: new GFX.Color('#ffffff'), sheenRoughness: 0.6, side: GFX.DoubleSide,
-      detailMap: ['wool', 'poplin', 'canvas', 'knit', 'hoodie', 'gi', 'tank'].includes(n) ? tex?.folds ?? null : null,
+      detailMap: ['wool', 'poplin', 'canvas', 'knit', 'hoodie', 'gi', 'tank', 'field', 'varsity', 'sleeves', 'linen', 'chino', 'fleece'].includes(n) ? tex?.folds ?? null : null,
       detailScale: n === 'wool' ? 0.007 : 0.011,
-      map: f.tile ? tex?.rib.tile ?? null : f.stripe ? tex?.wool.map ?? null : null, bumpMap: f.weave ? tex?.fabric[f.weave] ?? null : null, bumpScale: f.scale ?? 0.0004,
+      map: f.tile ? tex?.rib.tile ?? null : f.stripe ? tex?.wool.map ?? null
+        : n === 'linen' ? tex?.linen ?? null : ['field', 'varsity', 'sleeves', 'chino', 'fleece'].includes(n) ? tex?.twill ?? null : null,
+      bumpMap: f.weave ? tex?.fabric[f.weave] ?? null : null, bumpScale: f.scale ?? 0.0004,
     })])),
     beltLeather: M('belt leather', leather(GFX, look, tex, { color: look.beltLeather })),
     dressShoe: M('dress shoes', { color: look.dressShoe, roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.15 }),
@@ -1031,7 +1046,8 @@ export function createHuman(GFX, options = {}) {
     }
     const tops = under.filter(([, w]) => ['top', 'mid'].includes(w.garment.slot))
       .map(([, w]) => w.mesh.source);
-    return { names: under.map(([n]) => n), lift, tops };
+    const skirt = under.find(([, w]) => w.mesh.data.skirt)?.[1].mesh.source;
+    return { names: under.map(([n]) => n), lift, tops, skirt };
   }
 
   /** Makes the mesh for garment `g` as it fits over what he has on under it. */
@@ -1542,7 +1558,7 @@ export function createHuman(GFX, options = {}) {
     // The rib knit is a separate, turned strip. Its inner and outer faces
     // must travel together when the shirt underneath is lifted by a thigh.
     const jacket = worn.get('jacket') ?? worn.get('jacketZipped');
-    const knit = worn.has('sweater') || worn.has('hoodie');
+    const knit = worn.has('sweater') || worn.has('hoodie') || worn.has('rollneck');
     if (jacket && (worn.has('tshirt') || knit)) {
       const m = jacket.mesh, P = m.position.array, rest = m.data.position;
       const hip = skeleton.pivots[skeleton.index.get('hips')], M = boneAt(skeleton, 'hips');

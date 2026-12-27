@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as GFX from '../src/gfx/index.js';
-import { createHuman } from '../src/people/human.js';
+import { createHuman, wardrobeLooks } from '../src/people/human.js';
 import { caster } from '../src/people/human/kit.js';
 import { garmentsFor } from '../src/people/human/outfits.js';
 
@@ -302,6 +302,72 @@ function castMesh(mesh) {
   const g = mesh.geometry, pos = g.attributes.position.array;
   return caster({ pos, idx: g.index.array, weights: new Array(pos.length / 3).fill({ hips: 1 }) });
 }
+
+test('field and camp pockets follow their panels at both detail levels', () => {
+  for (const detail of [0.5, 1]) for (const sex of ['female', 'male']) {
+    const { fieldJacket } = dress(sex, ['fieldJacket'], detail);
+    const { campShirt } = dress(sex, ['campShirt'], detail);
+    for (const parts of [fieldJacket, campShirt]) {
+      const pocket = parts.find(p => p.name === 'welts');
+      const field = parts === fieldJacket;
+      assert.equal(pocket.count, 15 * 17 * (field ? 8 : 1));
+      const hit = caster(parts[0]);
+      for (let v = 0; v < pocket.count; v += 17) {
+        const from = pocket.pos.slice(3 * v, 3 * v + 3);
+        const h = hit(from, [0, 0, -1], 0.035);
+        assert.ok(h, `${sex} detached pocket edge at ${from}`);
+      }
+    }
+  }
+});
+
+test('contrast sleeves meet the torso on a continuous shoulder contour', () => {
+  for (const detail of [0.5, 1]) {
+    const [shell] = dress('female', ['varsityJacket'], detail).varsityJacket;
+    const panels = new Map();
+    for (let i = 0; i < shell.idx.length; i += 3) {
+      const tri = shell.idx.slice(i, i + 3);
+      const material = shell.faceMaterial(...tri);
+      for (const v of tri) panels.set(v, (panels.get(v) ?? 0) | (material === 'sleeves' ? 1 : 2));
+    }
+    const seam = [...panels].filter(([, m]) => m === 3).map(([v]) => v);
+    for (const side of [-1, 1]) assert.ok(seam.some(v => side * shell.pos[3 * v] > 0.1));
+    for (const v of seam) {
+      const w = shell.weights[v];
+      assert.ok(Math.abs((w.armL ?? 0) + (w.armR ?? 0) - 0.5) < 1e-6);
+    }
+  }
+});
+
+test('the new outfits switch without losing panels, cuffs or arm clearance', () => {
+  for (const sex of ['female', 'male']) {
+    const h = createHuman(GFX, { sex, detail: 0.5, hair: null, glasses: null, outfit: [] });
+    const all = wardrobeLooks(sex);
+    assert.equal(Object.keys(all).length, 5);
+    for (const pieces of Object.values(all)) {
+      const outfit = sex === 'female' ? ['bra', ...pieces] : pieces;
+      h.dress(outfit);
+      assert.deepEqual(new Set(h.outfit), new Set(outfit));
+      for (const name of pieces) {
+        const mesh = h.garment(name);
+        if (name === 'varsityJacket' || name === 'joggers') {
+          const surfaces = new Set(mesh.geometry.groups.map(g => mesh.material[g.materialIndex].name));
+          assert.ok(surfaces.has(name === 'joggers' ? 'human fleeceRib' : 'human sleeves'));
+        }
+      }
+      for (const clip of ['idle', 'run', 'sit', 'win']) {
+        h.pose({ clip, time: 0.4, t: 0.6 });
+        const depth = h.armDepth();
+        assert.ok(Math.max(depth.L, depth.R) < 0.005, sex + ' ' + pieces + ' ' + clip);
+        for (const name of pieces) {
+          const g = h.garment(name).geometry;
+          assert.ok(g.attributes.position.array.every(Number.isFinite), name);
+          assert.ok(g.attributes.normal.array.every(Number.isFinite), name);
+        }
+      }
+    }
+  }
+});
 
 test('sitting keeps the front of both skirt lengths over the lap and the back behind the calves', () => {
   const h = createHuman(GFX, { sex: 'female', detail: 0.5, hair: null, glasses: null, outfit: ['briefs', 'tank', 'skirt'] });

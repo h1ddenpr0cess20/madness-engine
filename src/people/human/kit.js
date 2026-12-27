@@ -212,7 +212,17 @@ export function assemble(parts, boneNames, materialOrder) {
       });
     }
     for (const z of part.zones) zones.push(z);
-    for (const i of part.idx) buckets[mi].push(i + base);
+    if (part.faceMaterial) {
+      // A contrasting panel still shares positions, normals and skinning
+      // along the seam. Split only the draw indices.
+      for (let t = 0; t < part.idx.length; t += 3) {
+        const a = part.idx[t], b = part.idx[t + 1], c = part.idx[t + 2];
+        const name = part.faceMaterial(a, b, c);
+        const bucket = buckets[materialOrder.indexOf(name)];
+        if (!bucket) throw new Error(`human: unknown panel material ${name}`);
+        bucket.push(a + base, b + base, c + base);
+      }
+    } else for (const i of part.idx) buckets[mi].push(i + base);
     base += part.count;
   }
   const index = new Uint32Array(buckets.reduce((s, b) => s + b.length, 0));

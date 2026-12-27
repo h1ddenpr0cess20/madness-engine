@@ -25,12 +25,36 @@ const TAU = Math.PI * 2;
 const WRIST = WRIST_D;
 
 /** What an untucked top (or the gi's jacket) hides the top of: the briefs, the legwear, a belt over it. */
-export const LEGWEAR = new Set(['jeans', 'briefs', 'trousers', 'shorts', 'giPants', 'dressBelt']);
+export const LEGWEAR = new Set(['jeans', 'briefs', 'trousers', 'shorts', 'giPants', 'dressBelt', 'chinos', 'joggers']);
 
 // ———————————————————————————————————————————————— jackets, shirts and pullovers
 
 /** Measures (see JACKET) for each, as cut for him; hers are a little shorter and closer. */
 const COATS = {
+  fieldJacket: {
+    open: false, layer: 5, slot: 'outer', materials: ['field', 'fieldTrim', 'metal'], crop: 0.055,
+    j: { material: 'field', rib: 'fieldTrim', ribTrim: 'fieldTrim', trim: 'fieldTrim', hem: 0.875,
+      band: 0, cuffBand: 0.04, cuff: WRIST - 0.008, collar: 0.044, over: 0.014, loose: 0.013,
+      stiffness: 0.72, shade: 0.64, blouse: 0, pockets: 'field', buttons: 6, buttonSize: 0.007, placket: true },
+  },
+  varsityJacket: {
+    open: false, layer: 5, slot: 'outer', materials: ['varsity', 'sleeves', 'varsityRib', 'metal'], crop: 0.047,
+    j: { material: 'varsity', sleeveMaterial: 'sleeves', rib: 'varsityRib', ribTrim: 'varsityRib', trim: 'varsityRib',
+      hem: 0.937, band: 0.065, cuffBand: 0.067, cuff: WRIST - 0.005, collar: 0.025, over: 0.014,
+      loose: 0.018, stiffness: 0.62, shade: 0.61, blouse: 0.85, buttons: 6, buttonSize: 0.007, placket: true },
+  },
+  campShirt: {
+    open: false, layer: 4, slot: 'top', materials: ['linen', 'linenTrim', 'metal'], crop: 0.044, tail: true,
+    j: { material: 'linen', rib: 'linenTrim', ribTrim: 'linenTrim', trim: 'linenTrim', hem: 0.895,
+      band: 0, cuffBand: 0, cuff: 0.235, collar: 0.028, folded: true, over: 0.008, loose: 0.012,
+      stiffness: 0.35, shade: 0.8, blouse: 0, pockets: 'shirt', buttons: 6, buttonSize: 0.005, placket: true },
+  },
+  rollneck: {
+    open: false, layer: 4.5, slot: 'mid', materials: ['knit', 'knitRib', 'knitRibTrim'],
+    j: { material: 'knit', rib: 'knitRib', ribTrim: 'knitRibTrim', trim: 'knitRibTrim', hem: 0.914,
+      band: 0.045, cuffBand: 0.06, cuff: WRIST - 0.008, collar: 0.068, rolled: true, over: 0.009,
+      loose: 0.005, stiffness: 0.45, shade: 0.65, blouse: 0.25, pockets: false, puff: 0.004 },
+  },
   denimJacket: { crop: 0.142, open: true, layer: 5, slot: 'outer', materials: ['denim', 'metal', 'denimFacing'], j: { material: 'denim', rib: 'denim', ribTrim: 'denim', trim: 'denim', hem: 0.962, band: 0, cuffBand: 0, cuff: WRIST - 0.014, collar: 0.034, gap: 0.045, over: 0.012, loose: 0.008, stiffness: 0.4, shade: 0.7, blouse: 0, puff: 0.002 } },
   denimJacketButtoned: { open: false, layer: 5, slot: 'outer', materials: ['denim', 'metal', 'denimFacing'], j: { material: 'denim', rib: 'denim', ribTrim: 'denim', trim: 'denim', hem: 0.962, band: 0, cuffBand: 0, cuff: WRIST - 0.014, collar: 0.034, gap: 0.045, over: 0.012, loose: 0.008, stiffness: 0.4, shade: 0.7, blouse: 0, puff: 0.002, buttons: 6, buttonSize: 0.0065, placket: true } },
   blazer: { open: true, layer: 5, slot: 'outer', materials: ['wool', 'metal', 'woolFacing'], j: { material: 'wool', rib: 'wool', ribTrim: 'wool', trim: 'wool', hem: 0.845, band: 0, cuffBand: 0, cuff: WRIST - 0.028, collar: 0.024, gap: 0.033, vgap: 0.044, vlow: 1.155, over: 0.014, loose: 0.014, stiffness: 0.9, shade: 0.5, blouse: 0, pockets: 'blazer', lapel: 0.3, lapelWide: 0.072, puff: 0.002 }, crop: 0.06 },
@@ -538,7 +562,12 @@ function legwear(name, layer, opt, { hem, shoes = false, slim = false, materials
     materials,
     fits: true,
     build: (detail, { under, sex, layers = [] } = {}) => {
-      const build = () => tag([jeansShell(detail, under, sex, { ...opt, name, boots: shoes && layers.includes('boots') })], name);
+      const build = () => {
+        const leg = jeansShell(detail, under, sex, { ...opt, name, boots: shoes && layers.includes('boots') });
+        if (opt.cuff) leg.faceMaterial = (a, b, c) =>
+          leg.pos[3 * a + 1] + leg.pos[3 * b + 1] + leg.pos[3 * c + 1] < opt.cuff * 3 ? 'fleeceRib' : leg.material;
+        return tag([leg], name);
+      };
       return women ? inCut(WOMENS_CUT, build) : build();
     },
     covers: slim && women ? (z) => legCovers(hem, { shoes })(z) || (z.zone === 'socks' && z.y > HEM_FRONT + 0.05) : legCovers(hem, { shoes }),
@@ -547,6 +576,10 @@ function legwear(name, layer, opt, { hem, shoes = false, slim = false, materials
 }
 
 const PANTS = {
+  chinos: legwear('chinos', 3, { hemAt: () => 0.088, flare: y => 0.003 + 0.009 * smooth(0.88, 0.55, y) * smooth(0.08, 0.38, y),
+    ease: 0.003, folds: 0.72, material: 'chino' }, { hem: 0.088, shoes: true, slim: true, materials: ['chino'] }),
+  joggers: legwear('joggers', 3, { hemAt: () => 0.093, flare: y => 0.003 + 0.016 * smooth(0.14, 0.24, y) * smooth(0.93, 0.76, y),
+    ease: 0.004, folds: 1.2, material: 'fleece', cuff: 0.15 }, { hem: 0.093, shoes: true, slim: true, materials: ['fleece', 'fleeceRib'] }),
   trousers: legwear('trousers', 3, { hemAt: () => 0.058, flare: (y) => 0.004 + 0.011 * smooth(0.6, 0.06, y), ease: 0.0025, folds: 0.5, material: 'wool' }, { hem: 0.058, shoes: true, slim: true, materials: ['wool'] }),
   shorts: legwear('shorts', 3, { hemAt: () => 0.5, flare: (y) => 0.01 * smooth(0.75, 0.5, y), ease: 0.003, folds: 0.7, material: 'canvas' }, { hem: 0.5, materials: ['canvas'] }),
   giPants: legwear('giPants', 3, { hemAt: () => 0.3, flare: (y) => 0.02 + 0.03 * smooth(0.9, 0.3, y), ease: 0.006, folds: 1.5, material: 'gi' }, { hem: 0.3, materials: ['gi'] }),
@@ -567,6 +600,7 @@ const footwear = (name, layer, opts) => ({
 const shirtHang = { down: 0.35, across: 0.3, up: 1.2 };
 /** How each one that is worn on the trunk hangs off her bust (see HANGS in human.js). */
 export const OUTFIT_HANGS = Object.freeze({
+  campShirt: shirtHang, fieldJacket: shirtHang, varsityJacket: shirtHang, rollneck: shirtHang,
   tank: { ball: 0.06, hem: 0.03 },
   dress: { ball: 0.06, hem: 0.03 },
   miniDress: { ball: 0.06, hem: 0.03 },
@@ -575,7 +609,19 @@ export const OUTFIT_HANGS = Object.freeze({
 });
 
 /** Garments that hang from the hips behind, and are kept over what is under them as he sits (see clearTails in human.js). */
-export const TAIL_GARMENTS = Object.freeze(['tank', 'skirt', 'miniSkirt', 'dress', 'miniDress', 'giTop', 'sweater', 'hoodie', 'denimJacket', 'denimJacketButtoned', 'blazer', 'blazerButtoned']);
+export const TAIL_GARMENTS = Object.freeze(['tank', 'skirt', 'miniSkirt', 'dress', 'miniDress', ...Object.keys(COATS).filter(n => n !== 'dressShirt')]);
+
+/** Shared by the character viewer and the Blender fitting sequence. */
+export function wardrobeLooks(sex) {
+  return {
+    Field: ['briefs', 'chinos', 'fieldJacket', 'boots'],
+    Varsity: ['briefs', 'jeans', 'varsityJacket', 'socks', 'sneakers'],
+    Coast: ['briefs', 'campShirt', 'shorts', 'sneakers'],
+    Autumn: sex === 'female' ? ['briefs', 'rollneck', 'miniSkirt', 'boots']
+      : ['briefs', 'rollneck', 'trousers', 'socks', 'dressShoes'],
+    Track: ['briefs', 'hoodie', 'joggers', 'socks', 'sneakers'],
+  };
+}
 
 const SHARED = {
   tank: {

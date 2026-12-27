@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createCanvas, ImageData } from '@napi-rs/canvas';
 import * as GFX from '../../src/gfx/index.js';
 import { skinDual } from '../../src/models/rig.js';
-import { createHuman, DEFAULT_OUTFIT } from '../../src/people/human.js';
+import { createHuman, DEFAULT_OUTFIT, wardrobeLooks } from '../../src/people/human.js';
 
 const path = process.argv[2] || 'human-bake';
 mkdirSync(path, { recursive: true });
@@ -36,10 +36,15 @@ function texture(map) {
   return { file: images.get(map), scale: [map.repeat.x, map.repeat.y], invertV: !map.flipY };
 }
 function material(m) {
+  const rgb = c => [c.r, c.g, c.b];
   return {
-    name: m.name.slice(6), color: [m.color.r, m.color.g, m.color.b],
+    name: m.name.slice(6), color: rgb(m.color),
     roughness: m.roughness, metalness: m.metalness, opacity: m.opacity,
     map: texture(m.map), bump: texture(m.bumpMap), depth: m.bumpScale,
+    detail: texture(m.detailMap), relief: m.detailScale,
+    specular: m.specularIntensity, coat: m.clearcoat, coatRoughness: m.clearcoatRoughness,
+    sheen: m.sheen, sheenColor: rgb(m.sheenColor), sheenRoughness: m.sheenRoughness,
+    subsurface: m.subsurface, scatter: rgb(m.subsurfaceColor),
   };
 }
 
@@ -96,13 +101,15 @@ function figure(sex) {
     Casual: DEFAULT_OUTFIT,
     Tailored: ['briefs', 'dressShirt', 'tie', 'trousers', 'dressBelt', 'blazer', 'socks', 'dressShoes'],
     ...(female ? { Dress: ['briefs', 'dress', 'dressShoes'] } : { Training: ['briefs', 'giTop', 'giPants', 'belt'] }),
+    ...wardrobeLooks(sex),
   };
   const binds = new WeakMap();
   const h = createHuman(GFX, {
     sex, detail: 1, glasses: null, outfit: [], onBind: (mesh, data) => binds.set(mesh, data),
     hair: female ? 'bob' : 'sidePart', beard: female ? null : 'full',
-    look: female ? { dress: '#186962', tank: '#f6edda', boot: '#482d26' }
-      : { jacket: '#332725', knit: '#913e32', shirt: '#ded6c9' },
+    look: female ? { denim: '#ded6c8', dress: '#344d47', tank: '#e9dfce', boot: '#50352b',
+      varsity: '#254244', linen: '#dcaa88', field: '#8b6649', chino: '#49443e', hoodie: '#855c60' }
+      : { denim: '#b5afa7', jacket: '#42312a', knit: '#673a31', shirt: '#746458' },
   });
   const { names, parents, pivots } = h.skeleton;
   const base = { sex, names, parents, pivots, animation: [], pieces: [], looks: Object.keys(sets) };
@@ -110,6 +117,7 @@ function figure(sex) {
     const d = binds.get(mesh);
     const item = {
       name: mesh.name.slice(6), look, groups: d.groups, materials: mesh.material.map(material),
+      skirtStart: d.skirt?.start,
       p: store(d.position), uv: store(d.uv), color: store(d.color), triangles: store(d.index),
       joints: store(d.skinIndex), weights: store(d.skinWeight), masks: {}, keys: [],
     };
