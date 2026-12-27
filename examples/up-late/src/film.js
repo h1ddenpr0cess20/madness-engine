@@ -94,7 +94,7 @@ export async function createFilm(canvas, { score = createScore(), seconds = LENG
   const film = {
     canvas, stage, draw, get score() { return score; }, set score(v) { score = v; }, amount: 'smoky', duration: seconds, bpm: BPM,
     seek: (t) => draw(Math.min(seconds / SECOND - 1e-4, Math.max(0, t / SECOND)), { amount: film.amount }),
-    get cuts() { score.sceneAt(seconds / SECOND); return score.scenes.filter((v) => v.from * SECOND < seconds).flatMap((v) => [0, ...(INNER[v.name] ?? [])].map((b) => (v.from + b) * SECOND)); },
+    get cuts() { score.sceneAt(seconds / SECOND); return score.scenes.filter((v) => v.from * SECOND < seconds).flatMap((v) => [0, ...(INNER[v.name] ?? []).filter((b) => v.from + b < v.to)].map((b) => (v.from + b) * SECOND)); },
     reset() {},
     async sound(rate = 48000) { const b = await (made ??= renderSound(score, rate, seconds, tape)); return [b.getChannelData(0), b.getChannelData(1)]; },
   };
