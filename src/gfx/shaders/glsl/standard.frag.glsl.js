@@ -164,8 +164,14 @@ in vec3 vViewPosition;
 
 uniform sampler2D dfgLUT;
 uniform vec3 ambientLightColor;
-uniform vec3 fogColor;
-uniform float fogDensity;
+#include <fog>
+#ifdef USE_OPENMAP
+  uniform sampler2D openMap;
+#endif
+#if NUM_SPOT_LIGHTS > 0
+  uniform vec4 spotLightCone[ NUM_SPOT_LIGHTS ];
+  uniform float spotLightWhole[ NUM_SPOT_LIGHTS ];
+#endif
 #if NUM_DIR_LIGHTS > 0
   uniform vec3 directionalLightDirection[ NUM_DIR_LIGHTS ];
   uniform vec3 directionalLightColor[ NUM_DIR_LIGHTS ];
@@ -448,6 +454,9 @@ void main() {
       float lightDistance = length( lVector );
       vec3 lightColor = pointLightColor[ i ];
       lightColor *= getDistanceAttenuation( lightDistance, pointLightDistance[ i ], pointLightDecay[ i ] );
+      #if NUM_SPOT_LIGHTS > 0
+        if ( i < NUM_SPOT_LIGHTS ) lightColor *= smoothstep( spotLightCone[ i ].w, spotLightWhole[ i ], dot( lightDirection, spotLightCone[ i ].xyz ) );
+      #endif
       #ifdef USE_TOON
         toonDirect( lightDirection, lightColor, 1.0, geometryNormal, material.diffuseContribution, reflectedLight );
       #else
@@ -535,7 +544,16 @@ void main() {
     RE_IndirectSpecular_Physical( radiance, iblIrradiance, clearcoatRadiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   #endif
 
-  #ifdef USE_ORMMAP
+  #if defined( USE_OPENMAP ) && ! defined( USE_TOON )
+    // (What the picture shows to be shut in, picture.js, as well as what the map says is.)
+    float open_ = texelFetch( openMap, ivec2( gl_FragCoord.xy ), 0 ).r;
+    #ifdef USE_ORMMAP
+      occlusion = min( occlusion, open_ );
+    #else
+      float occlusion = open_;
+    #endif
+  #endif
+  #if defined( USE_ORMMAP ) || ( defined( USE_OPENMAP ) && ! defined( USE_TOON ) )
     // What is shut in takes less of the light all round: the diffuse by the occlusion itself, the reflections by how much
     // of their cone it closes (Lagarde and de Rousiers), a glossy one less than a rough one.
     reflectedLight.indirectDiffuse *= occlusion;
@@ -586,7 +604,7 @@ void main() {
     diffuseColor.a *= material.transmissionAlpha;
   #endif
   // Fog: into the haze with distance (nothing where the scene has none).
-  outgoingLight = mix( outgoingLight, fogColor, 1.0 - exp( - fogDensity * length( vViewPosition ) ) );
+  outgoingLight = mix( outgoingLight, fogColor, fogAmount( - vViewPosition ) );
   pc_fragColor = linearToOutputTexel( vec4( outgoingLight, diffuseColor.a ) );
 }
 `;

@@ -26,6 +26,7 @@ import bump from './wgsl/chunks/bump.wgsl.js';
 import common from './wgsl/chunks/common.wgsl.js';
 import cube_uv from './wgsl/chunks/cube_uv.wgsl.js';
 import draw from './wgsl/chunks/draw.wgsl.js';
+import fog from './wgsl/chunks/fog.wgsl.js';
 import frame from './wgsl/chunks/frame.wgsl.js';
 import instancing from './wgsl/chunks/instancing.wgsl.js';
 import iridescence from './wgsl/chunks/iridescence.wgsl.js';
@@ -52,7 +53,7 @@ export const MAX_POINT_LIGHTS = 8;
 export const MAX_HEMI_LIGHTS = 4;
 
 const CHUNKS = {
-  antitile, bindings, bump, common, cube_uv, draw, frame, instancing, iridescence, output,
+  antitile, bindings, bump, common, cube_uv, draw, fog, frame, instancing, iridescence, output,
   physical_lighting, pmrem_vertex, shadow_vertex, shadowmap, transmission,
 };
 
@@ -99,6 +100,9 @@ function standardDefines(key) {
     USE_SUBSURFACE: key.subsurface,
     USE_TOON: key.toon,
     MAP_KEEPS_COVER: key.keptCover,
+    USE_OPENMAP: key.occluded,
+    NUM_CASCADES: key.cascades ?? 0,
+    NUM_SPOT_LIGHTS: key.numSpots ?? 0,
     ALPHA_TEST: key.alphaTest > 0 ? key.alphaTest.toFixed(4) : null,
     EMISSIVE_SCATTER: key.emissiveScatter > 0 ? key.emissiveScatter.toFixed(3) : null,
     EMISSIVE_CELLS: key.emissiveCells ? `vec2f(${key.emissiveCells[0].toFixed(1)}, ${key.emissiveCells[1].toFixed(1)})` : null,
@@ -133,7 +137,22 @@ export function customFields(material) {
 // `OUTPUT_SRGB` says what the target stores, for a hand-written shader to encode for: sRGB for the canvas, linear for anything read back.
 function customSource(key, material) {
   const fields = customFields(material).map(([name, type]) => `  ${name}: ${type},`).join('\n');
-  return assemble(customModule, { MATERIAL_FIELDS: fields }) + `const OUTPUT_SRGB = ${key.output === 'srgb'};\n` + material.wgsl;
+  return assemble(customModule, { MATERIAL_FIELDS: fields }) + `const OUTPUT_SRGB = ${key.output === 'srgb'};\n` + (key.shown ? shown(material.wgsl) : material.wgsl);
+}
+
+/** The module with its fragment stage's colors, which are the screen's own, brought to linear light (as glsl.js does it). */
+export function shown(wgsl) {
+  const entry = /@fragment\s*fn fs\(([^@)]*)\)\s*->\s*@location\(0\)\s*vec4f/;
+  if (!entry.test(wgsl)) return wgsl;
+  const [, params] = entry.exec(wgsl), names = params.split(',').map((p) => p.split(':')[0].trim()).filter(Boolean).join(', ');
+  return `${wgsl.replace(entry, (_, p) => `fn shownFs(${p}) -> vec4f`)}
+@fragment
+fn fs(${params}) -> @location(0) vec4f {
+  let shown = shownFs(${names});
+  let c = clamp(shown.rgb, vec3f(0.0), vec3f(1.0));
+  return vec4f(select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c < vec3f(0.04045)), shown.a);
+}
+`;
 }
 
 // ---------------------------------------------------------------- PMREM, depth and mipmaps

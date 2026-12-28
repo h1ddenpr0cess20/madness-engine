@@ -35,6 +35,8 @@ The host element must have a nonzero size. The stage resizes its drawing buffer 
 | `fixtures` | Number of reusable point lights reserved for a light show. | `0` |
 | `shadows` | Enable shadows from the key light. | `true` |
 | `shadowSize` | Shadow-map width and height in pixels. | `2048` |
+| `shadow` | Set on the key light's shadow: `{ cascades, softness, distance, casters, spread }`, as in [shadows over a whole landscape](gfx.md#shadows-over-a-whole-landscape). | `{}` |
+| `picture` | How [the whole range of light](gfx.md#the-whole-range-of-light) is brought to the screen, or `null` to draw straight to it. | `null` |
 | `pixelRatio` | Maximum drawing-buffer pixels per CSS pixel. | `2` |
 | `ui` | DOM elements that the film system may process with the canvas. | `[]` |
 | `preference` | `'webgpu'`, `'webgl'`, or `null` for automatic selection. | URL preference or automatic |
@@ -74,6 +76,7 @@ The returned object includes:
 | `render()` | Renders the scene after updating the camera's depth range. |
 | `setSky(canvas)` | Sets a painted sky canvas, or restores the solid backdrop with `null`. |
 | `setRoom(canvas)` | Sets the reflection environment, or clears it with `null`. |
+| `setAtmosphere({ height, turn, haze })` | A clear sky with the sun `height` degrees up: the sky, the reflections and the light, all from the same air. Wants a `picture`. |
 | `setMood(mood)` | Applies the mood's supported lighting, sky, room, and film settings. |
 | `run(update, options)` | Starts the animation loop and returns a function that stops it. |
 

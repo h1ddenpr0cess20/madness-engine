@@ -341,6 +341,9 @@ export class FogExp2 {
   constructor(color = 0xffffff, density = 0.02) {
     this.color = new Color(color);
     this.density = density;
+    /** It can lie low, as mist does: `density` is what it is at the height `base`, and it is thinner by e every `1 / falloff` above that. 0 is the same all the way up. */
+    this.base = 0;
+    this.falloff = 0;
   }
 }
 FogExp2.prototype.isFogExp2 = true;
@@ -986,6 +989,14 @@ export class DirectionalLightShadow {
     this.normalBias = 0;
     this.radius = 1;
     this.mapSize = new Vector2(512, 512);
+    // Cascades (cascades.js): with more than 1, or any `softness`, the shadow is fitted to what the camera sees, out to `distance`, from casters as far as `casters`
+    // before it, and `camera` is not used. `softness` is how wide the light is for how far off it is (the sun is 0.0047): a shadow goes softer the farther it falls,
+    // up to `spread` in world units.
+    this.cascades = 1;
+    this.softness = 0;
+    this.spread = 0.5;
+    this.distance = 80;
+    this.casters = 100;
     this.matrix = new Matrix4();
     this.frustum = new Frustum();
   }
@@ -1020,6 +1031,18 @@ export class DirectionalLight extends Light {
   }
 }
 DirectionalLight.prototype.isDirectionalLight = true;
+
+/**
+ * A lamp with a shade: a point light that shines only within `angle` (radians, from its middle to its edge) of the way to its `target`, dying away over the
+ * outer `penumbra` (0 to 1) of that. It casts no shadow.
+ */
+export class SpotLight extends Light {
+  constructor(color, intensity, distance = 0, angle = Math.PI / 6, penumbra = 0.4, decay = 2) {
+    super(color, intensity);
+    Object.assign(this, { type: 'SpotLight', distance, angle, penumbra, decay, target: new Object3D() });
+  }
+}
+SpotLight.prototype.isSpotLight = true;
 
 export class PointLight extends Light {
   constructor(color, intensity, distance = 0, decay = 2) {
