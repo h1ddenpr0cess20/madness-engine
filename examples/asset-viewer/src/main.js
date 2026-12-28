@@ -16,7 +16,7 @@ import { paintRoom } from '../../../src/textures/rooms/studio.js';
 import { MOODS } from '../../../src/moods/index.js';
 import { diverse } from '../../../src/characters/person.js';
 import { GLASS_PLANET_NAMES } from '../../../src/props/glass-planets.js';
-import { ART, createArt, inkFor, isEngraved, pagesOf } from './art.js';
+import { ART, createArt, familyOf, inkFor, pagesOf } from './art.js';
 import { boundsOf, loadCatalog, METAL_CHOICES } from './catalog.js';
 import { randomBowlingBallPalette } from './bowling-ball-palettes.js';
 import { GifEncoder } from './gif.js';
@@ -1317,13 +1317,13 @@ $('mood').onchange = () => {
 };
 $('lightreset').onclick = resetDress;
 $('art').replaceChildren(...Object.entries(ART).map(([value, name]) => el('option', { value }, name)));
-/** The pages and the ink of the style it is in now. (They are left as they are from one screen print, or one engraving, to the other.) */
+/** The pages and the ink of the style it is in now. (They are left as they are from one screen print, engraving or pencil drawing to another.) */
 let pagesFor = null;
 function layPages() {
-  const art = $('art').value, engraved = isEngraved(art); if (art === 'studio' || engraved === pagesFor) return;
-  pagesFor = engraved; $('page').replaceChildren(...Object.entries(pagesOf(art)).map(([value, name]) => el('option', { value }, name))); $('ink').value = inkFor(art, $('page').value);
+  const art = $('art').value, family = familyOf(art); if (art === 'studio' || family === pagesFor) return;
+  pagesFor = family; $('page').replaceChildren(...Object.entries(pagesOf(art)).map(([value, name]) => el('option', { value }, name))); $('ink').value = inkFor(art, $('page').value);
 }
-$('page').onchange = () => { if (pagesFor) $('ink').value = inkFor($('art').value, $('page').value); };
+$('page').onchange = () => { if (pagesFor === 'engraved') $('ink').value = inkFor($('art').value, $('page').value); };
 $('art').onchange = () => { layPages(); for (const id of ['pagerow', 'inkrow']) $(id).hidden = $('art').value === 'studio'; $('bg').disabled = $('art').value !== 'studio'; };
 $('bg').onchange = () => { if (view.item?.kind === 'object' || view.item?.kind === 'mood') stage.setSky(solid($('bg').value)); };
 

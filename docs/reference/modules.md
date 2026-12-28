@@ -32,6 +32,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/sketch` | Draws a whole scene in pencil. |
 | `madness-engine/print` | Prints models as a screen-printed poster, in three inks on a colored page (WebGL 2). |
 | `madness-engine/engrave` | Prints models engraved like a banknote, in two inks and a bright one for what glows, with the lathe's fine lines to go behind them (WebGL 2). |
+| `madness-engine/crosshatch` | Draws models in six colored pencils, crosshatched, on paper with or without a weave of its own (WebGL 2). |
 | `madness-engine/moods` | Reusable scene and lighting moods. |
 
 ## Submodules
