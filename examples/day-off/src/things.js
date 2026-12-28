@@ -27,10 +27,10 @@ function plate(r = 0.13) {
 export function createThings() {
   const all = {}, put = (name, thing) => { all[name] = thing; thing.visible = false; return thing; };
 
-  // ——— The sink, and what is in and on it.
+  // ——— The sink, and what is in and on it. Its doors are on his side, as doors are, and we are behind it, where the wall would be.
   const sink = put('sink', group(
-    mesh(box(1.42, 0.86, 0.50, 0.015), TEAL, { at: [0.08, 0.43, SINK.z] }), mesh(box(1.48, 0.05, 0.56, 0.016), WHITE, { at: [0.08, SINK.top - 0.025, SINK.z] }),
-    ...[-1, 0, 1].map((i) => mesh(box(0.42, 0.62, 0.02, 0.008), '#3aa9b0', { at: [0.08 + i * 0.455, 0.44, SINK.z + 0.252] })), ...[-1, 0, 1].map((i) => mesh(box(0.10, 0.018, 0.02, 0.006), STEEL, { at: [0.08 + i * 0.455, 0.68, SINK.z + 0.275] })),
+    mesh(box(1.42, 0.86, 0.50, 0.015), TEAL, { at: [0.08, 0.43, SINK.z] }), mesh(box(1.48, 0.05, 0.56, 0.016), WHITE, { at: [0.08, SINK.top - 0.025, SINK.z] }), mesh(box(1.48, 0.075, 0.022, 0.008), WHITE, { at: [0.08, SINK.top + 0.03, SINK.z + 0.268] }),
+    ...[-1, 0, 1].map((i) => mesh(box(0.42, 0.62, 0.02, 0.008), '#3aa9b0', { at: [0.08 + i * 0.455, 0.44, SINK.z - 0.252] })), ...[-1, 0, 1].map((i) => mesh(box(0.10, 0.018, 0.02, 0.006), STEEL, { at: [0.08 + i * 0.455, 0.68, SINK.z - 0.275] })),
     mesh(solid(pipe([...curve([[-0.13, SINK.top, SINK.z + 0.19], [-0.13, 1.16, SINK.z + 0.19], [-0.13, 1.26, SINK.z + 0.13], [-0.13, 1.25, SINK.z + 0.03], [-0.13, 1.19, SINK.z]], 7)], 0.0145, 12)), STEEL),
     mesh(box(0.10, 0.022, 0.022, 0.008), STEEL, { at: [-0.13, 0.99, SINK.z + 0.215] }), mesh(turned(rows(0.028, 0.05)), STEEL, { at: [-0.13, SINK.top, SINK.z + 0.19] }),
   ));

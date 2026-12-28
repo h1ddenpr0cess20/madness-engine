@@ -26,7 +26,7 @@ export const DIRECT = {
   // Where he has been, the page is clean.
   stripes: ({ t, b, tall }) => ({ wipe: true, views: [{ state: { act: 'vacuum', b, far: (tall ? -3.40 : -3.95) + STRIDE * b, gone: b }, at: [-6, 1.15, 0], look: [0, 1.0, 0], fov: 25, x: 0, y: mix(-0.10, -0.10, t), k: 1, tall: { k: 0.6, y: -0.1 } }] }),
   // What the dust sees.
-  nozzle: ({ t, b }) => ({ views: [{ state: { act: 'vacuum', b }, at: [mix(-0.30, -0.40, t), 0.05, 1.66], look: [-0.14, 0.76, 0.25], fov: 80, roll: mix(0.12, 0.03, t), x: 0.10, y: -0.12, k: 1.5, tall: { x: 0, k: 0.85 } }] }),
+  nozzle: ({ t, b }) => ({ views: [{ state: { act: 'vacuum', b }, at: [mix(-0.30, -0.40, t), 0.05, 1.42], look: [-0.14, 0.78, 0.20], fov: 80, roll: mix(0.12, 0.03, t), x: 0.10, y: -0.02, k: 1.28, tall: { x: 0, k: 0.75 } }] }),
   // The cat has not noticed.
   couch: ({ t, b }) => { const state = { act: 'couch', b }; return { views: [b < 5 ? { state, at: [mix(1.0, 0.7, t), 0.75, 5.2], look: [0.25, 1.52, 0.1], fov: 40, roll: 0.02, x: mix(-0.16, -0.10, t), y: 0.02, k: 1, tall: { x: 0, k: 0.52 } }
     : { state, at: [mix(0.75, 0.86, t), 3.05, 1.25], look: [0.62, 2.93, -0.25], fov: 34, x: 0.14, y: -0.10, k: 1, tall: { x: -0.30, k: 0.50 } }] }; },
@@ -67,7 +67,8 @@ export function plan(score, beat, aspect = 16 / 9) {
   const tall = aspect < 1, at = score.sceneAt(beat), b = beat - at.from, made = DIRECT[at.name]({ at, beat, b, t: clamp(b / (at.to - at.from)), tall, aspect });
   // (Nobody who holds a camera at this hour is quite still.)
   const views = made.views.map((v, i) => { const w = tall ? { ...v, ...v.tall } : v, q = beat * 0.23 + i * 2.1, by = v.still || made.views.length > 2 ? 0 : 1; return { ...w, k: w.k ?? 1, x: (w.x ?? 0) + 0.006 * by * Math.sin(q), y: (w.y ?? 0) + 0.007 * by * Math.cos(q * 0.83), roll: (w.roll ?? 0) + 0.006 * by * Math.sin(q * 0.7) }; });
-  return { ...made, at, side: at.side, page: made.page ?? at.page, views };
+  // (He may be turned about, left for right. The world may not.)
+  return { ...made, at, side: at.name === 'world' ? 1 : at.side, page: made.page ?? at.page, views };
 }
 /** Before anything has been pressed: he can wait. So can they. */
 export const waiting = (wall, aspect) => ({ at: null, side: 1, page: 'dusk', views: [{ state: { act: 'stare', b: wall / SECOND, look: 0.6 + 0.4 * Math.sin(wall * 0.3) }, at: [1.1, 1.4, 5.4], look: [0.6, 1.0, 0], fov: 34, x: aspect < 1 ? 0 : 0.10, y: -0.06, k: aspect < 1 ? 0.5 : 0.82 }] });
