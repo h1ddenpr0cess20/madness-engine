@@ -54,17 +54,17 @@ export function createMarks() {
     lint(g, W, H, boil) { const size = Math.min(W, H); lay(g, W, H, (o) => { for (let i = 0; i < 260; i++) { const x = hash(i) * W, y = hash(i + 500) * H, j = size * 0.002 * (hash(i + boil * 31) - 0.5); o.fillStyle = [PENCILS.white, PENCILS.olive, PENCILS.navy, PENCILS.navy][i % 4]; o.globalAlpha = 0.75; stroke(o, x + j, y - j, size * (0.006 + 0.028 * hash(i + 77) ** 2), size * 0.004, i % 2 === 0); } o.globalAlpha = 1; }); },
     /** The path of everything left of `x`, its edge as ragged as pencil strokes are. */
     edge(g, x, H, boil) { const rows = 170, h = H / rows; g.moveTo(-10, -H); g.lineTo(x, -H); for (let i = -2; i < rows + 2; i++) { const q = x - H * 0.09 * hash(i * 1.3 + (boil % 2) * 50) ** 3; g.lineTo(q, i * h); g.lineTo(q, (i + 1) * h); } g.lineTo(-10, H * 2); g.closePath(); },
-    /** Soap, all over the glass but where he has wiped: `done` stripes of four, and the next one down to `y`. */
-    soap(g, W, H, boil, done, y) {
+    /** Soap, all over the glass but where he has wiped: `done` stripes of `n`, and the next one down to `y`. */
+    soap(g, W, H, boil, done, y, n = 4) {
       const f = foam[boil % 2], size = Math.min(W, H), key = `${W}x${H}`;
       if (f.key !== key) { f.key = key; clear(f, W, H); const o = f.g, n = boil % 2; o.fillStyle = PENCILS.white; const gap = size * 0.0075;
         for (let i = 0; i * gap < H; i++) for (let x = -hash(i + n * 9) * size * 0.2, j = 0; x < W; j++) { const long = size * (0.05 + 0.26 * hash(i * 7 + j * 3 + n)); if (hash(i * 3.3 + j * 1.7) < 0.86) stroke(o, x, i * gap, long, gap * 0.95, false); x += long * 0.96; }
         for (let i = 0; i * gap < W; i++) for (let v = -hash(i + n * 5 + 50) * size * 0.3, j = 0; v < H; j++) { const long = size * (0.04 + 0.22 * hash(i * 5 + j * 11 + n)); if (hash(i * 1.9 + j * 2.3 + 7) < 0.55) stroke(o, i * gap, v, long, gap * 0.95, true); v += long * 1.05; }
         worn(f, W, H); }
-      const wide = W / 4; g.save(); g.beginPath();
-      for (let i = 0; i < 4; i++) { if (i < done) continue; const top = i === done ? y : 0; if (top < H) g.rect(i * wide, top, wide + 1, H - top); }
+      const wide = W / n; g.save(); g.beginPath();
+      for (let i = 0; i < n; i++) { if (i < done) continue; const top = i === done ? y : 0; if (top < H) g.rect(i * wide, top, wide + 1, H - top); }
       // (A little is always left where two stripes meet, and runs.)
-      for (let i = 1; i <= 3; i++) if (i <= done) for (let j = 0; j < 7; j++) { const at = hash(i * 9 + j), long = 0.02 + 0.14 * hash(i * 5 + j * 3); g.rect(i * wide - size * 0.004 + size * 0.008 * hash(j + i), H * at, size * 0.006, H * long); }
+      for (let i = 1; i < n; i++) if (i <= done) for (let j = 0; j < 7; j++) { const at = hash(i * 9 + j), long = 0.02 + 0.14 * hash(i * 5 + j * 3); g.rect(i * wide - size * 0.004 + size * 0.008 * hash(j + i), H * at, size * 0.006, H * long); }
       g.clip(); g.drawImage(f.c, 0, 0); g.restore();
     },
   };

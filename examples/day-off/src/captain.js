@@ -169,8 +169,8 @@ export async function createCaptain({ textureSize = 2048 } = {}) {
     },
     /** The window, which is the page: he wipes it from the top down. `x`, `y`: where the blade is; `off` 0 to 1: done with it. */
     window({ b, x = 0, y = 1.6, rest = 0, look = 0 }) {
-      show('squeegee'); const s = b * SECOND, [px, py] = [x, y]; const rise = 0.6 * Math.max(0, py - 1.70) - 0.8 * Math.max(0, 1.30 - py); x = 0.12 * px - 0.10; y = py - rise; hero.group.position.set((px - x) * (1 - rest), rise * (1 - rest), 0.08); const blade = lerp([x, y, 0.54], [-0.40, 1.12, 0.38], rest); put(all.squeegee, blade, [1, 0, 0], lerp([0, 0.35, 1], [0, 1, 0.1], rest));
-      const grip = add(blade, lerp([0, -0.050, -0.155], [0, -0.16, -0.03], rest)), along = lerp([0, 0.42, 0.90], [0, 1, 0.15], rest);
+      show('squeegee'); const s = b * SECOND, [px, py] = [x, y]; const rise = 0.85 * Math.max(0, py - 1.70) - 0.8 * Math.max(0, 1.30 - py); x = 0.12 * px - 0.10; y = py - rise; hero.group.position.set((px - x) * (1 - rest), rise * (1 - rest), 0.08); const blade = lerp([x, y, 0.54], [-0.37, 0.93, 0.25], rest), high = smooth(1.35, 1.80, y), lie = unit(lerp(lerp([0, 0.35, 1], [0, 1, 0.45], high), [0, 0.10, 1], rest)); put(all.squeegee, blade, [1, 0, 0], lie);
+      const along = unit(add(lie, cross([1, 0, 0], lie), 0.22)), grip = add(blade, along, -0.160);
       pose({ time: s }, { hips: [0.1 * x, 1.03, 0.05], spine: [0.02 + br(s), 0, 0], chest: [0.05, 0.25 * x, 0], neck: [0.02, 0.10 * x, 0], head: [-0.12 * (y - 1.5) + 0.03 + nod(b) * rest, 0.30 * x * (1 - rest), 0.03 + 0.07 * look], shoulders: { R: [0, 0, -0.25 * clamp(y - 1.4)] }, feet: stand(),
         L: HIP.L, R: held('R', grip, along, [0.9, 0.2, 0.0], [-1, -0.8, -0.1]), curl: { L: 0.15, R: [0.84, 0.6] }, face: { lids: 0.40, gaze: rest ? [0, 0] : [0.5 * x, 0.30 * (y - 1.55)], brow: look, smirk: 0.6 * look } });
     },

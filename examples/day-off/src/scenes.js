@@ -10,9 +10,12 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 /** The papers he is drawn on: what color, and how much of its own weave is in it. */
 export const PAGES = { gray: ['#9c9b96', 0], slate: ['#67717f', 0], dusk: ['#5d5972', 0], midnight: ['#343a56', 0], kraft: ['#a98c66', 0], cream: ['#ddd2ba', 0], dusty: ['#57545c', 0.55] };
 
-/** Where the blade is, on its way down the glass: a stripe to a beat, from the top. */
-const STRIPES = [-0.725, -0.242, 0.242, 0.725], GLASS = { at: [0, 1.55, 1.92], look: [0, 1.55, 0], fov: 46 }, HIGH = 2.12, LOW = 0.98;
-export function wiping(b) { const i = clamp(Math.floor(b - 1), 0, 3), u = clamp((b - 1 - i) / 0.80), on = b >= 1 ? ease(u) : 0; const next = STRIPES[Math.min(3, i + 1)], back = b >= 1 && i < 3 ? smooth(0.82, 1, b - 1 - i) : 0; return { i: b < 1 ? -1 : i, x: mix(STRIPES[i], next, back), y: mix(mix(HIGH, LOW, on), HIGH, back), rest: smooth(5.0, 5.9, b), at: on }; }
+/** Where the blade is, on its way down the glass: a stripe to a beat, from the top. Upright there are two stripes, longer, and two strokes to each. */
+const GLASS = { at: [0, 1.55, 1.92], look: [0, 1.55, 0], fov: 46 }, WIDE = { stripes: [-0.725, -0.242, 0.242, 0.725], high: 2.12, low: 0.98 }, TALL = { stripes: [-0.25, 0.25], high: 2.40, low: 0.72 };
+export function wiping(b, tall = false) {
+  const { stripes, high, low } = tall ? TALL : WIDE, n = stripes.length, per = 4 / n, i = clamp(Math.floor((b - 1) / per), 0, n - 1), into = b - 1 - i * per, stroke = clamp(Math.floor(into), 0, per - 1), down = b < 1 ? 0 : (stroke + ease(clamp((into - stroke) / 0.80))) / per, back = i < n - 1 ? smooth(per - 0.18, per, into) : 0;
+  return { n, i: b < 1 ? -1 : i, x: mix(stripes[i], stripes[Math.min(n - 1, i + 1)], back), y: mix(mix(high, low, down), high, back), rest: smooth(5.0, 5.9, b), at: down };
+}
 
 const WHEEL = (n, turn, far, k, tall, aspect, view) => Array.from({ length: n }, (_, i) => { const a = turn + (i / n) * 2 * Math.PI; return { ...view, roll: -a, x: (far * Math.sin(a)) / (tall ? 1 : aspect), y: far * Math.cos(a) * (tall ? aspect : 1), k, tall: {} }; });
 
@@ -24,7 +27,7 @@ export const DIRECT = {
   tower: ({ t, b }) => ({ views: [{ state: { act: 'dishes', b, sway: 1.3 }, light: [-0.4, 0.15, 0.85], at: [mix(0.98, 0.86, t), 0.98, 1.30], look: [0.22, 1.60, 0.42], fov: 62, roll: mix(-0.16, -0.08, t), x: 0.02, y: 0.02, k: 1.1, tall: { k: 0.7 } }] }),
   shine: ({ t, b }) => ({ views: [{ state: { act: 'dishes', b, shine: smooth(0, 0.95, b), alone: true }, at: [mix(-1.02, -0.96, t), 1.62, mix(0.10, 0.20, t)], look: [0.0, 1.58, 0.24], fov: 38, roll: -0.04, x: -0.12, y: 0, k: 1, tall: { x: 0, k: 0.62 } }], ting: { thing: 'dish', d: [0, 0.10, -0.02], size: 0.16 } }),
   // Where he has been, the page is clean.
-  stripes: ({ t, b, tall }) => ({ wipe: true, views: [{ state: { act: 'vacuum', b, far: (tall ? -3.40 : -3.95) + STRIDE * b, gone: b }, at: [-6, 1.15, 0], look: [0, 1.0, 0], fov: 25, x: 0, y: mix(-0.10, -0.10, t), k: 1, tall: { k: 0.6, y: -0.1 } }] }),
+  stripes: ({ t, b, tall }) => ({ wipe: true, views: [{ state: { act: 'vacuum', b, far: (tall ? -2.90 : -3.95) + STRIDE * b, gone: b }, at: [-6, 1.15, 0], look: [0, 1.0, 0], fov: 25, x: 0, y: mix(-0.10, -0.10, t), k: 1, tall: { k: 0.6, y: -0.1 } }] }),
   // What the dust sees.
   nozzle: ({ t, b }) => ({ views: [{ state: { act: 'vacuum', b }, at: [mix(-0.30, -0.40, t), 0.05, 1.42], look: [-0.14, 0.78, 0.20], fov: 80, roll: mix(0.12, 0.03, t), x: 0.10, y: -0.02, k: 1.28, tall: { x: 0, k: 0.75 } }] }),
   // The cat has not noticed.
@@ -46,7 +49,7 @@ export const DIRECT = {
   // Two flicks to the beat, and it is a big place.
   world: ({ t, b }) => ({ dusting: true, views: [b < 4 ? { state: { act: 'dust', b, turn: 2.55 }, at: [-9.5, 1.6, 1.6], look: [0, 1.25, 1.6], fov: 32, roll: mix(-0.10, 0.02, t * 2), x: 0.16, y: -0.04, k: 0.86, tall: { x: 0.2, k: 0.46 } }
     : { state: { act: 'dust', b, turn: 2.55 }, at: [-1.75, mix(1.75, 1.62, t), 0.10], look: [-0.10, 1.46, 0.42], fov: 44, roll: 0.10, x: 0.10, y: 0, k: 1, tall: { x: 0, k: 0.62 } }] }),
-  window: ({ b }) => { const w = wiping(b); return { suds: w, views: [{ state: { act: 'window', b, x: w.x, y: w.y, rest: w.rest, look: swell(b, 6.2, 0.4, 0.8, 0.5) }, ...GLASS, x: 0, y: 0, k: 1, still: true, tall: {} }] }; },
+  window: ({ b, tall }) => { const w = wiping(b, tall); return { suds: w, views: [{ state: { act: 'window', b, x: w.x, y: w.y, rest: w.rest, look: swell(b, 6.2, 0.4, 0.8, 0.5) }, ...GLASS, x: 0, y: 0, k: 1, still: true, tall: { k: 0.62 } }] }; },
   iron: ({ t, b }) => { const state = { act: 'iron', b }; return { steam: true, views: [b < 4 ? { state, at: [mix(-1.6, -1.45, t), 1.30, 2.9], look: [0, 1.03, 0.35], fov: 36, x: 0.30, y: -0.04, k: 0.92, tall: { x: 0.05, k: 0.56 } }
     : { state, at: [mix(1.35, 1.25, t), 1.10, 1.25], look: [0.02, 1.22, 0.30], fov: 44, roll: mix(0.08, 0.02, t * 2 - 1), x: -0.18, k: 1, tall: { x: 0, k: 0.6 } }] }; },
   // Whoever has the other end is very good at it.

@@ -54,7 +54,7 @@ export async function createFilm(canvas, { textureSize, score = createScore(), s
     }
 
     // What is drawn over him: soap, dust coming down, a glint.
-    if (plan.suds) { const { suds } = plan, to = lens(v, W, H), done = Math.max(0, suds.i), blade = to([0, suds.y, 0.64])[1]; marks.soap(g, W, H, boil, suds.i < 0 ? 0 : done, suds.i < 0 ? 0 : suds.at >= 1 ? H : Math.max(0, blade)); }
+    if (plan.suds) { const { suds } = plan, to = lens(v, W, H), done = Math.max(0, suds.i), blade = to([0, suds.y, 0.64])[1]; marks.soap(g, W, H, boil, suds.i < 0 ? 0 : done, suds.i < 0 ? 0 : suds.at >= 1 ? H : Math.max(0, blade), suds.n); }
     if (plan.steam && A.marks) {
       const to = lens(v, W, H), first = plan.at.from; marks.steam(g, plan.at.lands.filter((e) => e.kind === 'hiss' && e.beat <= beat + 1e-6).map((e) => { const age = (Math.floor((beat - e.beat) * SECOND * 12 + 0.01) + 1) / 12, p = ironed(e.beat - first); return { at: to([p[0] + Math.sign(p[0]) * (0.05 + 0.055 * age), p[1] + 0.03, p[2] + 0.06]), age, seed: 1 + (e.beat % 97) * 1.7 }; }), boil);
     }
