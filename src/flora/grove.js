@@ -1,5 +1,5 @@
 /**
- * The grove: Okinawa's trees, grown limb by limb and leaf by leaf, each one whole (no rougher copy for far off).
+ * The grove: Okinawa's trees and a mountain's, grown limb by limb and leaf by leaf, each one whole (no rougher copy for far off).
  *
  *   pine     the Ryukyu pine (Pinus luchuensis): a leaning, sinuous trunk in thick plated bark; long limbs reaching
  *            out level and turning up at their ends, carrying flat pads of long needles in brushes.
@@ -12,6 +12,10 @@
  *            pillars, under a broad dome of small glossy leaves.
  *   itajii   Castanopsis sieboldii, the tree of the Yanbaru forest: a tall trunk forking into ascending limbs, its crown
  *            heaped in rounded clumps like broccoli, bronze where the wind turns a leaf over.
+ *
+ *   spruce   the mountain spruce (Picea), which is not Okinawa's: a straight trunk in small round scales, limbs in whorls that sag
+ *            and lift at their ends, shorter all the way up to a spire, every one feathered flat with branchlets of short
+ *            needles. `spruce-snow` is the same after a snowfall.
  *
  *     import { growTree, treeGeometry, treeMaterials, TREE_KINDS } from 'madness-engine/flora/grove';
  *     const { bark, leaves } = treeGeometry(GFX, 'pine', 3);   // BufferGeometry, meters, foot at the origin
@@ -27,7 +31,7 @@
 import { paintBark, paintFoliage, FOLIAGE_GRID, LEAF_CUTOFF, random } from './grove/paint.js';
 import { Skeleton, thicken, bark, Foliage, add, sub, mul, norm, lerp, rotate, perp, anyway, clamp, smooth, length, dot, UP } from './grove/grow.js';
 
-export const TREE_KINDS = ['pine', 'fukugi', 'cherry', 'banyan', 'itajii'];
+export const TREE_KINDS = ['pine', 'fukugi', 'cherry', 'banyan', 'itajii', 'spruce', 'spruce-snow'];
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const DOWN = [0, -1, 0];
@@ -47,6 +51,8 @@ const KINDS = {
   cherry: { height: [5.5, 7], tile: 0.4, card: 0.75, swing: 0.35, rosette: 0, cross: 0.5, skeleton: growCherry, thick: { base: 0.17, exponent: 2.4 } },
   banyan: { height: [8, 10], tile: 0.7, card: 0.8, swing: 1.2, rosette: 0.3, cross: 0.45, skeleton: growBanyan, thick: { base: 0.42, exponent: 2.4 } },
   itajii: { height: [13, 16], tile: 1.0, card: 0.9, swing: 1.2, rosette: 0.35, cross: 0.5, skeleton: growItajii, thick: { base: 0.38, exponent: 2.4 } },
+  spruce: { height: [10, 15], tile: 0.55, card: 0.8, swing: 0, rosette: 0, cross: 0, skeleton: growSpruce, thick: { base: 0.2, exponent: 2.2 } },
+  'spruce-snow': { height: [10, 15], tile: 0.55, card: 0.8, swing: 0, rosette: 0, cross: 0, skeleton: growSpruce, thick: { base: 0.2, exponent: 2.2 } },
 };
 
 /** A trunk's root flare: lobes swelling its foot, fading `reach` meters up. */
@@ -144,6 +150,32 @@ function pad(sk, rnd, branch) {
   const radius = Math.max(0.75, length(sub(b.p, a.p)) * 0.55 + 0.35);
   (sk.clumps ??= []).push({ center, radius, squash: [1, 0.35, 1], cover: 1.0, inner: 0, pad: true });
 }
+
+// ———— the spruce
+
+function growSpruce(sk, rnd, H) {
+  const lean = between(rnd, 0, 0.03), az = rnd() * Math.PI * 2;
+  const trunk = sk.grow([0, -0.5, 0], [Math.sin(lean) * Math.cos(az), 1, Math.sin(lean) * Math.sin(az)], H + 0.5, { step: 0.22, up: () => 0.4, wander: 0.05 });
+  sk.flare = rootFlare(rnd, { lobes: 5, swell: 0.45, reach: 0.45 }); sk.fronds = [];
+  const wide = H * between(rnd, 0.19, 0.235); let y = between(rnd, 0.95, 1.5), turn = rnd() * 6.28;
+  while (y < H * 0.985) {
+    const up = y / H, reach = wide * Math.pow(1 - up, 0.82) * (up < 0.12 ? 0.8 + up * 1.7 : 1) + 0.12, n = Math.max(4, Math.round(between(rnd, 5.2, 7.2) - up * 1.6)); turn += GOLDEN;
+    for (let i = 0; i < n; i++) {
+      if (rnd() < 0.05) continue; const a = turn + (i / n) * Math.PI * 2 + between(rnd, -0.22, 0.22), node = sk.at(trunk, (y + 0.5 + between(rnd, -0.12, 0.12)) / (H + 0.5)), L = reach * between(rnd, 0.74, 1.14), tilt = lerpOf(-0.12, 0.95, Math.pow(up, 1.7)) + between(rnd, -0.08, 0.08);
+      const limb = sk.grow(node, horizontal(a, tilt), L, { step: 0.2, up: (s) => (s < 0.55 ? -0.42 * (1 - up) : 0.85), wander: 0.35, level: 1 }), end = limb.nodes.at(-1), clump = { center: add(node.p, [0, -0.15, 0]), radius: Math.max(0.5, L * 1.05) }; sk.tuft(limb);
+      // Feathered down both sides, from near the trunk to its tip.
+      const count = Math.max(2, Math.round(L / 0.185)); for (let j = 0; j < count; j++) for (const side of [-1, 1]) {
+        const t = clamp(0.1 + 0.88 * (j + 0.5 * (side > 0 ? 1 : 0) + rnd() * 0.3) / count), at = sk.at(limb, t), out = rotate(at.d, UP, side * between(rnd, 0.75, 1.05)), size = clamp(0.36 + 0.5 * (1 - t) * L * 0.45, 0.34, 0.92) * between(rnd, 0.88, 1.12);
+        sk.fronds.push({ at: at.p, along: norm(add(out, [0, -0.16 * (1 - up) + between(rnd, -0.14, 0.1), 0])), facing: norm(add(UP, mul(anyway(rnd), 0.34))), h: size, w: size * 0.95, square: Math.floor(rnd() * 3), droop: size * between(rnd, 0.08, 0.24) * (1 - up * 0.7), clump });
+        if (rnd() < 0.42 && at.p[1] > 1) sk.fronds.push({ at: at.p, along: norm(add([0, -1, 0], mul(out, between(rnd, 0.3, 0.8)))), facing: norm(add(out, mul(anyway(rnd), 0.6))), h: size * 0.72, w: size * 0.6, square: 3, droop: 0, clump });
+      }
+      sk.fronds.push({ at: sub(end.p, mul(end.d, 0.12)), along: end.d, facing: norm(add(UP, mul(anyway(rnd), 0.2))), h: 0.5, w: 0.46, square: Math.floor(rnd() * 3), droop: 0.03, clump });
+    }
+    y += between(rnd, 0.3, 0.4) * (1.12 - 0.45 * up);
+  }
+  const top = trunk.nodes.at(-1); sk.tuft(trunk); for (let i = 0; i < 3; i++) sk.fronds.push({ at: sub(top.p, [0, 0.42, 0]), along: UP, facing: horizontal(i * Math.PI / 3), h: 0.72, w: 0.3, square: 3, droop: 0, clump: { center: sub(top.p, [0, 0.6, 0]), radius: 0.5 } });
+}
+const lerpOf = (a, b, t) => a + (b - a) * t;
 
 // ———— fukugi
 
@@ -337,6 +369,7 @@ function growItajii(sk, rnd, H) {
  */
 function clumpFoliage(sk, fol, rnd, K) {
   const size = K.card;
+  for (const f of sk.fronds ?? []) if (f.at[1] + f.along[1] * f.h - f.droop > 0.45) fol.card(f.at, f.along, f.facing, f.h, f.w, f.square, { droop: f.droop, clump: f.clump, segments: f.h > 0.62 ? 2 : 1 });
   for (const c of sk.clumps ?? []) {
     const [sx, sy, sz] = c.squash, r = c.radius;
     // The surface of the squashed ball, near enough.
@@ -419,6 +452,7 @@ export function growTree(kind, { seed = 1 } = {}) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const { node } of sk.tufts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], node.p[i]); hi[i] = Math.max(hi[i], node.p[i]); }
   for (const c of sk.clumps ?? []) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], c.center[i] - c.radius * c.squash[i]); hi[i] = Math.max(hi[i], c.center[i] + c.radius * c.squash[i]); }
+  for (const f of sk.fronds ?? []) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], f.at[i] - 0.2); hi[i] = Math.max(hi[i], f.at[i] + 0.2); }
   const crown = { center: mul(add(lo, hi), 0.5), radii: sub(hi, lo).map((x) => Math.max(0.5, x / 2)) };
   const shade = (node) => {
     // Darker low down, inside the crown, and on the thin wood in it.
@@ -512,6 +546,8 @@ const FINISH = {
   cherry: { leaf: 0.75, bark: 0.6, bump: 0.025 },
   banyan: { leaf: 0.75, bark: 0.85, bump: 0.03 },
   itajii: { leaf: 0.78, bark: 0.92, bump: 0.05 },
+  spruce: { leaf: 0.85, bark: 0.94, bump: 0.04 },
+  'spruce-snow': { leaf: 0.8, bark: 0.92, bump: 0.04 },
 };
 
 /**
