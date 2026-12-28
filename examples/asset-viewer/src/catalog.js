@@ -761,18 +761,20 @@ const HUMAN_CARRIES = [
 /** Everything on the weapons shelf, and all else he can carry, for the human to hold. */
 /**
  * The weapons that have their own modules rather than a place in the variants: the katana and the bat, and the props
- * made to be wielded as they are (a grip and a two-handed handling): the putter and the snow shovel.
+ * made to be wielded as they are (a grip and a two-handed handling): the putter and the snow shovel. A strike sign is
+ * carried up over the head, in one hand or in both, and says what its holder's controls have it say (`signUi`).
  */
 const HUMAN_SPECIALS = [
   ['special:katana', 'Katana'], ['special:bat', 'Baseball Bat'], ['special:putter', 'Putter'], ['special:shovel', 'Snow Shovel'],
+  ['special:sign', 'Strike Sign'], ['special:sign:both', 'Strike Sign, in both hands'],
 ];
 /** The shields, each shape in wood and in steel, worn on either forearm. */
 const HUMAN_SHIELDS = ['round', 'heater', 'kite', 'tower'].flatMap((shape) => [['wood', 'wooden'], ['steel', 'steel']].map(([material, name]) => [`shield:${shape}:${material}`, `Shield: ${shape}, ${name}`]));
 const HUMAN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_SHIELDS, ...HUMAN_CARRIES];
 /** What the shonen fighter can take in his fist or on his forearm: everything with a grip, and the shields (no balls, coins or books). */
 const SHONEN_WEAPONS = [['none', 'Nothing'], ...WEAPON_ASSETS.map((w) => [w.factory, w.name]), ...HUMAN_SPECIALS, ...HUMAN_STAVES, ...HUMAN_SHIELDS];
-/** What the left hand can hold besides: a one-handed weapon (dual wielding), a shield, a hero or a coin. */
-const HUMAN_LEFT = [['none', 'Nothing'], ...WEAPON_ASSETS.filter((w) => w.hands !== 'two-handed').map((w) => [w.factory, w.name]), ...HUMAN_SHIELDS, ...HUMAN_CARRIES.filter(([v]) => v !== 'book')];
+/** What the left hand can hold besides: a one-handed weapon (dual wielding), a strike sign, a shield, a hero or a coin. */
+const HUMAN_LEFT = [['none', 'Nothing'], ...WEAPON_ASSETS.filter((w) => w.hands !== 'two-handed').map((w) => [w.factory, w.name]), ['special:sign', 'Strike Sign'], ...HUMAN_SHIELDS, ...HUMAN_CARRIES.filter(([v]) => v !== 'book')];
 
 /**
  * Something for the human to carry from a `HUMAN_CARRIES` choice, at the size it is held at: { thing, how, open }.
@@ -843,6 +845,7 @@ async function humanHeld(choice, weapons) {
   if (choice === 'special:bat') return { thing: (await import('../../../src/weapons/bat.js')).createBaseballBat(GFX), how: 'grip' };
   if (choice === 'special:putter') return { thing: (await import('../../../src/props/putter.js')).createPutter(GFX), how: 'grip' };
   if (choice === 'special:shovel') return { thing: (await import('../../../src/props/snow-shovel.js')).createSnowShovel(GFX), how: 'grip' };
+  if (choice.startsWith('special:sign')) return { thing: (await import('../../../src/props/strike-sign.js')).createStrikeSign(GFX, { hands: choice.endsWith('both') ? 'two-handed' : 'one-handed' }), how: 'grip' };
   if (choice.startsWith('shield:')) {
     const [, shape, material] = choice.split(':');
     return { thing: (await import('../../../src/weapons/shield.js')).createShield(GFX, { shape, material }), how: 'strap' };
@@ -850,6 +853,15 @@ async function humanHeld(choice, weapons) {
   if (choice === 'football') return { thing: (await import('../../../src/props/football.js')).createFootball(GFX), how: 'tuck' };
   if (HUMAN_CARRIES.some(([v]) => v === choice)) return humanCarry(choice);
   return { thing: weapons[choice](GFX, {}), how: 'grip' };
+}
+
+/** The controls for a strike sign in either of `holder`'s hands, there while it is: what it says, and all else about it. */
+async function signUi(holder) {
+  const { signControls } = await import('../../../src/props/strike-sign.js');
+  return [['R', 'right'], ['L', 'left']].map(([hand, name]) => {
+    const sign = () => { const thing = holder.held(hand); return thing?.kind === 'strike sign' ? thing : null; };
+    return { type: 'section', label: `Sign in the ${name} hand`, open: true, when: () => Boolean(sign()), items: signControls(sign) };
+  });
 }
 
 /** A staff from a `staff:wood|gold:topper` choice, its planet's maps loaded first if it has one. */
@@ -1012,6 +1024,7 @@ function humanItem(sex) {
         { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
         // The left hand's own: a second weapon to wield both, a hero or a coin (not while reading a book).
         { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; man.release('R'); } rearm('L'); } },
+        ...await signUi(man),
         { type: 'heading', label: 'Moves and poses' },
         { type: 'select', label: 'Attack move', clip: 'attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
         // The fighting clips: `stance` holds this form, `attack` makes the move from it, `bow` the bow.
@@ -1412,6 +1425,7 @@ function figureItem({ id, group, name, source }, make, carries = []) {
       }
       const motionUi = [
         ...motion, ...ballUi, heading('Held items'), equip('R', 'Right hand item', [first, ...carries, ...others]), equip('L', 'Left hand item', [none, ...carries, ...left]),
+        ...await signUi(hero),
         heading('Moves and poses'), select('Attack move', 'attack', attacks), select('Stance', 'stance', ['auto', ...stances]),
         select('Lead foot', 'lead', ['auto', 'L', 'R']), select('Dance', 'dance', dances),
         ...(flights.length ? [select('Flight', 'flight', flights)] : []),
@@ -1504,6 +1518,7 @@ function robotItem() {
         { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; rearm('R'); } },
         // The left hand's own: a second weapon to wield both.
         { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => weaponL, set: (v) => { weaponL = v; if (weapon === 'book') { weapon = 'none'; bot.release('R'); } rearm('L'); } },
+        ...await signUi(bot),
         heading('Moves and poses'),
         { type: 'select', label: 'Attack move', clip: 'attack', options: ['slash', 'chop', 'thrust', 'smite', 'punch', 'shove', ...MOVES], get: () => attack, set: (v) => { attack = v; style.attack = v; } },
         { type: 'select', label: 'Stance', options: ['(the move\'s own)', ...STANCES], get: () => style.stance ?? '(the move\'s own)', set: (v) => { style.stance = STANCES.includes(v) ? v : undefined; } },
@@ -1750,6 +1765,7 @@ function shonenItem(who = 'hero') {
       const motionUi = [
         heading('Held items'),
         { type: 'select', label: 'Right hand item', options: SHONEN_WEAPONS, get: () => weapon, set: (v) => { weapon = v; arm(); } },
+        ...await signUi(hero),
         heading('Moves and poses'),
         { type: 'select', label: 'Attack move', clip: 'attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
         { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
@@ -1826,6 +1842,7 @@ function inkManItem() {
           heading('Held items'),
           { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => has.R, set: (v) => { has.R = v; arm('R'); } },
           { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => has.L, set: (v) => { has.L = v; arm('L'); } },
+          ...await signUi(man),
           heading('Moves and poses'),
           { type: 'select', label: 'Attack move', clip: 'attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
           { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },
@@ -1895,6 +1912,7 @@ function drawnItem(key) {
           heading('Held items'),
           { type: 'select', label: 'Right hand item', options: HUMAN_WEAPONS, get: () => has.R, set: (v) => { has.R = v; rearm('R'); } },
           { type: 'select', label: 'Left hand item', options: HUMAN_LEFT, get: () => has.L, set: (v) => { has.L = v; if (has.R === 'book') { has.R = 'none'; man.release('R'); } rearm('L'); } },
+          ...await signUi(man),
           heading('Moves and poses'),
           { type: 'select', label: 'Attack move', clip: 'attack', options: ['punch', 'shove', 'slash', 'chop', 'thrust', 'smite', ...MOVES], get: () => style.attack, set: (v) => restyle('attack', v) },
           { type: 'select', label: 'Stance', options: STANCES, get: () => style.stance, set: (v) => restyle('stance', v) },

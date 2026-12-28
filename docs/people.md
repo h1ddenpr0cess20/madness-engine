@@ -1969,6 +1969,27 @@ arm, forearm and hand as little as gets them there, starting from where
 they were the frame before, so they move smoothly (`people/human/carry.js`).
 `man.release(hand)` gives it back; `man.held(hand)` says what is there.
 
+### Carrying a sign
+
+```js
+import { createStrikeSign, STRIKE_SIGNS } from 'madness-engine/props/strike-sign';
+
+const sign = createStrikeSign(GFX, { message: 'ON\n*STRIKE*', back: 'FAIR PAY NOW' });
+man.hold(sign);                                    // in either hand; the other is free to wave
+man.pose({ clip: 'walk', time });
+sign.setMessage('NO CONTRACT\n*NO WORK*');         // whenever you like
+man.hold(createStrikeSign(GFX, { ...STRIKE_SIGNS.solidarity, hands: 'two-handed' }));
+```
+
+A picket sign is held by its grip but carried up: the fist before the shoulder, the stick upright, the board clear of
+the head (hair, hat and all, on any build) and facing the way its holder does, whatever the clip does with that arm.
+They walk, talk, sit and dance under it, and pump it up and down in `yell` and `win`. For an attack it is brought down, swung with the flat
+of the board leading, and put up again. Every figure carries it the same way (`people/raise.js`), and so they do anything else with a grip and a
+`raised: { clear }`, how far above the fist the lowest part that must clear the head is, in meters.
+
+The people drawn in ink have only black and white, so a sign's materials say where one becomes the other
+(`userData.tones`, `[dark, pale]`, as linear lightness) and the message is legible whatever colors it is in. A material of your own can do the same.
+
 ### Playing an instrument
 
 ```js
@@ -2162,6 +2183,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/open-source-jesus.js` | `createOpenSourceJesus`: what of Paint Guy he is made of, his colors, and how his robe lies on a motorcycle. |
 | `people/drawn.js`, `people/drawn/` | What those share: posing, holding and carrying; the watercolor, the pen, and their lines. |
 | `people/shield.js` | A shield on the forearm, for every figure: where it goes, at his side and up before him. |
+| `people/raise.js` | A sign on a stick, for every figure: held up over the head and facing forward, and brought down to swing. |
 | `people/human/keep.js` | Keeping what is held, and the arms that hold it, out of him, with the least turn from where the move has them. |
 | `people/shonen.js` | `createShonen`: the shonen fighter's parts, cel-shaded materials and ink lines, posing. |
 | `people/shonen/hands.js` | His hand shapes (`SHONEN_HANDS`) and how each finger curls. |

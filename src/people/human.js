@@ -20,6 +20,7 @@ import { armDepth, bladeDepth, clearArms, measure } from './human/clearance.js';
 import { elbowsOf, laidOn, lapOf } from './human/lap.js';
 import { createKeeper } from './human/keep.js';
 import { compose } from './shonen/grip.js';
+import { crownOf, isRaised, RAISED_SLANT, raisedIn, raiseArm, turnedFront } from './raise.js';
 import { guardArm, hasStraps, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, handFrame, norm as normV, reach, sub as subV, turn as turnBy } from './human/carry.js';
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
@@ -1157,6 +1158,7 @@ export function createHuman(GFX, options = {}) {
   function restOf(h, S) {
     const [x, y, z] = handShift(S);
     const m = new GFX.Matrix4().makeTranslation(x, y, z).multiply(h.rest);
+    if (h.turned) m.multiply(new GFX.Matrix4().set(...h.turned, 0, 0, 0, 1));
     if (!h.slant) return m;
     PIVOT.set(...mirror(gripOf(sex), S === 'L' ? 1 : -1)).add(new GFX.Vector3(x, y, z));
     SLANT.makeRotationX(h.slant).setPosition(PIVOT.clone().sub(PIVOT.clone().applyMatrix4(new GFX.Matrix4().makeRotationX(h.slant))));
@@ -1199,11 +1201,21 @@ export function createHuman(GFX, options = {}) {
    * aims it. (The grip turns about its own middle, so it stays in the fist: the weapon moves a
    * little with it.)
    */
-  function slant(S) {
+  function slant(S, raised) {
     const h = held[S], hand = skeleton.bone(`hand${S}`).rot;
-    h.slant = Math.min(WRIST.diagonal, Math.max(0, hand[0] - WRIST.ulnar * 0.5));
-    hand[0] -= h.slant;
+    const by = Math.min(WRIST.diagonal, Math.max(0, hand[0] - WRIST.ulnar * 0.5));
+    hand[0] -= by;
+    h.slant = isRaised(h) ? by + (RAISED_SLANT - by) * raised : by;
+    if (isRaised(h)) h.turned = null;
   }
+
+  /** The middle of a grip in fist `S` at rest, turned `by` across the palm, and the way it runs. */
+  function gripAt(S, by) {
+    const t = Math.hypot(GRIP_TILT, 1), c = Math.cos(by), s = Math.sin(by);
+    return { center: mirror(gripOf(sex), S === 'L' ? 1 : -1).map((v, a) => v + handShift(S)[a]), axis: [0, (GRIP_TILT * c - s) / t, (GRIP_TILT * s + c) / t] };
+  }
+  /** The top of his head at rest, with his hair and whatever he wears. */
+  const crown = () => crownOf([body, groomed.hair?.mesh, ...[...worn.values()].map((w) => w.mesh)].filter(Boolean).map((m) => m.data.position), true);
 
   /**
    * Turns the arm, forearm and hand of the side that is not holding (on from the clip's pose, `amount` of the way) so that hand
@@ -1484,8 +1496,8 @@ export function createHuman(GFX, options = {}) {
   });
 
   /** The pose as it was shown when `freeze` was last called (and how far the second hand was on the grip then). */
-  const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0, up: 0, laid: 0 };
-  let lastGrip = 0, lastUp = 0, lastLaid = 0;
+  const frozen = { pose: new Float64Array(skeleton.pose.length * 9), grip: 0, up: 0, laid: 0, raised: 0, state: null };
+  let lastGrip = 0, lastUp = 0, lastLaid = 0, lastRaised = 0;
   /**
    * Keeps the pose as it is shown now, to crossfade from (`pose({ ...state, from: 'frozen', mix })`): from what was
    * on the screen, however it came to be there (half way through another crossfade, the second hand on a grip, an
@@ -1496,6 +1508,8 @@ export function createHuman(GFX, options = {}) {
     frozen.grip = lastGrip;
     frozen.up = lastUp;
     frozen.laid = lastLaid;
+    frozen.raised = lastRaised;
+    frozen.state = last?.from === 'frozen' && (last.mix ?? 1) < 0.5 ? frozen.state : last && { ...last, from: undefined };
     music.freeze();
   }
 
@@ -1856,7 +1870,13 @@ export function createHuman(GFX, options = {}) {
     const both = lead && !held[lead === 'R' ? 'L' : 'R'] && held[lead].hands === 'two-handed';
     moveBlended(state, { ...style, armed, both, heavy: style.heavy ?? 0, ...(slouched(state) || slouched(state.from) ? seated() : {}) });
     shrug(skeleton);
-    for (const S of ['L', 'R']) if (held[S]?.how === 'grip') slant(S);
+    // (A sign on a stick is carried up over his head, but in a fight: raise.js.)
+    const part = state.from ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1, raised = raisedIn(state, style, state.from === 'frozen' ? frozen.raised : state.from, part);
+    lastRaised = raised;
+    /** What has hand `S` up: what is in it, or in the other one if that is carried in both. */
+    const lifts = (S) => { const h = held[S === 'R' ? 'L' : 'R']; return isRaised(held[S]) ? held[S] : isRaised(h) && h.hands === 'two-handed' && !held[S] ? h : null; };
+    const up = (S) => raised >= 1 && Boolean(lifts(S));
+    for (const S of ['L', 'R']) if (held[S]?.how === 'grip') slant(S, raised);
     // The hand a weapon is held in alone (a shovel may be led by either): the other takes its second grip when a move calls for two.
     const holder = held.R?.how === 'grip' && !held.L ? 'R' : held.L?.how === 'grip' && !held.R ? 'L' : null;
     // (Crossfading, as much as each move has it: the second hand comes off the grip, or on to it, as the move changes,
@@ -1893,6 +1913,7 @@ export function createHuman(GFX, options = {}) {
         // A grip: the fingers closed round it, as thick as it is (the second hand on the holder's grip, unslanted).
         : held[S] ? gripShape(sex, held[S].radius ?? GRIP_RADIUS, held[S].slant ?? 0)
         : S === (holder === 'R' ? 'L' : 'R') && grip > 0.5 ? gripShape(sex, held[holder].radius ?? GRIP_RADIUS, 0)
+        : raised > 0.5 && lifts(S) ? gripShape(sex, lifts(S).radius ?? GRIP_RADIUS, lifts(S).slant)
         : state.clip === 'yell' ? HAND_POSES.fist
         // Fighting, the hands make the shape the stance or move calls for.
         : fightHands(state, styleOf(state)) && want === 'relaxed' ? HAND_POSES[fightHands(state, styleOf(state))]
@@ -1920,7 +1941,7 @@ export function createHuman(GFX, options = {}) {
     // (Not an arm carrying something: it is where it carries it.)
     // (An arm carrying on its own hand is kept clear too; only the hands on an open book stay where it is.)
     // (Nor those he is dancing on: their palms are on the floor where the dance has put them.)
-    const free = onHands(state, style) ? [] : ['L', 'R'].filter((S) => !carrying(S) || (held.R?.how !== 'book' && held[S]?.how !== 'book'));
+    const free = onHands(state, style) ? [] : ['L', 'R'].filter((S) => !up(S) && (!carrying(S) || (held.R?.how !== 'book' && held[S]?.how !== 'book')));
     // (With the second hand part way on to a grip, its arm kept clear as much as it is not on it: so the arm does not
     // jump as the grip comes or goes. The holding arm was kept clear above.)
     const clearing = grip ? free.filter((S) => S !== holder) : free;
@@ -1941,7 +1962,7 @@ export function createHuman(GFX, options = {}) {
       }
     }
     // A blade held in one hand kept out of him, from where his arm has been left (one on a two-handed grip was, above).
-    for (const S of ['L', 'R']) if (held[S]?.how === 'grip' && !(grip && S === holder)) clearBlade(S);
+    for (const S of ['L', 'R']) if (held[S]?.how === 'grip' && !up(S) && !(grip && S === holder)) clearBlade(S);
     // A shield on his forearm, held up or at his side, and kept out of him.
     lastUp = shieldUp(state) * mix + (mix < 1 ? (state.from === 'frozen' ? frozen.up : shieldUp(state.from)) * (1 - mix) : 0);
     if (keeper && keeper.body !== clearance) keeper = null;
@@ -1953,6 +1974,14 @@ export function createHuman(GFX, options = {}) {
       const e = restOf(held[S], S).elements, rest = [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]];
       keeper.held(S, () => keeper.pointsIn(held[S].points, compose(boneAt(skeleton, `hand${S}`), rest), S, true), { strapped: true });
       skeleton.compute();
+    }
+    for (const S of ['L', 'R']) {
+      const h = held[S], O = S === 'R' ? 'L' : 'R';
+      if (!isRaised(h)) continue;
+      const both = Boolean(!held[O] && lifts(O)), was = state.from === 'frozen' ? frozen.state : state.from;
+      if (raised > 0) raiseArm(skeleton, figure.fingers, S, { ...h.thing.raised, crown: crown(), state, from: was, mix: part, up: raised, both, gap: h.gap, grip: (T) => gripAt(T, h.slant) });
+      const e = M4.set(...boneAt(skeleton, `hand${S}`), 0, 0, 0, 1).multiply(restOf(h, S)).elements;
+      h.turned = turnedFront(skeleton, [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]], raised);
     }
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     if (!options.motionOnly) music.pose({ ...state, dance: state.dance ?? style.dance }, held);
@@ -2057,7 +2086,7 @@ export function createHuman(GFX, options = {}) {
     // Two weapons are wielded only if neither is made for two hands: one that is takes both, and the other is put down.
     const other = S === 'L' ? 'R' : 'L';
     if (held[other]?.how === 'grip' && (hands === 'two-handed' || held[other].hands === 'two-handed')) release(other);
-    held[S] = { thing, object, rest, second, frame, hands, how: 'grip', radius, blade };
+    held[S] = { thing, object, rest, second, gap: y - second, frame, hands, how: 'grip', radius, blade };
     if (last) pose(last);
     return api;
   }

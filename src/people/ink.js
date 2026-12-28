@@ -28,6 +28,7 @@ import { BONES, BOUNDS, FINGERS, PARTS } from './ink/data.js';
 import { penMaterials } from './ink/held.js';
 import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { decodePart } from './shonen.js';
+import { crownOf, flatPoints, gripIn, isRaised, RAISED_SLANT, raisedIn, raiseArm, turnedFront } from './raise.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, fistRound, gripRadius, heldRest, invert, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
@@ -130,7 +131,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
   const styleOf = (s) => ({ ...style, ...(s.attack ? { attack: s.attack } : {}), ...(s.stance ? { stance: s.stance } : {}) });
   const cameFrom = (s) => (s.from === 'frozen' ? frozen.state : typeof s.from === 'object' ? s.from : null);
   const mixOf = (s) => (cameFrom(s) ? Math.min(1, Math.max(0, s.mix ?? 1)) : 1);
-  const keep = createKeeper(skeleton, whole);
+  const keep = createKeeper(skeleton, whole), crown = crownOf(parts.map((p) => p.data.position));
   const heldMatrix = (S) => { const h = held[S], M = compose(boneMatrix(skeleton, handOf[S]), heldRest(h.fist, S, h.y, h.scale, h.slant)); return h.turned ? compose(M, h.turned) : M; };
 
   /** How far out his elbows go, sitting with his hands on his thighs: worked out when he first does. */
@@ -187,12 +188,19 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     const state = pace(given);
     last = state;
     move(state);
+    // (A sign on a stick is carried up over his head, but in a fight: raise.js.)
+    const raised = raisedIn(state, style, cameFrom(state), mixOf(state));
+    /** What has hand `S` up: what is in it, or in the other one if that is carried in both. */
+    const lifts = (S) => { const h = held[S === 'R' ? 'L' : 'R']; return isRaised(held[S]) ? held[S] : isRaised(h) && h.hands === 'two-handed' && !carries(S) && !held[S] ? h : null; };
+    const up = (S) => raised >= 1 && Boolean(lifts(S));
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does.
     for (const S of ['L', 'R']) {
       if (!gripped(S)) continue;
       const { rot } = skeleton.bone(`hand${S}`);
-      held[S].slant = Math.min(DIAGONAL, Math.max(0, rot[0] - ULNAR * 0.5));
-      rot[0] -= held[S].slant;
+      const slant = Math.min(DIAGONAL, Math.max(0, rot[0] - ULNAR * 0.5));
+      rot[0] -= slant;
+      held[S].slant = isRaised(held[S]) ? slant + (RAISED_SLANT - slant) * raised : slant;
+      if (isRaised(held[S])) held[S].turned = null;
     }
     skeleton.compute();
     keep.next();
@@ -208,20 +216,27 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling : state.clip === 'bow' && !!BOWS[state.bow ?? style.bow]?.kneeling || onHands(state, style);
     for (const S of ['L', 'R']) {
       const h = placed(S), other = gripped(S === 'R' ? 'L' : 'R');
-      const shape = h ? wrapShape(FINGERS, h.fist, h.slant) : other && grip > 0.5 ? wrapShape(FINGERS, other.fist)
+      const shape = h ? wrapShape(FINGERS, h.fist, h.slant) : other && grip > 0.5 ? wrapShape(FINGERS, other.fist) : raised > 0.5 && lifts(S) ? wrapShape(FINGERS, lifts(S).fist, lifts(S).slant)
         : style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, FINGERS, shape, S);
     }
     skeleton.compute();
     // (Not arms on a grip held in both hands, nor laid on his thighs or the floor: they are where they should be.)
     const laid = laidIn(state, cameFrom(state), mix);
-    if (!(grip > 0) && !kneeling) clear(['L', 'R'], laidOn(body, laid, ['L', 'R'].filter((S) => !held[S])));
+    if (!(grip > 0) && !kneeling) clear(['L', 'R'].filter((S) => !up(S)), laidOn(body, laid, ['L', 'R'].filter((S) => !held[S])));
     for (const S of ['L', 'R']) if (held[S]?.how === 'strap') guardArm(skeleton, FINGERS, S, shieldUp(state, cameFrom(state), mix));
     if (grip > 0) {
       const O = holder === 'R' ? 'L' : 'R';
       if (grip < 0.98 && keep.handDepth(O) > 0) { keep.hand(O); skeleton.compute(); }
       for (const S of ['L', 'R']) keep.elbow(S);
-    } else keep.clear(kneeling ? [] : ['L', 'R'].filter((S) => !carries(S) && (held[S] ? held[S].how !== 'strap' : !laid)), Object.fromEntries(['L', 'R'].filter((S) => placed(S)).map((S) => [S, { points: held[S].points, strapped: held[S].how === 'strap', matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
+    } else keep.clear(kneeling ? [] : ['L', 'R'].filter((S) => !carries(S) && !up(S) && (held[S] ? held[S].how !== 'strap' : !laid)), Object.fromEntries(['L', 'R'].filter((S) => placed(S) && !up(S)).map((S) => [S, { points: held[S].points, strapped: held[S].how === 'strap', matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
+    for (const S of ['L', 'R']) {
+      const h = held[S], O = S === 'R' ? 'L' : 'R';
+      if (!isRaised(h)) continue;
+      const both = Boolean(!held[O] && lifts(O));
+      if (raised > 0) raiseArm(skeleton, FINGERS, S, { ...h.thing.raised, crown, state, from: cameFrom(state), mix, up: raised, both, gap: h.y - h.second, grip: (T) => gripIn(heldRest(h.fist, T, 0, [1, 1, 1], h.slant)) });
+      h.turned = turnedFront(skeleton, heldMatrix(S), raised);
+    }
     carrier.pose(state, held);
     // What he plays, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, { L: held.L ?? (carries('L') ? held.R : null), R: held.R });
@@ -319,7 +334,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
       const fist = fistRound(FINGERS, skeleton.pivots[handOf.L], gripRadius(GFX, object, bounds));
       object.matrixAutoUpdate = false;
       group.add(object);
-      held[S] = { thing, object, how, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: object.scale.toArray(), slant: 0, points: pointsOf(GFX, object, { skip: (p) => Math.hypot(p[0], p[1] - y, p[2]) < 0.08 }) };
+      held[S] = { thing, object, how, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, scale: object.scale.toArray(), slant: 0, points: (thing.raised ? flatPoints : (p) => p)(pointsOf(GFX, object, { skip: (p) => Math.hypot(p[0], p[1] - y, p[2]) < 0.08 })) };
       pose(last);
       return api;
     },
