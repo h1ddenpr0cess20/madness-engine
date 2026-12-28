@@ -25,7 +25,8 @@ function noise(n, fx, fy, octaves, seed, gain = 0.5) {
     const xs = new Int32Array(n), xe = new Int32Array(n), xt = new Float32Array(n); for (let x = 0; x < n; x++) { const f = x / n * gx, i = Math.floor(f), t = f - i; xs[x] = i % gx; xe[x] = (i + 1) % gx; xt[x] = t * t * t * (t * (t * 6 - 15) + 10); }
     for (let y = 0; y < n; y++) { const f = y / n * gy, j = Math.floor(f), t0 = f - j, t = t0 * t0 * t0 * (t0 * (t0 * 6 - 15) + 10), a0 = new Float32Array(gx), S = seed + o * 101; for (let i = 0; i < gx; i++) a0[i] = lerp(hash(i, j % gy, S), hash(i, (j + 1) % gy, S), t); for (let x = 0; x < n; x++) out[y * n + x] += a * (a0[xs[x]] + (a0[xe[x]] - a0[xs[x]]) * xt[x]); }
   }
-  for (let i = 0; i < out.length; i++) out[i] /= sum; return out;
+  // Finer than there are pixels to show it: its mean.
+  if (!sum) return out.fill(0.5); for (let i = 0; i < out.length; i++) out[i] /= sum; return out;
 }
 /** Cells round scattered points, wrapping: the nearest one's distance (in cells), how much farther the next is, and which it is (0 to 1). */
 function cells(n, g, seed, jitter = 0.9, gy = g) {
