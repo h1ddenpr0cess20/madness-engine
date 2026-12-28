@@ -32,7 +32,9 @@ const SHADED = new Set(['skin', 'belt', 'wraps', 'vest']);
 const PLAIN = new Set(['roots', 'glint', 'ink', 'umber', 'letters', 'bassDark', 'flecks', 'tattoo']);
 // What is held is filled by its lightness, point by point: under the first of these black, under the second screened, and white over it.
 const DARK = 0.10, PALE = 0.35;
-const fillOf = (l) => (l < DARK ? BLACK : l < PALE ? TONE : WHITE);
+/** (Something with writing on it says where these lie for it: its material's `userData.tones`, as for the ink man's pen, ink/held.js.) */
+const TONED = [DARK, PALE];
+const fillOf = (l, [dark, pale] = TONED) => (l < dark ? BLACK : l < pale ? TONE : WHITE);
 const LUMA_GLSL = 'vec3(0.2126, 0.7152, 0.0722)', LUMA_WGSL = 'vec3f(0.2126, 0.7152, 0.0722)';
 
 // How much of the page each screen covers, and the fills and screens a surface can be given (SHONEN_TONES).
@@ -71,10 +73,10 @@ void main() {${HELD_GLSL.vertex(held)}
 
 function glslSurface(eye, held = null) {
   return `uniform float uFill; uniform float uGray; uniform float uShaded; uniform float uScratch; uniform float uBoil; uniform float uPixel;
-${eye ? 'uniform sampler2D uData;' : ''}${held ? 'uniform vec3 uColor;' : ''}${HELD_GLSL.uniforms(held)}
+${eye ? 'uniform sampler2D uData;' : ''}${held ? 'uniform vec3 uColor; uniform vec2 uTones;' : ''}${HELD_GLSL.uniforms(held)}
 varying vec3 vN; varying vec2 vUv; varying vec3 vView;${HELD_GLSL.varying(held)}
 ${GLSL_COMMON}${GLSL_PAGE}
-float fillOf(float l) { return l < ${DARK.toFixed(2)} ? 0.0 : l < ${PALE.toFixed(2)} ? 1.0 : 2.0; }
+float fillOf(float l, vec2 tones) { return l < tones.x ? 0.0 : l < tones.y ? 1.0 : 2.0; }
 // The halftone: dots set at 45 degrees, covering \`gray\` of the page.
 float halftone(vec2 px, float gray) {
   vec2 q = vec2(px.x + px.y, px.x - px.y) * 0.7071 / 3.3;
@@ -90,7 +92,7 @@ float feather(vec2 px, float dark) {
   return 1.0 - smoothstep(w - 0.12, w + 0.12, abs(fract(s) - 0.5) + 0.12);
 }
 void main() {
-${HELD_GLSL.surface(held)}  float fill = ${held ? `fillOf(dot(uColor * own.rgb, ${LUMA_GLSL}))` : 'uFill'};
+${HELD_GLSL.surface(held)}  float fill = ${held ? `fillOf(dot(uColor * own.rgb, ${LUMA_GLSL}), uTones)` : 'uFill'};
   vec2 px = gl_FragCoord.xy / uPixel;
   vec3 N = normalize(vN);${HELD_GLSL.facing(held)}
   float facing = dot(N, normalize(-vView));
@@ -167,7 +169,7 @@ struct Varyings { @builtin(position) position: vec4f, @location(0) vN: vec3f, @l
   out.position = object.projectionMatrix * mv;
   return out;
 }
-fn fillOf(l: f32) -> f32 { return select(select(2.0, 1.0, l < ${PALE.toFixed(2)}), 0.0, l < ${DARK.toFixed(2)}); }
+fn fillOf(l: f32, tones: vec2f) -> f32 { return select(select(2.0, 1.0, l < tones.y), 0.0, l < tones.x); }
 fn halftone(px: vec2f, gray: f32) -> f32 {
   let q = vec2f(px.x + px.y, px.x - px.y) * 0.7071 / 3.3;
   let d = length(fract(q) - 0.5); let r = sqrt(gray / 3.14159);
@@ -182,7 +184,7 @@ fn feather(px: vec2f, dark: f32) -> f32 {
 }
 @fragment fn fs(in: Varyings) -> @location(0) vec4f {
   let m = material;
-${HELD_WGSL.surface(held)}  let fill = ${held ? `fillOf(dot(m.uColor * own.rgb, ${LUMA_WGSL}))` : 'm.uFill'};
+${HELD_WGSL.surface(held)}  let fill = ${held ? `fillOf(dot(m.uColor * own.rgb, ${LUMA_WGSL}), m.uTones)` : 'm.uFill'};
   let px = vec2f(in.position.x, -in.position.y) / m.uPixel;
   ${held ? 'var' : 'let'} N = normalize(in.vN);${HELD_WGSL.facing(held)}
   let facing = dot(N, normalize(-in.vView));
@@ -297,7 +299,7 @@ export function mangaMaterials(GFX, mats) {
       uBoil: { value: 0 }, uPixel: { value: 1 },
     };
     if (eye) uniforms.uData = { value: map };
-    if (held) Object.assign(uniforms, { uColor: { value: color } }, heldUniforms(GFX, held));
+    if (held) Object.assign(uniforms, { uColor: { value: color }, uTones: { value: new GFX.Vector2(...TONED) } }, heldUniforms(GFX, held));
     const m = new GFX.ShaderMaterial({
       name: `shonen manga ${name}`, uniforms,
       glsl: { vertex: glslSurfaceVertex(held), fragment: glslSurface(eye, held) },
@@ -328,12 +330,15 @@ export function mangaMaterials(GFX, mats) {
   const lightness = (c) => (c ? 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b : 1);
   const sketch = (material) => {
     const kind = kindOf(material), was = others.get(material);
+    const tones = material.userData?.tones ?? TONED;
     if (was?.kind === kind.name) {
-      was.m.uniforms.uFill.value = fillOf(lightness(material.color));
+      was.m.uniforms.uFill.value = fillOf(lightness(material.color), tones);
+      was.m.uniforms.uTones.value.set(...tones);
       return lay(was.m, material);
     }
     if (was) all.splice(all.indexOf(was.m), 1);
-    const m = make(`for ${material.name || material.type}`, fillOf(lightness(material.color)), true, true, kind, material.color ?? new GFX.Color(1, 1, 1));
+    const m = make(`for ${material.name || material.type}`, fillOf(lightness(material.color), tones), true, true, kind, material.color ?? new GFX.Color(1, 1, 1));
+    m.uniforms.uTones.value.set(...tones);
     others.set(material, { kind: kind.name, m });
     tune(m);
     return lay(m, material);

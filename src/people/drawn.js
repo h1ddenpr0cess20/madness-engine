@@ -22,6 +22,7 @@ import { elbowsOf, laidIn, laidOn } from './human/lap.js';
 import { CLIPS, moveHuman } from './human/motion.js';
 import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { decodePart } from './shonen.js';
+import { crownOf, flatPoints, gripIn, isRaised, RAISED_SLANT, raisedIn, raiseArm, turnedFront } from './raise.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
@@ -135,6 +136,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     return h.turned ? compose(M, h.turned) : M;
   };
   const insideHim = (p, r = 0) => inBody(skeleton, body, p, r);
+  const crown = crownOf(parts.map((p) => p.data.position));
   const music = createMusic(GFX, {
     skeleton, root: group, parent: group, art: () => art,
     surfaces: () => parts.filter((p) => solid.includes(p.name) || /^(sole|shoe)/.test(p.name)).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.data.index, posed: p.position.array })),
@@ -250,14 +252,18 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     move(state);
     for (const [bone, by] of Object.entries(state.turns ?? {})) { const { rot } = skeleton.bone(bone); for (let a = 0; a < 3; a++) rot[a] += by[a] ?? 0; }
     if (state.shift) { const { move: at } = skeleton.bone('hips'); for (let a = 0; a < 3; a++) at[a] += state.shift[a]; }
+    // (A sign on a stick is carried up over his head, but in a fight: raise.js.)
+    const raised = raisedIn(state, style, cameFrom(state), mixOf(state));
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does.
     for (const S of SIDES) {
       if (!held[S]) continue;
       const { rot } = skeleton.bone(`hand${S}`);
       held[S].place = null;
       if (held[S].strapped) continue;
-      held[S].slant = clamp(rot[0] - ULNAR * 0.5, 0, DIAGONAL);
-      rot[0] -= held[S].slant;
+      const slant = clamp(rot[0] - ULNAR * 0.5, 0, DIAGONAL);
+      rot[0] -= slant;
+      held[S].slant = isRaised(held[S]) ? slant + (RAISED_SLANT - slant) * raised : slant;
+      if (isRaised(held[S])) held[S].turned = null;
     }
     skeleton.compute();
     keep.next();
@@ -270,15 +276,17 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     for (const S of ['R', 'L']) if (grips[S]) closed[S] = takeGrip(S, grips[S]);
     const fighting = state.clip === 'stance' || state.clip === 'attack';
     const kneeling = state.clip === 'stance' ? Boolean(STANCE_DATA[state.stance ?? style.stance]?.kneeling) : state.clip === 'bow' && Boolean(BOWS[state.bow ?? style.bow]?.kneeling) || onHands(state, style);
+    /** What has hand `S` up: what is in it, or in the other one if that is carried in both. */
+    const lifts = (S) => { const O = otherOf(S); return isRaised(held[S]) ? held[S] : isRaised(held[O]) && held[O].hands === 'two-handed' && !carrying.has(S) && !held[S] && !grips[O] ? held[O] : null; };
     for (const S of SIDES) {
-      const shape = closed[S] ?? (held[S] ? wrapShape(FINGERS, held[S].fist, held[S].slant) : carrying.shape(S) ?? style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed'));
+      const shape = closed[S] ?? (raised > 0.5 && !held[S] && lifts(S) ? wrapShape(FINGERS, lifts(S).fist, lifts(S).slant) : null) ?? (held[S] ? wrapShape(FINGERS, held[S].fist, held[S].slant) : carrying.shape(S) ?? style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed'));
       curlFingers(skeleton, FINGERS, shape, S);
     }
     skeleton.compute();
     // (Not arms on a grip held in both hands, nor laid on his thighs or the floor: they are where they should be.)
-    const placed = (S) => Boolean(grips[S]);
+    const placed = (S) => Boolean(grips[S]), up = (S) => raised >= 1 && Boolean(lifts(S));
     const laid = laidIn(state, cameFrom(state), mix);
-    if (!(grip > 0) && !kneeling) clear(SIDES.filter((S) => !placed(S)), laidOn(body, laid, SIDES.filter((S) => !held[S])));
+    if (!(grip > 0) && !kneeling) clear(SIDES.filter((S) => !placed(S) && !up(S)), laidOn(body, laid, SIDES.filter((S) => !held[S])));
     // (A shield is carried at his side, and brought up before him in a fight, whatever that arm would have done.)
     for (const S of SIDES) {
       if (!held[S]?.strapped || placed(S)) continue;
@@ -290,8 +298,15 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
       SIDES.forEach((S) => keep.elbow(S));
     }
     else {
-      keep.clear(kneeling ? [] : SIDES.filter((S) => !placed(S) && !carrying.has(S) && (held[S] ? !held[S].strapped : !laid)),
-        Object.fromEntries(SIDES.filter((S) => held[S] && !placed(S)).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
+      keep.clear(kneeling ? [] : SIDES.filter((S) => !placed(S) && !up(S) && !carrying.has(S) && (held[S] ? !held[S].strapped : !laid)),
+        Object.fromEntries(SIDES.filter((S) => held[S] && !placed(S) && !up(S)).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, FINGERS, S) }])));
+    }
+    for (const S of SIDES) {
+      const h = held[S];
+      if (!isRaised(h) || placed(S)) continue;
+      const both = Boolean(!held[otherOf(S)] && lifts(otherOf(S)));
+      if (raised > 0) raiseArm(skeleton, FINGERS, S, { ...h.thing.raised, crown, state, from: cameFrom(state), mix, up: raised, both, gap: h.y - h.second, grip: (T) => gripIn(heldRest(h.fist, T, 0, [1, 1, 1], h.slant)) });
+      h.turned = turnedFront(skeleton, heldMatrix(S), raised);
     }
     carrying.reach(state);
     keep.clear([], Object.fromEntries(SIDES.map((S) => [S, carrying.solid(S)])));
@@ -412,7 +427,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
       group.add(object);
       held[S] = {
         thing, object, y, slide: [y, near], second: Math.max(bounds.bottom + 0.035, y - gap), bar, hands, radius, fist: fistRound(FINGERS, wrist, radius), scale: object.scale.toArray(), slant: 0, place: null, turned: null, strapped: false,
-        points: pointsIn(object, (p) => Math.hypot(p[0], Math.max(near - p[1], p[1] - y, 0), p[2]) < 0.08),
+        points: (thing.raised ? flatPoints : (p) => p)(pointsIn(object, (p) => Math.hypot(p[0], Math.max(near - p[1], p[1] - y, 0), p[2]) < 0.08)),
       };
       return pose(last);
     },

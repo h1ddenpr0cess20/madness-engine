@@ -1,7 +1,8 @@
-"""Typefaces as triangles, for lettering painted on things: python scripts/typefaces.py <folder of fonts> writes src/models/typefaces.js.
+"""Typefaces as triangles, for lettering painted on things: python scripts/typefaces.py <folder of fonts> writes src/models/typefaces.js,
+and python scripts/typefaces.py <folder of fonts> signs writes src/props/strike-sign/typefaces.js (what a picket sign needs besides).
 
-The folder holds brush.woff2, racing.woff2 and marker.woff2 (Kaushan Script and Racing Sans One, SIL Open Font License 1.1;
-Permanent Marker, Apache License 2.0). Each glyph's outline is flattened and filled.
+The folder holds brush, racing, marker and block, each a .woff2 or a .ttf (Kaushan Script, Racing Sans One and Anton, SIL Open Font
+License 1.1; Permanent Marker, Apache License 2.0). Each glyph's outline is flattened and filled.
 """
 import json
 import os
@@ -14,6 +15,8 @@ from fontTools.ttLib import TTFont
 
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 !?.,'-&#/+"
 FACES = {'brush': 'Kaushan Script', 'racing': 'Racing Sans One', 'marker': 'Permanent Marker'}
+# What is written on a sign and not on a boat: money, quotation marks, and the letters of Spanish, French, Portuguese and German.
+MORE = "$%:;\"()@=*¡¿€£’“”–—…•ÁÀÂÄÃÅÉÈÊËÍÌÎÏÓÒÔÖÕØÚÙÛÜÑÇßáàâäãåéèêëíìîïóòôöõøúùûüñç"
 
 
 def contours(glyphs, name):
@@ -94,28 +97,47 @@ def simpler(c, off):
     return c[[0, *run(0, far), far, *run(far, len(c))]]
 
 
-def main(folder):
+def glyphs_of(folder, face, chars, off):
+    """Each of `chars` the face has: how far on the next one starts, its points and its triangles; 1000 is the height of a capital."""
+    path = next(p for p in (os.path.join(folder, f'{face}.{kind}') for kind in ('woff2', 'ttf')) if os.path.exists(p))
+    f = TTFont(path)
+    glyphs, cmap = f.getGlyphSet(), f.getBestCmap()
+    cap = contours(glyphs, cmap[ord('H')])
+    lo, hi = min(c[:, 1].min() for c in cap), max(c[:, 1].max() for c in cap)
+    k = 1000 / (hi - lo)
+    rows = {}
+    for ch in chars:
+        if ord(ch) not in cmap:
+            continue
+        P, T = fill([simpler(c, off / k) for c in contours(glyphs, cmap[ord(ch)])])
+        P = [[(x) * k, (y - lo) * k] for x, y in P]
+        T = [(a, b, c) if (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]) > 0 else (a, c, b) for a, b, c in T]
+        rows[ch] = [round(glyphs[cmap[ord(ch)]].width * k), [round(v) for p in P for v in p], [i for t in T for i in t]]
+    print(face, len(rows), 'glyphs', sum(len(r[2]) for r in rows.values()) // 3, 'triangles')
+    return rows
+
+
+def write(path, lines):
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    lines = ['/**', ' * Typefaces as triangles, for `textOn` (models/lettering.js): made by scripts/typefaces.py; do not edit.', ' * brush is drawn from Kaushan Script and racing from Racing Sans One (SIL Open Font License 1.1), marker from Permanent Marker (Apache License 2.0).',
-             ' * Each glyph: how far on the next one starts, its points (x, y...) and its triangles; 1000 is the height of a capital.', ' */', 'export const TYPEFACES = {']
-    for face in FACES:
-        f = TTFont(os.path.join(folder, f'{face}.woff2'))
-        glyphs, cmap = f.getGlyphSet(), f.getBestCmap()
-        cap = contours(glyphs, cmap[ord('H')])
-        lo, hi = min(c[:, 1].min() for c in cap), max(c[:, 1].max() for c in cap)
-        k = 1000 / (hi - lo)
-        rows = {}
-        for ch in CHARS:
-            if ord(ch) not in cmap:
-                continue
-            P, T = fill([simpler(c, 3.5 / k) for c in contours(glyphs, cmap[ord(ch)])])
-            P = [[(x) * k, (y - lo) * k] for x, y in P]
-            T = [(a, b, c) if (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]) > 0 else (a, c, b) for a, b, c in T]
-            rows[ch] = [round(glyphs[cmap[ord(ch)]].width * k), [round(v) for p in P for v in p], [i for t in T for i in t]]
-        lines.append(f'  {face}: {json.dumps(rows, separators=(",", ":"))},')
-        print(face, len(rows), 'glyphs', sum(len(r[2]) for r in rows.values()) // 3, 'triangles')
-    with open(os.path.join(here, 'src/models/typefaces.js'), 'w') as out:
+    with open(os.path.join(here, path), 'w') as out:
         out.write('\n'.join(lines + ['};', '']))
 
 
-main(sys.argv[1])
+def main(folder):
+    lines = ['/**', ' * Typefaces as triangles, for `textOn` (models/lettering.js): made by scripts/typefaces.py; do not edit.', ' * brush is drawn from Kaushan Script and racing from Racing Sans One (SIL Open Font License 1.1), marker from Permanent Marker (Apache License 2.0).',
+             ' * Each glyph: how far on the next one starts, its points (x, y...) and its triangles; 1000 is the height of a capital.', ' */', 'export const TYPEFACES = {']
+    for face in FACES:
+        lines.append(f'  {face}: {json.dumps(glyphs_of(folder, face, CHARS, 3.5), separators=(",", ":"))},')
+    write('src/models/typefaces.js', lines)
+
+
+def signs(folder):
+    lines = ['/**', ' * What a picket sign is lettered in that models/typefaces.js does not have: made by scripts/typefaces.py; do not edit.',
+             ' * block (all of it) is drawn from Anton and brush from Kaushan Script (SIL Open Font License 1.1), marker from Permanent Marker (Apache License 2.0).',
+             ' * Each glyph: how far on the next one starts, its points (x, y...) and its triangles; 1000 is the height of a capital.', ' */', 'export const SIGN_TYPEFACES = {']
+    for face, chars in (('marker', MORE), ('brush', MORE), ('block', CHARS + MORE)):
+        lines.append(f'  {face}: {json.dumps(glyphs_of(folder, face, chars, 5), separators=(",", ":"), ensure_ascii=False)},')
+    write('src/props/strike-sign/typefaces.js', lines)
+
+
+(signs if sys.argv[2:] == ['signs'] else main)(sys.argv[1])

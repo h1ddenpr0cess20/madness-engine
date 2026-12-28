@@ -62,6 +62,19 @@ function compose(A, B, out) {
 const at = (M, p) => [M[0] * p[0] + M[1] * p[1] + M[2] * p[2] + M[3], M[4] * p[0] + M[5] * p[1] + M[6] * p[2] + M[7], M[8] * p[0] + M[9] * p[1] + M[10] * p[2] + M[11]];
 const turned = (M, d) => [M[0] * d[0] + M[1] * d[1] + M[2] * d[2], M[4] * d[0] + M[5] * d[1] + M[6] * d[2], M[8] * d[0] + M[9] * d[1] + M[10] * d[2]];
 
+/** Side `S`'s arm, forearm and hand: which bones of `skeleton` they are, and the hand's world matrix for any three turns of them, the rest as posed. */
+function armOf(skeleton, S) {
+  const bones = [`arm${S}`, `fore${S}`, `hand${S}`].map((n) => skeleton.index.get(n)), parent = skeleton.parents[bones[0]];
+  const P = skeleton.matrices.slice(parent * 12, parent * 12 + 12), pivots = bones.map((b) => skeleton.pivots[b]);
+  const L = new Float64Array(12), W = new Float64Array(12), T = new Float64Array(12);
+  const handMatrix = (rots) => {
+    compose(P, local(rots[0], pivots[0], L), W);
+    compose(W, local(rots[1], pivots[1], L), T);
+    return compose(T, local(rots[2], pivots[2], L), W);
+  };
+  return { bones, handMatrix };
+}
+
 /**
  * Turns side `S`'s arm, forearm and hand of `skeleton` (its matrices worked
  * out for the pose) so the hand's rest-pose point `point` comes to the
@@ -71,18 +84,10 @@ const turned = (M, d) => [M[0] * d[0] + M[1] * d[1] + M[2] * d[2], M[4] * d[0] +
  * time (to start from them); returns the turns it found.
  */
 export function reach(skeleton, S, { point, to, dirs = [] }, from = null) {
-  const bones = [`arm${S}`, `fore${S}`, `hand${S}`].map((n) => skeleton.index.get(n));
-  const parent = skeleton.parents[bones[0]];
-  const M = skeleton.matrices, P = M.slice(parent * 12, parent * 12 + 12);
-  const pivots = bones.map((b) => skeleton.pivots[b]);
+  const { bones, handMatrix: matrixOf } = armOf(skeleton, S);
   const start = bones.map((b) => skeleton.pose[b].rot.slice());
   const rots = from ? from.map((r) => r.slice()) : start.map((r) => r.slice());
-  const L = [new Float64Array(12), new Float64Array(12), new Float64Array(12)], W = new Float64Array(12), T = new Float64Array(12);
-  const handMatrix = () => {
-    compose(P, local(rots[0], pivots[0], L[0]), W);
-    compose(W, local(rots[1], pivots[1], L[1]), T);
-    return compose(T, local(rots[2], pivots[2], L[2]), W);
-  };
+  const handMatrix = () => matrixOf(rots);
   const cost = () => {
     const H = handMatrix();
     const p = at(H, point);
@@ -108,6 +113,45 @@ export function reach(skeleton, S, { point, to, dirs = [] }, from = null) {
   }
   bones.forEach((b, i) => { const r = skeleton.pose[b].rot; r[0] = rots[i][0]; r[1] = rots[i][1]; r[2] = rots[i][2]; });
   return rots;
+}
+
+/**
+ * As `reach`, but the arm is settled into the best place there is, not left at the first good enough: for something held at the end of a long
+ * stick, where a hair's difference in the wrist from one frame to the next is seen a meter off. It starts from the turns the bones have
+ * (which should not be a clip's, but always the same ones), and returns those it finds. (Newton's steps, damped, on what it is out by.)
+ */
+export function settle(skeleton, S, { point, to, dirs = [] }) {
+  const { bones, handMatrix } = armOf(skeleton, S), start = bones.flatMap((b) => skeleton.pose[b].rot.slice(0, 3)), N = 9;
+  const miss = (x) => {
+    const H = handMatrix([x.slice(0, 3), x.slice(3, 6), x.slice(6, 9)]), out = sub(at(H, point), to);
+    for (const [d, want, w] of dirs) { const v = norm(turned(H, d)), k = Math.sqrt(w / 2); out.push((v[0] - want[0]) * k, (v[1] - want[1]) * k, (v[2] - want[2]) * k); }
+    for (let i = 0; i < N; i++) out.push(0.02 * (x[i] - start[i]));
+    // The elbow bends only one way, and the wrist only so far.
+    out.push(0.22 * Math.max(0, x[3] - 0.05), 0.14 * Math.max(0, Math.hypot(x[6], x[7], x[8]) - 1));
+    return out;
+  };
+  const size = (r) => r.reduce((s, v) => s + v * v, 0);
+  let x = start.slice(), r = miss(x), best = size(r), damp = 1e-3;
+  for (let it = 0; it < 24; it++) {
+    const J = Array.from({ length: N }, (_, i) => { const y = x.slice(); y[i] += 1e-5; return miss(y).map((v, k) => (v - r[k]) / 1e-5); });
+    const A = J.map((a) => J.map((b) => a.reduce((s, v, k) => s + v * b[k], 0))), g = J.map((a) => a.reduce((s, v, k) => s + v * r[k], 0));
+    let moved = 0;
+    for (let go = 0; go < 6; go++) {
+      const step = solve(A.map((row, i) => row.map((v, j) => v + (i === j ? damp : 0))), g), y = x.map((v, i) => v - Math.max(-0.5, Math.min(0.5, step[i]))), q = miss(y), c = size(q);
+      if (c <= best) { moved = Math.max(...y.map((v, i) => Math.abs(v - x[i]))); x = y; r = q; best = c; damp = Math.max(1e-7, damp * 0.2); break; }
+      damp *= 8;
+    }
+    if (moved < 1e-6) break;
+  }
+  bones.forEach((b, i) => { for (let a = 0; a < 3; a++) skeleton.pose[b].rot[a] = x[i * 3 + a]; });
+  return [x.slice(0, 3), x.slice(3, 6), x.slice(6, 9)];
+}
+/** The x for which A·x = b (A symmetric and positive: no pivots needed). */
+function solve(A, b) {
+  const n = b.length, x = b.slice();
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const f = A[j][i] / A[i][i]; for (let k = i; k < n; k++) A[j][k] -= f * A[i][k]; x[j] -= f * x[i]; }
+  for (let i = n - 1; i >= 0; i--) { for (let k = i + 1; k < n; k++) x[i] -= A[i][k] * x[k]; x[i] /= A[i][i]; }
+  return x;
 }
 
 /** The world matrix (3×4 rows) of bone `name` in `skeleton`, and a rest point and direction through it. */

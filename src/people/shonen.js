@@ -27,6 +27,7 @@ import { ANGST, angstFace, drapeHair, migrateAngst, styleLocks } from './shonen/
 import { SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, bendBy, bendOf, eyeScale, headFrame, keepsMarks, noseLines, slidersOf } from './shonen/face.js';
 import * as HERO from './shonen/data.js';
 import { createKeeper, pointsOf } from './human/keep.js';
+import { crownOf, flatPoints, gripIn, isRaised, RAISED_SLANT, raisedIn, raiseArm, turnedFront } from './raise.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
 import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
@@ -901,13 +902,17 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     for (const [bone, by] of Object.entries(state.turns ?? {})) { const { rot } = skeleton.bone(bone); for (let a = 0; a < 3; a++) rot[a] += by[a] ?? 0; }
     if (state.shift) { const { move: at } = skeleton.bone('hips'); for (let a = 0; a < 3; a++) at[a] += state.shift[a]; }
     for (const h of Object.values(held)) if (h) h.place = null;
+    // (A sign on a stick is carried up over his head, but in a fight: raise.js. Not where he is told where his hands go.)
+    const raised = state.posed ? 0 : raisedIn(state, style, cameFrom(state), cameFrom(state) ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1);
     // A grip turns across the palm as far as a clip bends the wrist past what a wrist does (as the human's).
     for (const S of ['L', 'R']) {
       const h = held[S];
       if (!h || h.strapped) continue;
       const rot = skeleton.bone(`hand${S}`).rot;
-      h.slant = Math.min(WRIST.diagonal, Math.max(0, rot[0] - WRIST.ulnar * 0.5));
-      rot[0] -= h.slant;
+      const slant = Math.min(WRIST.diagonal, Math.max(0, rot[0] - WRIST.ulnar * 0.5));
+      rot[0] -= slant;
+      h.slant = isRaised(h) ? slant + (RAISED_SLANT - slant) * raised : slant;
+      if (isRaised(h)) h.turned = null;
     }
     // The other hand on the grip of a weapon made for two (part way, crossfading in or out of a move that takes it).
     const holder = wields('R') && !held.L ? 'R' : wields('L') && !held.R ? 'L' : null;
@@ -934,6 +939,9 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const grips = (typeof state.grips === 'function' ? state.grips((bone, p) => skeleton.point(bone, p), insideHim) : state.grips) ?? {};
     const closed = {};
     for (const S of ['R', 'L']) if (grips[S]) closed[S] = takeGrip(S, grips[S]);
+    /** What has hand `S` up: what is in it, or in the other one if that is carried in both. */
+    const lifts = (S) => { const h = held[S === 'R' ? 'L' : 'R']; return closed[S] ? null : isRaised(held[S]) ? held[S] : isRaised(h) && h.hands === 'two-handed' && !held[S] ? h : null; };
+    const up = (S) => raised >= 1 && Boolean(lifts(S));
     const fighting = state.clip === 'stance' || state.clip === 'attack';
     // Kneeling, the hands are laid flat on his thighs, or on the floor in the kneeling bow (and dancing on them, on the floor).
     const kneeling = state.clip === 'stance' ? !!STANCE_DATA[state.stance ?? style.stance]?.kneeling
@@ -941,7 +949,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     for (const S of ['L', 'R']) {
       const O = S === 'R' ? 'L' : 'R';
       const shape = closed[S] ? closed[S] : held[S] ? wrapShape(joints, held[S].fist, held[S].slant)
-        : held[O] && grip > 0.5 ? wrapShape(joints, held[O].fist) : gear.has('cigarette') && smokes() === S ? 'smoke' : style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed');
+        : held[O] && grip > 0.5 ? wrapShape(joints, held[O].fist) : raised > 0.5 && lifts(S) ? wrapShape(joints, lifts(S).fist, lifts(S).slant) : gear.has('cigarette') && smokes() === S ? 'smoke' : style.hands ?? (kneeling || state.clip === 'slouch' ? 'flat' : fighting ? 'fist' : 'relaxed');
       curlFingers(skeleton, joints, shape, S);
     }
     // (A pose set by hand, over the clip's: `posed` turns his bones as it likes, and says how each hand is held.)
@@ -952,7 +960,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     // both hands: they are where the grip has them.)
     measureHim();
     // (Nor those laid on his thighs or on the floor, kneeling: they are put down on him, or it, as they should be.)
-    const clearing = grip > 0 || kneeling || state.posed ? [] : ['L', 'R'].filter((S) => !closed[S]);
+    const clearing = grip > 0 || kneeling || state.posed ? [] : ['L', 'R'].filter((S) => !closed[S] && !up(S));
     // (Sitting with them on his thighs, as much as they are there: past the middle of the forearm the arms lie on him.)
     const resting = laidIn(state, cameFrom(state), mix), him = laidOn(clearance, resting, ['L', 'R'].filter((S) => !held[S]));
     const was = armDepth(skeleton, him), clip = clearing.map((S) => skeleton.bone(`arm${S}`).rot.slice());
@@ -981,7 +989,14 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
       const O = holder === 'R' ? 'L' : 'R';
       if (grip < 0.98 && keeper.handDepth(O) > 0) { keeper.hand(O); skeleton.compute(); }
       for (const S of ['L', 'R']) keeper.elbow(S);
-    } else keeper.clear(clearing.filter((S) => (held[S] ? !held[S].strapped : !resting)), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S]).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
+    } else keeper.clear(clearing.filter((S) => (held[S] ? !held[S].strapped : !resting)), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S] && !up(S)).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
+    for (const S of ['L', 'R']) {
+      const h = held[S], O = S === 'R' ? 'L' : 'R';
+      if (!isRaised(h) || closed[S]) continue;
+      const both = Boolean(!held[O] && lifts(O));
+      if (raised > 0) raiseArm(skeleton, joints, S, { ...h.thing.raised, crown: crownOf(parts.filter((p) => p.mesh.visible).map((p) => (p.draped ?? p.data).position)), state, from: cameFrom(state), mix, up: raised, both, gap: h.y - h.second, grip: (T) => gripIn(heldRest(h.fist, T, 0, [1, 1, 1], h.slant)) });
+      h.turned = turnedFront(skeleton, heldMatrix(S), raised);
+    }
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, held);
     for (const S of ['L', 'R']) {
@@ -1124,7 +1139,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const radius = gripRadius(GFX, object, bounds), fist = fistRound(joints, wrist(), radius);
     object.matrixAutoUpdate = false;
     group.add(object);
-    held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, radius, scale: [object.scale.x, object.scale.y, object.scale.z], slant: 0, points: pointsOf(GFX, object, { skip: (p) => Math.hypot(p[0], p[1] - y, p[2]) < 0.08 }) };
+    held[S] = { thing, object, y, second: Math.max(bounds.bottom + 0.035, y - gap), hands, fist, radius, scale: [object.scale.x, object.scale.y, object.scale.z], slant: 0, points: (thing.raised ? flatPoints : (p) => p)(pointsOf(GFX, object, { skip: (p) => Math.hypot(p[0], p[1] - y, p[2]) < 0.08 })) };
     // (A cigarette in that hand goes to his lips.)
     if (gear.has('cigarette')) show();
     pose(last);

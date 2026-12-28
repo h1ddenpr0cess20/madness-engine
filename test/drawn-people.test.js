@@ -16,6 +16,7 @@ import { createBowlingBall } from '../src/props/bowling-ball.js';
 import { createCoin } from '../src/props/coin.js';
 import { createPutter } from '../src/props/putter.js';
 import { createSnowShovel } from '../src/props/snow-shovel.js';
+import { createStrikeSign } from '../src/props/strike-sign.js';
 import { createShield } from '../src/weapons/shield.js';
 import { createSpear } from '../src/weapons/spear.js';
 import * as weapons from '../src/weapons/index.js';
@@ -39,7 +40,7 @@ const PEOPLE = {
 };
 const GRIPPED = {
   sword: weapons.createRegularSword, dagger: weapons.createRegularDagger, greatsword: weapons.createRegularGreatsword, morningstar: weapons.createRegularMorningstar,
-  katana: weapons.createKatana, bat: weapons.createBaseballBat, staff: weapons.createStaff, spear: createSpear, putter: createPutter, shovel: createSnowShovel,
+  katana: weapons.createKatana, bat: weapons.createBaseballBat, staff: weapons.createStaff, spear: createSpear, putter: createPutter, shovel: createSnowShovel, sign: createStrikeSign,
 };
 
 const part = (man, name) => man.parts.find((p) => p.name === name);
