@@ -175,6 +175,11 @@ def line(fn, pts, step=0.04):
     return [fn(*q) for q in finer(pts, step, False)]
 
 
+def disc(r, z, y, under=0.3):
+    """The inner side of a wheel well: a round, cut off flat a little way below the hub so that it stays clear of the ground."""
+    return [(z + r * math.cos(q), y + r * math.sin(q)) for q in np.linspace(-under, math.pi + under, 30)]
+
+
 def clean(loop, least=2e-3):
     out = [loop[0]]
     for p in loop[1:]:
@@ -381,7 +386,7 @@ def build(name):
             face = float(c.side(at, R + ra)[0]) - 0.02
             rows = [[(x, R + (ra + 0.004) * math.sin(q), c.Z(at) + (ra + 0.004) * math.cos(q)) for q in np.linspace(-0.45, math.pi + 0.45, 24)] for x in (face - 0.36, face)]
             m.grid('wheel wells', 'black', rows, outward=False, angle=60)
-            m.panel('wheel wells', 'black', flat('x', face - 0.36, 1), circle(ra + 0.004, 32, (c.Z(at), R)), step=0.3, hem=0)
+            m.panel('wheel wells', 'black', flat('x', face - 0.36, 1), disc(ra + 0.004, c.Z(at), R), step=0.3, hem=0)
         belt_line = [c.sec(c.side(f, belt(f) + 0.004)) for f in np.linspace(rear_of(s['pillar']) + 0.08, d2 + (0.10 if not big else 0.0), 26)]
         m.ribbon('belt trim', 'chrome' if name == 'sedan' else 'black gloss', c.SEC, belt_line, 0.016, 0.006, lift=0.003)
 

@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from car import E, G, HALF, Car, Skin, clean, line, on, soft_max
+from car import E, G, HALF, Car, Skin, clean, disc, line, on, soft_max
 from shapes import table
 from shop import TAU, circle, finer, flat, frame, rounded
 
@@ -129,7 +129,7 @@ def bus():
             m.ribbon('arch lips', 'rubber', c.SEC, arch(at, ang(SILL) + 1, 179 - ang(SILL), ra + 0.018), 0.05, 0.018, step=0.07)
             rows = [[(x, TIRE + (ra + 0.01) * math.sin(q), c.Z(at) + (ra + 0.01) * math.cos(q)) for q in np.linspace(-0.3, math.pi + 0.3, 24)] for x in (0.62, 1.24)]
             m.grid('wheel wells', 'black', rows, outward=False, angle=60)
-            m.panel('wheel wells', 'black', flat('x', 0.62, 1), circle(ra + 0.01, 30, (c.Z(at), TIRE)), step=0.4, hem=0)
+            m.panel('wheel wells', 'black', flat('x', 0.62, 1), disc(ra + 0.01, c.Z(at), TIRE), step=0.4, hem=0)
         for y, w in ((BELT + 0.012, 0.03), (SILL + 0.09, 0.05)):
             stretches = [(F0 + 0.02, F1 - 0.02)] if not right and y > 1 else [(1.95, 5.59), (6.89, F1 - 0.02)] if y > 1 else [(3.34, 5.58), (6.9, 8.08), (9.32, F1 - 0.05)] if right else [(3.34, 8.08), (9.32, F1 - 0.05)]
             for a, b in stretches:
