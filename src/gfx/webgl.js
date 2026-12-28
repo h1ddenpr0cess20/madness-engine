@@ -10,6 +10,7 @@ import { DFG_DATA, DFG_SIZE } from './dfg.js';
 import { keyString } from './renderer.js';
 import { pmremEquirect, pmremGGX, programSources } from './shaders/glsl.js';
 import { pmremLayout, pmremPlanes, pmremSchedule } from './pmrem.js';
+import { WebGLLens } from './webgl-lens.js';
 
 const ATTRIBUTES = ['position', 'normal', 'uv', 'color', 'outputDirection', 'instancePlace', 'instanceLook'];
 /** The attributes that step once a copy rather than once a vertex: an instanced mesh's. */
@@ -107,10 +108,16 @@ export class WebGLBackend {
   // ------------------------------------------------------------ passes
 
   /** `scissor`: for the transmission map, the pixels [x, y, width, height] (from the bottom left) that are drawn and kept; the rest is left as it was. */
-  beginPass({ target, clear, frame, scissor = null }) {
+  beginPass({ target, clear, frame, scissor = null, lens = null }) {
     const gl = this.gl;
     if (target === 'canvas') {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      let to = null;
+      if (lens) {
+        this.lens ??= new WebGLLens(gl, Uniforms);
+        to = this.lens.target(this.width, this.height, lens.spread);
+        this._touchUnit();
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to);
       gl.viewport(0, 0, this.width, this.height);
     } else {
       const rt = this._transmissionTarget();
@@ -125,7 +132,7 @@ export class WebGLBackend {
     gl.clearColor(clear[0], clear[1], clear[2], clear[3]);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.pass = { target, frame };
+    this.pass = { target, frame, lens };
   }
 
   beginShadowPass(light, size) {
@@ -157,6 +164,13 @@ export class WebGLBackend {
       gl.bindTexture(gl.TEXTURE_2D, rt.texture);
       this._touchUnit();
       gl.generateMipmap(gl.TEXTURE_2D);
+    } else if (this.pass?.lens) {
+      // (Its three corners come from no buffer: a vertex array with nothing in it.)
+      this.bare ??= gl.createVertexArray();
+      gl.bindVertexArray(this.bare);
+      this.boundVao = this.bare;
+      this.lens.finish(this.pass.lens, this.pass.frame.camera.projectionMatrix);
+      this._forget();
     }
     this.pass = null;
   }

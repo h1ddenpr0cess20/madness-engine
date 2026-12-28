@@ -9,6 +9,7 @@ This index separates practical guides, API references, asset specifications, and
 - [Physics](reference/physics.md) — worlds, collision geometry, balls, and simulation steps.
 - [Input](reference/input.md) — keyboard, pointer, touch, gamepad, and custom actions.
 - [Graphics API](reference/gfx.md) — the engine's scene, geometry, material, and math layer.
+- [Director](reference/director.md) — camera shots for scenes with people in them, chosen so nothing is in the way.
 - [Module map](reference/modules.md) — import paths and the main public entry points.
 
 ## Guides and API reference

@@ -19,6 +19,7 @@ import {
   pmremEquirectWGSL, pmremGGXWGSL, presentWGSL,
 } from './shaders/wgsl.js';
 import { pmremLayout, pmremPlanes, pmremSchedule } from './pmrem.js';
+import { WebGPULens } from './webgpu-lens.js';
 
 const SAMPLES = 4;
 const DEPTH_FORMAT = 'depth24plus';
@@ -207,7 +208,7 @@ export class WebGPUBackend {
   // ------------------------------------------------------------ passes
 
   /** `scissor`: for the transmission map, the pixels [x, y, width, height] (from the bottom left, as WebGL counts them) that are drawn; the rest is cleared and left. */
-  beginPass({ target, clear, frame, scissor = null }) {
+  beginPass({ target, clear, frame, scissor = null, lens = null }) {
     const d = this.device;
     // Every pass is drawn upside down, the canvas included: that is what
     // ANGLE does under WebGL, and it puts the multisample pattern — which
@@ -215,7 +216,15 @@ export class WebGPUBackend {
     // flipped the right way round on its way to the screen (`_present`).
     const flipped = true;
     let colorView, resolveTarget, depthView, format, height;
-    if (target === 'canvas') {
+    if (target === 'canvas' && lens) {
+      this.lens ??= new WebGPULens(d, this.format, SAMPLES, DEPTH_FORMAT);
+      const t = this.lens.target(this.width, this.height, lens.spread);
+      colorView = t.msaa.createView();
+      resolveTarget = t.resolve.createView();
+      depthView = t.depth.createView();
+      format = this.lens.format;
+      height = this.height;
+    } else if (target === 'canvas') {
       const t = this._canvasTargets();
       colorView = t.msaa.createView();
       resolveTarget = t.resolve.createView();
@@ -254,12 +263,12 @@ export class WebGPUBackend {
         clearValue: { r: clear[0], g: clear[1], b: clear[2], a: clear[3] },
         loadOp: 'clear', storeOp: 'discard',
       }],
-      depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+      depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: lens ? 'store' : 'discard' },
     });
     // Drawn upside down, the rows of the pass are WebGL's, bottom first: its scissor is counted the same way.
     if (scissor && target !== 'canvas') pass.setScissorRect(scissor[0], scissor[1], scissor[2], scissor[3]);
     this.arenaUsed = 0;
-    this.pass = { target, frame, flipped, encoder, pass, frameGroup, format, samples: SAMPLES, depth: true };
+    this.pass = { target, frame, flipped, encoder, pass, frameGroup, format, samples: SAMPLES, depth: true, lens };
   }
 
   beginShadowPass(light, [width, height]) {
@@ -279,9 +288,10 @@ export class WebGPUBackend {
   }
 
   endPass() {
-    const { encoder, pass, target } = this.pass;
+    const { encoder, pass, target, lens, frame } = this.pass;
     pass.end();
-    if (target === 'canvas') this._present(encoder);
+    if (target === 'canvas' && lens) this.lens.finish(encoder, this.context.getCurrentTexture().createView(), lens, frame.camera.projectionMatrix);
+    else if (target === 'canvas') this._present(encoder);
     if (this.arenaUsed > 0) this.device.queue.writeBuffer(this.arena, 0, this.arenaData, 0, this.arenaUsed);
     this.device.queue.submit([encoder.finish()]);
     if (target === 'transmission') this._generateMipmaps(this.transmission.texture, 'rgba16float');

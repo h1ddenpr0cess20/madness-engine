@@ -43,7 +43,9 @@ float F_Schlick( const in float f0, const in float f90, const in float dotVH ) {
   return f0 * ( 1.0 - fresnel ) + ( f90 * fresnel );
 }
 
+// (Held to what a screen could show and well over: an infinite highlight, mixed with none of itself, is no number.)
 vec4 sRGBTransferOETF( in vec4 value ) {
-  return vec4( mix( pow( value.rgb, vec3( 0.41666 ) ) * 1.055 - vec3( 0.055 ), value.rgb * 12.92, vec3( lessThanEqual( value.rgb, vec3( 0.0031308 ) ) ) ), value.a );
+  vec3 v = clamp( value.rgb, 0.0, 64.0 );
+  return vec4( mix( pow( v, vec3( 0.41666 ) ) * 1.055 - vec3( 0.055 ), v * 12.92, vec3( lessThanEqual( v, vec3( 0.0031308 ) ) ) ), value.a );
 }
 `;
