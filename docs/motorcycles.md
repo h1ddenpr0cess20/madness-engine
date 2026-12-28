@@ -47,6 +47,10 @@ bike.set({ colors: { body: '#0b5d5a' }, finish: 'flake', wheels: 'starburst' });
 
 Every person has `ride(bike)`, `getOff()` and `riding`. How somebody sits is worked out once from their own size: how far down the seat gives, how far out the knees go round the tank, and where each hand closes on its grip. The left foot goes down when it stops. Any clip can be played while riding; `wave` takes a hand off the bars. One person has the seat at a time, and whoever gets on takes it.
 
+A shonen fighter can also take a hand off the bars for what he holds. `pose({ mounted: (point, inside) => ({ R: grip }) })` is asked once he is seated, when it is known where
+he is, and gives grips as `grips` does: `{ at, along, out, place, ease, firm }`. `firm: true` shuts every finger and the thumb hard round a thick grip, such as a sword's that he
+swings. [Full Tilt](../examples/full-tilt/) is a joust done that way.
+
 **Drawn as its rider is.** Under a figure drawn in a style of its own, the motorcycle is drawn in it too: in ink and hatching for the ink man, in watercolor for Paint Guy, in pen for the Accountant and the senators, and in cel, pencil or manga for a shonen figure, whichever is set with `setDrawing`. It has its own materials again when they get off.
 
 ## Modules

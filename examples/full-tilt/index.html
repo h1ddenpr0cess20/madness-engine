@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Full Tilt</title>
+    <meta name="claude:search" content="An endless manga duel that plays live in the browser: a man with a cigarette and a greatsword jousts his own negative, motorcycle against motorcycle, in black ink and screentone, to a loud and fast score." />
+    <meta name="theme-color" content="#f2f2f2" />
+  </head>
+  <body>
+    <main id="stage"><canvas id="page" role="img" aria-label="Two motorcyclists with greatswords, one drawn in black on white and one in white on black, riding at each other"></canvas><p id="wait" role="status">He is warming it up&hellip;</p></main>
+    <footer id="controls">
+      <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M5 2l17 10L5 22z" /></svg></button>
+      <button id="another" type="button">Another tilt</button>
+      <label>Picture <select id="picture"><option value="clean">Clean</option><option value="inked" selected>Inked</option><option value="fried">Fried</option></select></label>
+      <label>Volume <input id="volume" type="range" min="0" max="100" value="80" /></label>
+      <button id="live" type="button">Stream mode</button>
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

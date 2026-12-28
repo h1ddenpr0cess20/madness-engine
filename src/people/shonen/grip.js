@@ -280,6 +280,65 @@ function thumbAt(fingers, f, slant) {
   return { thumbTurn: x.slice(0, 3), thumb: x.slice(3) };
 }
 
+/** `x` moved downhill on `cost`, a coordinate at a time, from steps of `from` down to 0.002. */
+function settle(cost, x, from = 0.3) {
+  let at = cost(x);
+  for (let step = from; step > 0.002; step *= 0.6) for (let go = 0; go < 10; go++) {
+    let moved = false;
+    for (let i = 0; i < x.length; i++) for (const q of [step, -step]) { const y = x.slice(); y[i] += q; const c = cost(y); if (c < at - 1e-6) { at = c; x = y; moved = true; } }
+    if (!moved) break;
+  }
+  return { x, at };
+}
+/** How far point `q` is from segment p–r. */
+const nearest = (q, p, r) => { const d = sub(r, p), t = Math.max(0, Math.min(1, dot(sub(q, p), d) / dot(d, d))); return len(sub(q, add(p, mul(d, t)))); };
+const past = (v, lo, hi) => Math.max(0, lo - v, v - hi) ** 2;
+
+/** Each finger closed on fist `f`'s grip a joint at a time, as a hand closes hard on something: the outer ones go on after the first has met it, so that all of each finger lies on it. */
+function fingersFirm(fingers, f, slant, from) {
+  const along = slant ? apply3(axisTurn([1, 0, 0], slant), f.along) : f.along, off = (p) => { const d = sub(p, f.middle); return len(sub(d, mul(along, dot(d, along)))); }, clear = f.radius + PAD, each = {};
+  for (const name of FINGER_ROW) {
+    const cost = (x) => {
+      const J = curled(fingers, name, x); let c = 0;
+      for (const i of [0, 1, 2]) for (const t of [0.5, 1]) { const d = (off(add(J[i], mul(sub(J[i + 1], J[i]), t))) - clear) * 1000; if (d < 0) c += 6 * d * d; else if (i) c += (t === 1 ? 0.25 : 0.12) * d * d; }
+      return c + 2e4 * (past(x[0], 0, 1.5) + past(x[1], 0.15, 1.75) + past(x[2], 0.15, 1.15)) + 20 * (x[2] - 0.6 * x[1]) ** 2;
+    };
+    each[name] = (from ? [from[name]] : [0.2, 0.6, 1]).map((k) => settle(cost, from ? k : f.shape.fingers.map((v) => v * k), 0.1)).reduce((a, b) => (b.at < a.at ? b : a)).x;
+  }
+  return each;
+}
+/** And the thumb, brought over from the other side and bent down onto the fingers, or the grip in front of them. */
+function thumbFirm(fingers, f, slant, each, from) {
+  const along = slant ? apply3(axisTurn([1, 0, 0], slant), f.along) : f.along, across = (p) => { const d = sub(p, f.middle); return sub(d, mul(along, dot(d, along))); };
+  const F = FINGER_ROW.map((n) => curled(fingers, n, each[n])), palm = unit(across(mul(add(fingers.index.joints[0], fingers.thumb.joints[0]), 0.5))), clear = f.radius + THUMB;
+  const cost = (x) => {
+    const J = thumbed(fingers, x, x.slice(3)); let c = 0;
+    for (const [i, t] of [[0, 0.6], [1, 0], [1, 0.5], [2, 0], [2, 0.5], [2, 1]]) { const d = (clear - len(across(add(J[i], mul(sub(J[i + 1], J[i]), t))))) * 1000; if (d > 0) c += 3 * d * d; }
+    // How far its pad is off what is under it: the grip, or a finger on it.
+    for (const t of [0.5, 0.95]) { const q = add(J[2], mul(sub(J[3], J[2]), t)); let d = len(across(q)) - clear; for (const P of F) for (let i = 0; i < 3; i++) d = Math.min(d, nearest(q, P[i], P[i + 1]) - THUMB - PAD); c += 0.7 * (Math.max(0, d) * 1000) ** 2; }
+    for (const P of F) for (let i = 0; i < 3; i++) for (let j = 1; j < 3; j++) { const d = (apart(J[j], J[j + 1], P[i], P[i + 1]) - THUMB - PAD) * 1000; if (d < 0) c += 1.5 * d * d; }
+    const tip = unit(across(J[3]));
+    // (The tip round on the open side of the hand; bent the way a thumb bends, and its root no further than it goes.)
+    c += 40 * (1 + dot(tip, palm)) + 4000 * (past(x[3], -0.25, 0.6) + past(x[4], 0.15, 0.95) + past(x[5], 0.2, 1.1)) + 2000 * past(len(x.slice(0, 3)), 0, 0.95);
+    return c + 3 * dot(x.slice(0, 3), x.slice(0, 3));
+  };
+  return from.map((x) => settle(cost, x)).reduce((a, b) => (b.at < a.at ? b : a)).x;
+}
+const firms = new WeakMap();
+/** The hand's shape shut hard round fist `f`'s grip at `slant` (a weapon's, swung): worked out once a fist for a few slants, and read between them. */
+export function firmShape(fingers, f, slant = 0) {
+  let all = firms.get(f);
+  if (!all) {
+    all = []; const { thumb, thumbTurn } = SHONEN_HANDS.fist, starts = [];
+    for (const a of [-0.7, -0.3, 0.2]) for (const b of [-0.6, 0, 0.6]) for (const c of [-0.3, 0.3]) starts.push([a, b, c, 0.2, 0.7, 0.7]);
+    starts.push([...thumbTurn, ...thumb.map((v) => v * 0.6)]);
+    for (let i = 0; i < SLANTS; i++) { const each = fingersFirm(fingers, f, i * SLANT, all[i - 1]?.each); all.push({ each, thumb: thumbFirm(fingers, f, i * SLANT, each, i ? [all[i - 1].thumb] : starts) }); }
+    firms.set(f, all);
+  }
+  const at = Math.max(0, Math.min(SLANTS - 1.0001, slant / SLANT)), i = Math.floor(at), mixed = (a, b) => a.map((v, k) => v + (b[k] - v) * (at - i)), x = mixed(all[i].thumb, all[i + 1].thumb);
+  return { ...f.shape, thumbTurn: x.slice(0, 3), thumb: x.slice(3), each: Object.fromEntries(FINGER_ROW.map((n) => [n, mixed(all[i].each[n], all[i + 1].each[n])])) };
+}
+
 /**
  * The rest matrix (3×4) of a thing held in hand `S`'s fist `f` (fistRound's, the left hand's): its own +y along the
  * grip, its +x (a blade's edge) the way the fingers point, so the knuckles lead; the point `y` up its grip in the fist's

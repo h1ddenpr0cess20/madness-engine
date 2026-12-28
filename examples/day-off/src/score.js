@@ -4,7 +4,7 @@
  * It has no end. A night goes from the first look at the dishes to the couch, and when it is over there is another, in another order, on other paper. There are always dishes.
  * All of it comes from a seed, so the same seed is the same film.
  */
-import { hash } from './montage.js';
+import { hash } from './sums.js';
 
 export const BPM = 80, BEATS = 4, SECOND = 60 / BPM;
 

@@ -28,7 +28,7 @@ import { SHONEN_EARS, SHONEN_FACE, SHONEN_FACES, SHONEN_NOSES, bendBy, bendOf, e
 import * as HERO from './shonen/data.js';
 import { createKeeper, pointsOf } from './human/keep.js';
 import { guardArm, hasStraps, holdAside, shieldPoints, shieldUp, STRAP, strapPlace } from './shield.js';
-import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
+import { applyMatrix, boneMatrix, centerOn, compose, easeWrist, firmShape, fistRound, gripRadius, heldRest, invert, pinchWrist, reachHand, wrapShape } from './shonen/grip.js';
 import { SHONEN_HANDS, curlFingers } from './shonen/hands.js';
 import { HAIR_BOX, SHONEN_HAIRSTYLES, growCut } from './shonen/hairstyles.js';
 import { celMaterials, createDresser } from './shonen/held.js';
@@ -864,9 +864,10 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
    * Hand `S` closed round a grip at `at` (in his group's space) running `along`, its knuckles leading `out`; `radius` thick,
    * `slant` across the palm. With `place` (3×4), what that hand holds is put there, and the hand goes to it. With `ease`, how it is
    * turned about the grip (and `slant`) are only where to start from: the hand takes it however leaves the wrist easiest
-   * (grip.js, easeWrist); `ease: 'loose'` for something small enough to lie any way in the fingers. Gives the hand's shape.
+   * (grip.js, easeWrist); `ease: 'loose'` for something small enough to lie any way in the fingers. `firm`: every
+   * finger shut on it as far as it goes, and the thumb over them. Gives the hand's shape.
    */
-  function takeGrip(S, { at, along, out, radius = 0.012, slant = 0, place = null, amount = 1, ease = false }) {
+  function takeGrip(S, { at, along, out, radius = 0.012, slant = 0, place = null, amount = 1, ease = false, firm = false }) {
     const y = unitOf(along), d = out[0] * y[0] + out[1] * y[1] + out[2] * y[2], x = unitOf([0, 1, 2].map((i) => out[i] - d * y[i])), z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
     const h = held[S], fist = h ? h.fist : (fists[radius] ??= { shaped: -1 }).shaped === shaped ? fists[radius].fist : (fists[radius] = { shaped, fist: fistRound(joints, wrist(), radius) }).fist;
     const make = (roll, sl) => {
@@ -878,7 +879,7 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     const way = ease ? easeWrist(skeleton, S, make, { slant, inside: insideHim }) : { roll: 0, slant, swivel: 0 };
     reachHand(skeleton, S, make(way.roll, way.slant), amount, way.swivel);
     if (h && place) h.place = place;
-    return wrapShape(joints, fist, way.slant, { over: !!ease });
+    return firm ? firmShape(joints, fist, way.slant) : wrapShape(joints, fist, way.slant, { over: !!ease });
   }
   const fists = {};
 
@@ -984,6 +985,18 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     } else keeper.clear(clearing.filter((S) => (held[S] ? !held[S].strapped : !resting)), Object.fromEntries(['L', 'R'].filter((S) => held[S] && !closed[S]).map((S) => [S, { points: held[S].points, strapped: held[S].strapped, matrix: () => heldMatrix(S), aside: () => holdAside(skeleton, joints, S) }])));
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, held);
+    // (And, in the saddle, a hand off the bars with what it holds: where he is sitting is only known now. `mounted` gives grips as `grips` does.)
+    if (state.mounted && music.bike) {
+      const asked = state.mounted((bone, p) => skeleton.point(bone, p), insideHim) ?? {};
+      for (const S of ['L', 'R']) {
+        if (!asked[S]) continue;
+        const shape = takeGrip(S, asked[S]);
+        // (His fingers opened from what the clip had them closed on: a curl goes on top of what is there.)
+        for (const finger of Object.keys(joints)) for (const j of [1, 2, 3]) skeleton.bone(`${finger}${j}${S}`).rot.fill(0);
+        curlFingers(skeleton, joints, shape, S);
+      }
+      skeleton.compute();
+    }
     for (const S of ['L', 'R']) {
       const h = held[S];
       if (!h) continue;
