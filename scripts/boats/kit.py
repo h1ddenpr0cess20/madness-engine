@@ -148,12 +148,18 @@ class Model:
         return self.raw(part, mat, [place(p, at, turn) for p in v], f, bevel=bevel, **kw)
 
     def slab(self, part, mat, outline, y0, y1, bevel=0.008, **kw):
-        """A flat plate over plan `outline` ([x, z]...), from y0 up to y1 (each a height, or a function of x, z)."""
+        """
+        A flat plate over plan `outline` ([x, z]...), from y0 up to y1 (each a height, or a function of x, z). One the same on
+        both sides (up one, back down the other) is faced across from side to side: as one great face, bent, its top would
+        be cut into long triangles that go under its foot.
+        """
         n = len(outline)
         h0 = y0 if callable(y0) else lambda x, z: y0
         h1 = y1 if callable(y1) else lambda x, z: y1
         v = [(x, h0(x, z), z) for x, z in outline] + [(x, h1(x, z), z) for x, z in outline]
-        f = [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+        even = all(abs(x + outline[n - 1 - i][0]) < 1e-6 and abs(q - outline[n - 1 - i][1]) < 1e-6 for i, (x, q) in enumerate(outline))
+        flat = [(i, i + 1, n - 2 - i, n - 1 - i) for i in range((n - 1) // 2)] if even else [tuple(range(n))]
+        f = flat + [tuple(k + n for k in g) for g in flat] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
         return self.raw(part, mat, v, f, bevel=bevel, **kw)
 
     def side(self, part, mat, outline, x0, x1, bevel=0.01, **kw):
