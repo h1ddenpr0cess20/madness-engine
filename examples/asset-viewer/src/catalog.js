@@ -32,11 +32,12 @@ import { dress, extraItems } from './extras.js';
 import { claudecasterItem, claudegearItem, drumKitItem, fold, heading, microphoneItem, musicUi, stageOf } from './instruments.js';
 import { motorcycleItems, rideUi } from './motorcycles.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
-import { HANDS, RANGE } from '../../../src/weapons/categories.js';
+import { handlingInfo, HANDS, RANGE } from '../../../src/weapons/categories.js';
 import { createFreighter, FREIGHTER, FREIGHTER_DRIVE } from '../../../src/vehicles/freighter.js';
 import { createFish, createLure, createRod, FISH, LURE_PATTERNS, LURES, ROD_ACTIONS, ROD_GRIPS, ROD_PALETTES, ROD_POWERS, ROD_TYPES } from '../../../src/fishing/index.js';
 import { BOAT_FINISHES, BOAT_PALETTES, BOAT_SCHEMES, BOATS, createBoat, MOTOR_MAKES, MOTOR_POWERS, PROP_BLADES } from '../../../src/vehicles/boats.js';
 import { createElectricCar, ELECTRIC_CAR, ELECTRIC_CAR_DRIVE } from '../../../src/vehicles/electric-car.js';
+import { createTank, TANK_DIMENSIONS } from '../../../src/vehicles/tank.js';
 import { createElectricBus, ELECTRIC_BUS, ELECTRIC_BUS_DRIVE } from '../../../src/vehicles/electric-bus.js';
 import { semiItems } from './semi.js';
 
@@ -1098,10 +1099,31 @@ function vehicleItem({ id, name, create, dimensions, drive }) {
   };
 }
 
+const TANK_PAINTS = { olive: '#5d6148', gray: '#5b6168', desert: '#a48c62', snow: '#d3d6d6' };
+/** The tank, in any army's paint. */
+const tankItem = () => ({
+  id: 'vehicles/tank', category: 'Vehicles', group: 'vehicles', name: 'Tank', source: 'vehicles/tank', kind: 'object',
+  options: { paint: Object.keys(TANK_PAINTS) },
+  async build({ paint = 'olive' } = {}) {
+    const tank = createTank(GFX, { color: TANK_PAINTS[paint] ?? TANK_PAINTS.olive });
+    let last = 0;
+    const pose = ({ clip = 'idle', time = 0 }) => {
+      const dt = Math.max(0, time - last), beat = time % 3;
+      last = time;
+      if (clip === 'drive') tank.roll(3 * dt);
+      tank.aim(clip === 'aim' ? 0.9 * Math.sin(time * 0.7) : 0, clip === 'aim' ? 0.1 + 0.12 * Math.sin(time * 1.1) : 0);
+      tank.kick(clip === 'fire' ? Math.max(0, 1 - beat * 1.6) ** 2 : 0);
+    };
+    pose({});
+    return { object: tank.group, pose, clips: ['idle', 'drive', 'aim', 'fire'], info: { Source: 'vehicles/tank', Length: `${TANK_DIMENSIONS.length} m`, ...countOf(tank.group) } };
+  },
+});
+
 const vehicleItems = () => [
   vehicleItem({ id: 'electric-car', name: 'Electric car', create: createElectricCar, dimensions: ELECTRIC_CAR, drive: ELECTRIC_CAR_DRIVE }),
   vehicleItem({ id: 'electric-bus', name: 'Electric bus', create: createElectricBus, dimensions: ELECTRIC_BUS, drive: ELECTRIC_BUS_DRIVE }),
   vehicleItem({ id: 'freighter', name: 'Electric freighter', create: createFreighter, dimensions: FREIGHTER, drive: FREIGHTER_DRIVE }),
+  tankItem(),
 ];
 
 const BOAT_CLIPS = { idle: {}, 'half ahead': { throttle: 0.4 }, 'full ahead': { throttle: 1 }, 'hard to port': { throttle: 0.6, steer: 1 }, 'hard to starboard': { throttle: 0.6, steer: -1 }, astern: { throttle: -0.35 } };
@@ -1313,6 +1335,17 @@ function refereeItem(sport, figure) {
     let side = 'right';
     const motion = [heading('Signals'), { type: 'select', label: 'Signals with', options: [['right', 'Right arm'], ['left', 'Left arm']], get: () => side, set: (v) => { side = v; } }];
     return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: REFEREE_LOOKS[sport], positions: REFEREE_POSITIONS[sport], sport: `${sport} referee` }), motion, drive: (state) => ({ ...state, side }) };
+  });
+}
+
+/** The soldier, on either figure, his rifle in his hands. */
+function soldierItem(figure) {
+  const female = figure === 'female';
+  return figureItem({ id: `people/soldier${female ? '-female' : ''}`, group: 'people', name: `Soldier${female ? ', female' : ''}`, source: 'people/soldier' }, async () => {
+    const [{ createSoldier, SOLDIER_ARMIES, SOLDIER_ROLES }, { createRifle }] = await Promise.all([import('../../../src/people/soldier.js'), import('../../../src/weapons/rifle.js')]);
+    const hero = await createSoldier(GFX, { figure });
+    hero.hold(createRifle(GFX));
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: SOLDIER_ARMIES, positions: SOLDIER_ROLES, sport: 'soldier' }) };
   });
 }
 
@@ -2125,6 +2158,19 @@ function metalBatItem() {
 }
 
 /** The katana: the metals of its blade, fittings and tsuba and the line of its temper from the option menus, the cord and the ray skin from the color pickers. */
+function rifleItem() {
+  return {
+    id: 'weapons/rifle', category: 'Weapons', group: weaponShelf({ range: RANGE.RANGED }), name: 'Rifle', source: 'weapons/rifle', kind: 'object',
+    options: { furniture: ['black', 'olive', 'tan', 'gray'], bolt: ['closed', 'open'] },
+    async build({ furniture = 'black', bolt = 'closed' } = {}) {
+      const { createRifle, RIFLE_SPEC } = await import('../../../src/weapons/rifle.js');
+      const made = createRifle(GFX, { furniture: { black: '#2b2c2a', olive: '#5a5c43', tan: '#94805a', gray: '#50565d' }[furniture] ?? '#2b2c2a' });
+      made.setBolt(bolt === 'open' ? 1 : 0);
+      return { object: made.group, info: { Source: 'weapons/rifle', ...handlingInfo(made.handling), Length: `${RIFLE_SPEC.overallLength} m`, ...countOf(made.group) } };
+    },
+  };
+}
+
 function katanaItem() {
   return {
     id: 'weapons/katana',
@@ -2226,10 +2272,10 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...HEROES.map(heroItem), ...MOVING.map(movingItem));
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
-  items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem());
+  items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem(), rifleItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
-  items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
+  items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
   items.push(...buildingItems());

@@ -1,5 +1,6 @@
 import { add, cross, lerp, mix, sub, unit } from '../athlete/body.js';
 import { clamp, smooth } from '../athlete/cloth.js';
+import { createBoth } from '../athlete/both.js';
 import { createRoom } from '../athlete/room.js';
 import { about, along, between, createLimbs, euler, frame, ofEuler, part, square, times, turn } from '../athlete/limbs.js';
 
@@ -53,9 +54,10 @@ const PLACES = Object.freeze({
 /** How far the arm's own surface is from its bones: at the elbow, the wrist and the knuckles. */
 const THICK = [0.05, 0.036, 0.034];
 
-export function createBallHandling(GFX, { skeleton: k, body, girth, worn }) {
+export function createBallHandling(GFX, { skeleton: k, body, girth, worn, grips = () => false }) {
   const limbs = createLimbs(k), { letter, id, pivot, hands, worldTurn, through, limb, curl, eased, stand } = limbs, room = createRoom(limbs, k, THICK);
   limbs.keepOut(room);
+  const both = createBoth(k, room);
   let ball = null, how = 'tuck', hand = -1, frozen = null, shown = null, inHands = false;
   // ———————————————————————————————————————————————— the hands on the ball
 
@@ -236,7 +238,7 @@ export function createBallHandling(GFX, { skeleton: k, body, girth, worn }) {
   /** The skeleton, posed by a clip, given the ball or the play it is in (`play`, at `t`). `blend`: how far he is from how he was when frozen. `laid`: how far his hands are to lying on his thighs. */
   function pose(play, t, blend = 1, laid = 0) {
     k.compute();
-    if (!ball && !play) { room.clear([1, -1], laid); return; }
+    if (!ball && !play) { both.clear([1, -1], laid, grips()); return; }
     if (play === 'throw' && !leaving[hand]) {
       // Where it leaves the hand is where the swing has it at that moment.
       const was = k.pose.map((p) => [p.rot.slice(), p.move.slice()]);
@@ -282,6 +284,7 @@ export function createBallHandling(GFX, { skeleton: k, body, girth, worn }) {
       body.add(thing.group);
     },
     /** His build has changed: what is worked out from it is again. */
+    both,
     refit() { room.fit(...worn()); delete leaving[1]; delete leaving[-1]; },
     /** Lets go of it: it is left, out of the scene, placed in the world where he had it. */
     drop() {

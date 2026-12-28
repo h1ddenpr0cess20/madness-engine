@@ -2,7 +2,7 @@
 
 > **Which to use.** For a new game, use the hero-based people: [`createHero`](#heroes), or the athletes built on the same body,
 > [`createFootballPlayer`](#football-player), [`createHockeyPlayer`](#hockey-player), [`createFigureSkater`](#figure-skater),
-> [`createReferee`](#referee) and [`createSpaceman`](#spaceman). They are the newer and better model. `createHuman`, which this
+> [`createReferee`](#referee), [`createSpaceman`](#spaceman) and [`createSoldier`](#soldier). They are the newer and better model. `createHuman`, which this
 > page describes first, is the older one: use it only for what is built on it already, or when it is asked for.
 
 `madness-engine/people` holds a real-size human, built to be dressed,
@@ -37,6 +37,7 @@ by casting rays onto that body.
 - [Figure skater](#figure-skater)
 - [Referee](#referee)
 - [Spaceman](#spaceman)
+- [Soldier](#soldier)
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
@@ -1466,6 +1467,29 @@ batter.setTeam('Eclipse');
 - `SPACEMAN_GEAR` lists what can be chosen and `SPACEMAN_COLORS` what each color is on.
 - `design`, `customize`, `setColors`, `setNumber` and the rest are as the other athletes have them.
 
+## Soldier
+
+A soldier of no army in particular, on the hero's body: fatigues, a plate carrier with its pouches and radio, a helmet in
+its cover, gloves and boots, with a rifle in both hands. In the asset viewer, choose **People → Soldier**.
+
+```js
+import { createSoldier } from 'madness-engine/people';
+import { createRifle } from 'madness-engine/weapons';
+
+const soldier = await createSoldier(GFX, { figure: 'female', army: 'Snow' });
+soldier.hold(createRifle(GFX));
+soldier.pose({ clip: 'march', time });
+soldier.setArmy('Desert');
+soldier.setRole('Medic');
+```
+
+- `SOLDIER_ARMIES`: Green, Gray, Desert, Snow. `SOLDIER_ROLES`: Rifleman, Sergeant (with a radio), Medic.
+- `SOLDIER_DRILL`, the clips that take a rifle: `ready`, `aim`, `fire`, `kneel`, `kneel fire`, `march`, `charge`, `advance`,
+  `empty` (it clicks, and he looks into it) and `attention`. `aim` and `fire` take a `pitch`. In every other clip he
+  carries it across his chest.
+- The camouflage is not a picture: the cloth is cut along the edges of the blotches, so they are sharp from any distance.
+- `design`, `customize`, `setColors` and the rest are as the other athletes have them.
+
 ## Use
 
 ```js
@@ -1825,6 +1849,11 @@ hand turned back by as much so the weapon points the way the clip aims it;
 where the hand cannot have the grip without coming through him, it comes off
 the grip a little, not through him. `man.armDepth()` says how far each arm is
 in (0 when clear).
+
+The athletes (football, hockey, referee, soldier) measure their pads and clothes instead (`people/athlete/room.js`). With
+both hands on one thing, the thing goes out from the body with both hands still on it (`people/athlete/both.js`); neither
+hand is moved off the grip. `player.armsIn()` says how far an arm is in, in meters, and `player.clearArms()` does it again after
+a game has turned bones itself.
 
 ## The rig
 
@@ -2201,6 +2230,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/hockey/goalie.js`, `crease.js` | A goalie's gear; what he does in his crease, as data and as poses. |
 | `people/figure-skater.js` | `createFigureSkater`: her looks and styles, and posing her. |
 | `people/figure/plays.js`, `pose.js`, `gear.js` | Her tricks and attacks, as data; how a pose is put on her; her costume and skates. |
+| `people/soldier.js`, `soldier/gear.js` | `createSoldier`: a soldier, his drill with a rifle, and what he wears. |
+| `people/athlete/both.js` | Keeps both hands on what they hold while the arms are kept clear of the pads. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
 | `people/paint.js`, `people/accountant.js`, `people/senator.js`, `people/burnout.js` | `createPaintGuy`, `createAccountant`, `createSenatorBanhammer`, `createSenatorBurnout`: their colors and how their faces move. |

@@ -52,7 +52,7 @@ export async function createFootballPlayer(GFX, options = {}) {
   const { player, outfit, body, start } = await createAthlete(GFX, { name: 'football', gear: GEAR, parts: PARTS, teams: FOOTBALL_TEAMS, positions: FOOTBALL_POSITIONS, settings: ARMOR_SETTINGS, hair: (gear) => gear.Helmet === 'None' && gear.Helm === 'None' }, options);
 
   // The ball goes in his hands over whatever he is doing; the two plays with it are clips of their own.
-  const handling = createBallHandling(GFX, { skeleton: player.skeleton, body, girth: outfit.girth, worn: outfit.worn });
+  const handling = createBallHandling(GFX, { skeleton: player.skeleton, body, girth: outfit.girth, worn: outfit.worn, grips: () => grips() });
   const hero = { ...player }, playOf = (clip) => (typeof clip === 'string' && Object.hasOwn(FOOTBALL_PLAYS, clip.toLowerCase()) ? clip.toLowerCase() : null);
   function withBall(state = {}) {
     const play = playOf(state.clip), seconds = play && FOOTBALL_PLAYS[play].seconds;
@@ -61,6 +61,8 @@ export async function createFootballPlayer(GFX, options = {}) {
     const blend = state.from === 'frozen' ? Math.min(1, Math.max(0, state.mix ?? 1)) : 1;
     return { ...standing(state), from: standing(state.from), after(skeleton, laid) { state.after?.(skeleton, laid); handling.pose(play, t, blend, laid); } };
   }
+  /** Whether what is in his right hand is held by a grip, with nothing in his left: the left may take it too. */
+  const grips = () => Boolean(hero.held('R')?.handling && !hero.held('L'));
   /** Puts the ball away, if `needed` (or always) of the hand it is in. */
   const clear = (needed = true) => { if (handling.ball && needed) handling.drop(); };
   const side = (hand) => (hand === 'L' || hand === 'left' ? 'L' : 'R');
@@ -90,6 +92,8 @@ export async function createFootballPlayer(GFX, options = {}) {
     },
     /** How far either arm is into what he wears as he stands now, in meters. */
     armsIn: () => Math.max(handling.room.depth(1), handling.room.depth(-1)),
+    /** Moves his arms out of what he wears, `sides` of them (1 his left, -1 his right): for whoever turns his bones after a pose. */
+    clearArms(sides) { player.skeleton.compute(); handling.both.clear(sides ?? [1, -1], 0, grips()); player.skeleton.compute(); return player; },
     held: (hand) => (handling.uses(side(hand)) ? handling.ball : hero.held(side(hand))),
     /** Lets go of what the hand has. A football is left where it was in the world, to add to a scene and throw. */
     release(hand = 'R') {

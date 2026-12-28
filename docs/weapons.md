@@ -25,6 +25,7 @@ Weapons are separate from generic props and heroes. The viewer lists them under
 - [Banana broadsword](#banana-broadsword)
 - [Spear](#spear)
 - [Shield](#shield)
+- [Rifle](#rifle)
 
 ## Scale convention
 
@@ -82,6 +83,7 @@ range follows their own measured reach.
 | Baseball bat | two-handed | medium | 0.61 m |
 | Katana | two-handed | medium | 0.75 m |
 | Spear | two-handed or one-handed | long | by its head |
+| Rifle | two-handed | ranged | not banded |
 
 ```js
 import * as GFX from 'madness-engine/gfx';
@@ -666,3 +668,18 @@ strap and the fist closed on the other. `strap.loops` is where the fist goes, fo
 | `wear` | 0 to 1: how split, gouged and weathered it is |
 
 In wood it is boards on battens, nailed through; in metal, one dished sheet over a rolled edge.
+
+## Rifle
+
+A service rifle, 0.87 meters long, of no army in particular. Its muzzle is toward +z and its sights are up.
+
+```js
+import { createRifle } from 'madness-engine/weapons';
+
+const rifle = createRifle(GFX, { furniture: '#6b6a4f' });
+soldier.hold(rifle);        // carried, shouldered and fired by a soldier (people.md#soldier)
+rifle.setBolt(1);           // locked back: it is empty
+rifle.muzzle;               // [x, y, z] of the end of the barrel
+```
+
+`RIFLE_POINTS` says where it is held and what it rests on: `grip`, `forend`, `butt`, `sights`, `muzzle`.

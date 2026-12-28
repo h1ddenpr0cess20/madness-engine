@@ -2,6 +2,7 @@ import { add, cross, dot, lerp, mix, sub, unit } from '../athlete/body.js';
 import { clamp, smooth } from '../athlete/cloth.js';
 import { about, along, between, createLimbs, euler, ofEuler, part, square, times, turn } from '../athlete/limbs.js';
 import { PUCK_DIMENSIONS } from '../../props/hockey.js';
+import { createBoth } from '../athlete/both.js';
 import { createRoom } from '../athlete/room.js';
 import { BODIES, FISTS, HOCKEY_PLAYS, STANCE, STROKES } from './plays.js';
 import { createCrease } from './crease.js';
@@ -41,10 +42,11 @@ const AIMS = Object.freeze({ jaw: ['head', 0.03, 0.035, -0.004], cheek: ['head',
 const SHORT = 0.012;
 
 /** `goalie`: which side he catches on (1 left, −1 right) if he is dressed as a goalie, else 0. */
-export function createStickHandling(GFX, { skeleton: k, body, ground, worn, goalie = () => 0 }) {
+export function createStickHandling(GFX, { skeleton: k, body, ground, worn, goalie = () => 0, grips = () => false }) {
   const limbs = createLimbs(k), { letter, id, pivot, hands, worldTurn, through, reach, curl, thumb } = limbs, stance = createStance(limbs, k, ground), { stand, skate, swing, fists, knuckles } = stance;
   const room = createRoom(limbs, k, THICK);
   limbs.keepOut(room);
+  const both = createBoth(k, room);
   let stick = null, puck = null, how = 'ready', low = -1, frozen = null, shown = {}, onBlade = false, landed = null;
   const s = pivot('armL')[1] / 1.524, size = () => 1 / body.scale.x;
   const sided = ([x, y, z], m) => [x * m, y, z];
@@ -324,7 +326,7 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn, goal
     stance.widen(goalie() ? 0.075 : 0);
     const c = catches();
     if (goalie() && !play && !still) apart();
-    if (!stick && !play && !(c && still)) { room.clear([1, -1], laid); return; }
+    if (!stick && !play && !(c && still)) { both.clear([1, -1], laid, grips()); return; }
     if (!play && !still) room.clear(how === 'carry' || c ? [1, -1] : []);
     let now;
     if (play) now = playing(play, low, t, { side, foe });
@@ -381,6 +383,7 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn, goal
   return {
     pose, room,
     /** What he wears has changed. */
+    both,
     refit() { room.fit(...worn()); if (stick) low = lowOf(stick); },
     get stick() { return stick; },
     get puck() { return puck; },

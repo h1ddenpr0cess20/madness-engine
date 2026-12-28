@@ -24,3 +24,4 @@ export {
 } from './variants.js';
 export { createSpear, SPEAR_DIMENSIONS, SPEAR_HEADS } from './spear.js';
 export { createShield, SHIELD_SHAPES } from './shield.js';
+export { createRifle, RIFLE_DIMENSIONS, RIFLE_POINTS, RIFLE_SPEC } from './rifle.js';
