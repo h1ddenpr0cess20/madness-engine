@@ -47,5 +47,5 @@ node scripts/training-montage/film.mjs sheet http://localhost:5173/ sheet.png
 node scripts/training-montage/film.mjs video http://localhost:5173/ day-off.mp4 --fps 24
 ```
 
-That is the evening directed by hand, 84 seconds of it. For another, add `?seed=7&for=60` to the address. `&tape=2` and `&picture=fried` change
+That is the evening directed by hand, 87 seconds of it. For another, add `?seed=7&for=60` to the address. `&tape=2` and `&picture=fried` change
 what it is to and how it is drawn. It goes on a phone held upright too: `--size 1080x1920`.
