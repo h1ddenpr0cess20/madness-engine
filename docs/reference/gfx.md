@@ -89,6 +89,29 @@ For the ink line round a form, draw a second mesh of it a little larger (each po
 dark `MeshBasicMaterial` with `side: GFX.BackSide`: only its inside shows, as a line round the edge. The shonen
 fighter (`createShonen`, see [people](../people.md#the-shonen-fighter)) is drawn so.
 
+## The lens: bloom and depth of field
+
+`renderer.lens` is what is done to the finished picture before it is shown, on both backends. It is `null` until set, and
+costs nothing then. Set it again whenever it should change; a `capture` is taken without it.
+
+```js
+stage.renderer.lens = { bloom: 0.6 };                         // embers, lamps and hot metal spill light
+stage.renderer.lens = { bloom: 0.6, focus: 2.4, range: 0.3 }; // and only what is about 2.4 away is sharp
+stage.renderer.lens = null;
+```
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `bloom` | How much of the spilled light is added. | `0` |
+| `threshold` | How bright a color is, as shown, before it spills. An emissive color past 1 spills more. | `0.86` |
+| `spread` | How far it spills: how many times the picture is halved, 1 to 7. | `5` |
+| `focus` | How far from the camera is sharp, in world units; `null` for everything. Not for an orthographic camera. | `null` |
+| `range` | How far before and behind that is sharp too. | `0.35` |
+| `blur` | The radius of the softest blur, as a part of the picture's height. | `0.011` |
+
+Focus looks at 36 points round every pixel, so keep it for scenes and leave it off in play. What blends (smoke, glass) is
+blurred by what is behind it.
+
 ## A picture of a scene, as a texture
 
 `renderer.capture(scene, camera, texture, { scale })` draws the scene and keeps the frame in a `FrameTexture`, `scale` of

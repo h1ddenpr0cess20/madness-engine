@@ -16,6 +16,7 @@ import {
 } from './core.js';
 import { Euler, Frustum, Matrix3, Matrix4, Sphere, Vector3, Vector4 } from './math.js';
 import { pmremLayout } from './pmrem.js';
+import { lensOf } from './lens.js';
 
 const _projScreenMatrix = new Matrix4();
 const _envEuler = new Euler();
@@ -85,6 +86,9 @@ export class Renderer {
     this._animation = null;
     this._frame = 0;
     this._environments = new WeakMap();
+    /** What is done to the picture before it is shown (lens.js): { bloom, threshold, spread, focus, range, blur }, or null for nothing. */
+    this.lens = null;
+    this._capturing = false;
   }
 
   /**
@@ -212,7 +216,8 @@ export class Renderer {
     }
 
     const frame = this._frame_(context, 'srgb', context.transmission ?? null);
-    this.backend.beginPass({ target: 'canvas', clear: [0, 0, 0, 0], frame });
+    const lens = this._capturing ? null : lensOf(this.lens, { orthographic: camera.isOrthographicCamera === true });
+    this.backend.beginPass({ target: 'canvas', clear: [0, 0, 0, 0], frame, ...(lens ? { lens } : {}) });
     this._renderItems(lists.opaque, context, frame);
     this._renderItems(lists.transmissive, context, frame);
     this._renderItems(lists.transparent, context, frame);
@@ -229,7 +234,8 @@ export class Renderer {
    */
   capture(scene, camera, texture, { scale = 1 } = {}) {
     this.backend.beginCapture?.(scale);
-    try { this.render(scene, camera); this.backend.keepFrame(texture); } finally { this.backend.endCapture?.(); }
+    this._capturing = true;
+    try { this.render(scene, camera); this.backend.keepFrame(texture); } finally { this._capturing = false; this.backend.endCapture?.(); }
     return texture;
   }
 

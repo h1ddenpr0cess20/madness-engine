@@ -40,7 +40,9 @@ fn F_Schlick1(f0: f32, f90: f32, dotVH: f32) -> f32 {
 }
 
 fn sRGBTransferOETF(value: vec4f) -> vec4f {
-  let low = vec3f(select(vec3f(0.0), vec3f(1.0), value.rgb <= vec3f(0.0031308)));
-  return vec4f(mix(pow(value.rgb, vec3f(0.41666)) * 1.055 - vec3f(0.055), value.rgb * 12.92, low), value.a);
+  // Held to what a screen could show and well over: an infinite highlight, mixed with none of itself, is no number.
+  let v = clamp(value.rgb, vec3f(0.0), vec3f(64.0));
+  let low = vec3f(select(vec3f(0.0), vec3f(1.0), v <= vec3f(0.0031308)));
+  return vec4f(mix(pow(v, vec3f(0.41666)) * 1.055 - vec3f(0.055), v * 12.92, low), value.a);
 }
 `;
