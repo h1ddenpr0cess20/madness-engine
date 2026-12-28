@@ -33,6 +33,7 @@ The guides explain how the systems fit together. The reference pages describe th
 ## Development workflows
 
 - [Adding the engine to an existing game](dropping-in.md) — migration approach, current game status, and compatibility verification.
+- [Madness II: Midnight](plans/madness-ii.md) — the plan for the sequel to the first game. Not built yet.
 - [Asset ideas backlog](development/asset-backlog.md) — an internal planning list, not a catalog of assets already in the engine.
 
 ## Keeping the documentation accurate
