@@ -4,10 +4,12 @@ import { streamOf } from './human/flight.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './hero/creator.js';
 import { createBeard } from './hero/beard.js';
+import { createMouth, partLips } from './hero/mouth.js';
 import { prepareHair } from './hero/hair.js';
 import { createTrappings } from './hero/mask.js';
 import { bytes, createAtlas, picture } from './hero/maps.js';
 import { FIGURES } from './human/skeleton.js';
+import { skinFace } from './human/muscles.js';
 import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { blendPose, pacer } from '../motion.js';
 
@@ -51,8 +53,8 @@ export function surfaceOf(data) {
   return { rest, uv: unpack(data.uv, Uint16Array, 65535), index: new Uint16Array(bytes(data.index).buffer) };
 }
 
-/** The surface of one group of the figure's: what it is made of, from its atlas or its pictures. */
-function materialOf(GFX, data, atlas, textures, more = {}) {
+/** The surface of one group of the figure's ({ material, swatch, color, map, metalness, roughness }): what it is made of, from its atlas or its pictures (`textures`, by name). */
+export function materialOf(GFX, data, atlas, textures, more = {}) {
   const { material: name, swatch, roughness } = data;
   const look = { name, color: parseInt(data.color, 16), side: GFX.DoubleSide, map: textures[data.map] ?? null };
   if (swatch === 'Core') {
@@ -112,9 +114,11 @@ function part(GFX, data, atlases, textures) {
     mesh.add(soft);
   }
   let hang = null;
+  // The face has muscles besides its bones (human/muscles.js).
+  const skinned = /^body\s+\/\s+(Skin|Brows)/.test(data.name) ? skinFace : skinDual;
   function deform(skeleton, air) {
     hang?.fasten(skeleton);
-    skinDual(rest, skeleton, position.array, normal.array);
+    skinned(rest, skeleton, position.array, normal.array);
     hang?.({ ...air, position: position.array, normal: normal.array, skeleton });
     position.needsUpdate = normal.needsUpdate = true;
   }
@@ -204,6 +208,7 @@ function motion(skeleton, clips, ratio, skin) {
         to.scale[i] = from.scale[i];
       }
     }
+    Object.assign(skeleton.muscles, source.muscles);
     skin(after, state);
   }
 
@@ -257,6 +262,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
   }));
   const atlases = outfit ? {} : Object.fromEntries(Object.entries(data.atlases).map(([key, atlas]) => [key, createAtlas(GFX, atlas, textureSize)]));
   const parts = data.groups.map((p) => part(GFX, p, atlases, textures));
+  for (const p of parts) if (/^body\s+\/\s+Skin/.test(p.mesh.name)) partLips(p.surface, skeleton);
   for (const p of parts) body.add(p.mesh);
   outfit?.wear({ body, skeleton, textures });
   // The mask and the emblem go on the baked costume; the players have headgear of their own.
@@ -266,6 +272,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
 
   // A beard is the man's.
   const beards = figure === 'male' ? createBeard(GFX, { skin: surface(/^body\s+\/\s+Skin/), skeleton, body }) : null;
+  const mouth = createMouth(GFX, { skeleton, body });
 
   const music = createMusic(GFX, {
     skeleton, root: group, parent: body, scale: () => body.scale.x,
@@ -283,6 +290,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
     outfit?.deform();
     worn?.deform();
     beards?.deform();
+    mouth.deform();
     music.lay();
   }
 
@@ -318,6 +326,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
     outfit?.dispose();
     worn?.dispose();
     beards?.dispose();
+    mouth.dispose();
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);

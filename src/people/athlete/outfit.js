@@ -1,6 +1,7 @@
 import { skinDual } from '../../models/rig.js';
 import { noise } from '../../models/sdf.js';
 import { skinMaterial, surfaceOf } from '../hero.js';
+import { skinFace } from '../human/muscles.js';
 import { bytes } from '../hero/maps.js';
 import { sculptor } from '../hero/creator.js';
 import { K, rack, skinOf, weld } from './cloth.js';
@@ -74,6 +75,54 @@ const WEAVES = {
   pebbles: (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI * 2; return 0.5 + 0.7 * noise(Math.cos(a) * 2 + 5, Math.sin(a) * 2 + Math.cos(b) * 2, Math.sin(b) * 2 + 3); },
 };
 
+/** The weaves, each made when it is first asked for: `weaver(GFX)('knit')`, and `dispose()` for them all. */
+export function weaver(GFX) {
+  const weaves = new Map();
+  const weave = (name) => {
+    if (!weaves.has(name)) {
+      const n = 64, pixels = new Uint8Array(n * n * 4);
+      for (let i = 0; i < n * n; i++) {
+        const v = Math.round(255 * Math.min(1, Math.max(0, WEAVES[name]((i % n) / n, Math.floor(i / n) / n))));
+        pixels.set([v, v, v, 255], 4 * i);
+      }
+      const map = new GFX.DataTexture(pixels, n, n);
+      map.wrapS = map.wrapT = GFX.RepeatWrapping;
+      map.generateMipmaps = true;
+      map.minFilter = GFX.LinearMipmapLinearFilter;
+      map.needsUpdate = true;
+      weaves.set(name, map);
+    }
+    return weaves.get(name);
+  };
+  return Object.assign(weave, { dispose() { for (const map of weaves.values()) map.dispose(); weaves.clear(); } });
+}
+
+/** How big one repeat of a finish's weave is (m), or none: what `wovenUv` lays it out by. */
+export const tileOf = (finish) => FINISHES[finish]?.tile ?? null;
+/** What `finish` is made of, in white (or its own color): `weave` is a `weaver`. For the gear, and for whoever bakes it and wants it back as it was. */
+export function finishMaterial(GFX, finish, weave, name = finish) {
+  const { bump, depth, print, opacity, glow, color, sheen = 0, ...look } = FINISHES[finish];
+  delete look.tile;
+  const m = new GFX.MeshPhysicalMaterial({ name, side: GFX.DoubleSide, metalness: 0, ...look });
+  if (sheen) { m.sheen = sheen; m.sheenRoughness = 0.5; }
+  if (bump) { m.bumpMap = weave(bump); m.bumpScale = depth; }
+  if (color) m.color.set(color);
+  if (glow) m.emissiveIntensity = glow;
+  if (opacity) Object.assign(m, { transparent: true, opacity, depthWrite: false });
+  if (print) Object.assign(m, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return m;
+}
+/** Where a garment's weave lies on it: round and up, without a seam. */
+export function wovenUv(position, normal, tile) {
+  const uv = new Float32Array(position.length / 3 * 2);
+  for (let i = 0; i < uv.length / 2; i++) {
+    const x = Math.abs(position[3 * i]), y = position[3 * i + 1], z = position[3 * i + 2];
+    uv[2 * i] = (x + z * Math.sign(normal[3 * i] * position[3 * i] || 1)) / tile;
+    uv[2 * i + 1] = (y - 0.4 * x) / tile;
+  }
+  return uv;
+}
+
 const HEX = /^#[\da-f]{6}$/i;
 
 /**
@@ -102,7 +151,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
   const piece = (name, options) => { const s = sources[kept.indexOf(name)]; return weld({ ...s.rest, index: s.index }, s.base, options); };
 
   let parent, body, textures, design = null;
-  const made = new Map(), weaves = new Map(), materials = new Map();
+  const made = new Map(), weave = weaver(GFX), materials = new Map();
 
   function wear(on) {
     parent = on.body;
@@ -121,23 +170,6 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     });
   }
 
-  function weave(name) {
-    if (!weaves.has(name)) {
-      const n = 64, pixels = new Uint8Array(n * n * 4);
-      for (let i = 0; i < n * n; i++) {
-        const v = Math.round(255 * Math.min(1, Math.max(0, WEAVES[name]((i % n) / n, Math.floor(i / n) / n))));
-        pixels.set([v, v, v, 255], 4 * i);
-      }
-      const map = new GFX.DataTexture(pixels, n, n);
-      map.wrapS = map.wrapT = GFX.RepeatWrapping;
-      map.generateMipmaps = true;
-      map.minFilter = GFX.LinearMipmapLinearFilter;
-      map.needsUpdate = true;
-      weaves.set(name, map);
-    }
-    return weaves.get(name);
-  }
-
   /** The material of `finish` in `color` (a design's color, or its own), one for all that share it. */
   function material(finish, color) {
     const key = `${finish}|${color}`;
@@ -149,40 +181,23 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     if (finish === 'skin') {
       m = skinMaterial(GFX, 'Arms', textures[arms.map] ?? null, textures);
     } else {
-      const { bump, depth, print, opacity, glow, color: own, sheen = 0, ...look } = FINISHES[finish];
-      delete look.tile;
-      m = new GFX.MeshPhysicalMaterial({ name: `${finish} ${color ?? ''}`, side: GFX.DoubleSide, metalness: 0, ...look });
-      if (sheen) { m.sheen = sheen; m.sheenRoughness = 0.5; }
-      if (bump) { m.bumpMap = weave(bump); m.bumpScale = depth; }
-      if (own) m.color.set(own);
-      if (glow) m.emissiveIntensity = glow;
-      if (opacity) Object.assign(m, { transparent: true, opacity, depthWrite: false });
-      if (print) Object.assign(m, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const { print, color: own } = FINISHES[finish];
+      m = finishMaterial(GFX, finish, weave, `${finish} ${color ?? ''}`);
       m.userData.fixed = Boolean(own || print || finish === 'striped');
     }
     return m;
   }
 
-  /** Where a garment's weave lies on it: round and up, without a seam. */
-  function wovenUv(p, tile) {
-    const uv = new Float32Array(p.pos.length / 3 * 2);
-    for (let i = 0; i < uv.length / 2; i++) {
-      const x = Math.abs(p.pos[3 * i]), y = p.pos[3 * i + 1], z = p.pos[3 * i + 2];
-      uv[2 * i] = (x + z * Math.sign(p.nor[3 * i] * p.pos[3 * i] || 1)) / tile;
-      uv[2 * i + 1] = (y - 0.4 * x) / tile;
-    }
-    return uv;
-  }
-
   function sew(item) {
     const { piece: p, name, finish, color, bone = null, uv, art } = item, n = p.pos.length / 3;
     const rest = { position: new Float32Array(3 * n), normal: new Float32Array(3 * n), ...skinOf(p, skin, body.bones, bone === null ? null : body.skeleton.index.get(bone)) };
+    if (finish === 'greasepaint') rest.over = sources[0].rest;
     let map = new Float32Array(2 * n);
     if (finish === 'skin') {
       for (let i = 0; i < n; i++) for (let a = 0; a < K; a++) for (let c = 0; c < 2; c++) map[2 * i + c] += p.share[K * i + a] * uvs[2 * p.src[K * i + a] + c];
     } else if (uv) {
       for (let i = 0; i < n; i++) map.set(uv(p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]), 2 * i);
-    } else if (FINISHES[finish].tile) map = wovenUv(p, FINISHES[finish].tile);
+    } else if (FINISHES[finish].tile) map = wovenUv(p.pos, p.nor, FINISHES[finish].tile);
     const geometry = new GFX.BufferGeometry();
     const position = new GFX.BufferAttribute(new Float32Array(3 * n), 3), normal = new GFX.BufferAttribute(new Float32Array(3 * n), 3);
     const index = n > 65535 ? Uint32Array.from(p.idx) : Uint16Array.from(p.idx);
@@ -217,7 +232,8 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
         surface.version++;
       },
       deform() {
-        skinDual(rest, body.skeleton, position.array, normal.array);
+        // (What is painted on his face goes with the muscles under it.)
+        (rest.over ? skinFace : skinDual)(rest, body.skeleton, position.array, normal.array);
         position.needsUpdate = normal.needsUpdate = true;
       },
       drop() {
@@ -303,7 +319,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
       for (const piece of pieces()) piece.drop();
       made.clear();
       for (const m of materials.values()) m.dispose();
-      for (const map of weaves.values()) map.dispose();
+      weave.dispose();
     },
   };
 }

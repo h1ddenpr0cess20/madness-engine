@@ -29,6 +29,8 @@ export class Skeleton {
     this.index = new Map(this.names.map((n, i) => [n, i]));
     /** How many times the matrices have been worked out. */
     this.version = 0;
+    /** What is pulled that is no bone, and how hard (`pull`): the muscles of a face (people/human/muscles.js). */
+    this.muscles = {};
   }
 
   /** Back to the rest pose. */
@@ -38,6 +40,7 @@ export class Skeleton {
       p.move[0] = p.move[1] = p.move[2] = 0;
       p.scale[0] = p.scale[1] = p.scale[2] = 1;
     }
+    for (const name in this.muscles) this.muscles[name] = 0;
     return this;
   }
 
@@ -53,6 +56,9 @@ export class Skeleton {
     r[0] += x; r[1] += y; r[2] += z;
     return this;
   }
+
+  /** Pulls the muscle `name` by `amount` more: 1 is all of it, and less than nothing the other way. */
+  pull(name, amount) { this.muscles[name] = (this.muscles[name] ?? 0) + amount; return this; }
 
   move(name, x = 0, y = 0, z = 0) {
     const m = this.bone(name).move;
@@ -164,6 +170,53 @@ export function skin(rest, M, position, normal) {
     const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
     normal[v3] = nx * l; normal[v3 + 1] = ny * l; normal[v3 + 2] = nz * l;
   }
+}
+
+/**
+ * `skin`, for a surface that is moved every frame and whose points hang on their bones as they always did: points that hang alike
+ * (a strand of hair, a helmet) are found once, and their bones added up once for them all. Gives back `(M, position, normal)`.
+ */
+export function skinner(rest) {
+  const { position: P, normal: N, skinIndex: I, skinWeight: W } = rest, count = P.length / 3;
+  const like = new Uint32Array(count), first = [];
+  const same = (a, b) => { for (let k = 0; k < 4; k++) if (W[a + k] !== W[b + k] || (W[a + k] > 0 && I[a + k] !== I[b + k])) return false; return true; };
+  let size = 1024;
+  while (size < 2 * count) size *= 2;
+  const known = new Int32Array(size).fill(-1);
+  for (let v = 0; v < count; v++) {
+    const o = 4 * v;
+    let h = 7;
+    for (let k = o; k < o + 4; k++) if (W[k] > 0) h = Math.imul(h ^ (I[k] + 256 * Math.round(W[k] * 4096)), 0x9e3779b1);
+    h = (h ^ (h >>> 15)) & (size - 1);
+    while (known[h] >= 0 && !same(4 * first[known[h]], o)) h = (h + 1) & (size - 1);
+    if (known[h] < 0) { known[h] = first.length; first.push(v); }
+    like[v] = 12 * known[h];
+  }
+  const sets = first.length, from = new Uint32Array(sets + 1), bones = [], shares = [], sum = new Float64Array(12 * sets);
+  first.forEach((v, s) => {
+    for (let k = 4 * v; k < 4 * v + 4; k++) if (W[k] > 0) { bones.push(12 * I[k]); shares.push(W[k]); }
+    from[s + 1] = bones.length;
+  });
+  const bone = Uint32Array.from(bones), share = Float64Array.from(shares);
+  return (M, position, normal) => {
+    sum.fill(0);
+    for (let s = 0; s < sets; s++) {
+      const o = 12 * s;
+      for (let k = from[s]; k < from[s + 1]; k++) {
+        const b = bone[k], w = share[k];
+        for (let e = 0; e < 12; e++) sum[o + e] += M[b + e] * w;
+      }
+    }
+    for (let v = 0, i = 0; v < count; v++, i += 3) {
+      const o = like[v], m0 = sum[o], m1 = sum[o + 1], m2 = sum[o + 2], m4 = sum[o + 4], m5 = sum[o + 5], m6 = sum[o + 6], m8 = sum[o + 8], m9 = sum[o + 9], m10 = sum[o + 10];
+      const x = P[i], y = P[i + 1], z = P[i + 2], a = N[i], b = N[i + 1], c = N[i + 2];
+      position[i] = m0 * x + m1 * y + m2 * z + sum[o + 3];
+      position[i + 1] = m4 * x + m5 * y + m6 * z + sum[o + 7];
+      position[i + 2] = m8 * x + m9 * y + m10 * z + sum[o + 11];
+      const nx = m0 * a + m1 * b + m2 * c, ny = m4 * a + m5 * b + m6 * c, nz = m8 * a + m9 * b + m10 * c, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      normal[i] = nx * l; normal[i + 1] = ny * l; normal[i + 2] = nz * l;
+    }
+  };
 }
 
 /** Floats a bone takes in `dualsOf`'s table: its dual quaternion (8), what is left of its matrix past the turn (9), its pivot (3), its turn as a matrix (9). */
