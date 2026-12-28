@@ -42,7 +42,7 @@ float stroke(vec2 p, float wide, float seed, out float mid, out float own) {
 `;
 
 const FRAGMENT = `${FINISH}
-uniform vec3 paper, bright; uniform float threads, line, boil; vec2 page; float scale;
+uniform vec3 paper, bright; uniform float threads, line, boil, bare; vec2 page; float scale;
 ${leads(['orange'])}
 ${STROKES}
 struct Wants { float white, olive, orange, teal, violet, navy; };
@@ -112,6 +112,8 @@ void main() {
     }
     cut = max(cut, smoothstep(0.7, 1.8, got) * (s == 0 ? 0.90 : 0.55));
   }
+  // (With no paper of its own, only the line is left outside of what is drawn, as thick as it was laid.)
+  if (bare > 0.5 && !here) { ink = vec4(NAVY, 1.0) * clamp(lay(cut) * 0.95, 0.0, 1.0) * step(0.01, cut); return; }
   rub(c, NAVY, cut, 0.95); ink = vec4(c, 1.0);
 }`;
 
@@ -127,11 +129,11 @@ export function createCrosshatch() {
     canvas: press.canvas,
     /**
      * Draws `scene` as `view` has it on a sheet w by h. `page` is one of PAPERS, or one's own { paper, threads }; `bright` is what the orange pencil is changed for ('#rrggbb').
-     * `boil` is a number: another, and it is all drawn again by the same hand. Small sheets are better drawn bigger and brought down (`finely`). The rest is as print.js has it: `every`, `key`, `middle` and `reach`, and `line`.
+     * `bare` leaves the paper out, so that the sheet is clear where nothing is and can be laid over another of the same page. `boil` is a number: another, and it is all drawn again by the same hand. Small sheets are better drawn bigger and brought down (`finely`). The rest is as print.js has it: `every`, `key`, `middle` and `reach`, and `line`.
      */
-    print(scene, view, w, h, { page = 'gray', bright = PENCILS.orange, line = 1.1, told = {}, ...more } = {}) {
+    print(scene, view, w, h, { page = 'gray', bright = PENCILS.orange, line = 1.1, bare = false, told = {}, ...more } = {}) {
       const { paper, threads = 0 } = typeof page === 'string' ? PAPERS[page] : page;
-      return press.print(scene, view, w, h, { ...more, line, told: { paper: inkOf(paper), bright: inkOf(bright), threads, ...told } });
+      return press.print(scene, view, w, h, { ...more, line, told: { paper: inkOf(paper), bright: inkOf(bright), threads, bare: bare ? 1 : 0, ...told } });
     },
   };
 }

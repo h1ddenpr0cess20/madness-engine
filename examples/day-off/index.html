@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Day Off</title>
+    <meta name="claude:search" content="An endless late-night animated film that plays live in the browser: Captain Claude, a caped superhero in colored-pencil crosshatch, does his chores - dishes, vacuuming, ironing his cape, dusting the planet - to dusty lo-fi hip-hop beats." />
+    <meta name="theme-color" content="#17151d" />
+  </head>
+  <body>
+    <main id="stage"><canvas id="page" role="img" aria-label="Captain Claude, in his cape, doing his chores"></canvas><p id="wait" role="status">There are dishes&hellip;</p></main>
+    <footer id="controls">
+      <button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M5 2l17 10L5 22z" /></svg></button>
+      <button id="another" type="button">Another evening</button>
+      <label>Tape <select id="tape"></select></label>
+      <label>Picture <select id="picture"><option value="clean">Clean</option><option value="drawn" selected>Drawn</option><option value="fried">Fried</option></select></label>
+      <label>Volume <input id="volume" type="range" min="0" max="100" value="80" /></label>
+      <button id="live" type="button">Stream mode</button>
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
