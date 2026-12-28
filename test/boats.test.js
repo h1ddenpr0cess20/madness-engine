@@ -80,3 +80,47 @@ for (const kind of KINDS) {
     }
   });
 }
+
+/** What is seen along `axis` (from its high end, or -1 its low) at (a, b) on the other two: how far along the nearest face turned that way is, and of what, or null. */
+function seen(parts, axis, way, a, b) {
+  const [i, j] = [0, 1, 2].filter((k) => k !== axis);
+  let best = null;
+  for (const { name, points, index } of parts) for (let t = 0; t < index.length; t += 3) {
+    const p = points[index[t]], q = points[index[t + 1]], r = points[index[t + 2]];
+    if (Math.max(p[i], q[i], r[i]) < a || Math.min(p[i], q[i], r[i]) > a || Math.max(p[j], q[j], r[j]) < b || Math.min(p[j], q[j], r[j]) > b) continue;
+    const side = (u, v) => (v[i] - u[i]) * (b - u[j]) - (v[j] - u[j]) * (a - u[i]), w = [side(q, r), side(r, p), side(p, q)], all = w[0] + w[1] + w[2];
+    // (A face is drawn from its front alone: turned the other way, it is a hole. Of x, y, z, the y is the other way round.)
+    if (Math.abs(all) < 1e-12 || (axis === 1 ? -all : all) * way < 0 || w.some((v) => v / all < -1e-6)) continue;
+    const at = (w[0] * p[axis] + w[1] * q[axis] + w[2] * r[axis]) / all;
+    if (!best || at * way > best.at * way) best = { name, at };
+  }
+  return best;
+}
+
+for (const kind of ['bass', 'deepv', 'center', 'drift', 'canoe', 'kayak']) {
+  test(`${kind}: the lake is not seen through it, from above or from ahead`, async () => {
+    const boat = await createBoat(GFX, kind), parts = [];
+    boat.group.updateMatrixWorld(true);
+    boat.group.traverse((o) => {
+      if (!o.isMesh || !/^(hull|deck|carpet|floor|liner|inside|bow|stern deck|gunwale|rub rail)/.test(o.name)) return;
+      const { position } = o.geometry.attributes, v = new GFX.Vector3();
+      parts.push({ name: o.name, index: o.geometry.index.array, points: Array.from({ length: position.count }, (_, i) => v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld).toArray()) });
+    });
+    // The sheer: how wide the hull is at its widest, along it.
+    const hull = parts.filter((p) => /^hull/.test(p.name)).flatMap((p) => p.points), front = Math.max(...hull.map((p) => p[2])), back = Math.min(...hull.map((p) => p[2]));
+    const line = [...new Set(hull.map((p) => p[2].toFixed(3)))].map(Number).sort((a, b) => a - b).map((z) => [z, Math.max(...hull.filter((p) => Math.abs(p[2] - z) < 2e-3).map((p) => Math.abs(p[0])))]);
+    const wide = (z) => { const n = line.findIndex((p) => p[0] >= z), [p, q] = [line[Math.max(0, n - 1)], line[n]]; return q[0] === p[0] ? q[1] : p[1] + (q[1] - p[1]) * (z - p[0]) / (q[0] - p[0]); };
+    const holes = [];
+    for (let k = 0; k < 90; k++) {
+      // (Closer together toward the bow, where it narrows.)
+      const z = front - 0.004 - (front - back - 0.03) * (k / 89) ** 1.6, w = Math.max(0, wide(z) - 0.006);
+      for (let n = 0; n <= 20; n++) { const x = w * (n / 10 - 1) + 3e-4; if (!seen(parts, 1, 1, x, z)) holes.push(`from above at ${x.toFixed(3)}, ${z.toFixed(3)}`); }
+    }
+    const stem = hull.filter((p) => p[2] > front - 0.05).map((p) => p[1]), low = Math.min(...stem) + 0.01, high = Math.max(...stem) - 0.01;
+    for (let k = 0; k <= 24; k++) for (const x of [-0.012, -0.006, -0.002, 0.0003, 0.002, 0.006, 0.012]) {
+      const y = low + (high - low) * k / 24, hit = seen(parts, 2, 1, x, y);
+      if (!hit || !/^(hull|deck|gunwale|rub rail)/.test(hit.name) || hit.at < front - 0.16) holes.push(`from ahead at ${x}, ${y.toFixed(3)}: ${hit ? `${hit.name} at ${hit.at.toFixed(2)}` : 'nothing'}`);
+    }
+    assert.deepEqual(holes, []);
+  });
+}
