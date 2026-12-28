@@ -71,7 +71,7 @@ export function createStickHandling(GFX, { skeleton: k, body, ground, worn, goal
       const outside = (q) => { const d = sub(q, at); return Math.hypot(...add(d, axis, -dot(d, axis))) - r; };
       // The thumb goes round the other way, and lies over it beside the first finger.
       const round = (along, out, on) => add(add(at, axis, along * s), unit(add(palm.map((v) => v * out), ahead, on)), r + 0.0125);
-      curls.set(key, { ...curl(m, outside, { pads: [0.0135, 0.0125], most: 1.5, spread: 0.3 }), ...thumb(m, round(0.045, 0.75, -0.65), round(0.042, 0.9, 0.45), outside) });
+      curls.set(key, { ...curl(m, outside, { pads: [0.0135, 0.0125], most: 1.5, spread: 0.3, close: true }), ...thumb(m, round(0.045, 0.75, -0.65), round(0.042, 0.9, 0.45), outside) });
     }
     return curls.get(key);
   }
