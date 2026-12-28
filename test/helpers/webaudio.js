@@ -20,11 +20,11 @@ export function fakeAudio() {
       start(t) { log.push([kind, 'start', t]); },
       stop(t) { log.push([kind, 'stop', t]); },
     };
-    for (const p of ['gain', 'frequency', 'Q', 'detune', 'delayTime', 'pan', 'threshold', 'knee', 'ratio', 'attack', 'release']) n[p] = param(`${kind}.${p}`);
+    for (const p of ['gain', 'frequency', 'Q', 'detune', 'delayTime', 'pan', 'playbackRate', 'positionX', 'positionY', 'positionZ', 'threshold', 'knee', 'ratio', 'attack', 'release']) n[p] = param(`${kind}.${p}`);
     return n;
   };
   class FakeContext {
-    constructor() { this.currentTime = 0; this.sampleRate = 8000; this.state = 'running'; this.destination = node('destination'); }
+    constructor() { this.currentTime = 0; this.sampleRate = 8000; this.state = 'running'; this.destination = node('destination'); this.listener = Object.fromEntries(['position', 'forward', 'up'].flatMap((k) => ['X', 'Y', 'Z'].map((a) => [k + a, param(`listener.${k}${a}`)]))); }
     resume() {}
     close() {}
     createGain() { return node('gain'); }
@@ -36,6 +36,7 @@ export function fakeAudio() {
     createConvolver() { return node('convolver'); }
     createDelay() { return node('delay'); }
     createStereoPanner() { return node('panner'); }
+    createPanner() { return node('place'); }
     createAnalyser() { return node('analyser'); }
     createBuffer(channels, length) {
       const data = Array.from({ length: channels }, () => new Float32Array(length));

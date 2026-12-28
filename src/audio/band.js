@@ -1,10 +1,31 @@
 /**
- * The sound of the band. The instruments are worked out one by one in synth.js; here they are plugged in: amps with a speaker in a box, a kit in a room, two takes
+ * A rock band, played: any song in, and no recordings. The instruments are worked out one by one in synth.js; here they are plugged in: amps with a speaker in a box, a kit in a room, two takes
  * of the rhythm guitar, one to each side, a singer who sings a line in one breath, and a desk that puts each of them in their place. `perform` plays a stretch of
- * an arrangement (arrange.js) on any audio context, live or not; `Player` plays it live and is the clock the picture is drawn to.
+ * an arrangement on any audio context, live or not; `Player` plays it live and is the clock a picture can be drawn to.
+ *
+ *     const song = arrangement({ bpm: 128, beats: 16, events: [
+ *       { beat: 0, who: 'drums', kind: 'kick', k: 1 },
+ *       { beat: 0, who: 'rhythm', driven: true, long: 2, k: 0.9, strings: [{ note: 40 }, { note: 47 }] },
+ *     ] });
+ *     audio.onWake(() => new Player(audio).play(song));
+ *
+ * An event is { beat, who, k (how hard, 0 to 1), ... }. `who` is 'drums' (`kind`: kick, snare, tom1, tom2, floor, hihat with `open`, ride, crash), 'bass',
+ * 'rhythm' or 'lead' (`strings` [{ note }] in MIDI numbers, `long` in beats, and `driven`, `mute`, `shake`), or 'voice' (`note`, `long`, `sound` the vowel: ah, ee,
+ * oo, eh, oh, m, and `word` the syllable, for its consonant).
  */
-import { hash } from './montage.js';
-import { box, BOXES, BREATH, bronze, hz, kick, room, sing, snare, string, tom } from './synth.js';
+import { box, BOXES, BREATH, bronze, hash, hz, kick, room, sing, snare, string, tom } from './synth.js';
+
+/** A song `perform` can play, going round every `beats`. `feel` is how hard it is sung: rock, punk, city, funk or ballad. */
+export function arrangement({ bpm = 120, beats = 16, events = [], feel = 'rock' }) {
+  const list = [...events].map((e) => ({ k: 0.8, ...e })).sort((a, b) => a.beat - b.beat);
+  /** Events from beat `a` up to `b`, counted on and on, however many times round. */
+  const between = (a, b) => {
+    const out = [];
+    for (let lap = Math.floor(a / beats); lap * beats < b; lap++) for (const e of list) { const beat = e.beat + lap * beats; if (beat >= a && beat < b) out.push({ ...e, beat }); }
+    return out;
+  };
+  return Object.freeze({ song: { feel }, bpm, second: 60 / bpm, round: beats, events: list, between });
+}
 
 /** How each is strung, by whether the amp is driven (the pickup by the bridge) or clean (the one by the neck). */
 const STRING = { driven: { pick: 0.10, ear: 0.075, ring: 7, dull: 0.16, stiff: 0.06, hard: 0.85, scrape: 0.10 }, clean: { pick: 0.16, ear: 0.23, ring: 5, dull: 0.20, stiff: 0.06, hard: 0.6, scrape: 0.07, sharp: 4 }, mute: { pick: 0.07, ear: 0.075, ring: 0.42, dull: 0.52, stiff: 0.05, hard: 0.7, scrape: 0.16, sharp: 14 }, bass: { pick: 0.17, ear: 0.27, ring: 4.5, dull: 0.42, stiff: 0.22, hard: 0.8, scrape: 0.10, sharp: 8 } };
@@ -128,9 +149,10 @@ export async function renderSound(arr, seconds, rate = 48000, only = null) {
 
 /** The live sound, and the clock: `beat()` is what is coming out of the speakers now, not what is being worked on. */
 export class Player {
-  constructor() { this.ctx = null; this.volume = 0.8; this.playing = false; this.arr = null; }
+  /** `audio` is a game's `createAudio()`: awake, it is played on, through its music bus. Without one it opens a context of its own. */
+  constructor(audio = null) { this.audio = audio; this.ctx = null; this.volume = 0.8; this.playing = false; this.arr = null; }
   open() {
-    if (!this.ctx) { const ctx = this.ctx = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)(); this.loud = ctx.createGain(); this.loud.connect(ctx.destination); this.setVolume(this.volume); setInterval(() => this.schedule(), 40); }
+    if (!this.ctx) { const ctx = this.ctx = this.audio?.ctx ?? new (globalThis.AudioContext ?? globalThis.webkitAudioContext)(); this.loud = ctx.createGain(); this.loud.connect(this.audio?.music ?? ctx.destination); this.setVolume(this.volume); setInterval(() => this.schedule(), 40); }
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
   setVolume(v) { this.volume = v; this.loud?.gain.setTargetAtTime(v * v * 1.3, this.ctx.currentTime, 0.02); }

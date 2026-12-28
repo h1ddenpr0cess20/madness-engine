@@ -9,6 +9,7 @@
  */
 import * as GFX from 'madness-engine/gfx';
 import { createAudio } from 'madness-engine/audio';
+import { arrangement, Player } from 'madness-engine/audio/band';
 import { CONFETTI, createEffects } from 'madness-engine/effects';
 import { createInput } from 'madness-engine/input';
 import { createStage } from 'madness-engine/stage';
@@ -121,12 +122,24 @@ effects.setWeather(new URLSearchParams(location.search).get('weather'));
 const paper = new GFX.PlaneGeometry(0.16, 0.1);
 const papers = CONFETTI.map((c) => new GFX.MeshBasicMaterial({ color: new GFX.Color(c), side: GFX.DoubleSide }));
 
-// Sound: the rolling, knocks, and a jingle for the gold.
+// Sound: glass on wood and stone, the rolling, a jingle for the gold, the
+// robot's feet, and a band. All of it is worked out here; there are no recordings.
+const beat = (at, who, more) => ({ beat: at, who, ...more });
+const riff = [[0, 40], [1.5, 40], [2, 43], [3, 45], [4, 40], [5.5, 47], [6, 45], [7, 43]];
+const song = arrangement({ bpm: 112, beats: 8, events: [
+  ...[0, 2.5, 4, 6.5].map((b) => beat(b, 'drums', { kind: 'kick', k: 1 })),
+  ...[1, 3, 5, 7].map((b) => beat(b, 'drums', { kind: 'snare', k: 0.9 })),
+  ...Array.from({ length: 16 }, (_, i) => beat(i / 2, 'drums', { kind: 'hihat', k: i % 2 ? 0.55 : 0.85 })),
+  ...riff.map(([b, note]) => beat(b, 'bass', { k: 0.8, long: 0.9, strings: [{ note: note - 12 }] })),
+  ...riff.map(([b, note]) => beat(b, 'rhythm', { k: 0.8, long: 0.9, driven: true, strings: [{ note }, { note: note + 7 }] })),
+] });
 let roll = null;
 const audio = createAudio({
   storageKey: 'starter.muted',
-  glue: true,
+  volume: { music: 0.35 },
+  space: 'room',
   onWake(a) {
+    new Player(a).play(song);
     roll = a.loop({ filters: [{ type: 'bandpass', freq: 300 }, { type: 'lowpass', freq: 1400 }] });
   },
 });
@@ -161,8 +174,8 @@ stage.run((dt) => {
     const hit = stepBall(ball, world, ax, az, STEP);
     if (hit.impact > 2) {
       const k = Math.min(1, hit.impact / 12);
-      audio.burst({ length: 0.07, freq: 700 + 900 * k, gain: 0.4 * k });
-      audio.tone({ freq: 140 + 60 * k, to: 60, length: 0.12, gain: 0.4 * k });
+      audio.hit('glass', { size: 0.5, hard: k, gain: 0.25 });
+      audio.hit('oak', { size: 0.8, hard: k, gain: 0.6 });
     }
   }
   if (ball.y < -6) placeBall(ball, ...start);
@@ -179,6 +192,8 @@ stage.run((dt) => {
   runner.group.position.set(4 + Math.cos(a) * 2.5, 0, 5 + Math.sin(a) * 2.5);
   runner.group.rotation.y = -a;
   runner.pose({ clip: 'walk', t: time, time });
+  audio.listen(stage.camera, dt);
+  if (Math.floor(time * 2) !== Math.floor((time - dt) * 2)) audio.step('steel', { hard: 0.3, gain: 0.12, position: runner.group.position });
 
   for (const coin of coins) {
     if (!coin.visible) continue;

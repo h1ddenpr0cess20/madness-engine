@@ -6,6 +6,7 @@ This index separates practical guides, API references, asset specifications, and
 
 - [Getting started](guides/getting-started.md) — install the engine, create a stage, and run a small game loop.
 - [Stage and rendering](reference/stage.md) — renderer selection, stage setup, lighting, camera, and frame loop.
+- [Audio](reference/audio.md) — impacts, footsteps, engines, weather, rooms, sound with a place in the world, and the band.
 - [Physics](reference/physics.md) — worlds, collision geometry, balls, and simulation steps.
 - [Input](reference/input.md) — keyboard, pointer, touch, gamepad, and custom actions.
 - [Graphics API](reference/gfx.md) — the engine's scene, geometry, material, and math layer.

@@ -17,7 +17,9 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/physics` | Ball physics and collision worlds. |
 | `madness-engine/input` | Keyboard, pointer, touch, and gamepad controls. |
 | `madness-engine/gamepad` | The controller rules: buttons by place, dead zones, the active pad, button labels, rumble. |
-| `madness-engine/audio` | Web Audio helpers. |
+| `madness-engine/audio` | Sound with no recordings: impacts, footsteps, blasts, weather, rooms, and places in the world. See [audio](audio.md). |
+| `madness-engine/audio/band` | A rock band that plays and sings any arrangement. |
+| `madness-engine/audio/motor` | Engines that run on the audio thread. |
 | `madness-engine/effects` | Particles, weather, and visual effects. |
 | `madness-engine/view` | Camera view helpers and coordinate conversion. |
 | `madness-engine/director` | Says where the camera goes in a scene of people talking: shots by name, one side of the line, a clear view. See [filming a scene](director.md). |

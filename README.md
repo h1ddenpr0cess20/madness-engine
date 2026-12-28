@@ -13,7 +13,7 @@ Madness Engine covers the common parts of a 3D game, from drawing and simulation
 | **Rendering** | The engine's graphics API, WebGPU/WebGL 2 renderers, materials, lighting, shadows, transmission, and instancing. |
 | **Simulation** | Ball physics, collision against world geometry and moving objects, rolling behavior, and shared world utilities. |
 | **Game framework** | Stage setup, cameras and views, keyboard/mouse/touch/gamepad input, browser storage, and common game settings. |
-| **Audio and effects** | Procedural audio through Web Audio, particle effects, and weather. |
+| **Audio and effects** | Procedural audio (impacts by material, engines, weather, rooms, 3D sound, and a band), particle effects, and weather. |
 | **Environment** | Ocean, river and sky systems, film treatments, and lighting setups. |
 | **Modeling tools** | Signed-distance-field modeling, skeletons, skinned models, animation, background baking, and a low-poly mesher for building geometry. |
 

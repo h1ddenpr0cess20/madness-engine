@@ -2,14 +2,16 @@
  * Instruments worked out from how they are made, sample by sample, and nothing recorded: a string that is plucked at one place and heard at another,
  * drums that ring as skins do, bronze, a singer's throat, and the boxes and rooms they are heard through. Plain numbers in, Float32Arrays out.
  */
-import { hash } from './montage.js';
+/** A number from 0 to 1 that looks like chance and is the same every time. */
+export const hash = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 
 export const hz = (n) => 440 * 2 ** ((n - 69) / 12);
 const TAU = 2 * Math.PI, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), dB = (v) => 10 ** (v / 20);
 /** Noise that is the same every time. */
 export const hisser = (seed) => { let s = (Math.floor(hash(seed * 1.37 + 0.11) * 4294967295) | 1) >>> 0; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 2147483648 - 1; }; };
 const topOf = (d) => { let most = 1e-9; for (const x of d) most = Math.max(most, Math.abs(x)); return most; };
-const finish = (d, level, end) => { const k = level / topOf(d), n = Math.min(d.length, end); for (let i = 0; i < d.length; i++) d[i] *= k * Math.min(1, (d.length - i) / n); return d; };
+/** Brought to a peak of `level`, its last `end` samples faded out. */
+export const finish = (d, level, end) => { const k = level / topOf(d), n = Math.min(d.length, end); for (let i = 0; i < d.length; i++) d[i] *= k * Math.min(1, (d.length - i) / n); return d; };
 /** A filter with two poles: `set(kind, hz, q)`, then a sample at a time. */
 export function filter(rate, kind, f, q = 0.7) {
   let b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
@@ -47,8 +49,9 @@ export function string(rate, freq, seconds, { pick = 0.12, ear = 0.2, ring = 5, 
 
 /** What a round skin rings at, and how strongly when it is struck off the middle. */
 const SKIN = [[1, 1], [1.594, 0.62], [2.136, 0.42], [2.296, 0.34], [2.653, 0.24], [2.918, 0.20], [3.156, 0.16], [3.501, 0.13], [3.6, 0.11], [4.06, 0.08]];
-const modes = (d, rate, list, bend, quick) => { for (const [f, a, tau, turn = 0] of list) { let p = turn; const die = Math.exp(-1 / (rate * tau)); let e = a; for (let i = 0; i < d.length && e > 1e-5; i++) { p += (TAU * f * (1 + bend * Math.exp(-i / (rate * quick)))) / rate; d[i] += Math.sin(p) * e; e *= die; } } return d; };
-const blank = (rate, seconds) => new Float32Array(Math.floor(rate * seconds));
+/** Rings `list` [[Hz, how strong, seconds to die, phase]] into `d`, starting `bend` too high and falling to pitch in `quick` seconds. */
+export const modes = (d, rate, list, bend, quick) => { for (const [f, a, tau, turn = 0] of list) { let p = turn; const die = Math.exp(-1 / (rate * tau)); let e = a; for (let i = 0; i < d.length && e > 1e-5; i++) { p += (TAU * f * (1 + bend * Math.exp(-i / (rate * quick)))) / rate; d[i] += Math.sin(p) * e; e *= die; } } return d; };
+export const blank = (rate, seconds) => new Float32Array(Math.floor(rate * seconds));
 export function kick(rate, { seed = 1, hard = 1 } = {}) {
   const d = blank(rate, 0.6), say = hisser(seed), felt = filter(rate, 'band', 3600 + 300 * hash(seed), 0.8), air = filter(rate, 'low', 420, 0.7);
   modes(d, rate, [[61, 0.72, 0.075], [62, 0.22, 0.14], [98, 0.52, 0.055], [152, 0.32, 0.034], [221, 0.20, 0.022], [340, 0.12, 0.013]], 0.80, 0.014);
