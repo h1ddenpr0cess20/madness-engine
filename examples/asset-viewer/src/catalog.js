@@ -1,21 +1,16 @@
 /**
  * Every asset in the repo, found rather than listed: the sculpted definitions
- * (characters, props, vehicles, street furniture) are whatever the modules
+ * (the props) are whatever the modules
  * export that has a `sculpt` and `bones`, so a new file shows up by itself.
- * The rest (heroes, buildings, textures, skies, rooms, moods) have a loader each.
+ * The rest (people, heroes, vehicles, textures, skies, rooms) have a loader each.
  *
  * An item is { id, category, group, name, source, kind, build(opts) }. `build`
  * returns { object, pose?, clips?, info } for the viewer to stand up.
  */
 import * as GFX from '../../../src/gfx/index.js';
 import { adopt, bake, createModel, createStatic, hasBake } from '../../../src/models/model.js';
-import { createBuildings, FOOTPRINTS } from '../../../src/buildings/index.js';
-import { CALIFORNIA_FOOTPRINTS } from '../../../src/buildings/california.js';
-import { NEWYORK_FOOTPRINTS } from '../../../src/buildings/newyork.js';
-import { PACK_FOOTPRINTS, PACK_LABELS, PACK_OF } from '../../../src/buildings/packs/index.js';
 import { editPlayer } from './player-editor.js';
 import { editHero } from './hero-editor.js';
-import { MOODS } from '../../../src/moods/index.js';
 import { tiled } from '../../../src/textures/painters.js';
 import { DICE_TYPES, createDieProp } from '../../../src/dice.js';
 import { createBowlingBall } from '../../../src/props/bowling-ball.js';
@@ -28,7 +23,7 @@ import { WOOD_FINISHES, WOOD_SPECIES } from '../../../src/textures/wood.js';
 import { STAFF_TOPPERS } from '../../../src/weapons/staff.js';
 import { GRANITE_CHOICES } from '../../../src/heroes/rock-granite.js';
 import { JEWEL_CHOICES } from '../../../src/heroes/rock-jewel.js';
-import { dress, extraItems } from './extras.js';
+import { extraItems } from './extras.js';
 import { claudecasterItem, claudegearItem, drumKitItem, fold, heading, microphoneItem, musicUi, stageOf } from './instruments.js';
 import { motorcycleItems, rideUi } from './motorcycles.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
@@ -40,7 +35,7 @@ import { createElectricCar, ELECTRIC_CAR, ELECTRIC_CAR_DRIVE } from '../../../sr
 import { createElectricBus, ELECTRIC_BUS, ELECTRIC_BUS_DRIVE } from '../../../src/vehicles/electric-bus.js';
 import { semiItems } from './semi.js';
 
-const sculpted = import.meta.glob('../../../src/{characters,props,scenery}/**/*.js');
+const sculpted = import.meta.glob('../../../src/props/**/*.js');
 const proceduralProps = import.meta.glob(['../../../src/props/*.js', '../../../src/props/**/*.js']);
 const textures = import.meta.glob('../../../src/textures/**/*.js');
 
@@ -164,7 +159,6 @@ function sculptedItem(def, category, group, name, source, job = null) {
     },
   };
 }
-
 
 /** What was last written into the book, kept across rebuilds (a different page count makes a new book). */
 let bookText = '';
@@ -414,35 +408,6 @@ function heroItem([name, make, palette = null, options = null]) {
   };
 }
 
-function buildingItems() {
-  const buildings = createBuildings();
-  const sizes = { ...FOOTPRINTS, ...CALIFORNIA_FOOTPRINTS, ...NEWYORK_FOOTPRINTS, ...PACK_FOOTPRINTS };
-  return buildings.types().map((type) => ({
-    id: `buildings/${type}`, category: 'Buildings', group: type in CALIFORNIA_FOOTPRINTS ? 'california' : type in NEWYORK_FOOTPRINTS ? 'new york' : type in PACK_OF ? PACK_LABELS[PACK_OF[type]].toLowerCase() : 'medieval town', name: type, source: 'buildings', kind: 'object',
-    options: { level: [1, 2, 3], variant: [0, 1, 2, 3, 4, 5, 6, 7], construction: [0, 0.25, 0.5, 0.75] },
-    build({ level = 1, variant = 0, construction = 0, lights = [] }) {
-      const model = buildings.modelFor(type, construction ? { level, variant, building: true, progress: construction } : { level, variant });
-      const group = new GFX.Group();
-      for (const [mat, p] of Object.entries(model.parts)) {
-        const g = new GFX.BufferGeometry();
-        g.setAttribute('position', new GFX.BufferAttribute(p.pos, 3));
-        g.setAttribute('normal', new GFX.BufferAttribute(p.nor, 3));
-        g.setAttribute('color', new GFX.BufferAttribute(p.col, 3));
-        const m = new GFX.Mesh(g, new GFX.MeshStandardMaterial({ name: mat, vertexColors: true, roughness: 0.85 }));
-        m.castShadow = m.receiveShadow = true;
-        group.add(m);
-      }
-      const [w, d] = sizes[type] ?? [1, 1];
-      return {
-        object: group,
-        pose: dress(model, group, lights),
-        info: { Source: 'buildings', Footprint: `${w} × ${d} tiles`, Materials: Object.keys(model.parts).join(', '), ...countOf(group), Lights: model.lights.length, 'Moving parts': model.anim.length, Smokes: model.smoke.length },
-        footprint: [w, d],
-      };
-    },
-  }));
-}
-
 /** A painter's result ({ map, bump }) laid on a slab, repeated so the tiling shows. */
 function textureItem(id, name, source, make) {
   return {
@@ -474,49 +439,6 @@ function paintedItem(category, id, name, source, paint) {
     },
   };
 }
-
-/** The light fixtures of scenery/lightshow.js: each alone over a flat floor, lit and moving on the beat like in a set. */
-const FIXTURES = [
-  ['bulb', 'Caged bulb'], ['par', 'PAR can'], ['spot', 'Moving head spotlight'], ['strobe', 'Strobe'], ['ball', 'Mirror ball'],
-  ['laser', 'Laser'], ['chandelier', 'Chandelier'], ['festoon', 'Festoon lights'], ['neon', 'Neon sign'], ['klieg', 'Searchlight'],
-  ['blinds', 'Venetian blind light'], ['marquee', 'Marquee'], ['streetlamp', 'Street lamp'],
-];
-
-/** Lights that would point straight down are turned to throw across the floor, as the house lights in a set are. */
-const AIM = { par: { aim: [2.4, 1.2] }, spot: { aim: [2.4, 1.2] } };
-
-function fixtureItem([kind, name]) {
-  return {
-    id: `lights/${kind}`, category: 'Lights', group: 'lights', name, source: 'scenery/lightshow.js', kind: 'object',
-    async build({ lights = [] } = {}) {
-      const { createLightshow } = await import('../../../src/scenery/lightshow.js');
-      const tempo = 120;
-      const venue = {
-        name: 'viewer', tempo, lowest: 0, palette: {}, look: {}, lamps: [],
-        heightAt: () => 0,
-        cell: () => ({ kind: 'floor', h: [0, 0, 0, 0] }),
-        fixtures: [{ kind, x: 0, z: 0, ...AIM[kind] }],
-      };
-      const show = createLightshow(GFX, venue);
-      const pose = ({ time }) => show.update({ time, beat: (time * tempo) / 60, troll: [0, 0, 0], lights, flashing: true });
-      pose({ time: 0 });
-      return { object: show.group, pose, dark: true, info: { Source: 'scenery/lightshow.js', Kind: kind, 'Real lights': lights.length, Tempo: `${tempo} bpm` } };
-    },
-  };
-}
-
-function moodItem([name, mood]) {
-  return {
-    id: `moods/${name}`, category: 'Moods', group: mood.game ?? 'moods', name: `${name} — ${mood.name ?? ''}`, source: 'moods', kind: 'mood', mood,
-    async build() {
-      const { default: punk } = await import('../../../src/characters/punk.js');
-      const m = createModel(GFX, punk, { detail: 0.5 });
-      m.pose({ clip: 'idle', t: 0, time: 0, seed: 1, speed: 1 });
-      return { object: m.group, pose: (s) => m.pose(s), clips: CLIPS, info: { Source: 'moods', Game: mood.game ?? '?', Weather: mood.weather ?? 'none', Music: mood.music?.theme ?? 'none', Film: mood.film?.grade ?? mood.film?.filter ?? 'none' } };
-    },
-  };
-}
-
 
 /** The RPG dice are still props, but use their own faceted geometry rather than the sculpt baker. */
 function diceItems() {
@@ -2232,7 +2154,6 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(...vehicleItems(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
-  items.push(...buildingItems());
 
   // A painter re-exported from another file (venue.js passes the floors and walls of painters.js on) is listed once.
   const painted = new Set();
@@ -2253,9 +2174,8 @@ export async function loadCatalog(onProgress = () => {}) {
     }
   }
 
-  items.push(...FIXTURES.map(fixtureItem), ...extraItems());
-  items.push(...Object.entries(MOODS).map(moodItem));
-  const order = ['People', 'Characters', 'Props', 'Weapons', 'Instruments', 'Animated props', 'Stage gear', 'Scenery & vehicles', 'Vehicles', 'Heroes', 'Lights', 'Flora', 'Water', 'Effects', 'Dungeon', 'Buildings', 'Textures', 'Skies', 'Rooms', 'Moods'];
+  items.push(...extraItems());
+  const order = ['People', 'Props', 'Weapons', 'Instruments', 'Animated props', 'Vehicles', 'Heroes', 'Water', 'Effects', 'Textures', 'Skies', 'Rooms'];
   // By category, and within one by shelf, so that each shelf's things are together under its heading.
   return items.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0));
 }

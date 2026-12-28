@@ -1,12 +1,11 @@
 /**
  * A new game on the engine, from nothing but the engine: a board with a ramp
- * up to a platform, the glass marble to roll about it, a rat going round,
- * gold to pick up, confetti, sound, and the band playing.
+ * up to a platform, the glass marble to roll about it, a robot going
+ * round, gold coins to pick up, confetti, and sound.
  *
  *     npm install && npm run dev
  *
- * `?mood=noir` (or `london`, `western`, `tokyo`, any of `moods/`) shoots it in
- * the mood of one of the games' sets: its light, sky and film, and its weather.
+ * `?weather=rain` (or any of `WEATHER` in the engine's effects) brings some.
  */
 import * as GFX from 'madness-engine/gfx';
 import { createAudio } from 'madness-engine/audio';
@@ -15,16 +14,13 @@ import { createInput } from 'madness-engine/input';
 import { createStage } from 'madness-engine/stage';
 import { createBall, placeBall, rollSpin, stepBall, turn, World } from 'madness-engine/physics';
 import { toGround } from 'madness-engine/view';
-import { createModel, createStatic } from 'madness-engine/models/model';
-// The library: what the games made, to use as it is.
+// The library: things already made, to use as they are.
 import { createMarble, RADIUS } from 'madness-engine/heroes/marble';
-import rat from 'madness-engine/characters/rat';
-import gold from 'madness-engine/props/gold';
-import { createBand, THEMES } from 'madness-engine/music/band';
+import { createRobot } from 'madness-engine/people/robot';
+import { createCoin } from 'madness-engine/props/coin';
 import { FLOORS, tiled } from 'madness-engine/textures/painters';
-import { paintRoom } from 'madness-engine/textures/rooms/studio';
-import { paintSky } from 'madness-engine/textures/skies/haze';
-import { MOODS } from 'madness-engine/moods';
+import { paintRoom } from 'madness-engine/textures/rooms/softbox';
+import { paintSky } from 'madness-engine/textures/skies/cloudsea';
 
 /** The board, in tiles: a floor, and a platform a tile up with a ramp to it. */
 const SIZE = 12;
@@ -75,8 +71,6 @@ function uvOf(tri) {
 const host = document.getElementById('game');
 const stage = await createStage(host, { sky: paintSky(), room: paintRoom(), ui: [document.getElementById('hud')], label: 'starter' });
 const { scene } = stage;
-const mood = MOODS[new URLSearchParams(location.search).get('mood')];
-if (mood) stage.setMood(mood);
 
 // The board: in the physics, and drawn in planks.
 const world = new World({ cols: SIZE, rows: SIZE });
@@ -107,13 +101,14 @@ const { marble, spin } = createMarble(GFX);
 scene.add(marble);
 const q = [0, 0, 0, 1], spinRate = [0, 0, 0];
 
-// A rat, going round and round.
-const runner = createModel(GFX, rat, { detail: 0.5 });
+// A robot, going round and round.
+const runner = createRobot(GFX, { accent: '#ffb84d' });
+runner.group.scale.setScalar(0.7);
 scene.add(runner.group);
 
 // The gold.
 const coins = [[4, 0, 9], [9, 1, 9], [10, 1, 8], [2, 0, 10], [9, 0.5, 5], [6, 0, 2]].map(([x, y, z]) => {
-  const coin = createStatic(GFX, gold, { detail: 0.6 });
+  const coin = createCoin(GFX, { radius: 0.28 }).group;
   coin.position.set(x + 0.5, y + 0.3, z + 0.5);
   scene.add(coin);
   return coin;
@@ -122,19 +117,17 @@ let score = 0;
 document.getElementById('total').textContent = coins.length;
 
 const effects = createEffects(GFX, scene, { ground: board });
-effects.setWeather(mood?.weather ?? null);
+effects.setWeather(new URLSearchParams(location.search).get('weather'));
 const paper = new GFX.PlaneGeometry(0.16, 0.1);
 const papers = CONFETTI.map((c) => new GFX.MeshBasicMaterial({ color: new GFX.Color(c), side: GFX.DoubleSide }));
 
-// Sound: the rolling, knocks, a jingle for the gold, and the band.
+// Sound: the rolling, knocks, and a jingle for the gold.
 let roll = null;
 const audio = createAudio({
   storageKey: 'starter.muted',
   glue: true,
   onWake(a) {
     roll = a.loop({ filters: [{ type: 'bandpass', freq: 300 }, { type: 'lowpass', freq: 1400 }] });
-    const theme = Object.values(THEMES)[0];
-    createBand(a.ctx, a.music, a.noise).start(theme, theme.tempo ?? 128);
   },
 });
 for (const event of ['pointerdown', 'keydown']) addEventListener(event, () => audio.wake());
@@ -181,7 +174,7 @@ stage.run((dt) => {
   spin.quaternion.set(...q);
   roll?.set({ gain: ball.grounded ? Math.min(0.3, Math.hypot(ball.vx, ball.vz) * 0.03) : 0, filter: 160 + Math.hypot(ball.vx, ball.vz) * 85 });
 
-  // The rat's round.
+  // The robot's round.
   const a = time * 0.5;
   runner.group.position.set(4 + Math.cos(a) * 2.5, 0, 5 + Math.sin(a) * 2.5);
   runner.group.rotation.y = -a;

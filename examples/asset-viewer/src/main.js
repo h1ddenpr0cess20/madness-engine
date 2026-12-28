@@ -1,6 +1,6 @@
 /**
- * The asset viewer: every character, prop, vehicle, hero, building, texture,
- * sky, room and mood in the repo, to orbit from every angle and flag when one
+ * The asset viewer: every person, prop, vehicle, hero, weapon, texture, sky
+ * and room in the repo, to orbit from every angle and flag when one
  * needs fixing. Flags are kept in the browser and, under `npm run dev`, in
  * `flags.json` beside this app, so they can be read back and worked through.
  *
@@ -12,9 +12,7 @@ import * as GFX from '../../../src/gfx/index.js';
 import { OrbitControls } from '../../../src/gfx/controls.js';
 import { createStage } from '../../../src/stage.js';
 import { texture } from '../../../src/textures/painters.js';
-import { paintRoom } from '../../../src/textures/rooms/studio.js';
-import { MOODS } from '../../../src/moods/index.js';
-import { diverse } from '../../../src/characters/person.js';
+import { paintRoom } from '../../../src/textures/rooms/softbox.js';
 import { GLASS_PLANET_NAMES } from '../../../src/props/glass-planets.js';
 import { ART, createArt, familyOf, inkFor, pagesOf } from './art.js';
 import { boundsOf, loadCatalog, METAL_CHOICES } from './catalog.js';
@@ -207,8 +205,6 @@ async function show(item) {
     if (built.environment) scene.environment = built.environment;
     if (item.kind === 'sky') { stage.setSky(built.canvas); stage.setRoom(built.canvas); }
     if (item.kind === 'room') stage.setRoom(built.canvas);
-    if (item.kind === 'mood') { stage.setMood(item.mood); syncLights(); }
-    $('moodrow').style.display = item.kind === 'object' ? '' : 'none';
     // Models stand on y = 0; center the thing over the origin and look at its middle.
     const b = built.frame ? { min: built.frame.center.map((c) => c - built.frame.radius), max: built.frame.center.map((c) => c + built.frame.radius), size: [2, 2, 2].map((v) => v * built.frame.radius) } : boundsOf(built.object);
     floor.visible = !built.noFloor && $('gridbtn').classList.contains('on');
@@ -416,7 +412,6 @@ function resetDress() {
   stage.setRoom(paintRoom());
   if (stage.lantern) stage.lantern.visible = false;
   stage.film.set(null);
-  $('mood').value = '';
   syncLights();
 }
 
@@ -650,10 +645,9 @@ function colorGroup(item) {
   const isMorningstar = item.palette.kind === 'morningstar';
   const isStaff = item.palette.kind === 'staff';
   const isBat = item.palette.kind === 'bat';
-  const isKatana = item.palette.kind === 'katana';
   const isBaseball = item.palette.kind === 'baseball';
   const isFootball = item.palette.kind === 'football';
-  $('colordiverse').style.display = isBaseball || isFootball || isStaff || isBat || isKatana || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
+  $('colordiverse').style.display = isBowlingBall || isBowlingPin || isBouncyBall ? '' : 'none';
   if (isWeapon || isMorningstar) {
     const metalOptions = isMorningstar ? [['metal', 'Head / haft metal']] : [['bladeMetal', 'Blade metal'], ['hiltMetal', 'Hilt metal']];
     for (const [key, label] of metalOptions) {
@@ -752,10 +746,6 @@ $('colordiverse').onclick = () => {
     const current = { ...view.item.palette, ...view.colors, ...view.draft };
     const design = current.design ?? 'marble';
     view.draft = { ...randomBowlingBallPalette(Math.random, current), design };
-  } else {
-    const keep = view.draft.look;
-    view.draft = { ...diverse(view.seed++ + Math.floor(Math.random() * 1e6)) };
-    if (keep) view.draft.look = keep;
   }
   colorGroup(view.item);
 };
@@ -984,7 +974,7 @@ function poseNow() {
 }
 
 const art = createArt(host);
-/** Whether the model is being printed. (A sky, a room or a mood is the stage's own light, so it is always shown in that.) */
+/** Whether the model is being printed. (A sky or a room is the stage's own light, so it is always shown in that.) */
 const printing = () => $('art').value !== 'studio' && view.built !== null && view.item?.kind === 'object';
 /** Draws it as the art style has it, and gives the canvas it is on. */
 function render() {
@@ -1308,13 +1298,6 @@ $('speed').oninput = () => {
 $('clip').onchange = () => selectPreviewClip($('clip').value);
 $('detail').onchange = () => { options.detail = Number($('detail').value); show(view.item); };
 for (const id of ['keyi', 'keyc', 'ambi', 'filli', 'keyaz', 'keyel', 'shadows']) $(id).oninput = applyLights;
-$('mood').replaceChildren(el('option', { value: '' }, 'None'), ...Object.keys(MOODS).map((n) => el('option', { value: n }, n)));
-$('mood').onchange = () => {
-  const name = $('mood').value;
-  resetDress();
-  $('mood').value = name;
-  if (name) { stage.setMood(MOODS[name]); syncLights(); }
-};
 $('lightreset').onclick = resetDress;
 $('art').replaceChildren(...Object.entries(ART).map(([value, name]) => el('option', { value }, name)));
 /** The pages and the ink of the style it is in now. (They are left as they are from one screen print, engraving or pencil drawing to another.) */
@@ -1325,7 +1308,7 @@ function layPages() {
 }
 $('page').onchange = () => { if (pagesFor === 'engraved') $('ink').value = inkFor($('art').value, $('page').value); };
 $('art').onchange = () => { layPages(); for (const id of ['pagerow', 'inkrow']) $(id).hidden = $('art').value === 'studio'; $('bg').disabled = $('art').value !== 'studio'; };
-$('bg').onchange = () => { if (view.item?.kind === 'object' || view.item?.kind === 'mood') stage.setSky(solid($('bg').value)); };
+$('bg').onchange = () => { if (view.item?.kind === 'object') stage.setSky(solid($('bg').value)); };
 
 const flash = (button, text) => { const was = button.dataset.was ?? button.textContent; button.dataset.was = was; button.textContent = text; setTimeout(() => { button.textContent = was; }, 1500); };
 $('copyflags').onclick = async () => {

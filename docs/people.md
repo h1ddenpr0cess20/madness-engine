@@ -656,7 +656,7 @@ man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossf
   (`people/ink/held.js`). `setPixelRatio(renderer.getPixelRatio())` keeps the hatching the same size on every screen.
 - `setInk(v)` scales the line round him (0 hides it); `setLook({ paper, ink, hair, shoe, lace })` changes his colors.
 - He blinks, and his mouth opens as he talks, sings and yells. He is drawn flat, so lights do not shade him; he casts shadows.
-- `?you=ink` plays him in Human World (`examples/human-world`).
+- `?you=ink` plays him in Human World (in [Madness Classics](https://github.com/h1ddenpr0cess20/madness-classics)).
 
 `scripts/ink-portrait` builds him in Blender from the drawing, his face's lines traced off it. `python build.py out.blend` makes
 the Grease Pencil version; `python export.py` stands him square, weights him to the bones and regenerates `src/people/ink/data.js`.
@@ -683,7 +683,7 @@ man.pose({ clip: 'attack', attack: 'slash', t });
 - `setLook({ ... })` changes their colors (`PAINT_LOOK`, `ACCOUNTANT_LOOK`), and `setInk(v)` scales the line round them (0 hides it).
   `setPixelRatio(renderer.getPixelRatio())` keeps the paper's grain the same size on every screen.
 - Lights do not shade them: Paint Guy's light is the painter's, high on the left. Both cast shadows.
-- `?you=paint` and `?you=accountant` play them in Human World (`examples/human-world`).
+- `?you=paint` and `?you=accountant` play them in Human World (in [Madness Classics](https://github.com/h1ddenpr0cess20/madness-classics)).
 
 `scripts/drawn-people` builds them in Python with `bpy`, `numpy`, `scipy` and `scikit-image`. `python export.py paint_guy` (or
 `accountant`) regenerates `src/people/{paint,accountant}/data.js`. For a Blender file to animate, his strokes and outline live Grease

@@ -1,7 +1,7 @@
 {
   "name": "madness-engine",
   "version": "0.1.0",
-  "description": "An engine for rolling games: a WebGPU/WebGL2 renderer, ball physics, controls, camera, stage, sound, effects and the sculpting kit, with a library of characters, props, standalone RPG dice, heroes, textures and songs",
+  "description": "A browser game engine: a WebGPU/WebGL2 renderer, ball physics, controls, camera, stage, sound, effects and the sculpting kit, with a library of people, props, vehicles, weapons, instruments and textures",
   "type": "module",
   "private": true,
   "engines": {
@@ -12,13 +12,10 @@
     "./instruments": "./src/instruments/index.js",
     "./people": "./src/people/index.js",
     "./gfx": "./src/gfx/index.js",
-    "./characters": "./src/characters/index.js",
     "./props": "./src/props/index.js",
     "./props/dice": "./src/dice.js",
-    "./buildings": "./src/buildings/index.js",
     "./vehicles": "./src/vehicles/index.js",
     "./fishing": "./src/fishing/index.js",
-    "./moods": "./src/moods/index.js",
     "./*.js": "./src/*.js",
     "./*": "./src/*.js"
   },
@@ -27,9 +24,7 @@
   ],
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "lint": "eslint .",
-    "verify": "node scripts/verify-drop-in.mjs",
-    "extract": "node scripts/extract/library.mjs"
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

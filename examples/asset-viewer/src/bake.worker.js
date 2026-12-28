@@ -8,7 +8,7 @@
  */
 import { bake } from '../../../src/models/model.js';
 
-const sculpted = import.meta.glob('../../../src/{characters,props,scenery}/**/*.js');
+const sculpted = import.meta.glob('../../../src/props/**/*.js');
 const ARRAYS = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'index'];
 // As the catalog has it: a still prop with no skeleton gets one bone, the root.
 const rooted = (def) => (def.bones ? def : { ...def, bones: [['root', null, [0, 0, 0]]] });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Mesher } from '../src/mesher.js';
-import { leafy, spruce } from '../src/flora.js';
+import { leafy, spruce } from '../src/flora/trees.js';
 import { paintFoliage, coverOf } from '../src/textures/foliage.js';
 
 const parts = (make, o) => { const m = new Mesher(); make(m, o); return m.finish(); };
