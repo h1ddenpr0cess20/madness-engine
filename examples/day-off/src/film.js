@@ -67,7 +67,7 @@ export async function createFilm(canvas, { textureSize, score = createScore(), s
   const film = {
     canvas, captain, draw, get score() { return score; }, set score(s) { score = s; }, amount: 'drawn', duration: seconds, reset() {},
     seek: (t) => film.draw(Math.min(seconds / SECOND - 1e-4, Math.max(0, t / SECOND)), { amount: film.amount }),
-    get cuts() { score.sceneAt(seconds / SECOND); return score.scenes.filter((s) => s.from * SECOND < seconds - 1e-6).flatMap((s) => [0, ...(INNER[s.name] ?? [])].map((b) => (s.from + b) * SECOND)); },
+    get cuts() { score.sceneAt(seconds / SECOND); return score.scenes.filter((s) => s.from * SECOND < seconds - 1e-6).flatMap((s) => [0, ...(INNER[s.name] ?? [])].filter((b) => s.from + b < s.to).map((b) => (s.from + b) * SECOND)); },
     async sound(rate = 48000) { const b = await (made ??= renderSound(score, rate, seconds, tape)); return [b.getChannelData(0), b.getChannelData(1)]; },
   };
   return film;

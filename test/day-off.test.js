@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BEATS, createScore, LENGTH, SCENES } from '../examples/day-off/src/score.js';
+import { BEATS, beatsOf, createScore, LENGTH, SCENES, SECOND } from '../examples/day-off/src/score.js';
 import { TAPES } from '../examples/day-off/src/tapes.js';
 
 const evening = (seed, beats) => { const score = createScore({ seed }), scenes = []; for (let b = 0; b < beats;) { const at = score.sceneAt(b); scenes.push(at); b = at.to; } return scenes; };
@@ -26,3 +26,9 @@ test('asking for another evening starts one there, at the dishes', () => {
 });
 
 test('there are tapes to play, each with a name of its own', () => { assert.ok(TAPES.length > 2); assert.equal(new Set(TAPES.map((t) => t.name)).size, TAPES.length); });
+
+test('the reel is under forty seconds, begins with the couch over his head, and what is heard in it is inside its scenes', () => {
+  const beats = beatsOf('reel'), score = createScore({ cut: 'reel' }), scenes = []; for (let b = 0; b < beats; b = scenes.at(-1).to) scenes.push(score.sceneAt(b));
+  assert.equal(scenes.at(-1).to, beats); assert.ok(beats * SECOND < 40); assert.equal(scenes[0].name, 'couch'); assert.equal(scenes.at(-1).name, 'trash');
+  for (const at of scenes) for (const e of at.lands) assert.ok(e.beat >= at.from && e.beat < at.to, `${e.kind} in ${at.name}`);
+});

@@ -31,19 +31,23 @@ export const SCENES = {
 };
 /** The film: a night directed by hand. [scene, page]. */
 const REEL = [['stare', 'dusk'], ['scrub', 'slate'], ['tower', 'slate'], ['stripes', 'dusty'], ['nozzle', 'cream'], ['couch', 'slate'], ['bits', 'gray'], ['wash', 'dusk'], ['whirl', 'dusk'], ['world', 'midnight'], ['window', 'slate'], ['shine', 'gray'], ['iron', 'kraft'], ['fold', 'dusk'], ['bulb', 'midnight'], ['trash', 'midnight'], ['rest', 'dusk']];
+/** A short one, to be held upright, that begins with the couch and runs from its end into its beginning. [scene, page, how many bars of it]. */
+const SHORT = [['couch', 'slate'], ['tower', 'dusk'], ['stripes', 'dusty'], ['world', 'midnight', 1], ['wash', 'dusk'], ['whirl', 'dusk', 1], ['window', 'slate'], ['iron', 'kraft', 1], ['trash', 'midnight']];
 const PLAIN = ['scrub', 'tower', 'stripes', 'nozzle', 'couch', 'wash', 'iron', 'shine', 'window'], ODD = ['bits', 'whirl', 'world', 'fold'], PAGE = { stripes: ['dusty'], nozzle: ['cream', 'gray'], world: ['midnight', 'dusk'], bulb: ['midnight'], trash: ['midnight'] }, ANY = ['dusk', 'slate', 'gray', 'kraft'];
-export const LENGTH = REEL.reduce((n, [name]) => n + SCENES[name][0] * BEATS, 0);
+/** How long a cut is, beats: 'film' or 'reel'. */
+export const beatsOf = (cut) => (cut === 'reel' ? SHORT : REEL).reduce((n, [name, , bars = SCENES[name][0]]) => n + bars * BEATS, 0);
+export const LENGTH = beatsOf('film');
 
-/** `seed` 0 begins with the film made by hand. `sceneAt(beat)`, and `near(beat, by)`: what is heard thereabouts. */
-export function createScore({ seed = 0 } = {}) {
+/** `seed` 0 begins with the film made by hand (or, with `cut` 'reel', the short one). `sceneAt(beat)`, and `near(beat, by)`: what is heard thereabouts. */
+export function createScore({ seed = 0, cut = 'film' } = {}) {
   const scenes = []; let nights = 0, draws = 0;
   const roll = () => hash(seed * 31.7 + draws++ * 1.317 + 5), r = (n) => Math.floor(roll() * n) % n, end = () => scenes.at(-1)?.to ?? 0;
-  function add(name, page, night, side = 1) {
-    const [bars, lands, music] = SCENES[name], from = end(), scene = { name, page, night, side, music, from, to: from + bars * BEATS, seed: scenes.length }; scene.lands = lands.map((e) => ({ ...e, beat: e.beat + from, scene })); scenes.push(scene);
+  function add(name, page, night, side = 1, bars = SCENES[name][0]) {
+    const [, lands, music] = SCENES[name], from = end(), scene = { name, page, night, side, music, from, to: from + bars * BEATS, seed: scenes.length }; scene.lands = lands.filter((e) => e.beat < bars * BEATS).map((e) => ({ ...e, beat: e.beat + from, scene })); scenes.push(scene);
   }
   function made() {
     const night = { from: end(), tape: seed === 0 && !nights ? 0 : r(3), key: seed === 0 && !nights ? 0 : [0, -2, 2, -4, 1][r(5)] };
-    if (seed === 0 && !nights) { for (const [name, page] of REEL) add(name, page, night); return; }
+    if (seed === 0 && !nights) { for (const [name, page, bars] of cut === 'reel' ? SHORT : REEL) add(name, page, night, 1, bars); return; }
     const shuffled = (list) => list.map((n) => [roll(), n]).sort((a, b) => a[0] - b[0]).map(([, n]) => n), plain = shuffled(PLAIN), odd = shuffled(ODD); let was = 'dusk';
     const put = (name) => { const pages = (PAGE[name] ?? ANY).filter((p) => p !== was); was = pages.length ? pages[r(pages.length)] : PAGE[name][0]; add(name, was, night, roll() < 0.5 ? 1 : -1); };
     add('stare', 'dusk', night, roll() < 0.5 ? 1 : -1); while (plain.length) { put(plain.pop()); if (plain.length) put(plain.pop()); if (odd.length) put(odd.pop()); }

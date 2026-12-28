@@ -4,12 +4,12 @@
  *     npm install && npm run dev
  *
  * `#live` is stream mode: him and nothing else, for as long as it is left on. For scripts/training-montage/film.mjs: `?still` leaves the clock alone, `?at=12.5` holds a moment,
- * `?seed=7` is another night than the one made by hand, `?for=30` how many seconds of it, `?tape=2` what is playing (tapes.js; -1 for only the house), `?picture=fried` how it is drawn.
+ * `?seed=7` is another night than the one made by hand, `?for=30` how many seconds of it, `?tape=2` what is playing (tapes.js; -1 for only the house), `?picture=fried` how it is drawn, `?cut=reel` a short one to be held upright.
  */
 import './style.css';
 import { AMOUNTS, createFilm } from './film.js';
 import { Player } from './player.js';
-import { createScore, LENGTH, SECOND } from './score.js';
+import { beatsOf, createScore, SECOND } from './score.js';
 import { TAPES } from './tapes.js';
 
 const params = new URLSearchParams(location.search), still = params.has('still') || params.has('at'), $ = (s) => document.querySelector(s), canvas = $('#page'), stage = $('#stage'), note = $('#wait'), body = document.body.classList;
@@ -18,7 +18,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)'), tapeOf = (v) => { c
 let dpr = Math.min(still ? 2 : 1.5, devicePixelRatio || 1);
 const size = () => { const { clientWidth: w, clientHeight: h } = stage; if (w && h) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } };
 size();
-const film = await createFilm(canvas, { score: createScore({ seed: Number(params.get('seed') ?? 0) }), seconds: Number(params.get('for')) || LENGTH * SECOND, tape: tapeOf(params.get('tape')), most: still ? 2 : 1.25 }).catch((e) => {
+const cut = params.get('cut') === 'reel' ? 'reel' : 'film';
+const film = await createFilm(canvas, { score: createScore({ seed: Number(params.get('seed') ?? 0), cut }), seconds: Number(params.get('for')) || beatsOf(cut) * SECOND, tape: tapeOf(params.get('tape')), most: still ? 2 : 1.25 }).catch((e) => {
   note.textContent = /WebGL/.test(e.message) ? 'This is drawn with WebGL 2, which this browser does not have.' : 'He could not be loaded. Reload the page to try again.';
   throw e;
 });
@@ -35,7 +36,7 @@ function run() {
   keep(); for (const id of ['#tape', '#picture', '#volume']) $(id).addEventListener('input', keep);
   const icon = () => { $('#playIcon').setAttribute('d', player.playing ? STOP : PLAY); $('#play').setAttribute('aria-label', player.playing ? 'Stop' : 'Play'); $('#another').disabled = !player.playing; };
   // The first is the night made by hand; after that, whatever comes.
-  let played = 0; const begin = () => player.play(createScore({ seed: played++ ? 1 + Math.floor(Math.random() * 1e5) : Number(params.get('seed') ?? 0) })), toggle = () => { if (player.playing) player.stop(); else begin(); icon(); };
+  let played = 0; const begin = () => player.play(createScore({ seed: played++ ? 1 + Math.floor(Math.random() * 1e5) : Number(params.get('seed') ?? 0), cut })), toggle = () => { if (player.playing) player.stop(); else begin(); icon(); };
   $('#play').onclick = toggle; $('#another').onclick = () => player.skip(); $('#live').onclick = () => goLive(); icon();
   addEventListener('keydown', (e) => { if (live || e.altKey || e.metaKey || e.ctrlKey || e.repeat || e.target.matches?.('select, button')) return; if (e.key === ' ') { e.preventDefault(); toggle(); } if (e.key === 'ArrowRight' && !e.target.matches?.('input')) player.skip(); });
 

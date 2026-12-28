@@ -48,4 +48,9 @@ node scripts/training-montage/film.mjs video http://localhost:5173/ day-off.mp4 
 ```
 
 That is the evening directed by hand, 87 seconds of it. For another, add `?seed=7&for=60` to the address. `&tape=2` and `&picture=fried` change
-what it is to and how it is drawn. It goes on a phone held upright too: `--size 1080x1920`.
+what it is to and how it is drawn. There is a shorter cut for a phone held upright, 39 seconds, with what matters kept clear of the buttons and
+captions that apps put over a reel:
+
+```bash
+node scripts/training-montage/film.mjs video "http://localhost:5173/?cut=reel" reel.mp4 --size 1080x1920 --fps 24
+```

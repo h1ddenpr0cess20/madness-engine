@@ -28,7 +28,7 @@ export const DIRECT = {
   // What the dust sees.
   nozzle: ({ t, b }) => ({ views: [{ state: { act: 'vacuum', b }, at: [mix(-0.30, -0.40, t), 0.05, 1.42], look: [-0.14, 0.78, 0.20], fov: 80, roll: mix(0.12, 0.03, t), x: 0.10, y: -0.02, k: 1.28, tall: { x: 0, k: 0.75 } }] }),
   // The cat has not noticed.
-  couch: ({ t, b }) => { const state = { act: 'couch', b }; return { views: [b < 5 ? { state, at: [mix(1.0, 0.7, t), 0.75, 5.2], look: [0.25, 1.52, 0.1], fov: 40, roll: 0.02, x: mix(-0.16, -0.10, t), y: 0.02, k: 1, tall: { x: 0, k: 0.52 } }
+  couch: ({ t, b }) => { const state = { act: 'couch', b }; return { views: [b < 5 ? { state, at: [mix(1.0, 0.7, t), 0.75, 5.2], look: [0.25, 1.52, 0.1], fov: 40, roll: 0.02, x: mix(-0.16, -0.10, t), y: 0.02, k: 1, tall: { x: 0, k: 0.68 } }
     : { state, at: [mix(0.75, 0.86, t), 3.05, 1.25], look: [0.62, 2.93, -0.25], fov: 34, x: 0.14, y: -0.10, k: 1, tall: { x: -0.30, k: 0.50 } }] }; },
   // Only the ends of things.
   bits: ({ b }) => { const i = Math.min(3, Math.floor(b)); return { cut: i, steam: i === 1, views: [[
@@ -40,7 +40,7 @@ export const DIRECT = {
   wash: ({ t, b, beat }) => ({ views: [{ state: { act: 'wash', b, spin: beat / 6, shake: 0.5, look: 0 }, at: [mix(0.30, 0.12, t), 0.72, 3.6], look: [0, 0.80, 0.2], fov: 38, x: mix(-0.40, -0.34, t), y: -0.06, k: 0.98, tall: { x: 0, k: 0.55 } }] }),
   // It is very nearly done.
   whirl: ({ t, b, beat, tall, aspect }) => { const spin = beat / 6, big = mix(0.30, 0.40, ease(t)) * (tall ? 0.56 : 1); return { views: [
-    ...WHEEL(6, -t * 1.1, tall ? 0.70 : 0.68, tall ? 0.23 : 0.42, tall, aspect, { state: { act: 'dust', b, alone: true }, at: [-3.4, 1.15, 1.5], look: [0, 1.02, 0.1], fov: 36 }),
+    ...WHEEL(6, -t * 1.1, tall ? 0.65 : 0.68, tall ? 0.22 : 0.42, tall, aspect, { state: { act: 'dust', b, alone: true }, at: [-3.4, 1.15, 1.5], look: [0, 1.02, 0.1], fov: 36 }),
     { state: { act: 'wash', b: 0, spin }, clip: big * 1.03, at: [0, WASHER.door[0], 3], look: [0, WASHER.door[0], 0], fov: 9, roll: 0, x: 0, y: 0, k: (big * 1.11) / (WASHER.door[1] / (2.69 * Math.tan((4.5 * Math.PI) / 180))), tall: {} },
   ] }; },
   // Two flicks to the beat, and it is a big place.
@@ -54,8 +54,8 @@ export const DIRECT = {
   bulb: ({ t, b }) => { const lit = b >= 4 ? 1 : 0; return { lit: lit ? 1 : 0, page: lit ? 'cream' : 'midnight', since: b - 4, views: [!lit ? { state: { act: 'bulb', b, lit }, at: [mix(0.75, 0.62, t), 1.25, 2.6], look: [-0.05, 1.70, 0.1], fov: 42, roll: -0.05, x: 0.16, y: 0, k: 1, tall: { x: 0, k: 0.6 } }
     : { state: { act: 'bulb', b, lit, done: smooth(5.4, 6.8, b) }, at: [0.4, 2.0, 6.2], look: [-0.05, 1.45, 0], fov: 32, x: mix(0.03, 0.0, t), y: 0.08, k: 0.86, tall: { k: 0.5 } }] }; },
   // Out it goes.
-  trash: ({ t, b }) => ({ ting: b > 5 ? { page: [0.30, 0.72], size: 0.055 } : null, views: [b < 3.6 ? { state: { act: 'trash', b, t: b - 3 }, at: [mix(-1.0, -0.8, t), 0.75, 3.7], look: [-0.10, 1.12, 0.1], fov: 42, roll: 0.03, x: -0.18, y: 0, k: 1, tall: { x: 0, k: 0.62 } }
-    : { state: { act: 'trash', b, t: b - 3 }, at: [0.5, 1.2, 9], look: [0, 1.0, 0], fov: 26, x: -0.30, y: -0.62, k: 0.36, tall: { x: -0.1, y: -0.6, k: 0.3 } }] }),
+  trash: ({ t, b, tall }) => ({ ting: b > 5 ? { page: tall ? [0.30, 0.52] : [0.30, 0.72], size: tall ? 0.09 : 0.055 } : null, views: [b < 3.6 ? { state: { act: 'trash', b, t: b - 3 }, at: [mix(-1.0, -0.8, t), 0.75, 3.7], look: [-0.10, 1.12, 0.1], fov: 42, roll: 0.03, x: -0.18, y: 0, k: 1, tall: { x: 0, k: 0.62 } }
+    : { state: { act: 'trash', b, t: b - 3 }, at: [0.5, 1.2, 9], look: [0, 1.0, 0], fov: 26, x: -0.30, y: -0.62, k: 0.36, tall: { x: -0.1, y: -0.30, k: 0.3 } }] }),
   rest: ({ t, b }) => ({ fade: smooth(10.9, 11.95, b), views: [b < 4 ? { state: { act: 'rest', b, sip: swell(b, 1.8, 0.8, 0.5, 0.8) }, at: [mix(0.75, 0.62, t), 1.10, 2.6], look: [0.05, 0.74, 0.1], fov: 40, x: 0.04, y: 0.07, k: 0.92, tall: { x: 0.06, k: 0.48 } }
     : { state: { act: 'rest', b, heard: swell(b, 5.15, 0.35, 1.6, 1.4) + 0.75 * swell(b, 8.2, 0.4, 9, 1) }, at: [0.9, 1.2, 6.5], look: [0, 0.6, 0], fov: 30, x: mix(-0.44, -0.40, t), y: -0.52, k: 0.38, tall: { x: 0, y: -0.5, k: 0.32 } }] }),
 };
