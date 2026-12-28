@@ -1,14 +1,14 @@
 /**
- * Three ordinary cars of today, a sedan, an SUV and a pickup, modeled in Blender's Python (scripts/cars): panels with their gaps and turned
+ * Ordinary cars of today, a sedan, an SUV and a pickup, and a city bus, modeled in Blender's Python (scripts/cars): panels with their gaps and turned
  * edges, lamps with what is in them, a cabin behind the glass, and wheels with their brakes. They face +z and stand on y = 0, in meters.
  */
 import { material as semiMaterial, unpack, oneOf, hexOf, SEMI_SURFACES, SEMI_FINISHES } from './semi/finish.js';
 
-export const CAR_KINDS = Object.freeze(['sedan', 'suv', 'pickup']);
+export const CAR_KINDS = Object.freeze(['sedan', 'suv', 'pickup', 'bus']);
 /** Paints by name, for `paint`; any six-digit hex color does as well. */
 export const CAR_PAINTS = Object.freeze({ white: '#e9ebec', silver: '#a9afb4', graphite: '#4a4e53', black: '#121316', navy: '#1b2c4a', blue: '#2a5f9e', red: '#8e1b1f', green: '#24493a', sand: '#b7a888', copper: '#8d4a2b' });
 export const CAR_FINISHES = SEMI_FINISHES;
-const LOAD = { sedan: () => import('./cars/sedan.js'), suv: () => import('./cars/suv.js'), pickup: () => import('./cars/pickup.js') };
+const LOAD = { sedan: () => import('./cars/sedan.js'), suv: () => import('./cars/suv.js'), pickup: () => import('./cars/pickup.js'), bus: () => import('./cars/bus.js') };
 const OWN = { 'lining dark': ['#26272b', 0.82, 0], alloy: ['#b9bec3', 0.26, 0.95] };
 const GLASS = /^(glass|lens)$/;
 /** Lamps, and what lights them. */
@@ -20,7 +20,7 @@ const chance = (seed) => { let a = (seed * 2654435761) >>> 0; return () => { a =
 function blows(info, damage, seed) {
   if (!damage) return null;
   const roll = chance(seed), list = [];
-  for (let i = 0; i < 4 + Math.round(damage * 9); i++) {
+  for (let i = 0, n = (4 + Math.round(damage * 9)) * Math.round(info.length / 5); i < n; i++) {
     const way = roll() * Math.PI * 2, y = 0.35 + roll() * (info.height - 0.5), reach = 0.22 + roll() * 0.42;
     const x = Math.sin(way) * info.width / 2, z = Math.cos(way) * info.length / 2;
     list.push({ at: [x, y, z], in: [-Math.sin(way), -0.15 + (y > info.height * 0.75 ? -1.1 : 0), -Math.cos(way)], reach, deep: (0.03 + roll() * 0.13) * damage, wave: 9 + roll() * 9, turn: roll() * 6 });
@@ -54,7 +54,7 @@ function reshade(g, before) {
 /**
  * @param {object} GFX the engine
  * @param {object} [options]
- * @param {'sedan'|'suv'|'pickup'} [options.kind]
+ * @param {'sedan'|'suv'|'pickup'|'bus'} [options.kind]
  * @param {string} [options.paint] a name of CAR_PAINTS or a hex color
  * @param {string} [options.finish] a name of CAR_FINISHES
  * @param {number} [options.damage] 0 (as new) to 1 (wrecked): dents, glass and lamps gone, tires down

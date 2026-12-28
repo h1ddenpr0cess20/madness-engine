@@ -205,6 +205,68 @@ function bark(n) {
   return paint(n, (i, x, y) => { const j = wrap(y + Math.round((w[i] - 0.5) * n * 0.09), n) * n + x, deep = ramp(0.15, 0.0, P.edge[j]), step = ramp(0.12, 0.02, S.edge[j]) * 0.45, h = (1 - deep) * (0.6 + 0.22 * P.id[j] + 0.1 * S.id[j]) - step * 0.2 + 0.12 * (fine[i] - 0.5); let c = times(mix([206, 190, 170], [168, 148, 126], P.id[j]), 0.56 + 0.52 * h + 0.24 * (fine[i] - 0.5) + 0.2 * (mid[i] - 0.5) + (hash(x, y, 22) - 0.5) * 0.06); c = times(c, 1 - deep * 0.62 - step * 0.35); c = mix(c, [150, 160, 128], ramp(0.6, 0.76, moss[i]) * 0.45 * (1 - deep)); return [...c, clamp(0.12 + h * 0.85), 0.95]; });
 }
 
+/** Cracks as things crack: along the edges of plates that wander, wide here, closed there, and only where `where` says. `width` in shares of a tile. */
+function breaks(n, g, seed, width, where) {
+  const wx = noise(n, g * 2, g * 2, 6, seed + 1, 0.42), wy = noise(n, g * 2, g * 2, 6, seed + 2, 0.42), thick = noise(n, g * 4, g * 4, 3, seed + 3), out = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x, w = where ? where[i] : 1; if (w <= 0) continue; const u = x / n * g + (wx[i] - 0.5) * 0.7, v = y / n * g + (wy[i] - 0.5) * 0.7, I = Math.floor(u), J = Math.floor(v), P = []; let a = 9, ax = 0, ay = 0;
+    for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const A = wrap(I + p, g), B = wrap(J + q, g), X = I + p + 0.5 + (hash(A, B, seed) - 0.5) * 0.9 - u, Y = J + q + 0.5 + (hash(A, B, seed + 7) - 0.5) * 0.9 - v, r = X * X + Y * Y; P.push([X, Y]); if (r < a) { a = r; ax = X; ay = Y; } }
+    let e = 9; for (const [X, Y] of P) { const dx = X - ax, dy = Y - ay, l = Math.hypot(dx, dy); if (l > 1e-6) e = Math.min(e, ((X + ax) * dx + (Y + ay) * dy) / (2 * l)); }
+    const W = width * g * (0.35 + 1.3 * thick[i]) * w; out[i] = ramp(W + 0.7 * g / n, W - 0.7 * g / n, e) * ramp(0, 0.25, w);
+  }
+  return out;
+}
+/** Concrete out of its forms: the ghosts of the boards, holes where air was caught, what the rain has washed down it, hairlines, and spalls with the stones showing. */
+function concrete(n) {
+  const big = noise(n, 3, 3, 6, 301, 0.55), mid = noise(n, 14, 14, 5, 302, 0.6), fine = noise(n, 200, 200, 2, 303), air = cells(n, 70, 304), pin = cells(n, 190, 305), lift = noise(n, 2, 26, 3, 306), wash = runs(n, noise(n, 90, 5, 3, 307).map((v) => ramp(0.62, 0.82, v)), 0.9982), stoneAt = cells(n, 96, 308), spall = noise(n, 6, 6, 6, 309, 0.6), crack = breaks(n, 2, 310, 0.0008, noise(n, 3, 3, 4, 311).map((v) => ramp(0.5, 0.62, v)));
+  return paint(n, (i, x, y) => {
+    const g = hash(x, y, 24) - 0.5, off = ramp(0.665, 0.68, spall[i]), lip = ramp(0.655, 0.668, spall[i]) * (1 - off), hole = ramp(0.2, 0.07, air.d[i] / (0.45 + air.id[i])) * (air.id[i] > 0.93 ? 1 : 0), pit = ramp(0.3, 0.1, pin.d[i]) * (pin.id[i] > 0.86 ? 0.7 : 0), rock = ramp(0.52, 0.3, stoneAt.d[i]);
+    let c = times(mix([164, 160, 152], [146, 141, 132], mid[i]), 0.86 + 0.24 * (big[i] - 0.2) + 0.14 * (lift[i] - 0.5) + 0.1 * (fine[i] - 0.5) + g * 0.07); c = mix(c, [104, 98, 88], wash[i] * 0.34); c = mix(c, [188, 184, 176], ramp(0.56, 0.74, lift[i]) * 0.22);
+    if (off > 0) c = mix(c, times(mix([128, 120, 108], pick(PEBBLES, stoneAt.id[i]), rock), 0.86 + g * 0.16 + 0.2 * (fine[i] - 0.5)), off); c = times(c, (1 - hole * 0.62) * (1 - pit * 0.3) * (1 - crack[i] * 0.72) * (1 - lip * 0.12));
+    return [...c, 0.8 + 0.05 * (lift[i] - 0.5) + 0.05 * (mid[i] - 0.5) + 0.03 * (fine[i] - 0.5) - off * (0.34 - rock * 0.2) - hole * 0.3 - pit * 0.1 - crack[i] * 0.4, 0.86 + 0.1 * (mid[i] - 0.5) + off * 0.08 - wash[i] * 0.06];
+  });
+}
+/** A floor that was troweled and has been walked on since: polished in the lanes, dusty beside them, with its scuffs and hairlines. */
+function slab(n) {
+  const big = noise(n, 2, 2, 6, 321, 0.55), cloud = noise(n, 9, 9, 6, 322, 0.62), fine = noise(n, 240, 240, 2, 323), arcs = lines(n, 324, 90, { length: 0.16, width: 0.8, wobble: 0.03 }), pin = cells(n, 120, 325), crack = breaks(n, 2, 326, 0.0007, noise(n, 2, 2, 4, 327).map((v) => ramp(0.5, 0.6, v))), spill = noise(n, 5, 5, 6, 328, 0.58);
+  return paint(n, (i, x, y) => { const g = hash(x, y, 25) - 0.5, pit = ramp(0.26, 0.1, pin.d[i]) * (pin.id[i] > 0.93 ? 1 : 0), wet = ramp(0.62, 0.72, spill[i]); let c = times([158, 155, 148], 0.8 + 0.22 * big[i] + 0.2 * (cloud[i] - 0.4) + 0.06 * (fine[i] - 0.5) + g * 0.04); c = mix(c, [92, 86, 76], wet * 0.26); c = mix(c, [186, 182, 174], arcs[i] * 0.24); c = times(c, (1 - pit * 0.4) * (1 - crack[i] * 0.7)); return [...c, 0.8 + 0.06 * (cloud[i] - 0.5) + 0.02 * (fine[i] - 0.5) - arcs[i] * 0.03 - pit * 0.2 - crack[i] * 0.45, 0.6 + 0.3 * (cloud[i] - 0.3) - wet * 0.16 + arcs[i] * 0.08]; });
+}
+/** A road that has had its winters: its stones worn bare in the binder, its skin cracked like a dry lake bed, and dust in the cracks. */
+function asphalt(n) {
+  const A = cells(n, 150, 331, 0.95), B = cells(n, 74, 332, 0.95), big = noise(n, 3, 3, 6, 333, 0.55), mid = noise(n, 16, 16, 5, 334, 0.6), bad = noise(n, 3, 3, 4, 335), net = breaks(n, 9, 336, 0.0016, bad.map((v) => ramp(0.42, 0.54, v))), long = breaks(n, 2, 337, 0.0022, noise(n, 3, 3, 3, 338).map((v) => ramp(0.4, 0.55, v))), GRIT = [[70, 68, 66], [98, 94, 88], [126, 120, 110], [84, 82, 84], [146, 140, 130]];
+  return paint(n, (i, x, y) => {
+    const g = hash(x, y, 26) - 0.5, a = ramp(0.48, 0.22, A.d[i]), b = ramp(0.42, 0.24, B.d[i]) * (B.id[i] > 0.6 ? 1 : 0), worn = 0.35 + 0.65 * ramp(0.35, 0.65, mid[i]), up = Math.max(a * 0.8, b), stoneC = pick(GRIT, b > a * 0.8 ? wrap(B.id[i] * 13, 1) : A.id[i]), k = Math.max(net[i] * 0.85, long[i]);
+    let c = times([58, 57, 57], 0.84 + 0.3 * (mid[i] - 0.4) + g * 0.16); c = mix(c, times(stoneC, 0.72 + 0.4 * up), up * worn * 0.78); c = times(c, 0.84 + 0.34 * (big[i] - 0.1)); c = mix(c, [118, 108, 94], ramp(0.52, 0.76, big[i]) * 0.2); c = mix(c, times([40, 36, 32], 1 + g * 0.3), k); return [...c, 0.62 + 0.2 * up * worn + 0.08 * (mid[i] - 0.5) - k * 0.5 + g * 0.02, 0.88 - up * worn * 0.14 + k * 0.1];
+  });
+}
+/** Loose stone, three sizes of it, packed. */
+function gravel(n) {
+  const L = [[30, 341], [58, 342], [110, 343]].map(([g, s]) => cells(n, g, s, 0.95)), lobe = noise(n, 90, 90, 3, 344), big = noise(n, 3, 3, 5, 345), fine = noise(n, 260, 260, 2, 346), TONES = [[122, 114, 102], [150, 142, 130], [104, 100, 96], [168, 158, 142], [132, 118, 100], [92, 88, 84]];
+  return paint(n, (i, x, y) => { const g = hash(x, y, 27) - 0.5; let h = 0.04, c = times([74, 66, 56], 0.7 + 0.4 * fine[i]); L.forEach((C, s) => { const share = [0.4, 0.75, 1][s]; if (C.id[i] > share) return; const t = Math.min(1, C.edge[i] / 0.42 + (lobe[i] - 0.5) * 0.3); if (t <= 0.04) return; const dome = Math.sqrt(1 - (1 - clamp(t)) ** 2), up = [0.3, 0.16, 0.05][s] + [0.62, 0.42, 0.28][s] * dome * (0.75 + 0.25 * wrap(C.id[i] * 31, 1)); if (up > h) { h = up; c = times(pick(TONES, wrap(C.id[i] * 57, 1)), (0.5 + 0.56 * dome) * (0.9 + 0.24 * (fine[i] - 0.5) + g * 0.08)); } }); c = times(c, 0.84 + 0.3 * big[i]); return [...c, h, 0.88 + 0.08 * (fine[i] - 0.5)]; });
+}
+/** Small stone setts, laid by hand and driven over since: each with a round top, some low, with grit and moss between them. */
+function setts(n) {
+  const T = 1.6, C = courses(n, T, 14, 12, 351, 0.012, 0.014), mid = noise(n, 9, 9, 5, 352), fine = noise(n, 230, 230, 2, 353), moss = noise(n, 5, 5, 5, 354, 0.6), pock = cells(n, 130, 355), TONES = [[112, 106, 102], [134, 126, 116], [98, 96, 98], [146, 134, 120], [120, 108, 98]];
+  return paint(n, (i, x, y) => { const g = hash(x, y, 28) - 0.5, id = C.id[i], t = clamp(C.inside[i] / 0.024), dome = Math.sqrt(1 - (1 - t) ** 2), on = ramp(0, 0.004, C.inside[i]), low = id > 0.9 ? 0.2 : (id * 9 % 1) * 0.08, pit = ramp(0.34, 0.1, pock.d[i]) * (pock.id[i] > 0.7 ? 1 : 0); let c = times(pick(TONES, id * 17 % 1), 0.6 + 0.34 * dome + 0.2 * (mid[i] - 0.4) + 0.12 * (fine[i] - 0.5) + g * 0.06 - pit * 0.18); const joint = mix(times([84, 74, 60], 0.7 + 0.5 * fine[i]), times([74, 82, 44], 0.7 + 0.5 * fine[i]), ramp(0.48, 0.6, moss[i])); c = mix(joint, c, on); return [...c, lerp(0.14 + 0.08 * fine[i], 0.42 + 0.46 * dome - low + 0.05 * (fine[i] - 0.5) - pit * 0.06, on), 0.92 - on * dome * 0.22]; });
+}
+/** Grass that nobody waters, trodden: every blade of it laid down one over another, the straw among the green, and the earth where there is none. */
+function turf(n) {
+  const D = dirt(n), h = new Float32Array(n * n), col = new Float32Array(n * n * 3), live = noise(n, 4, 4, 5, 361), thick = noise(n, 5, 5, 5, 362, 0.6), lay = noise(n, 5, 5, 3, 363), r = prng(364), STRAW = [[150, 128, 78], [178, 156, 104], [126, 104, 64], [196, 178, 128]], GREEN = [[70, 84, 38], [92, 104, 50], [58, 72, 34], [112, 116, 62]];
+  for (let i = 0; i < h.length; i++) { h[i] = 0.16 * D.height[i]; for (let k = 0; k < 3; k++) col[3 * i + k] = D.color[4 * i + k] * 0.82; }
+  const N = Math.round(52000 * (n / 1024) ** 2 * 1.0);
+  for (let b = 0; b < N; b++) {
+    const x0 = r() * n, y0 = r() * n, at = Math.floor(y0) * n + Math.floor(x0); if (r() > ramp(0.32, 0.5, thick[at]) + 0.05) continue;
+    const c = pick(r() < 0.24 + 0.62 * ramp(0.4, 0.62, live[at]) ? GREEN : STRAW, r()), z0 = 0.2 + 0.5 * (b / N) + r() * 0.1, L = n * (0.012 + 0.022 * r()), wide = (0.75 + r() * 0.75) * n / 1024; let a = lay[at] * TAU * 2 + (r() - 0.5) * 3.4, x = x0, y = y0; const bend = (r() - 0.5) * 3 / L;
+    for (let s = 0; s < L; s += 0.7) { const t = s / L, W = wide * (1 - t * 0.8), up = z0 + 0.22 * Math.sin(Math.PI * (0.15 + 0.7 * t)), nx = -Math.sin(a), ny = Math.cos(a); for (let q = -W; q <= W; q += 0.6) { const j = wrap(Math.round(y + ny * q), n) * n + wrap(Math.round(x + nx * q), n), z = up - Math.abs(q) / (W + 0.3) * 0.06; if (z > h[j]) { h[j] = z; const k = (0.62 + 0.42 * z + 0.2 * t) * (1 - Math.abs(q) / (W + 1) * 0.35) * (0.9 + 0.2 * live[at]); col[3 * j] = c[0] * k; col[3 * j + 1] = c[1] * k; col[3 * j + 2] = c[2] * k; } } x += Math.cos(a) * 0.7; y += Math.sin(a) * 0.7; a += bend * 0.7; }
+  }
+  return paint(n, (i) => [col[3 * i], col[3 * i + 1], col[3 * i + 2], h[i], 0.94]);
+}
+/** Plaster and stucco on a wall: floated by hand, stained from above, fallen away here and there to the lath of brick behind. */
+function plaster(n) {
+  const B = brick(n), F = noise(n, 5, 5, 6, 371, 0.6), sweep = noise(n, 12, 20, 4, 372), fine = noise(n, 230, 230, 2, 373), big = noise(n, 3, 3, 5, 374), wash = runs(n, noise(n, 80, 5, 3, 375).map((v) => ramp(0.62, 0.8, v)), 0.998), crack = breaks(n, 4, 376, 0.0009, noise(n, 3, 3, 4, 377).map((v) => ramp(0.46, 0.58, v)));
+  return paint(n, (i, x, y) => { const g = hash(x, y, 29) - 0.5, off = ramp(0.672, 0.682, F[i]), lip = ramp(0.655, 0.673, F[i]) * (1 - off); let c = times([212, 204, 188], 0.82 + 0.16 * big[i] + 0.12 * (sweep[i] - 0.4) + 0.07 * (fine[i] - 0.5) + g * 0.03); c = mix(c, [116, 104, 86], wash[i] * 0.2); c = times(c, (1 - crack[i] * 0.6) * (1 - lip * 0.1)); c = mix(c, [B.color[4 * i] * 0.92, B.color[4 * i + 1] * 0.92, B.color[4 * i + 2] * 0.92], off); return [...c, lerp(0.86 + 0.08 * (sweep[i] - 0.5) + 0.03 * (fine[i] - 0.5) - crack[i] * 0.3, 0.3 * B.height[i], off), 0.9]; });
+}
+
 /** Each: how many meters its tile is, how deep its relief is there (meters from its lowest to its highest), and what paints it. */
 export const WORKSITE = Object.freeze({
   brick: { tile: 0.9, deep: 0.012, make: brick }, block: { tile: 1.2, deep: 0.01, make: block }, stone: { tile: 2, deep: 0.022, make: stone }, marble: { tile: 1.8, deep: 0.003, make: marble },
@@ -212,6 +274,8 @@ export const WORKSITE = Object.freeze({
   corrugated: { tile: 0.9, deep: 0.022, make: corrugated }, plate: { tile: 0.7, deep: 0.005, make: plate }, grate: { tile: 0.8, deep: 0.018, make: grate }, hull: { tile: 2.4, deep: 0.012, make: hull },
   timber: { tile: 0.9, deep: 0.009, make: timber }, planks: { tile: 1.05, deep: 0.011, make: planks }, plywood: { tile: 1.8, deep: 0.004, make: plywood }, bark: { tile: 1, deep: 0.03, make: bark },
   cardboard: { tile: 0.8, deep: 0.003, make: cardboard }, canvas: { tile: 0.6, deep: 0.02, make: (n) => weave(n, 128, 181) }, cloth: { tile: 0.36, deep: 0.009, make: (n) => weave(n, 170, 191, { slub: 0.2, wrinkle: 0.26, stain: 0.16, fade: 0.14 }) },
+  concrete: { tile: 3, deep: 0.012, make: concrete }, slab: { tile: 3, deep: 0.004, make: slab }, plaster: { tile: 2.4, deep: 0.02, make: plaster }, setts: { tile: 1.6, deep: 0.03, make: setts },
+  asphalt: { tile: 3, deep: 0.014, make: asphalt }, gravel: { tile: 1.6, deep: 0.035, make: gravel }, turf: { tile: 2.2, deep: 0.05, make: turf },
   dirt: { tile: 2.4, deep: 0.05, make: dirt }, mud: { tile: 2.6, deep: 0.11, make: mud }, snow: { tile: 2.6, deep: 0.07, make: snow },
 });
 /** The pixels of `name`: `{ size, color, height, rough }`, RGBA, floats (0 to 1) and gray bytes. */
