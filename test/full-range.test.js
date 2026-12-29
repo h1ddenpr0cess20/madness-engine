@@ -4,7 +4,7 @@ import { register } from 'node:module';
 
 // The example has its own node_modules, which are not there unless it has been installed: what it asks of the engine is had from here.
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = (name, context, next) => next(name, /^madness-engine(\\/|$)/.test(name) ? { ...context, parentURL: ${JSON.stringify(import.meta.url)} } : context);`)}`);
-const [{ createDirector, scenesOf }, { LIST, MOVES }, { KITS, PROGRAMS }, { FITS }, { allowed, createSessions, deal, DEFAULTS, lacking }] = await Promise.all(['director', 'moves', 'programs', 'fits', 'session'].map((n) => import(`../examples/full-range/src/${n}.js`)));
+const [{ createDirector, scenesOf }, { LIST, MOVES }, { KITS, PROGRAMS }, { FITS }, { allowed, beatOf, createSessions, deal, DEFAULTS, lacking }] = await Promise.all(['director', 'moves', 'programs', 'fits', 'session'].map((n) => import(`../examples/full-range/src/${n}.js`)));
 const [{ createClip, tried }, { createSmooth }] = await Promise.all(['clip', 'smooth'].map((n) => import(`../scripts/full-range/${n}.mjs`)));
 
 const clip = await createClip(), moved = (n, by) => LIST.filter((_, i) => i % by === n);
@@ -41,4 +41,16 @@ test('it goes on for hours, and may be changed on the way', () => {
 test('there is always a whole man to follow while he works, and the cuts are between repetitions', () => {
   const direct = createDirector(), s = createSessions({ program: 'dumbbells' }, 2);
   for (let g = s.at(0), i = 0; i < 80; i++, g = s.next(g)) if (g.kind === 'work') for (const q of scenesOf(g)) { assert.ok(q.from % 4 === 0 && (q.from === 0 || q.from % g.cycle === 0), `${g.move.id} ${q.from}`); for (const aspect of [1.8, 0.5]) assert.ok(direct(g, q.from, { aspect }).views.some((v) => v.of === 'all'), q.name); }
+});
+
+test('where one thing ends and the next begins, it is on a beat that there is', () => {
+  let early = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const all = createSessions({ program: 'everything', minutes: 20 }, seed);
+    for (let g = all.at(0), i = 0; i < 150; i++, g = all.next(g)) for (const t of [g.at, g.at - 1e-13, g.at + 1e-13]) if (t >= 0) {
+      const now = all.at(t), beat = beatOf(now, t); if (t < now.at) early++;
+      assert.ok(beat >= 0 && beat < now.beats, `${now.kind} ${now.move?.id}: beat ${beat} of ${now.beats}`);
+    }
+  }
+  assert.ok(early > 0, 'nothing here is a hair early, so this shows nothing');
 });

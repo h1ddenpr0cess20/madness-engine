@@ -5,7 +5,7 @@ import { createDirector } from './director.js';
 import { worked } from './moves.js';
 import { createPoster, PAGES } from './press.js';
 import { inkOf } from 'madness-engine/print';
-import { breathing, createSessions } from './session.js';
+import { beatOf, breathing, createSessions } from './session.js';
 import { clamp, hash, mix, smooth, TAU } from './util.js';
 
 const FONT = '"Archivo Variable", "Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -47,7 +47,7 @@ export async function createFilm(canvas, { sessions = createSessions({}, 1), sec
 
   function draw(T, o = {}) {
     ({ amount, held } = { amount, held, ...o });
-    const a = AMOUNTS[amount], W = canvas.width, H = canvas.height, aspect = W / H, seg = sessions.at(T), into = T - seg.at, beat = Math.min(seg.beats - 1e-4, (into * seg.bpm) / 60), plan = direct(seg, beat, { aspect, trippy: a.trippy, held });
+    const a = AMOUNTS[amount], W = canvas.width, H = canvas.height, aspect = W / H, seg = sessions.at(T), beat = beatOf(seg, T), plan = direct(seg, beat, { aspect, trippy: a.trippy, held });
     const page = plan.trippy || (a.swap && hash(seg.seed, plan.from) < 0.5) ? OTHER[seg.page] : seg.page, P = PAGES[page], { move } = seg, tall = plan.room.tall, u = tall ? W / 620 : Math.min(W / 1600, H / 900), left = seg.beats - beat, flow = beat * a.flow, on = seg.kind === 'work' || seg.kind === 'hold';
     // The page is nudged a little as each repetition lands.
     const land = on && !move.stretch && !move.still ? Math.exp(-(((beat % (seg.cycle / (move.half ? 2 : 1))) * 60) / seg.bpm) / 0.09) : seg.kind === 'ready' && plan.trippy ? Math.exp(-(((beat % 1) * 60) / seg.bpm) / 0.09) * 0.5 : 0, zoom = 1 + 0.006 * a.knock * land;
@@ -110,7 +110,7 @@ export async function createFilm(canvas, { sessions = createSessions({}, 1), sec
       const label = seg.kind === 'ready' ? (seg.change ? 'Switch sides' : seg.sets > 1 && seg.set > 1 ? `Rest. Next, set ${seg.set} of ${seg.sets}` : 'Next') : `${seg.title}, ${seg.index + 1} of ${seg.count}${seg.sets > 1 ? `, set ${seg.set} of ${seg.sets}` : ''}`;
       y = text(ink, label, M, y, (tall ? 20 : 25) * u, { weight: 500, width: wide }); const s = sized(move.name, wide, (tall ? 62 : 92) * u, 640, tall ? 2 : 4);
       y = text(ink, move.name, M, y + s * 0.62, s, { weight: 640, width: wide, lead: 0.96, most: 4 });
-      const lines = [...move.cues, `Easier: ${low(move.easier)}`, ...move.cues, `Harder: ${low(move.harder)}`, `Not like this: ${low(move.wrong)}`], turn = Math.floor(into / 5.2), cue = seg.change ? 'The other side now' : seg.kind === 'ready' ? move.cues[Math.min(move.cues.length - 1, Math.floor(into / 4) % move.cues.length)] : seg.kind === 'hold' && turn % 3 === 2 ? (breathing(beat).inward ? 'Breathe in' : 'Breathe out, and sink') : lines[turn % lines.length];
+      const lines = [...move.cues, `Easier: ${low(move.easier)}`, ...move.cues, `Harder: ${low(move.harder)}`, `Not like this: ${low(move.wrong)}`], turn = Math.floor(((beat * 60) / seg.bpm) / 5.2), cue = seg.change ? 'The other side now' : seg.kind === 'ready' ? move.cues[Math.min(move.cues.length - 1, Math.floor(((beat * 60) / seg.bpm) / 4) % move.cues.length)] : seg.kind === 'hold' && turn % 3 === 2 ? (breathing(beat).inward ? 'Breathe in' : 'Breathe out, and sink') : lines[turn % lines.length];
       text(ink, cue, M, y + (tall ? 6 : 14) * u, (tall ? 26 : 35) * u, { weight: 480, width: wide, lead: 1.14, most: 4 });
       // Below: how far along, and what it is for.
       const base = tall ? H - 46 * u : H - 74 * u, secs = (left * 60) / seg.bpm, count = seg.kind === 'ready' ? `${clock(secs + 0.99)}` : seg.timed ? clock(secs + 0.99) : `${move.half ? Math.min(seg.reps, Math.floor(beat / (seg.cycle / 2)) + 1) : Math.floor(beat / seg.cycle) + 1} of ${seg.reps}`;

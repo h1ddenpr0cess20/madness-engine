@@ -93,6 +93,9 @@ export function deal(options, seed, n, { budget = null, intro = true } = {}) {
   return { n, segs, long, name: prog.name, reps, loads, ids: used };
 }
 
+/** Which beat of a segment it is, always one that it has: where one ends and the next begins, the sums may be a hair out either way. */
+export const beatOf = (seg, t) => Math.min(seg.beats - 1e-4, Math.max(0, ((t - seg.at) * seg.bpm) / 60));
+
 /** All of it, dealt as it is needed: `at(t)` is the segment then, `next(seg)` the one after it. */
 export function createSessions(options, seed) {
   let want = { ...DEFAULTS, ...options }, list = [], from = 0, n = 0;
