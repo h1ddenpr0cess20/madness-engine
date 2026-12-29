@@ -954,15 +954,21 @@ lashes and hair are updated before the skin is posed.
 
 | Tab | Controls |
 | --- | --- |
-| Body | Three build presets, height (1.55–2.15 m), muscle, mass, torso taper, waist, hips and skin tint |
-| Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink, cheek plane, chin dimple, nose tip, half smile and three iris maps |
-| Hair | Quiff, crop, bob, ponytail, buzz, receding, mohawk, curls, afro, cornrows, braids, locs, long, tint and visibility; with the wardrobe, fade, coils, sweep, knot and waves |
+| Body | Six build presets and the skin tone; height (1.55–2.15 m), muscle, mass and taper; chest, waist, belly, hips and glutes; head, neck, arm, hand and leg size |
+| Face | Three irises, and the eyes in any color; the head (shape, forehead, cheekbones, cheeks, cheek plane, jaw, chin, dimple), eyes (size, spacing, tilt, blink), brows (height, slope, thickness), nose (width, bridge, length, tip), mouth (width, lip volume, each lip, smile, half smile) and ears (size, angle, point) |
+| Hair | Quiff, crop, bob, ponytail, buzz, receding, mohawk, curls, afro, cornrows, braids, locs, long; with the wardrobe, fade, coils, sweep, knot and waves; the color of the hair, the brows and the beard, each its own |
+| Skin | Age, freckles, a mole, a scar, a face tattoo and the color of its ink |
+| Makeup | Lip color, eyeshadow, eyeliner and blush, each in any color |
 | Mask | A domino, a winged mask or a full cowl, open eyes or lit lenses, the emblem on the chest, and their colors |
-| Suit | Four suit patterns, eight palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
-| [Style](hero-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
+| Suit | Four suit patterns, six palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
+| [Clothes](hero-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
 
-**Save design** downloads a small JSON preset. **Load design** applies
-it to the same base hero. A game can pass the saved data directly to
+The players, the skater, the referee, the soldier and the spaceman have the first five tabs too, and tabs of their own for
+their role and their gear. The asset viewer has one creator for them all (`examples/asset-viewer/src/creator.js`): every
+change can be undone, `Surprise me` makes somebody new, and each tab can be shuffled or reset alone.
+
+**Save** downloads a small JSON design, **Copy** puts it on the clipboard, and **Load** applies one
+to the same base hero. A game can pass the saved data directly to
 `createHero(GFX, design)`. Changes are local to each instance.
 
 ```js
@@ -987,6 +993,25 @@ the `figure`. The engine applies height to the inner model, leaving
 `hero.group` free for placement. Check the fit of accessories when combining
 extreme sliders and poses. Wind controls a rigged cape shape. Cloth
 simulation remains in Blender.
+
+#### Marks and colors
+
+What is on the skin is part of the design, for the heroes and for everybody on their bodies:
+
+```js
+player.customize({
+  features: { Age: 0.6, Freckles: 0.4, Eyeshadow: 0.5, Eyeliner: 0.7, Blush: 0.3 },   // 0 to 1, none unless said
+  scar: 'brow', mole: 'cheek', tattoo: 'bars',                                          // see player.choices
+  colors: { Eyes: '#7a5a1c', Lips: '#a3142a', Brows: '#8d5a34', Beard: null },
+});
+```
+
+`Eyes`, `Lips` and `Beard` are `null` unless they are given a color: his iris as it is, his lips bare, and a beard the
+color of his hair. The marks are one layer drawn over the skin's own points (`people/hero/marks.js`), made when there is first
+something to draw. So they move with every expression, cannot flicker against the skin, and show in their own colors on any tone.
+
+The sliders that were not sculpted in Blender are fields over the body at rest (`people/hero/shape.js`). Clothes, gear, hair and
+beard lie in the same fields, so they follow. `Head size` and `Hands` are the bones', and so is whatever hangs on them.
 
 ### How they are made
 
@@ -2236,6 +2261,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/clearance.js` | Keeping the arms out of the body: what they must clear, measured as he is shaped and dressed, and the turn that clears them. |
 | `people/human/lap.js` | The hands laid on the thighs, sitting or kneeling: how high what is on the legs stands under them, how far out the elbows go, what may lie on him then. |
 | `people/human/shape.js` | Puts the shapes on him: the skin, the joints, the eyes, and all that is worn or grown over the skin. |
+| `people/hero/shape.js` | The heroes' sliders that no one sculpted: the fields that move the body, and all that is on it. |
+| `people/hero/marks.js` | Makeup, freckles, lines, scars and ink on a hero's face, and the colors of the eyes and the brows. |
 | `people/hero/cuts.js`, `strands.js` | The cuts grown on the heroes: where each grows and how it lies; the strands and the scalp they are painted with. |
 | `people/human/hair.js` | Hair and beards: where each grows, its length and combing, the cards, the strand texture. |
 | `people/human/teeth.js` | The teeth and gums, tooth by tooth, sized from average adult crowns. |

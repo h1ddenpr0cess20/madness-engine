@@ -1,0 +1,30 @@
+#itemui:has(.creator), #itemuirows:has(.creator), .creator, .creator-fields { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.creator { gap: 12px; }
+.creator-fields { gap: 8px; }
+.creator .heading { margin: 8px 0 0; }
+.creator-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.creator-tabs button { flex: 1 1 auto; padding: 5px 8px; }
+.creator-line { display: flex; flex-wrap: wrap; gap: 5px; }
+.creator-line button { flex: 1 1 auto; padding-inline: 6px; }
+.creator button:disabled { opacity: .4; cursor: default; }
+.creator-row { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dim); }
+.creator-row > span { flex: 0 0 88px; }
+.creator-row > input, .creator-row > select { flex: 1 1 0; width: 0; min-width: 0; accent-color: var(--accent); }
+.creator-row > input[type=range] { padding: 0; }
+.creator-row > input[type=range] + input[type=number] { flex: 0 0 52px; padding: 2px 4px; text-align: right; font-variant-numeric: tabular-nums; appearance: textfield; }
+.creator-row > input[type=color] { height: 26px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.creator-row > button { flex: none; padding: 3px 9px; }
+.creator-row > .creator-reset { padding: 0 3px; border-color: transparent; background: transparent; color: var(--accent); }
+.creator-row > code { flex: none; }
+.creator-color { display: grid; gap: 6px; }
+.creator-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.creator-chips .chip { width: 24px; height: 24px; padding: 0; border-radius: 50%; }
+.creator-chips .chip.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.creator-chips .natural { padding: 2px 9px; border-radius: 99px; }
+.creator-palettes, .creator-parts { display: grid; gap: 5px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.creator-palettes button { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.creator-palettes i { width: 10px; height: 14px; border-radius: 2px; }
+.creator-palettes i:last-of-type { margin-right: 5px; }
+.creator-parts label { display: flex; align-items: center; gap: 4px; }
+.creator-status { color: var(--accent); overflow-wrap: anywhere; }
+.creator-status:empty { display: none; }

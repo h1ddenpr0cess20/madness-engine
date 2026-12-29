@@ -168,7 +168,7 @@ for (const figure of HERO_FIGURES) {
     assert.deepEqual(pupils, new Set([-1, 1]));
     const map = suit.material.map;
     const { version } = map;
-    assert.equal(Object.keys(hero.features).length, 21);
+    assert.equal(Object.keys(hero.features).length, 44);
     assert.equal(hero.choices.hairStyle.length, 13);
     assert.equal(hero.choices.pattern.length, 4);
     assert.equal(hero.choices.eyes.length, 3);

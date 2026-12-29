@@ -4,6 +4,8 @@ import { skinMaterial, surfaceOf } from '../hero.js';
 import { skinFace } from '../human/muscles.js';
 import { bytes } from '../hero/maps.js';
 import { sculptor } from '../hero/creator.js';
+import { MARK_LIMITS } from '../hero/marks.js';
+import { landmarks, shaped, SIZES } from '../hero/shape.js';
 import { K, rack, skinOf, weld } from './cloth.js';
 import { measure } from './body.js';
 import { METALS } from '../../props/metalglobe.js';
@@ -145,8 +147,9 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
   const now = { position: still.position.slice(), normal: still.normal.slice() };
   const uvs = all(Float32Array, 2, (s) => s.uv);
   const skin = { skinIndex: all(Uint8Array, 4, (s) => s.rest.skinIndex), skinWeight: all(Float32Array, 4, (s) => s.rest.skinWeight) };
-  const sculpts = sources.map((s) => sculptor(s.rest, s.data.shapes, bytes));
-  const neutral = Object.fromEntries(Object.entries(data.limits).map(([k, r]) => [k, r[2]]));
+  const marks = landmarks(data.rig), sculpts = sources.map((s) => sculptor(s.rest, s.data.shapes, bytes, shaped(s.rest, marks)));
+  // (What is painted on him, and how big his bones are, changes nothing of how it is cut.)
+  const neutral = Object.fromEntries(Object.entries(data.limits).filter(([k]) => !(k in MARK_LIMITS) && !(k in SIZES)).map(([k, r]) => [k, r[2]]));
   const listed = (name, every = 1) => { const s = sources[kept.indexOf(name)]; return Array.from({ length: Math.floor(s.rest.position.length / 3 / every) }, (_, i) => s.base + i * every); };
   const piece = (name, options) => { const s = sources[kept.indexOf(name)]; return weld({ ...s.rest, index: s.index }, s.base, options); };
 

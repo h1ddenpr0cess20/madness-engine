@@ -1,9 +1,11 @@
 import { HERO_BEARDS } from './beard.js';
 import { HERO_CUTS } from './cuts.js';
+import { MARK_COLORS, MARKS } from './marks.js';
 import { EMBLEM_CHOICES, EYES, MASKS } from './mask.js';
+import { SHAPES } from './shape.js';
 
-/** Blend sparse Blender deltas into the rest surface before skeletal deformation. */
-export function sculptor(rest, shapes, decode) {
+/** Blend sparse Blender deltas, and those of the fields (`more`, from shape.js), into the rest surface before skeletal deformation. */
+export function sculptor(rest, shapes, decode, more = null) {
   const decoded = new Map();
   const positions = rest.position.slice(), normals = rest.normal.slice();
   return (features, defaults) => {
@@ -25,8 +27,20 @@ export function sculptor(rest, shapes, decode) {
         }
       }
     }
+    if (more) for (const key of Object.keys(SHAPES)) {
+      const amount = (features[key] ?? 0) - (defaults[key] ?? 0);
+      if (amount === 0) continue;
+      const [ids, dp, dn] = more.of(key);
+      for (let i = 0; i < ids.length; i++) for (let axis = 0; axis < 3; axis++) {
+        rest.position[3 * ids[i] + axis] += dp[3 * i + axis] * amount;
+        rest.normal[3 * ids[i] + axis] += dn[3 * i + axis] * amount;
+      }
+    }
   };
 }
+
+/** A color of a design's: one written as in CSS or, for what has one of its own, null, which is that one. */
+export const colorable = (v, key) => (typeof v === 'string' && /^#?[\da-f]{6}$/i.test(v)) || (v === null && MARK_COLORS[key] === null);
 
 function checked(base, updates, valid) {
   if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw new TypeError('Expected an options object');
@@ -37,13 +51,14 @@ function checked(base, updates, valid) {
 }
 
 /** A design is plain data. Validate a whole preset before changing anything on screen. */
-export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}, worn = null, beards = null, cuts = null) {
+export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}, worn = null, beards = null, cuts = null, marks = null) {
   const { height, offset } = data;
   const limits = { Height: [1.55, 2.15, height], ...data.limits };
   const choices = {
     ...data.wardrobe?.choices,
     hairStyle: [...new Set(parts.filter((p) => p.cut).map((p) => p.cut)), ...(cuts ? HERO_CUTS : [])],
     eyes: ['brown', 'lightblue', 'bluegreen'],
+    ...MARKS,
     pattern: atlases.suit?.patterns ?? [],
     ...(beards && { beard: [...HERO_BEARDS] }),
     ...(worn && { mask: [...MASKS], lens: [...EYES], emblem: [...EMBLEM_CHOICES] }),
@@ -59,9 +74,10 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     ...data.wardrobe?.defaults,
     figure: data.sex, callsign: data.name,
     features: { ...neutral, ...portrait },
-    colors: Object.fromEntries(Object.entries(data.swatches).map(([k, hex]) => [k, '#' + hex])),
+    colors: { ...Object.fromEntries(Object.entries(data.swatches).map(([k, hex]) => [k, '#' + hex])), ...MARK_COLORS },
     parts: { cape: true, crest: true, hair: true, collar: true, bracers: true, belt: true, cuffs: true },
     hairStyle: data.cut, eyes: data.eyes, pattern: 'classic',
+    ...Object.fromEntries(Object.entries(MARKS).map(([k, all]) => [k, all[0]])),
     ...(beards && { beard: 'none' }),
     ...(worn && { mask: 'none', lens: 'open', emblem: 'crest' }),
   };
@@ -103,10 +119,11 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
       return Number.isFinite(v) && v >= min && v <= max;
     });
     if ('colors' in patch) {
-      next.colors = checked(current.colors, patch.colors, (v) => typeof v === 'string' && /^#?[\da-f]{6}$/i.test(v));
-      for (const [key, value] of Object.entries(next.colors)) next.colors[key] = '#' + value.replace('#', '');
+      next.colors = checked(current.colors, patch.colors, colorable);
+      for (const [key, value] of Object.entries(next.colors)) if (value !== null) next.colors[key] = '#' + value.replace('#', '');
     }
 
+    const turned = Object.keys(neutral).filter((k) => next.features[k] !== current.features[k]);
     group.name = next.callsign;
     const scale = next.features.Height / height;
     body.scale.setScalar(scale);
@@ -122,7 +139,7 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
       mesh.visible = shown;
       // (Said of itself too, for whatever goes through his meshes one at a time.)
       if (p.soft) p.soft.visible = shown;
-      if (p.iris) mesh.material.map = textures[next.eyes + '_eye.png'];
+      if (p.iris) mesh.material.map = marks?.iris(next) ?? textures[next.eyes + '_eye.png'];
       if (Object.hasOwn(next.colors, swatch)) {
         mesh.material.color.set(next.colors[swatch]);
         if (p.shade && p.shade !== 1) mesh.material.color.multiplyScalar(p.shade);
@@ -130,14 +147,15 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
         if (swatch === 'Core') mesh.material.emissive.copy(mesh.material.color);
       }
       // Recompute only affected pieces, and always from the original shape.
-      const reshaped = p.keys.some((k) => next.features[k] !== current.features[k]);
+      const reshaped = turned.some((k) => p.keys.includes(k) || p.grown.moves(k));
       if (reshaped) p.sculpt(next.features, neutral);
       if (shown && (reshaped || reveal)) p.deform(skeleton);
     }
-    worn?.show(next, Object.keys(neutral).some((k) => next.features[k] !== current.features[k]));
+    worn?.show(next, turned.length > 0);
     beards?.show(next);
     // (A cowl covers these as it does the rest.)
     cuts?.show((next.parts.hair ?? true) && !(worn && next.mask === 'cowl') ? next.hairStyle : null, next.colors.Hair);
+    marks?.show(next);
     current = next;
     changed();
   }
