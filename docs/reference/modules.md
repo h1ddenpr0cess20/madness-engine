@@ -21,6 +21,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/audio/band` | A rock band that plays and sings any arrangement. |
 | `madness-engine/audio/motor` | Engines that run on the audio thread. |
 | `madness-engine/effects` | Particles, weather, and visual effects. |
+| `madness-engine/rain` | Rain and spray that catch the light of the scene's lamps. |
 | `madness-engine/view` | Camera view helpers and coordinate conversion. |
 | `madness-engine/director` | Says where the camera goes in a scene of people talking: shots by name, one side of the line, a clear view. See [filming a scene](director.md). |
 | `madness-engine/people` | Human and robot characters. |

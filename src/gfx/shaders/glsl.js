@@ -18,12 +18,16 @@
 
 import { include } from './preprocess.js';
 
+import { LAMP_TAPS, MIRROR_STEPS } from './taps.js';
 import PRELUDE from './glsl/prelude.glsl.js';
 import common from './glsl/chunks/common.glsl.js';
 import cube_uv from './glsl/chunks/cube_uv.glsl.js';
 import instancing from './glsl/chunks/instancing.glsl.js';
 import iridescence from './glsl/chunks/iridescence.glsl.js';
 import fog from './glsl/chunks/fog.glsl.js';
+import lamp_shadow from './glsl/chunks/lamp_shadow.glsl.js';
+import mirror from './glsl/chunks/mirror.glsl.js';
+import water from './glsl/chunks/water.glsl.js';
 import output from './glsl/chunks/output.glsl.js';
 import physical_lighting from './glsl/chunks/physical_lighting.glsl.js';
 import shadow_pars_fragment from './glsl/chunks/shadow_pars_fragment.glsl.js';
@@ -48,8 +52,8 @@ import standardFragment from './glsl/standard.frag.glsl.js';
 import standardVertex from './glsl/standard.vert.glsl.js';
 
 const CHUNKS = {
-  common, cube_uv, fog, instancing, iridescence, output, physical_lighting,
-  shadow_pars_fragment, shadow_pars_vertex, shadow_vertex, transmission,
+  common, cube_uv, fog, instancing, iridescence, lamp_shadow, mirror, output, physical_lighting,
+  shadow_pars_fragment, shadow_pars_vertex, shadow_vertex, transmission, water,
 };
 
 /** The version line, then the program's defines, then the file. */
@@ -93,7 +97,10 @@ function standardDefines(key) {
     USE_TOON: key.toon,
     MAP_KEEPS_COVER: key.keptCover,
     USE_OPENMAP: key.occluded,
-  }) + `#define NUM_CASCADES ${key.cascades ?? 0}\n#define NUM_SPOT_LIGHTS ${key.numSpots ?? 0}\n` + `#define NUM_DIR_LIGHTS ${key.numDir}\n#define NUM_POINT_LIGHTS ${key.numPoint}\n`
+    USE_LAMP_SHADOWS: key.lampShadows && key.numSpots > 0,
+    USE_WATER: key.wet,
+    USE_MIRROR: key.mirror,
+  }) + `#define NUM_CASCADES ${key.cascades ?? 0}\n#define NUM_SPOT_LIGHTS ${key.numSpots ?? 0}\n` + `#define LAMP_TAPS ${LAMP_TAPS}\n#define MIRROR_STEPS ${MIRROR_STEPS}\n` + `#define NUM_DIR_LIGHTS ${key.numDir}\n#define NUM_POINT_LIGHTS ${key.numPoint}\n`
     + `#define NUM_HEMI_LIGHTS ${key.numHemi}\n#define NUM_DIR_LIGHT_SHADOWS ${key.numDirShadows}\n`
     + (key.envMap ? cubeUVDefines(key.env) : '')
     + (key.alphaTest > 0 ? `#define USE_ALPHATEST\n#define ALPHA_TEST ${key.alphaTest.toFixed(4)}\n` : '')
@@ -128,8 +135,8 @@ export function programSources(key, material) {
       return [program(flags, shadowVertex), program(flags, shadowFragment)];
     }
     case 'depth': return [
-      program(defines({ USE_INSTANCING: key.instanced, USE_ALPHA_CUT: key.alpha }), depthVertex),
-      program(defines({ USE_ALPHA_CUT: key.alpha }), depthFragment),
+      program(defines({ USE_INSTANCING: key.instanced, USE_ALPHA_CUT: key.alpha, USE_MOVED: key.moved }), depthVertex),
+      program(defines({ USE_ALPHA_CUT: key.alpha, USE_MOVED: key.moved }), depthFragment),
     ];
     // A hand-written ShaderMaterial: its own bodies, with the standard inputs declared.
     // `OUTPUT_SRGB` says what the target stores, for the shader to encode for: sRGB for the canvas, linear for anything read back.

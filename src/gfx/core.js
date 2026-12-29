@@ -344,6 +344,19 @@ export class FogExp2 {
     /** It can lie low, as mist does: `density` is what it is at the height `base`, and it is thinner by e every `1 / falloff` above that. 0 is the same all the way up. */
     this.base = 0;
     this.falloff = 0;
+    /**
+     * How much of the lamps' light the mist throws back (0 for none, 1 for all of it): halos round lamps, beams, and the shafts of whatever casts a shadow.
+     * It is worked out with the picture (`renderer.picture`), and only there.
+     */
+    this.lit = 0;
+    /** How far it is seen into for that, in world units. */
+    this.reach = 80;
+    /** How much more of the light goes on ahead than comes back, 0 to 0.9: a lamp seen through it glows, one behind the camera hardly does. */
+    this.forward = 0.55;
+    /** How uneven it is, 0 to 1, how large its banks are, and how fast they drift (world units a second). */
+    this.patchy = 0;
+    this.size = 9;
+    this.drift = new Vector3(0.5, 0, 0.2);
   }
 }
 FogExp2.prototype.isFogExp2 = true;
@@ -1040,6 +1053,46 @@ export class SpotLight extends Light {
   constructor(color, intensity, distance = 0, angle = Math.PI / 6, penumbra = 0.4, decay = 2) {
     super(color, intensity);
     Object.assign(this, { type: 'SpotLight', distance, angle, penumbra, decay, target: new Object3D() });
+    this.shadow = new SpotLightShadow();
+  }
+}
+
+/** The shadow a spotlight casts, once its `castShadow` is set: up to four spots have one at a time (LAMP_SHADOWS). */
+export class SpotLightShadow {
+  constructor() {
+    this.camera = new PerspectiveCamera(60, 1, 0.1, 50);
+    /** How dark it is: 1 for none of the light. */
+    this.intensity = 1;
+    /** Nothing nearer the lamp than this casts one: put it past the lamp's own housing. */
+    this.near = 0.1;
+    /** How wide the soft edge is, in texels of the map. */
+    this.radius = 1.6;
+    /** How many pixels across the map is. (The largest of those drawn is every one's.) */
+    this.mapSize = new Vector2(1024, 1024);
+    /** From the world to this spot's own square of the map, 0 to 1. */
+    this.matrix = new Matrix4();
+    this.frustum = new Frustum();
+  }
+
+  updateMatrices(light) {
+    const camera = this.camera;
+    camera.fov = Math.min(170, (light.angle * 360) / Math.PI + 2);
+    camera.near = this.near;
+    camera.far = Math.max(this.near * 2, light.distance > 0 ? light.distance : 60);
+    camera.updateProjectionMatrix();
+    camera.position.setFromMatrixPosition(light.matrixWorld);
+    _target.setFromMatrixPosition(light.target.matrixWorld);
+    camera.lookAt(_target);
+    camera.updateMatrixWorld();
+    _m1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(_m1);
+    this.matrix.set(
+      0.5, 0.0, 0.0, 0.5,
+      0.0, 0.5, 0.0, 0.5,
+      0.0, 0.0, 0.5, 0.5,
+      0.0, 0.0, 0.0, 1.0,
+    );
+    this.matrix.multiply(_m1);
   }
 }
 SpotLight.prototype.isSpotLight = true;
@@ -1226,6 +1279,16 @@ export class MeshStandardMaterial extends Material {
     this.toonThreshold = 0.05;
     this.toonSoft = 0.03;
     this.toonRim = new Color(0x000000);
+    // Water on it (never with `toon`): `wetness`, 0 to 1, darkens it and lays a film over its grain; on what is level `puddles`, 0 to 1, is
+    // how much of it stands under water, in pools about `puddleSize` across that fill its low places (its bump map's) first; and `rain`, 0 to
+    // 1, how many drops ring in them.
+    this.wetness = 0;
+    this.puddles = 0;
+    this.puddleSize = 3;
+    this.rain = 0;
+    // Whether it reflects what is on the screen (picture.js's `reflections`): a wet road, a polished floor, water. These are drawn after
+    // everything else that is solid, so that all of it is there to be reflected, but for one another.
+    this.reflects = false;
     this.setValues(parameters);
   }
 }

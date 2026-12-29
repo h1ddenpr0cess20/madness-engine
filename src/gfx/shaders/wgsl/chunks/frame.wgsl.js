@@ -34,6 +34,14 @@ struct Frame {
   shadowSoft: vec4f,
   fogShape: vec4f,
   spotLightCone: array<vec4f, MAX_POINT_LIGHTS>,
+  // Where it begins to die away; then, of its shadow (lamp_shadow.wgsl.js), which quarter of the map it is in counted from 1, how dark, how wide a texel is a unit away.
   spotLightWhole: array<vec4f, MAX_POINT_LIGHTS>,
+  lampShadowMatrix: array<mat4x4f, 4>,
+  lampShadowNear: vec4f,
+  // The map's width in pixels, how wide the soft edge is; and what time it is.
+  lampShadowShape: vec4f,
+  // What the picture shows of itself (mirror.wgsl.js): how far, how strong, how deep things are taken to be, the smallest level; and its size.
+  mirrorShape: vec4f,
+  mirrorSize: vec4f,
 };
 `;

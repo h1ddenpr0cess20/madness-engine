@@ -22,6 +22,8 @@ const DEPTH_INSTANCED = { kind: 'depth', instanced: true, alpha: false };
 /** The same, cut by an alpha-tested map. */
 const DEPTH_CUT = { kind: 'depth', instanced: false, alpha: true };
 const DEPTH_CUT_INSTANCED = { kind: 'depth', instanced: true, alpha: true };
+/** The same again, that keep how far everything went as well (shutter.js). */
+const MOVED = new Map([DEPTH, DEPTH_INSTANCED, DEPTH_CUT, DEPTH_CUT_INSTANCED].map((key) => [key, { ...key, moved: true }]));
 
 export class WebGLBackend {
   constructor(canvas) {
@@ -37,6 +39,8 @@ export class WebGLBackend {
     if (!gl) throw new Error('WebGL 2 is not available');
     this.gl = gl;
     this.canvas = canvas;
+    /** The most lamps a pass takes: the renderer keeps the ones that matter most. */
+    this.maxLamps = 32;
     this.isWebGL = true;
     gl.getExtension('EXT_color_buffer_float');
     gl.getExtension('EXT_color_buffer_half_float');
@@ -58,7 +62,7 @@ export class WebGLBackend {
     this.width = canvas.width;
     this.height = canvas.height;
     this.transmission = null;
-    this.shadowMap = null;
+    this.shadowMaps = {};
     this.dfg = this._dfgTexture();
     this.pass = null;
     gl.depthFunc(gl.LEQUAL);
@@ -141,9 +145,9 @@ export class WebGLBackend {
 
   _picture() { return (this.picture ??= new WebGLPicture(this.gl, Uniforms)); }
 
-  /** The depths of what is solid, ahead of the scene (`drawDepth`), for `occlude`. */
-  beginDepthPass() {
-    const gl = this.gl, to = this._picture().depthTarget(this.width, this.height);
+  /** The depths of what is solid, ahead of the scene (`drawDepth`), for `occlude` and the rest of the picture; with `moves`, how everything went too. */
+  beginDepthPass({ moves = false } = {}) {
+    const gl = this.gl, picture = this._picture(), moving = moves && picture.float, to = picture.depthTarget(this.width, this.height, moving);
     this._touchUnit();
     gl.bindFramebuffer(gl.FRAMEBUFFER, to);
     gl.viewport(0, 0, this.width, this.height);
@@ -152,7 +156,21 @@ export class WebGLBackend {
     this.st.depthWrite = true;
     gl.clearDepth(1);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    this.pass = { target: 'depth' };
+    if (moving) {
+      gl.disable(gl.BLEND);
+      gl.colorMask(true, true, true, true);
+      this.st.blending = 'none';
+      this.st.colorWrite = true;
+      picture.clearMoved();
+    }
+    this.pass = { target: 'depth', moving };
+  }
+
+  /** What is drawn after this may reflect what was before it (`frame.mirror`): a copy of that is kept for it. */
+  beginMirrors() {
+    this._scissor(null);
+    this.mirror = this._picture().copy();
+    this._touchUnit();
   }
 
   /** How open to the light each place on the screen is (picture.js): a texture the draws read by pixel. */
@@ -173,9 +191,10 @@ export class WebGLBackend {
   /** The part of the shadow map the draws after this go in: [x, y, width, height]. */
   shadowTile(tile) { this.gl.viewport(...tile); }
 
-  beginShadowPass(light, size) {
+  /** `name`: whose map it goes in, the key light's own or the spots' (`lamps`). */
+  beginShadowPass(light, size, name = 'key') {
     const gl = this.gl;
-    const map = this._shadowTarget(size);
+    const map = this._shadowTarget(size, name);
     gl.bindFramebuffer(gl.FRAMEBUFFER, map.framebuffer);
     gl.viewport(0, 0, size[0], size[1]);
     this._scissor(null);
@@ -275,6 +294,22 @@ export class WebGLBackend {
       if (frame.env && call.key.envMap) bindTexture('envMap', frame.env.gpu.texture);
       bindTexture('dfgLUT', this.dfg);
       if (frame.open) bindTexture('openMap', frame.open);
+      if (fresh) u.set('sceneTime', frame.time ?? 0, 'f');
+      if (frame.lampShadow && u.has('lampShadowMap')) {
+        bindTexture('lampShadowMap', frame.lampShadow.texture.texture);
+        if (fresh) {
+          u.set('lampShadowMatrix[0]', frame.lampShadow.matrices, 'm4');
+          u.set('lampShadowShape', [frame.lampShadow.size, frame.lampShadow.radius], 'v2');
+        }
+      }
+      if (frame.mirror && call.key.mirror) {
+        bindTexture('mirrorDepth', this.picture.depths.depth);
+        bindTexture('mirrorPicture', this.mirror.texture);
+        if (fresh) {
+          u.set('mirrorShape', [frame.mirror.distance, frame.mirror.strength, frame.mirror.thickness, this.mirror.levels - 1], 'v4');
+          u.set('mirrorSize', [this.width, this.height], 'v2');
+        }
+      }
       if (frame.shadow && u.has('directionalShadowMap')) {
         bindTexture('directionalShadowMap', frame.shadow.texture.texture);
         if (fresh) {
@@ -317,13 +352,18 @@ export class WebGLBackend {
 
   drawDepth(call) {
     const cut = call.alpha ?? null;
-    const program = this._program(cut ? (call.instances ? DEPTH_CUT_INSTANCED : DEPTH_CUT) : (call.instances ? DEPTH_INSTANCED : DEPTH));
+    const key = cut ? (call.instances ? DEPTH_CUT_INSTANCED : DEPTH_CUT) : (call.instances ? DEPTH_INSTANCED : DEPTH), moved = this.pass.moving && call.moved;
+    const program = this._program(moved ? MOVED.get(key) : key);
     // (Made resident before the program is used: an upload binds whatever unit is active.)
     const map = cut ? this._texture(cut.map) : null;
     this._use(program);
-    this._state({ blending: 'none', depthTest: true, depthWrite: true, colorWrite: false, cull: call.cull });
+    this._state({ blending: 'none', depthTest: true, depthWrite: true, colorWrite: Boolean(moved), cull: call.cull });
     program.uniforms.set('modelViewMatrix', call.modelViewMatrix, 'm4');
     program.uniforms.set('projectionMatrix', call.projectionMatrix, 'm4');
+    if (moved) {
+      program.uniforms.set('nowMatrix', moved.now, 'm4');
+      program.uniforms.set('beforeMatrix', moved.before, 'm4');
+    }
     if (cut) {
       this._bindUnit(0, map);
       program.uniforms.set('map', 0, 'i');
@@ -406,6 +446,7 @@ export class WebGLBackend {
       if (l.cone) {
         u.set(`spotLightCone[${i}]`, l.cone.slice(0, 4), 'v4');
         u.set(`spotLightWhole[${i}]`, l.cone[4], 'f');
+        if (frame.lampShadow) u.set(`spotLightShade[${i}]`, l.shade ?? NO_SHADE, 'v4');
       }
     });
     frame.hemi.forEach((l, i) => {
@@ -656,12 +697,12 @@ export class WebGLBackend {
     return rt;
   }
 
-  _shadowTarget([width, height]) {
-    const gl = this.gl;
-    if (this.shadowMap && this.shadowMap.width === width && this.shadowMap.height === height) return this.shadowMap;
-    if (this.shadowMap) {
-      gl.deleteTexture(this.shadowMap.texture);
-      gl.deleteFramebuffer(this.shadowMap.framebuffer);
+  _shadowTarget([width, height], name) {
+    const gl = this.gl, was = this.shadowMaps[name];
+    if (was && was.width === width && was.height === height) return was;
+    if (was) {
+      gl.deleteTexture(was.texture);
+      gl.deleteFramebuffer(was.framebuffer);
       this.units = [];
     }
     const texture = gl.createTexture();
@@ -677,8 +718,7 @@ export class WebGLBackend {
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.shadowMap = { width, height, texture, framebuffer };
-    return this.shadowMap;
+    return (this.shadowMaps[name] = { width, height, texture, framebuffer });
   }
 
   // ------------------------------------------------------------ environment
@@ -792,6 +832,8 @@ export class WebGLBackend {
   }
 }
 
+/** A spot that has no shadow of its own. */
+const NO_SHADE = [-1, 0, 0, 1];
 /** The unit the shadow map is read plainly on, past any the draws hand out. */
 const PLAIN_DEPTH_UNIT = 15;
 function plainSampler(gl) {
