@@ -125,6 +125,35 @@ export function wovenUv(position, normal, tile) {
 
 const HEX = /^#[\da-f]{6}$/i;
 
+/** The points of a piece (`P`, where they are at rest) that are pulled straight between their bones, not kept round, and by how much of the way: `by(x, y, z, w)`, `w(b)` how much of the point goes with bone `b`. */
+function tautOf(P, { skinIndex: I, skinWeight: W }, by) {
+  const which = [], much = [];
+  for (let i = 0; i < P.length / 3; i++) {
+    const v = by(P[3 * i], P[3 * i + 1], P[3 * i + 2], (b) => { let s = 0; for (let k = 0; k < 4; k++) if (I[4 * i + k] === b) s += W[4 * i + k]; return s; });
+    if (v > 0.001) { which.push(i); much.push(v); }
+  }
+  return { which, much };
+}
+
+/**
+ * Pulls those points from where skinDual put them toward the straight mean of where their bones do. skinDual swings what is shared by two bones round
+ * the joint at its full distance from it, which keeps the top of a shoulder round but throws the cloth under a raised arm out to the side.
+ */
+function tighten({ position: P, normal: N, skinIndex: I, skinWeight: W }, { which, much }, { matrices: M }, position, normal) {
+  for (let j = 0; j < which.length; j++) {
+    const v = 3 * which[j], q = 4 * which[j], k = much[j];
+    for (let c = 0; c < 3; c++) {
+      let at = 0, way = 0;
+      for (let b = 0; b < 4; b++) {
+        const w = W[q + b], o = 12 * I[q + b] + 4 * c; if (!w) continue;
+        at += w * (M[o] * P[v] + M[o + 1] * P[v + 1] + M[o + 2] * P[v + 2] + M[o + 3]); way += w * (M[o] * N[v] + M[o + 1] * N[v + 1] + M[o + 2] * N[v + 2]);
+      }
+      position[v + c] += (at - position[v + c]) * k; normal[v + c] += (way - normal[v + c]) * k;
+    }
+    const l = Math.hypot(normal[v], normal[v + 1], normal[v + 2]) || 1; for (let c = 0; c < 3; c++) normal[v + c] /= l;
+  }
+}
+
 /**
  * @param {object} data The hero's baked data (hero.js).
  * @param {object} options `parts`: each part of the gear, what builds it and which choices it is built `from`; `lift`: how
@@ -189,9 +218,10 @@ export function createOutfit(GFX, data, { arms, legs = null, parts, lift = 0 }) 
   }
 
   function sew(item) {
-    const { piece: p, name, finish, color, bone = null, uv, art } = item, n = p.pos.length / 3;
+    const { piece: p, name, finish, color, bone = null, uv, art, taut } = item, n = p.pos.length / 3;
     const rest = { position: new Float32Array(3 * n), normal: new Float32Array(3 * n), ...skinOf(p, skin, body.bones, bone === null ? null : body.skeleton.index.get(bone)) };
     if (finish === 'greasepaint') rest.over = sources[0].rest;
+    const pulled = taut ? tautOf(p.pos, rest, taut) : null;
     let map = new Float32Array(2 * n);
     if (finish === 'skin') {
       for (let i = 0; i < n; i++) for (let a = 0; a < K; a++) for (let c = 0; c < 2; c++) map[2 * i + c] += p.share[K * i + a] * uvs[2 * p.src[K * i + a] + c];
@@ -234,6 +264,7 @@ export function createOutfit(GFX, data, { arms, legs = null, parts, lift = 0 }) 
       deform() {
         // (What is painted on his face goes with the muscles under it.)
         (rest.over ? skinFace : skinDual)(rest, body.skeleton, position.array, normal.array);
+        if (pulled) tighten(rest, pulled, body.skeleton, position.array, normal.array);
         position.needsUpdate = normal.needsUpdate = true;
       },
       drop() {

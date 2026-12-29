@@ -42,3 +42,22 @@ for (const figure of ['male', 'female']) test(`the ankles fill the shoes, flat a
     }
   }
 });
+for (const figure of ['male', 'female']) test(`there is a foot in the mouth of the shoe, all the way round: ${figure}`, async () => {
+  const man = await createTrainer(GFX, { figure }), parts = {}; man.group.traverse((m) => { if (m.isMesh && /^(socks|shoe collar)$/.test(m.name)) parts[m.name] = m.geometry.attributes.position; });
+  const { socks, 'shoe collar': collar } = parts, low = (p) => p.array.reduce((least, v, i) => (i % 3 === 1 ? Math.min(least, v) : least), 9);
+  man.pose({ clip: 'idle', time: 0 }); assert.ok(low(socks) < low(collar) - 0.01, `the sock ends ${((low(socks) - low(collar)) * 100).toFixed(1)} cm over the collar`);
+  for (const [clip, time] of [['idle', 0], ['run', 0.1], ['run', 0.3], ['run', 0.5]]) {
+    man.pose({ clip, time }); let worst = 0;
+    for (let i = 0; i < collar.count; i++) { let least = Infinity; for (let k = 0; k < socks.count; k++) least = Math.min(least, [0, 1, 2].reduce((sum, c) => sum + (collar.array[3 * i + c] - socks.array[3 * k + c]) ** 2, 0)); worst = Math.max(worst, Math.sqrt(least)); }
+    assert.ok(worst < 0.016, `${clip} ${time}: ${(worst * 100).toFixed(1)} cm between the collar and what fills it`);
+  }
+});
+for (const figure of ['male', 'female']) test(`the shirt does not swell out under a raised arm: ${figure}`, async () => {
+  const man = await createTrainer(GFX, { figure }), k = man.skeleton, arm = k.pivots[k.index.get('armL')]; let shirt = null; man.group.traverse((m) => { if (m.isMesh && m.name === 'shirt') shirt = m.userData.surface; });
+  const { position: P, skinIndex: I, skinWeight: W, posed } = shirt, chest = k.index.get('chest'), under = Array.from({ length: P.length / 3 }, (_, i) => i).filter((i) => P[3 * i] > 0.1 && P[3 * i + 1] < arm[1] - 0.05 && [0, 1, 2, 3].some((b) => I[4 * i + b] === chest && W[4 * i + b] > 0.45));
+  assert.ok(under.length > 100);
+  for (const up of [1, 1.6, 2.2]) {
+    man.pose({ clip: 'idle', time: 0, after: (sk) => { for (const n of sk.names) { const b = sk.bone(n); b.rot.fill(0); b.move.fill(0); } sk.bone('armL').rot[2] = up; sk.bone('clavicleL').rot[2] = 0.42; sk.compute(); } });
+    const out = Math.max(...under.map((i) => posed[3 * i] - P[3 * i])); assert.ok(out > 0 && out < 0.07, `${up}: ${(out * 100).toFixed(1)} cm out`);
+  }
+});
