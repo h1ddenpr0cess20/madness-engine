@@ -8,6 +8,9 @@ export default `// Group 0 is the pass, group 1 the draw.
 @group(0) @binding(6) var t_transmission: texture_2d<f32>;
 @group(0) @binding(7) var s_trilinear: sampler;
 @group(0) @binding(8) var t_open: texture_2d<f32>;
+@group(0) @binding(9) var t_lampShadow: texture_depth_2d;
+@group(0) @binding(10) var t_ahead: texture_depth_2d;
+@group(0) @binding(11) var t_mirror: texture_2d<f32>;
 @group(1) @binding(0) var<uniform> u_draw: Draw;
 @group(1) @binding(1) var t_map: texture_2d<f32>;
 @group(1) @binding(2) var s_map: sampler;

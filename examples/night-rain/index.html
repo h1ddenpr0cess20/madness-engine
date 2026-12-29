@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Night Rain</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #07090d; color: #eceae4; font: 14px/1.5 system-ui, sans-serif; overflow: hidden; }
+      #game { position: fixed; inset: 0; touch-action: none; }
+      #panel { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, auto); gap: 2px 16px; padding: 10px 14px; border-radius: 8px; background: rgb(8 10 14 / 0.72); }
+      #panel label { display: flex; align-items: center; gap: 7px; min-height: 26px; cursor: pointer; }
+      #panel input { accent-color: #ffb45e; }
+      .bare #panel { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <form id="panel" aria-label="What is drawn"></form>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

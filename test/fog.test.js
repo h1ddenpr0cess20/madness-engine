@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import * as GFX from '../src/gfx/index.js';
 import { Renderer } from '../src/gfx/renderer.js';
-import { WebGPUBackend } from '../src/gfx/webgpu.js';
+import { FRAME, WebGPUBackend } from '../src/gfx/webgpu.js';
 import fogWGSL from '../src/gfx/shaders/wgsl/chunks/fog.wgsl.js';
 import fogGLSL from '../src/gfx/shaders/glsl/chunks/fog.glsl.js';
 import standardWGSL from '../src/gfx/shaders/wgsl/standard.wgsl.js';
@@ -36,7 +36,7 @@ test('the renderer hands the fog to the backends with the rest of the frame, and
 
 /** How many floats the frame struct takes, by WGSL's rules for what lies where. */
 function frameFloats(source) {
-  const COUNT = { MAX_DIR_LIGHTS: 8, MAX_POINT_LIGHTS: 8, MAX_HEMI_LIGHTS: 4, 4: 4 }, SIZE = { f32: [1, 1], vec2f: [2, 2], vec3f: [3, 4], vec4f: [4, 4], mat4x4f: [16, 4] };
+  const COUNT = { MAX_DIR_LIGHTS: 8, MAX_POINT_LIGHTS: 32, MAX_HEMI_LIGHTS: 4, 4: 4 }, SIZE = { f32: [1, 1], vec2f: [2, 2], vec3f: [3, 4], vec4f: [4, 4], mat4x4f: [16, 4] };
   let at = 0;
   for (const [, type] of source.replace(/\/\/.*/g, '').matchAll(/\w+: (\w+(?:<\w+, \w+>)?),/g)) {
     const array = /^array<(\w+), (\w+)>$/.exec(type), [size, align] = array ? [SIZE[array[1]][0] * COUNT[array[2]], 4] : SIZE[type];
@@ -50,13 +50,13 @@ test('WebGPU packs the fog after the lights, in the room the frame struct gives 
   camera.updateMatrixWorld();
   const frame = { camera: { viewMatrix: camera.matrixWorldInverse.elements, projectionMatrix: camera.projectionMatrix.elements, position: [0, 0, 0] }, ambient: [0, 0, 0], directional: [], point: [], hemi: [], shadow: null, transmission: null, fog: { color: [0.25, 0.5, 0.75], density: 0.04, base: 2, falloff: 0.3 } };
   const f = WebGPUBackend.prototype._packFrame.call({}, frame, false, 100);
-  assert.equal(f.length, 416, 'the frame is 1664 bytes');
-  assert.deepEqual([...f.slice(348, 350)].map((v) => +v.toFixed(3)), [2, 0.3], 'and how low it lies');
-  assert.deepEqual([...f.slice(260, 264)].map((v) => +v.toFixed(3)), [0.25, 0.5, 0.75, 0.04]);
+  assert.equal(f.length, FRAME.floats);
+  assert.deepEqual([...f.slice(FRAME.fogShape, FRAME.fogShape + 2)].map((v) => +v.toFixed(3)), [2, 0.3], 'and how low it lies');
+  assert.deepEqual([...f.slice(FRAME.fog, FRAME.fog + 4)].map((v) => +v.toFixed(3)), [0.25, 0.5, 0.75, 0.04]);
   assert.match(frameWGSL, /fogColor: vec3f,\s+fogDensity: f32,\s+(\/\/[^\n]*\s+)?transmissionBounds: vec4f,/, 'and the transmission\'s bounds after them');
   assert.equal(frameFloats(frameWGSL), f.length, 'the struct is as long as what is packed');
   const without = WebGPUBackend.prototype._packFrame.call({}, { ...frame, fog: null }, false, 100);
-  assert.equal(without[263], 0, 'no fog is a density of nothing');
+  assert.equal(without[FRAME.fog + 3], 0, 'no fog is a density of nothing');
 });
 
 test('lit materials fade into the fog in both shading languages', () => {

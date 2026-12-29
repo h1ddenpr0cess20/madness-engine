@@ -15,7 +15,7 @@ struct VertexInput {
   @location(2) uv: vec2f,
   #endif
   #ifdef USE_COLOR
-  @location(3) color: vec3f,
+  @location(3) color: vec4f, // (three numbers, or four: what is not given is 1)
   #endif
   #ifdef USE_INSTANCING
   @location(5) instancePlace: vec4f,
@@ -42,11 +42,11 @@ fn vs(in: VertexInput) -> Varyings {
   out.color = vec4f(1.0);
   #endif
   #ifdef USE_COLOR
-  out.color = vec4f(out.color.rgb * in.color, 1.0);
+  out.color = out.color * in.color;
   #endif
   var transformed = in.position;
   #ifdef USE_INSTANCING
-  out.color = vec4f(out.color.rgb * in.instanceLook.yzw, 1.0);
+  out.color = vec4f(out.color.rgb * in.instanceLook.yzw, out.color.a);
   transformed = instanceTurn(transformed, in.instancePlace.w) * in.instanceLook.x + in.instancePlace.xyz;
   #endif
   let mvPosition = u_draw.modelViewMatrix * vec4f(transformed, 1.0);

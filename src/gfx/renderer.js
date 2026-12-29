@@ -41,6 +41,9 @@ const _defaultBeforeRender = Object3D.prototype.onBeforeRender;
 const CROP_LOD = 4;
 const CROP_MARGIN = 4 * 2 ** CROP_LOD + 2;
 
+/** How many spotlights cast a shadow at once: the ones that matter most from where the camera is. */
+export const LAMP_SHADOWS = 4;
+
 function painterSortStable(a, b) {
   if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
   if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
@@ -92,8 +95,14 @@ export class Renderer {
     this.lens = null;
     /** The whole range of light, exposed and graded for the screen (picture.js), in place of `lens`; null to draw straight to what the screen can show. */
     this.picture = null;
+    /** What time it is, in seconds, for what moves by itself (rain on a wet road, mist going by), or null for the clock's: set it for a film that is drawn frame by frame. */
+    this.clock = null;
     this._capturing = false;
     this._time = null;
+    /** Where the camera and everything solid was in the picture before, for what the shutter blurs. */
+    this._shot = 0;
+    this._was = new WeakMap();
+    this._seen = null;
   }
 
   /**
@@ -178,7 +187,7 @@ export class Renderer {
     _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_projScreenMatrix);
 
-    const lists = { opaque: [], transmissive: [], transparent: [], lights: [], shadows: [] };
+    const lists = { opaque: [], transmissive: [], transparent: [], lights: [], shadows: [], beams: [] };
     this._project(scene, camera, 0, lists);
     if (this.sortObjects) {
       lists.opaque.sort(painterSortStable);
@@ -198,10 +207,17 @@ export class Renderer {
 
     let shadow = null;
     if (shadowsOn) shadow = this._renderShadows(scene, camera, lists.shadows);
+    if (!this._capturing) this._shot++;
     const picture = this._capturing ? null : pictureOf(this.picture, { orthographic: camera.isOrthographicCamera === true });
 
     const lighting = this._setupLights(lists.lights, shadowsOn, camera);
-    const context = { scene, camera, env, envRotation, lighting, shadow, open: picture?.occlusion ? this._renderOcclusion(lists.opaque, camera, picture.occlusion) : null };
+    if (this.shadowMap.enabled && lists.beams.length > 0) lighting.lampShadow = this._renderLampShadows(scene, camera, lighting.point.filter((p) => p.spot && p.light.castShadow));
+    // What the picture needs to know of what is solid before any of it is drawn: how far off it is, and where it was.
+    const mirrors = picture?.reflections ? lists.opaque.filter(({ material }) => material.reflects === true && material.isMeshStandardMaterial && !material.toon) : [];
+    const lit = picture && scene.fog?.lit > 0 && scene.fog.density > 0 && !camera.isOrthographicCamera;
+    if (picture && !mirrors.length) picture.reflections = null;
+    const context = { scene, camera, env, envRotation, lighting, shadow, open: null, time: this.clock ?? (globalThis.performance?.now() ?? 0) / 1000 % 3600 };
+    if (picture && (picture.occlusion || picture.reflections || picture.motion > 0 || lit)) context.open = this._renderDepths(lists.opaque, camera, picture);
 
     if (lists.transmissive.length > 0) {
       const size = [this.domElement.width, this.domElement.height];
@@ -227,8 +243,17 @@ export class Renderer {
     frame.open = context.open;
     frame.picture = picture !== null;
     const lens = this._capturing || picture ? null : lensOf(this.lens, { orthographic: camera.isOrthographicCamera === true });
+    if (lit) picture.mist = this._mist(scene.fog, camera, frame);
+    if (picture?.motion > 0) picture.moved = this._moved(camera);
     this.backend.beginPass({ target: 'canvas', clear: [0, 0, 0, 0], frame, ...(lens ? { lens } : {}), ...(picture ? { picture } : {}) });
-    this._renderItems(lists.opaque, context, frame);
+    if (picture?.reflections) {
+      // What reflects is drawn last of what is solid, over a copy of all the rest for it to look in.
+      const last = new Set(mirrors);
+      this._renderItems(lists.opaque.filter((item) => !last.has(item)), context, frame);
+      frame.mirror = { ...picture.reflections };
+      this.backend.beginMirrors();
+      this._renderItems(mirrors, context, frame);
+    } else this._renderItems(lists.opaque, context, frame);
     this._renderItems(lists.transmissive, context, frame);
     this._renderItems(lists.transparent, context, frame);
     this.backend.endPass();
@@ -331,6 +356,7 @@ export class Renderer {
       } else if (object.isLight) {
         lists.lights.push(object);
         if (object.castShadow && object.isDirectionalLight) lists.shadows.push(object);
+        if (object.castShadow && object.isSpotLight && object.intensity > 0) lists.beams.push(object);
       } else if (object.isSprite) {
         if (!object.frustumCulled || _frustum.intersectsSprite(object)) {
           this._sync(object.geometry);
@@ -390,20 +416,101 @@ export class Renderer {
     else lists.opaque.push(item);
   }
 
-  /** The depths of what is solid, drawn ahead of it, and from them how open to the light each place is: whatever the backend keeps that in. */
-  _renderOcclusion(items, camera, occlusion) {
-    const projection = camera.projectionMatrix.elements;
-    this.backend.beginDepthPass();
+  /** The depths of what is solid, drawn ahead of it (and, where the shutter blurs, how it moved), and from them how open to the light each place is: whatever the backend keeps that in, or null where that is not asked for. */
+  _renderDepths(items, camera, { occlusion, motion }) {
+    const projection = camera.projectionMatrix.elements, moves = motion > 0, shot = this._shot, seen = moves ? new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse) : null;
+    // (Nothing has moved yet in the first picture, nor in the first after some that were taken without.)
+    this._before = moves ? (this._seen?.shot === shot - 1 ? this._seen.matrix : seen) : null;
+    if (moves) this._seen = { shot, matrix: seen };
+    this.backend.beginDepthPass({ moves });
     for (const { object, geometry, material, group } of items) {
       // (What moves its own vertices, or leaves no depth, is not where its geometry says.)
       if (!object.isMesh || material.isShaderMaterial || !material.depthWrite || !material.depthTest || !material.colorWrite) continue;
       const draw = this._geometryRange(object, geometry, group);
       if (draw === null || draw.count === 0) continue;
       object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
-      this.backend.drawDepth({ geometry, ...draw, modelViewMatrix: object.modelViewMatrix.elements, projectionMatrix: projection, cull: cullMode(material.side, object), instances: instancesOf(object), alpha: alphaCutOf(material) });
+      const moved = moves ? this._path(object, seen, shot) : null;
+      this.backend.drawDepth({ geometry, ...draw, modelViewMatrix: object.modelViewMatrix.elements, projectionMatrix: projection, cull: cullMode(material.side, object), instances: instancesOf(object), alpha: alphaCutOf(material), ...(moved ? { moved } : {}) });
     }
     this.backend.endPass();
-    return this.backend.occlude(occlusion, projection);
+    return occlusion ? this.backend.occlude(occlusion, projection) : null;
+  }
+
+  /** From an object's own frame to the screen, in this picture and in the one before: { now, before }. */
+  _path(object, seen, shot) {
+    let was = this._was.get(object);
+    if (!was) this._was.set(object, was = { shot: 0, last: new Matrix4(), here: new Matrix4() });
+    if (was.shot !== shot) {
+      if (was.shot === shot - 1) was.last.copy(was.here); else was.last.copy(object.matrixWorld);
+      was.here.copy(object.matrixWorld);
+      was.shot = shot;
+    }
+    return { now: new Matrix4().multiplyMatrices(seen, object.matrixWorld).elements, before: new Matrix4().multiplyMatrices(this._before, was.last).elements };
+  }
+
+  /** For what is not solid (the sky): from where it is on the screen to where it was, for a place as far off as can be. */
+  _moved(camera) {
+    const back = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+    return { sky: new Matrix4().multiplyMatrices(this._before, back).elements };
+  }
+
+  /** What the light in the mist is worked out from (mist.js), beside the frame's lamps. */
+  _mist(fog, camera, frame) {
+    const t = frame.time, d = fog.drift;
+    return {
+      density: fog.density, base: fog.base, falloff: fog.falloff, lit: Math.min(1, fog.lit), reach: fog.reach, forward: Math.min(0.9, Math.max(0, fog.forward)), patchy: Math.min(1, Math.max(0, fog.patchy)), size: Math.max(0.01, fog.size),
+      drift: [d.x * t, d.y * t, d.z * t], back: camera.matrixWorld.elements, eye: frame.camera.position, frame,
+      // The key light's own shadow over it, from the camera's space to the map: the shafts between trees, or through a window.
+      sun: this._sunOf(frame, camera),
+    };
+  }
+
+  _sunOf(frame, camera) {
+    const sun = frame.directional[0], shadow = frame.shadow;
+    if (!sun || !shadow || !frame.numDirShadows) return null;
+    const c = shadow.cascades, matrices = new Float32Array(64);
+    if (c) matrices.set(c.matrices);
+    else { const m = new Matrix4().fromArray(shadow.matrix).multiply(camera.matrixWorld).elements; for (let i = 0; i < 4; i++) matrices.set(m, i * 16); }
+    return { direction: sun.direction, color: sun.color, matrices, splits: c ? c.splits : [1e9, 1e9, 1e9, 1e9], texture: shadow.texture, intensity: shadow.intensity };
+  }
+
+  /** The spots' shadows, each in a square of one map; which has which is kept with the lamp (`shade`). */
+  _renderLampShadows(scene, camera, lamps) {
+    if (!lamps.length) return null;
+    const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld), far = (p) => Math.max(...p.color) / (1 + _vector3.setFromMatrixPosition(p.light.matrixWorld).distanceToSquared(eye));
+    const chosen = [...lamps].sort((a, b) => far(b) - far(a)).slice(0, LAMP_SHADOWS), size = Math.max(...chosen.map((p) => p.light.shadow.mapSize.x)), across = size * 2, matrices = new Float32Array(16 * LAMP_SHADOWS);
+    const texture = this.backend.beginShadowPass(chosen[0].light, [across, across], 'lamps'), crop = new Matrix4(), back = camera.matrixWorld;
+    chosen.forEach((lamp, i) => {
+      const { light } = lamp, { shadow } = light, column = i & 1, row = i >> 1;
+      light.target.updateMatrixWorld();
+      shadow.updateMatrices(light);
+      this.backend.shadowTile([column * size, row * size, size, size]);
+      const view = shadow.camera.matrixWorldInverse, projection = shadow.camera.projectionMatrix.elements;
+      const visit = (object) => {
+        if (object.visible === false) return;
+        if (object.isGroup && object.boundingSphere && object.frustumCulled && !sphereInView(shadow.frustum, object)) return;
+        if (object.layers.test(camera.layers) && object.isMesh && object.castShadow && !(object.isInstancedMesh && object.count === 0) && (!object.frustumCulled || shadow.frustum.intersectsObject(object))) {
+          this._sync(object.geometry);
+          if (object.isInstancedMesh) this._syncInstances(object);
+          object.modelViewMatrix.multiplyMatrices(view, object.matrixWorld);
+          for (const [material, group] of Array.isArray(object.material) ? object.geometry.groups.map((g) => [object.material[g.materialIndex], g]) : [[object.material, null]]) {
+            if (!material?.visible) continue;
+            const draw = this._geometryRange(object, object.geometry, group);
+            if (draw !== null) this.backend.drawDepth({ geometry: object.geometry, ...draw, modelViewMatrix: object.modelViewMatrix.elements, projectionMatrix: projection, cull: 'none', instances: instancesOf(object), alpha: alphaCutOf(material) });
+          }
+        }
+        for (const child of object.children) visit(child);
+      };
+      visit(scene);
+      // From the camera's space to this lamp's quarter of the map.
+      crop.set(0.5, 0, 0, column * 0.5, 0, 0.5, 0, row * 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
+      matrices.set(crop.multiply(shadow.matrix).multiply(back).elements, i * 16);
+      // Which square, how dark, how wide a texel is a unit away, how near it starts.
+      lamp.shade = [i, shadow.intensity, (2 * Math.tan((shadow.camera.fov * Math.PI) / 360)) / size, shadow.camera.near];
+      lamp.soft = shadow.radius;
+    });
+    this.backend.endPass();
+    return { texture, matrices, size: across, count: chosen.length, radius: Math.max(...chosen.map((p) => p.soft)) };
   }
 
   /** Intensities folded into colors; view-space directions are done per pass. */
@@ -444,7 +551,7 @@ export class Renderer {
     });
     const point = lighting.point.map((p) => ({
       position: new Vector3().setFromMatrixPosition(p.light.matrixWorld).applyMatrix4(view).toArray(),
-      color: p.color, distance: p.distance, decay: p.decay, ...(p.spot ? { cone: this._cone(p.light, view) } : {}),
+      color: p.color, distance: p.distance, decay: p.decay, ...(p.spot ? { cone: this._cone(p.light, view), ...(p.shade ? { shade: p.shade } : {}) } : {}),
     }));
     const hemi = lighting.hemi.map((h) => ({
       direction: new Vector3().setFromMatrixPosition(h.light.matrixWorld).transformDirection(view).toArray(),
@@ -469,6 +576,9 @@ export class Renderer {
       shadow,
       env,
       transmission,
+      lampShadow: lighting.lampShadow ?? null,
+      time: context.time ?? 0,
+      mirror: null,
     };
   }
 
@@ -694,7 +804,7 @@ function describe(object, geometry, material, side, context, frame) {
   const output = frame.output;
   const hasNormal = geometry.attributes.normal !== undefined;
   const opaque = material.transparent === false && material.blending === NormalBlending;
-  const lights = { numDir: frame.directional.length, numPoint: frame.point.length, numHemi: frame.hemi.length, ...(frame.numSpots ? { numSpots: frame.numSpots } : {}), ...(frame.shadow?.cascades ? { cascades: frame.shadow.cascades.count } : {}) };
+  const lights = { numDir: frame.directional.length, numPoint: frame.point.length, numHemi: frame.hemi.length, ...(frame.numSpots ? { numSpots: frame.numSpots } : {}), ...(frame.shadow?.cascades ? { cascades: frame.shadow.cascades.count } : {}), ...(frame.lampShadow ? { lampShadows: true } : {}) };
   const instanced = object.isInstancedMesh === true;
   if (instanced && !(material.isMeshStandardMaterial || material.isMeshBasicMaterial)) {
     throw new Error(`gfx: an InstancedMesh draws with standard and basic materials, not ${material.type}`);
@@ -742,6 +852,8 @@ function describe(object, geometry, material, side, context, frame) {
       transmission: physical && material.transmission > 0,
       ...lights,
       numDirShadows: frame.numDirShadows,
+      ...(!material.toon && (material.wetness > 0 || material.puddles > 0) ? { wet: true } : {}),
+      ...(frame.mirror && material.reflects === true && opaque && !material.toon ? { mirror: true } : {}),
       ...(frame.open && opaque && !(physical && material.transmission > 0) && material.depthWrite ? { occluded: true } : {}),
     };
     const params = {
@@ -773,6 +885,7 @@ function describe(object, geometry, material, side, context, frame) {
       params.toonSoft = Math.max(1e-4, material.toonSoft);
       params.toonRim = colorArray(material.toonRim);
     }
+    if (key.wet) params.wet = [Math.min(1, Math.max(0, material.wetness)), Math.min(1, Math.max(0, material.puddles)), Math.min(1, Math.max(0, material.rain)), Math.max(0.01, material.puddleSize)];
     if (physical) {
       params.ior = material.ior;
       params.specularIntensity = material.specularIntensity;

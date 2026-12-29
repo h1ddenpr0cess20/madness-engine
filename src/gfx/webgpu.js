@@ -26,7 +26,17 @@ const SAMPLES = 4;
 const DEPTH_FORMAT = 'depth24plus';
 /** The bytes of a cut shadow caster's uniforms: two 4 by 4 matrices, a 3 by 3 (a column to 16 bytes), and the test. */
 const DEPTH_CUT_SIZE = 192;
-const FRAME_SIZE = 1664;
+/** The same where how everything went is kept as well (depth_moved.wgsl.js): four matrices, and what cuts it. */
+const MOVED_SIZE = 256, MOVED_CUT_SIZE = 320;
+/** Where each part of a pass's uniforms starts (shaders/wgsl/chunks/frame.wgsl.js), counted in floats. */
+export const FRAME = (() => {
+  const at = {}, P = MAX_POINT_LIGHTS * 4, H = MAX_HEMI_LIGHTS * 4;
+  let o = 84;
+  for (const [name, floats] of [['dirDirection', MAX_DIR_LIGHTS * 4], ['dirColor', MAX_DIR_LIGHTS * 4], ['pointPosition', P], ['pointColor', P], ['hemiDirection', H], ['hemiSky', H], ['hemiGround', H], ['fog', 4], ['bounds', 4],
+    ['cascades', 64], ['splits', 4], ['texels', 4], ['depths', 4], ['soft', 4], ['fogShape', 4], ['cone', P], ['whole', P], ['lampMatrix', 64], ['lampNear', 4], ['lampShape', 4], ['mirrorShape', 4], ['mirrorSize', 4]]) { at[name] = o; o += floats; }
+  return Object.freeze({ ...at, floats: o });
+})();
+const FRAME_SIZE = FRAME.floats * 4;
 const DRAW_SIZE = 512;
 const OBJECT_SIZE = 320;
 const ARENA_SIZE = 16 << 20;
@@ -119,6 +129,7 @@ export class WebGPUBackend {
     this.buffers = new WeakMap();
     this.textures = new WeakMap();
     this.drawGroups = new Map();
+    this.shadowMaps = {};
     this.zero = device.createBuffer({ size: 64, usage: U.VERTEX });
 
     this.arena = device.createBuffer({ size: ARENA_SIZE, usage: U.UNIFORM | U.COPY_DST });
@@ -156,6 +167,9 @@ export class WebGPUBackend {
         { binding: 6, visibility: F, texture: { sampleType: 'float' } },
         { binding: 7, visibility: F, sampler: { type: 'filtering' } },
         { binding: 8, visibility: F, texture: { sampleType: 'float' } },
+        { binding: 9, visibility: F, texture: { sampleType: 'depth' } },
+        { binding: 10, visibility: F, texture: { sampleType: 'depth' } },
+        { binding: 11, visibility: F, texture: { sampleType: 'float' } },
       ],
     });
     this.drawLayout = d.createBindGroupLayout({
@@ -200,6 +214,16 @@ export class WebGPUBackend {
       ],
     });
     this.depthCutGroups = new WeakMap();
+    this.movedLayout = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: V | F, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: MOVED_SIZE } }] });
+    this.movedGroup = d.createBindGroup({ layout: this.movedLayout, entries: [{ binding: 0, resource: { buffer: this.arena, size: MOVED_SIZE } }] });
+    this.movedCutLayout = d.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: V | F, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: MOVED_CUT_SIZE } },
+        { binding: 1, visibility: F, texture: {} },
+        { binding: 2, visibility: F, sampler: {} },
+      ],
+    });
+    this.movedCutGroups = new WeakMap();
   }
 
   setSize(width, height) {
@@ -254,27 +278,15 @@ export class WebGPUBackend {
 
     const frameBuffer = this.frameBuffers[target === 'canvas' ? 0 : 1];
     d.queue.writeBuffer(frameBuffer, 0, this._packFrame(frame, flipped, height));
-    const frameGroup = d.createBindGroup({
-      layout: this.frameLayout,
-      entries: [
-        { binding: 0, resource: { buffer: frameBuffer } },
-        { binding: 1, resource: this.dfg.createView() },
-        { binding: 2, resource: this.linear },
-        { binding: 3, resource: (frame.env ? frame.env.gpu.texture : this.dummy2D).createView() },
-        { binding: 4, resource: (frame.shadow ? frame.shadow.texture : this.dummyDepth).createView() },
-        { binding: 5, resource: this.comparison },
-        { binding: 6, resource: (target === 'canvas' && frame.transmission ? this.transmission.texture : this.dummy2D).createView() },
-        { binding: 7, resource: this.trilinear },
-        { binding: 8, resource: (frame.open ?? this.dummy2D).createView() },
-      ],
-    });
+    const frameGroup = this._frameGroup(frameBuffer, frame, target);
 
     const encoder = d.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
         view: colorView, resolveTarget,
         clearValue: { r: clear[0], g: clear[1], b: clear[2], a: clear[3] },
-        loadOp: 'clear', storeOp: 'discard',
+        // (Kept where the pass may be broken off for a copy of it, `beginMirrors`.)
+        loadOp: 'clear', storeOp: picture?.reflections ? 'store' : 'discard',
       }],
       depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: lens || picture ? 'store' : 'discard' },
     });
@@ -284,14 +296,54 @@ export class WebGPUBackend {
     this.pass = { target, frame, flipped, encoder, pass, frameGroup, format, samples: SAMPLES, depth: true, lens, picture };
   }
 
+  _frameGroup(buffer, frame, target, mirror = null) {
+    return this.device.createBindGroup({
+      layout: this.frameLayout,
+      entries: [
+        { binding: 0, resource: { buffer } },
+        { binding: 1, resource: this.dfg.createView() },
+        { binding: 2, resource: this.linear },
+        { binding: 3, resource: (frame.env ? frame.env.gpu.texture : this.dummy2D).createView() },
+        { binding: 4, resource: (frame.shadow ? frame.shadow.texture : this.dummyDepth).createView() },
+        { binding: 5, resource: this.comparison },
+        { binding: 6, resource: (target === 'canvas' && frame.transmission ? this.transmission.texture : this.dummy2D).createView() },
+        { binding: 7, resource: this.trilinear },
+        { binding: 8, resource: (frame.open ?? this.dummy2D).createView() },
+        { binding: 9, resource: (frame.lampShadow ? frame.lampShadow.texture : this.dummyDepth).createView() },
+        { binding: 10, resource: (mirror ? this.picture.depths.depth : this.dummyDepth).createView() },
+        { binding: 11, resource: (mirror ?? this.dummy2D).createView() },
+      ],
+    });
+  }
+
+  /** What is drawn after this may reflect what was before it (`frame.mirror`): the pass is broken off, a copy of it made, and taken up again. */
+  beginMirrors() {
+    const d = this.device, p = this.pass, { targets } = this.picture, copy = this.picture.copy(), size = [targets.width, targets.height];
+    p.pass.end();
+    p.encoder.copyTextureToTexture({ texture: targets.resolve }, { texture: copy }, size);
+    if (this.arenaUsed > 0) d.queue.writeBuffer(this.arena, 0, this.arenaData, 0, this.arenaUsed);
+    d.queue.submit([p.encoder.finish()]);
+    this._generateMipmaps(copy, this.picture.format);
+    // (All of it has been sent on its way, so its uniforms are free to be written over.)
+    this.arenaUsed = 0;
+    const buffer = this.frameBuffers[0];
+    d.queue.writeBuffer(buffer, 0, this._packFrame({ ...p.frame, mirror: { ...p.frame.mirror, levels: copy.mipLevelCount, size } }, p.flipped, this.height));
+    p.frameGroup = this._frameGroup(buffer, p.frame, p.target, copy);
+    p.encoder = d.createCommandEncoder();
+    p.pass = p.encoder.beginRenderPass({
+      colorAttachments: [{ view: targets.msaa.createView(), resolveTarget: targets.resolve.createView(), loadOp: 'load', storeOp: 'discard' }],
+      depthStencilAttachment: { view: targets.depth.createView(), depthLoadOp: 'load', depthStoreOp: 'store' },
+    });
+  }
+
   _picture() { return (this.picture ??= new WebGPUPicture(this.device, this.format, SAMPLES, DEPTH_FORMAT, (texture, format) => this._generateMipmaps(texture, format))); }
 
-  /** The depths of what is solid, ahead of the scene (`drawDepth`), for `occlude`. */
-  beginDepthPass() {
-    const view = this._picture().depthTarget(this.width, this.height).createView(), encoder = this.device.createCommandEncoder();
-    const pass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+  /** The depths of what is solid, ahead of the scene (`drawDepth`), for `occlude` and the rest of the picture; with `moves`, how everything went too. */
+  beginDepthPass({ moves = false } = {}) {
+    const picture = this._picture(), to = moves ? picture.movedTarget(this.width, this.height) : null, view = (to ? to.depth : picture.depthTarget(this.width, this.height)).createView(), encoder = this.device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({ colorAttachments: to ? [{ view: to.moved.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: to.nowhere, g: to.nowhere, b: 0, a: 0 } }] : [], depthStencilAttachment: { view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
     this.arenaUsed = 0;
-    this.pass = { target: 'depth', flipped: true, encoder, pass, samples: 1 };
+    this.pass = { target: 'depth', flipped: true, encoder, pass, samples: 1, moving: to?.format ?? null };
   }
 
   /** How open to the light each place on the screen is (picture.js): a texture the draws read by pixel. */
@@ -300,20 +352,22 @@ export class WebGPUBackend {
   /** The part of the shadow map the draws after this go in: [x, y, width, height]. */
   shadowTile([x, y, w, h]) { this.pass.pass.setViewport(x, y, w, h, 0, 1); }
 
-  beginShadowPass(light, [width, height]) {
+  /** `name`: whose map it goes in, the key light's own or the spots' (`lamps`). */
+  beginShadowPass(light, [width, height], name = 'key') {
     const d = this.device;
-    if (!this.shadowMap || this.shadowMap.width !== width || this.shadowMap.height !== height) {
-      this.shadowMap?.destroy();
-      this.shadowMap = d.createTexture({ size: [width, height], format: DEPTH_FORMAT, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+    let map = this.shadowMaps[name];
+    if (!map || map.width !== width || map.height !== height) {
+      map?.destroy();
+      map = this.shadowMaps[name] = d.createTexture({ size: [width, height], format: DEPTH_FORMAT, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
     }
     const encoder = d.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [],
-      depthStencilAttachment: { view: this.shadowMap.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+      depthStencilAttachment: { view: map.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
     });
     this.arenaUsed = 0;
     this.pass = { target: 'shadow', flipped: true, encoder, pass, samples: 1 };
-    return this.shadowMap;
+    return map;
   }
 
   endPass() {
@@ -363,38 +417,40 @@ export class WebGPUBackend {
     const p = this.pass;
     // (Cut only once its map is resident: a map not loaded yet casts the whole card.)
     const map = call.alpha ? this._texture(call.alpha.map) : null, cut = map?.texture ? call.alpha : null;
-    const pipeline = this._depthPipeline(call.cull, Boolean(call.instances), Boolean(cut));
+    const pipeline = this._depthPipeline(call.cull, Boolean(call.instances), Boolean(cut), p.moving ?? null);
     p.pass.setPipeline(pipeline);
-    const offset = this._alloc(cut ? DEPTH_CUT_SIZE : 128);
+    const offset = this._alloc(p.moving ? (cut ? MOVED_CUT_SIZE : MOVED_SIZE) : cut ? DEPTH_CUT_SIZE : 128);
     this.arenaF32.set(call.modelViewMatrix, offset / 4);
     this.arenaF32.set(toWebGPUProjection(call.projectionMatrix, true), offset / 4 + 16);
+    if (p.moving) { this.arenaF32.set(call.moved.now, offset / 4 + 32); this.arenaF32.set(call.moved.before, offset / 4 + 48); }
     if (cut) {
       // The map's 3 by 3 transform, a column to each 16 bytes; then the test.
-      const m = cut.transform, at = offset / 4 + 32;
+      const m = cut.transform, at = offset / 4 + (p.moving ? 64 : 32);
       for (let c = 0; c < 3; c++) this.arenaF32.set([m[c * 3], m[c * 3 + 1], m[c * 3 + 2], 0], at + c * 4);
       this.arenaF32[at + 12] = cut.test;
-      p.pass.setBindGroup(0, this._depthCutGroup(map), [offset]);
+      p.pass.setBindGroup(0, this._depthCutGroup(map, p.moving), [offset]);
       this._geometry(['position', 'uv'], call.geometry, call.instances);
     } else {
-      p.pass.setBindGroup(0, this.depthGroup, [offset]);
+      p.pass.setBindGroup(0, p.moving ? this.movedGroup : this.depthGroup, [offset]);
       this._geometry(['position'], call.geometry, call.instances);
     }
     this._submit(call);
   }
 
   /** The bind group for a shadow caster cut by `map` (a resident texture): one for each upload of it. */
-  _depthCutGroup(map) {
-    let group = this.depthCutGroups.get(map.texture);
+  _depthCutGroup(map, moving = null) {
+    const groups = moving ? this.movedCutGroups : this.depthCutGroups;
+    let group = groups.get(map.texture);
     if (!group) {
       group = this.device.createBindGroup({
-        layout: this.depthCutLayout,
+        layout: moving ? this.movedCutLayout : this.depthCutLayout,
         entries: [
-          { binding: 0, resource: { buffer: this.arena, size: DEPTH_CUT_SIZE } },
+          { binding: 0, resource: { buffer: this.arena, size: moving ? MOVED_CUT_SIZE : DEPTH_CUT_SIZE } },
           { binding: 1, resource: map.texture.createView() },
           { binding: 2, resource: map.sampler },
         ],
       });
-      this.depthCutGroups.set(map.texture, group);
+      groups.set(map.texture, group);
     }
     return group;
   }
@@ -457,23 +513,31 @@ export class WebGPUBackend {
     if (frame.directional.length > MAX_DIR_LIGHTS || frame.point.length > MAX_POINT_LIGHTS || frame.hemi.length > MAX_HEMI_LIGHTS) {
       throw new Error('gfx: too many lights');
     }
-    frame.directional.forEach((l, i) => { f.set(l.direction, 84 + i * 4); f.set(l.color, 116 + i * 4); });
+    frame.directional.forEach((l, i) => { f.set(l.direction, FRAME.dirDirection + i * 4); f.set(l.color, FRAME.dirColor + i * 4); });
     frame.point.forEach((l, i) => {
-      f.set([...l.position, l.distance], 148 + i * 4);
-      f.set([...l.color, l.decay], 180 + i * 4);
+      f.set([...l.position, l.distance], FRAME.pointPosition + i * 4);
+      f.set([...l.color, l.decay], FRAME.pointColor + i * 4);
     });
     frame.hemi.forEach((l, i) => {
-      f.set(l.direction, 212 + i * 4);
-      f.set(l.skyColor, 228 + i * 4);
-      f.set(l.groundColor, 244 + i * 4);
+      f.set(l.direction, FRAME.hemiDirection + i * 4);
+      f.set(l.skyColor, FRAME.hemiSky + i * 4);
+      f.set(l.groundColor, FRAME.hemiGround + i * 4);
     });
-    if (frame.fog) { f.set(frame.fog.color, 260); f[263] = frame.fog.density; }
-    if (frame.transmission?.bounds) f.set(frame.transmission.bounds, 264);
+    if (frame.fog) { f.set(frame.fog.color, FRAME.fog); f[FRAME.fog + 3] = frame.fog.density; }
+    if (frame.transmission?.bounds) f.set(frame.transmission.bounds, FRAME.bounds);
     if (frame.transmission) f[83] = frame.transmission.maxLod ?? 0;
     const c = frame.shadow?.cascades;
-    if (c) { f.set(c.matrices, 268); f.set(c.splits, 332); f.set(c.texels, 336); f.set(c.depths, 340); f.set(c.soft, 344); }
-    if (frame.fog) f.set([frame.fog.base ?? 0, frame.fog.falloff ?? 0], 348);
-    frame.point.forEach((l, i) => { if (l.cone) { f.set(l.cone.slice(0, 4), 352 + i * 4); f[384 + i * 4] = l.cone[4]; } });
+    if (c) { f.set(c.matrices, FRAME.cascades); f.set(c.splits, FRAME.splits); f.set(c.texels, FRAME.texels); f.set(c.depths, FRAME.depths); f.set(c.soft, FRAME.soft); }
+    if (frame.fog) f.set([frame.fog.base ?? 0, frame.fog.falloff ?? 0], FRAME.fogShape);
+    frame.point.forEach((l, i) => { if (l.cone) { f.set(l.cone.slice(0, 4), FRAME.cone + i * 4); f[FRAME.whole + i * 4] = l.cone[4]; } });
+    const s = frame.lampShadow, m = frame.mirror;
+    if (s) {
+      f.set(s.matrices, FRAME.lampMatrix);
+      f.set([s.size, s.radius], FRAME.lampShape);
+      frame.point.forEach(({ shade }, i) => { if (shade) { f.set([shade[0] + 1, shade[1], shade[2]], FRAME.whole + i * 4 + 1); f[FRAME.lampNear + shade[0]] = shade[3]; } });
+    }
+    f[FRAME.lampShape + 2] = frame.time ?? 0;
+    if (m?.size) { f.set([m.distance, m.strength, m.thickness, m.levels - 1], FRAME.mirrorShape); f.set(m.size, FRAME.mirrorSize); }
     return f;
   }
 
@@ -515,8 +579,9 @@ export class WebGPUBackend {
     setMat3(f, o + 104, p.envMapRotation ?? IDENTITY3);
     f.set(p.subsurfaceColor ?? [0, 0, 0], o + 116);
     f[o + 119] = p.detailScale ?? 0;
-    f.set(p.toonShade ?? [1, 1, 1], o + 120);
-    f[o + 123] = p.toonThreshold ?? 0;
+    // (Nothing drawn in bands is wet: how wet it is goes where the bands would.)
+    if (p.wet) f.set(p.wet, o + 120);
+    else { f.set(p.toonShade ?? [1, 1, 1], o + 120); f[o + 123] = p.toonThreshold ?? 0; }
     f.set(p.toonRim ?? [0, 0, 0], o + 124);
     f[o + 127] = p.toonSoft ?? 0.03;
   }
@@ -616,20 +681,20 @@ export class WebGPUBackend {
     return pipeline;
   }
 
-  _depthPipeline(cull, instanced = false, cut = false) {
-    const id = `depth|${cull}|${instanced}|${cut}`;
+  _depthPipeline(cull, instanced = false, cut = false, moving = null) {
+    const id = `depth|${cull}|${instanced}|${cut}|${moving}`;
     let pipeline = this.pipelines.get(id);
     if (pipeline) return pipeline;
-    const module = this._module(depthWGSL(instanced, cut));
+    const module = this._module(depthWGSL(instanced, cut, moving !== null));
     const position = { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] };
     const uv = { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] };
     pipeline = this.device.createRenderPipeline({
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [cut ? this.depthCutLayout : this.depthLayout] }),
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [moving ? (cut ? this.movedCutLayout : this.movedLayout) : cut ? this.depthCutLayout : this.depthLayout] }),
       vertex: {
         module, entryPoint: 'vs',
         buffers: [position, ...(cut ? [uv] : []), ...(instanced ? INSTANCE_BUFFERS : [])],
       },
-      ...(cut ? { fragment: { module, entryPoint: 'fs', targets: [] } } : {}),
+      ...(cut || moving ? { fragment: { module, entryPoint: 'fs', targets: moving ? [{ format: moving }] : [] } } : {}),
       primitive: {
         topology: 'triangle-list',
         cullMode: cull === 'none' ? 'none' : 'back',

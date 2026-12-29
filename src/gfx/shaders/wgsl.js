@@ -19,6 +19,7 @@
  */
 
 import { preprocess } from './preprocess.js';
+import { LAMP_TAPS, MIRROR_STEPS } from './taps.js';
 
 import antitile from './wgsl/chunks/antitile.wgsl.js';
 import bindings from './wgsl/chunks/bindings.wgsl.js';
@@ -30,6 +31,9 @@ import fog from './wgsl/chunks/fog.wgsl.js';
 import frame from './wgsl/chunks/frame.wgsl.js';
 import instancing from './wgsl/chunks/instancing.wgsl.js';
 import iridescence from './wgsl/chunks/iridescence.wgsl.js';
+import lamp_shadow from './wgsl/chunks/lamp_shadow.wgsl.js';
+import mirror from './wgsl/chunks/mirror.wgsl.js';
+import water from './wgsl/chunks/water.wgsl.js';
 import output from './wgsl/chunks/output.wgsl.js';
 import physical_lighting from './wgsl/chunks/physical_lighting.wgsl.js';
 import pmrem_vertex from './wgsl/chunks/pmrem_vertex.wgsl.js';
@@ -39,6 +43,7 @@ import transmission from './wgsl/chunks/transmission.wgsl.js';
 
 import basicModule from './wgsl/basic.wgsl.js';
 import customModule from './wgsl/custom.wgsl.js';
+import depthMovedModule from './wgsl/depth_moved.wgsl.js';
 import depthModule from './wgsl/depth.wgsl.js';
 import mipmapModule from './wgsl/mipmap.wgsl.js';
 import pmremEquirectModule from './wgsl/pmrem_equirect.wgsl.js';
@@ -49,15 +54,15 @@ import spriteModule from './wgsl/sprite.wgsl.js';
 import standardModule from './wgsl/standard.wgsl.js';
 
 export const MAX_DIR_LIGHTS = 8;
-export const MAX_POINT_LIGHTS = 8;
+export const MAX_POINT_LIGHTS = 32;
 export const MAX_HEMI_LIGHTS = 4;
 
 const CHUNKS = {
-  antitile, bindings, bump, common, cube_uv, draw, fog, frame, instancing, iridescence, output,
-  physical_lighting, pmrem_vertex, shadow_vertex, shadowmap, transmission,
+  antitile, bindings, bump, common, cube_uv, draw, fog, frame, instancing, iridescence, lamp_shadow, mirror, output,
+  physical_lighting, pmrem_vertex, shadow_vertex, shadowmap, transmission, water,
 };
 
-const assemble = (source, defines = {}) => preprocess(source, { MAX_DIR_LIGHTS, MAX_POINT_LIGHTS, MAX_HEMI_LIGHTS, ...defines }, CHUNKS);
+const assemble = (source, defines = {}) => preprocess(source, { MAX_DIR_LIGHTS, MAX_POINT_LIGHTS, MAX_HEMI_LIGHTS, LAMP_TAPS, MIRROR_STEPS, ...defines }, CHUNKS);
 
 const cubeUVDefines = (env) => ({
   CUBEUV_TEXEL_WIDTH: env.texelWidth,
@@ -101,6 +106,9 @@ function standardDefines(key) {
     USE_TOON: key.toon,
     MAP_KEEPS_COVER: key.keptCover,
     USE_OPENMAP: key.occluded,
+    USE_LAMP_SHADOWS: Boolean(key.lampShadows && key.numSpots > 0),
+    USE_WATER: key.wet === true,
+    USE_MIRROR: key.mirror === true,
     NUM_CASCADES: key.cascades ?? 0,
     NUM_SPOT_LIGHTS: key.numSpots ?? 0,
     ALPHA_TEST: key.alphaTest > 0 ? key.alphaTest.toFixed(4) : null,
@@ -159,6 +167,6 @@ fn fs(${params}) -> @location(0) vec4f {
 
 export const pmremEquirectWGSL = () => assemble(pmremEquirectModule);
 export const pmremGGXWGSL = (env) => assemble(pmremGGXModule, cubeUVDefines(env));
-export const depthWGSL = (instanced = false, alpha = false) => assemble(depthModule, { USE_INSTANCING: instanced, USE_ALPHA_CUT: alpha });
+export const depthWGSL = (instanced = false, alpha = false, moved = false) => assemble(moved ? depthMovedModule : depthModule, { USE_INSTANCING: instanced, USE_ALPHA_CUT: alpha });
 export const mipmapWGSL = () => assemble(mipmapModule);
 export const presentWGSL = () => assemble(presentModule);
