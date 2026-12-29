@@ -23,6 +23,7 @@ The guides explain how the systems fit together. The reference pages describe th
 - [The semi](semi.md) — a highway tractor with its engine and interior, its trailers, their customization and how they drive.
 - [Boats and fishing](fishing.md) — fishing boats and their motors, rods, lures, fish, and the angler.
 - [Motorcycles](motorcycles.md) — a classic cruiser and a custom chopper, their parts and paint, and riding them.
+- [3D printing](3d-printing.md) — any model as a closed solid to print, saved as 3MF or STL, and printing it on a Bambu Lab P1S.
 
 ## Assets and materials
 

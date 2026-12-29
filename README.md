@@ -66,6 +66,15 @@ import { createHero } from 'madness-engine/people/hero';
 
 A stage brings together the renderer, scene, camera, and lighting. The physics, input, audio, effects, modeling tools, and asset libraries can be used alongside it or independently.
 
+## 3D printing
+
+Any model can be printed: a hero in the pose you choose, a prop, a vehicle, a Madness Classics character. `madness-engine/printable` makes it into one closed solid in millimeters, on a stand if it would fall over, and saves it as a 3MF (for Bambu Studio) or STL file. Its parts are joined, sheets like capes are given a printable thickness, and it is turned z up and set down in the middle of the plate.
+
+- **In the asset viewer:** pick the model (pause a person at the pose you want), open **View → 3D print**, set the size in millimeters, press **Save .3mf**.
+- **From the command line:** `node scripts/print-model.mjs hero --size 120`, or any model's file and export, such as `node scripts/print-model.mjs src/props/pumpkin.js jack`.
+
+Then open the file in Bambu Studio, turn on tree supports, slice, and print. The [3D printing guide](docs/3d-printing.md) goes through it step by step for a first print on a Bambu Lab P1S.
+
 ## Examples
 
 The repository includes working projects that demonstrate different parts of the engine.

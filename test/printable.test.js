@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { inflateRawSync } from 'node:zlib';
+import * as GFX from 'madness-engine/gfx';
+import { checkSolid, crc32, gather, makePrintable, modelXML, PLATE, simplify, solidify, surface, to3MF, toSTL } from 'madness-engine/printable';
+import { createHero } from 'madness-engine/people';
+import { jack } from '../src/props/pumpkin.js';
+import { parse, thingOf } from '../scripts/print-model.mjs';
+
+const material = () => new GFX.MeshStandardMaterial();
+const mesh = (geometry, at = [0, 0, 0]) => { const m = new GFX.Mesh(geometry, material()); m.position.set(...at); return m; };
+const group = (...parts) => { const g = new GFX.Group(); for (const p of parts) g.add(p); return g; };
+const near = (a, b, within, what) => assert.ok(Math.abs(a - b) <= within, `${what}: ${a} is not within ${within} of ${b}`);
+const closed = (solid) => { const c = checkSolid(solid); assert.ok(c.watertight, 'every edge has two triangles'); assert.ok(c.outward, 'it faces out'); return c; };
+/** A sphere turned inside out: what a hollow in a solid is. */
+const inward = (r) => { const g = new GFX.SphereGeometry(r, 32, 24), i = g.index.array; for (let k = 0; k < i.length; k += 3) [i[k + 1], i[k + 2]] = [i[k + 2], i[k + 1]]; return g; };
+
+test('a box comes out closed, its longest side the size asked, flat on the middle of the plate', () => {
+  const solid = makePrintable(group(mesh(new GFX.BoxGeometry(2, 1, 1), [0, 0.5, 0])), { size: 60, wall: 0 });
+  const c = closed(solid);
+  near(c.size[0], 60, 0.5, 'width');
+  near(c.size[1], 30, 0.5, 'depth');
+  near(c.size[2], 30 - solid.step, 0.5, 'height, less the bottom cut flat');
+  near(c.min[2], 0, 1e-4, 'its bottom on the plate');
+  near((c.min[0] + c.max[0]) / 2, PLATE.width / 2, 0.01, 'its middle over the plate\'s');
+  near(c.volume, 60 * 30 * (30 - solid.step), 60 * 30 * 30 * 0.02, 'its volume');
+  assert.equal(c.pieces, 1);
+  assert.equal(solid.base, 'flat');
+  assert.ok(c.triangles < 20000, `a box needs few triangles: ${c.triangles}`);
+});
+
+test('parts that pass through one another are one solid, and the engine\'s y up is the printer\'s z', () => {
+  // A post standing up, a ball through it to the front (+z, the printer's -y).
+  const solid = makePrintable(group(mesh(new GFX.BoxGeometry(0.2, 1, 0.2), [0, 0.5, 0]), mesh(new GFX.SphereGeometry(0.2, 24, 16), [0, 0.6, 0.15])), { size: 50, base: 'flat' });
+  const c = closed(solid);
+  assert.equal(c.pieces, 1);
+  near(c.size[2], 50, 1, 'tall, up z');
+  const front = Math.min(...Array.from({ length: solid.vertices.length / 3 }, (_, i) => solid.vertices[3 * i + 1]));
+  assert.ok(PLATE.depth / 2 - front > 10, 'the ball is toward the printer\'s front, -y');
+});
+
+test('an open sheet is given the wall thickness', () => {
+  const sheet = mesh(new GFX.PlaneGeometry(1, 1));
+  sheet.rotation.x = -Math.PI / 2;
+  const solid = makePrintable(group(sheet), { size: 40, wall: 1, base: 'none' }), c = closed(solid);
+  near(c.size[2], 1, 0.25, 'its thickness');
+  near(c.size[0], 41, 0.3, 'its width (and half the wall each side)');
+});
+
+test('a hollow closed inside is filled, so the slicer sees one solid', () => {
+  const solid = makePrintable(group(mesh(new GFX.SphereGeometry(1, 48, 32), [0, 1, 0]), mesh(inward(0.6), [0, 1, 0])), { size: 40, wall: 0, base: 'none' });
+  const c = closed(solid);
+  assert.equal(c.pieces, 1, 'no inner surface left');
+  near(c.volume, (4 / 3) * Math.PI * 20 ** 3, 0.04 * (4 / 3) * Math.PI * 20 ** 3, 'the whole ball');
+});
+
+test('what is hidden, a glow, or writes no depth is left out', () => {
+  const hidden = mesh(new GFX.BoxGeometry(1, 1, 1), [5, 0, 0]); hidden.visible = false;
+  const glow = mesh(new GFX.BoxGeometry(1, 1, 1), [-5, 0, 0]); glow.material.blending = GFX.AdditiveBlending;
+  const decal = mesh(new GFX.BoxGeometry(1, 1, 1), [0, 5, 0]); decal.material.depthWrite = false;
+  const lashes = mesh(new GFX.BoxGeometry(1, 1, 1), [0, -5, 0]); lashes.name = 'body / Brows and lashes';
+  const { corners, meshes } = gather(group(mesh(new GFX.BoxGeometry(1, 1, 1)), hidden, glow, decal, lashes));
+  assert.equal(corners.length, 12 * 9);
+  assert.equal(meshes.length, 1);
+});
+
+test('the copies of an instanced mesh are each printed', () => {
+  const many = new GFX.InstancedMesh(new GFX.BoxGeometry(1, 1, 1), material(), 4);
+  many.add(-2, 0.5, 0); many.add(2, 0.5, 0, Math.PI / 4, 1.5);
+  const solid = makePrintable(group(many), { size: 60, base: 'flat' }), c = closed(solid);
+  assert.equal(c.pieces, 2);
+});
+
+test('what stands on little of itself gets a stand; what stands on its whole bottom is cut flat', () => {
+  // A pole on a small foot with a wide top: it would fall over.
+  const lollipop = group(mesh(new GFX.CylinderGeometry(0.05, 0.05, 1, 16), [0, 0.5, 0]), mesh(new GFX.SphereGeometry(0.35, 24, 16), [0, 1.2, 0]));
+  const tall = makePrintable(lollipop, { size: 80 });
+  closed(tall);
+  assert.equal(tall.base, 'stand');
+  const rim = Math.max(...Array.from({ length: tall.vertices.length / 3 }, (_, i) => (tall.vertices[3 * i + 2] < 1 ? Math.hypot(tall.vertices[3 * i] - 128, tall.vertices[3 * i + 1] - 128) : 0)));
+  assert.ok(rim > 8, `the stand reaches out ${rim} mm, past the foot`);
+  assert.equal(tall.report.pieces, 1, 'the pole stands in the stand');
+  assert.equal(makePrintable(group(mesh(new GFX.BoxGeometry(1, 1, 1), [0, 0.5, 0])), { size: 30 }).base, 'flat');
+});
+
+test('fewer triangles keep the shape and keep it closed', () => {
+  const field = new Float32Array(40 ** 3);
+  for (let z = 0; z < 40; z++) for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) field[x + 40 * y + 1600 * z] = Math.hypot(x - 19.7, y - 20.2, z - 19.9) - 14;
+  const raw = surface(field, [40, 40, 40]), few = simplify({ vertices: raw.positions, triangles: raw.triangles }, { tolerance: 0.05 });
+  const a = closed({ vertices: raw.positions, triangles: raw.triangles }), b = closed(few);
+  assert.ok(b.triangles < a.triangles / 3, `${a.triangles} to ${b.triangles}`);
+  near(b.volume, a.volume, a.volume * 0.01, 'its volume');
+  near(a.volume, (4 / 3) * Math.PI * 14 ** 3, 0.02 * (4 / 3) * Math.PI * 14 ** 3, 'a ball, as the field says');
+});
+
+test('nothing solid is refused', () => {
+  assert.throws(() => makePrintable(group()), /nothing solid/);
+  assert.throws(() => solidify(new Float32Array(9)), /no size/);
+});
+
+test('STL is 50 bytes a triangle, its normals out', () => {
+  const solid = makePrintable(group(mesh(new GFX.BoxGeometry(1, 1, 1), [0, 0.5, 0])), { size: 20 }), bytes = toSTL(solid);
+  const view = new DataView(bytes.buffer), T = solid.triangles.length / 3;
+  assert.equal(view.getUint32(80, true), T);
+  assert.equal(bytes.length, 84 + 50 * T);
+  // The first triangle's normal, against its corners and the middle.
+  const f = (k) => view.getFloat32(84 + 4 * k, true), n = [f(0), f(1), f(2)], at = [f(3), f(4), f(5)], mid = [128, 128, 10];
+  assert.ok(n[0] * (at[0] - mid[0]) + n[1] * (at[1] - mid[1]) + n[2] * (at[2] - mid[2]) > 0);
+});
+
+/** The files of a zip, opened by its central directory. */
+function unzip(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), end = bytes.length - 22, files = {};
+  assert.equal(v.getUint32(end, true), 0x06054b50);
+  let o = v.getUint32(end + 16, true);
+  for (let i = 0; i < v.getUint16(end + 10, true); i++) {
+    assert.equal(v.getUint32(o, true), 0x02014b50);
+    const method = v.getUint16(o + 10, true), crc = v.getUint32(o + 16, true), packed = v.getUint32(o + 20, true), length = v.getUint16(o + 28, true), at = v.getUint32(o + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(o + 46, o + 46 + length)), start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+    const body = bytes.subarray(start, start + packed), data = method === 8 ? new Uint8Array(inflateRawSync(body)) : body;
+    assert.equal(crc32(data), crc, name);
+    files[name] = new TextDecoder().decode(data);
+    o += 46 + length;
+  }
+  return files;
+}
+
+test('3MF is a zip of a model in millimeters, squeezed or not', async () => {
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  const solid = makePrintable(group(mesh(new GFX.BoxGeometry(1, 1, 1), [0, 0.5, 0])), { size: 20 });
+  for (const squeeze of [true, false]) {
+    const files = unzip(await to3MF(solid, { name: 'a <box>', squeeze }));
+    assert.deepEqual(Object.keys(files).sort(), ['3D/3dmodel.model', '[Content_Types].xml', '_rels/.rels']);
+    const model = files['3D/3dmodel.model'];
+    assert.equal(model, modelXML(solid, { name: 'a <box>' }));
+    assert.match(model, /unit="millimeter"/);
+    assert.match(model, /name="a &lt;box&gt;"/);
+    assert.equal(model.match(/<vertex /g).length, solid.vertices.length / 3);
+    assert.equal(model.match(/<triangle /g).length, solid.triangles.length / 3);
+    assert.match(files['_rels/.rels'], /Target="\/3D\/3dmodel.model"/);
+  }
+});
+
+test('the hero, posed, prints as one closed figure on a stand, without lashes', async () => {
+  const hero = await createHero(GFX, { figure: 'male' });
+  hero.pose({ clip: 'stance', t: 0.3, time: 0.3 });
+  const solid = makePrintable(hero.group, { height: 80, step: 0.5 }), r = solid.report;
+  assert.ok(r.watertight && r.outward);
+  near(r.size[2], 80 + 3, 2, 'its height, with its stand');
+  assert.equal(r.base, 'stand');
+  assert.equal(r.pieces, 1);
+  assert.ok(r.skipped.some((s) => /lash/i.test(s.name)));
+  assert.ok(r.triangles < 250000, `${r.triangles} triangles`);
+  hero.dispose();
+});
+
+test('the command line takes a sculpted definition and its options', async () => {
+  const object = await thingOf(jack);
+  assert.ok(object.isObject3D);
+  const args = parse(['src/props/pumpkin.js', 'jack', '--size', '80', '--base', 'flat', '--stl']);
+  assert.deepEqual(args.positional, ['src/props/pumpkin.js', 'jack']);
+  assert.equal(args.size, 80);
+  assert.equal(args.stl, true);
+  assert.throws(() => parse(['--base', 'pedestal']), /auto, stand, flat or none/);
+  assert.throws(() => parse(['--size', 'big']), /number/);
+  await assert.rejects(thingOf(42), /not a model/);
+});
