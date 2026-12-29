@@ -42,3 +42,13 @@ for (const figure of ['male', 'female']) test(`the ankles fill the shoes, flat a
     }
   }
 });
+for (const figure of ['male', 'female']) test(`there is a foot in the mouth of the shoe, all the way round: ${figure}`, async () => {
+  const man = await createTrainer(GFX, { figure }), parts = {}; man.group.traverse((m) => { if (m.isMesh && /^(socks|shoe collar)$/.test(m.name)) parts[m.name] = m.geometry.attributes.position; });
+  const { socks, 'shoe collar': collar } = parts, low = (p) => p.array.reduce((least, v, i) => (i % 3 === 1 ? Math.min(least, v) : least), 9);
+  man.pose({ clip: 'idle', time: 0 }); assert.ok(low(socks) < low(collar) - 0.01, `the sock ends ${((low(socks) - low(collar)) * 100).toFixed(1)} cm over the collar`);
+  for (const [clip, time] of [['idle', 0], ['run', 0.1], ['run', 0.3], ['run', 0.5]]) {
+    man.pose({ clip, time }); let worst = 0;
+    for (let i = 0; i < collar.count; i++) { let least = Infinity; for (let k = 0; k < socks.count; k++) least = Math.min(least, [0, 1, 2].reduce((sum, c) => sum + (collar.array[3 * i + c] - socks.array[3 * k + c]) ** 2, 0)); worst = Math.max(worst, Math.sqrt(least)); }
+    assert.ok(worst < 0.016, `${clip} ${time}: ${(worst * 100).toFixed(1)} cm between the collar and what fills it`);
+  }
+});

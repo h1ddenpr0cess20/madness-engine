@@ -595,9 +595,9 @@ function socks(body, { gear }) {
   return items;
 }
 
-/** The cleats, built over each foot from its joints. */
-export function cleats(body, { gear }, { studded = true } = {}) {
-  const { joints: J, size: s, hang, ground } = body, items = [];
+/** The left shoe's shape, from the joints of its foot: `upper(x, y, z)` is below nothing inside it, and `local` and `world` go to and from the foot's own frame. */
+export function lastOf(body, { studded = true } = {}) {
+  const { joints: J, size: s, ground } = body;
   const heel = [J.foot[0], J.foot[2]], ball = [J.toes[0], J.toes[2]];
   const dir = unit([ball[0] - heel[0], ball[1] - heel[1]]), L = Math.hypot(ball[0] - heel[0], ball[1] - heel[1]);
   /** In the left foot's frame: how far forward of the ankle, how far out to his left, how high off the ground. */
@@ -611,7 +611,7 @@ export function cleats(body, { gear }, { studded = true } = {}) {
     const r = wide(t) + grow, a = back + wide(back), b = toe - wide(toe) * 0.95, c = clamp(t, a, b);
     return Math.hypot(t - c, u - mid(c)) - r;
   };
-  const high = { Low: 0.1, Mid: 0.132, High: 0.172 }[gear.Cleats] * s, at = body.ankle;
+  const at = body.ankle;
   // The shaft stands round the ankle, a sock's thickness clear of it.
   const lean = local(at.x, at.y, at.z), long = at.rz + 0.0075, broad = at.rx + 0.0065;
   const upper = (x, y, z) => {
@@ -622,8 +622,16 @@ export function cleats(body, { gear }, { studded = true } = {}) {
     const shaft = (Math.hypot((t - lean[0]) / long, (u - lean[1]) / broad) - 1) * broad;
     return Math.max(melt(body_, shaft, 0.045 * s), bed - v);
   };
+  return { local, world, upper, foot, wide, mid, L, stud, plate, bed, toe, back };
+}
+/** How high a low shoe's collar, or a higher one's, stands off the ground, `t` ahead of the ankle. */
+export const collarOf = ({ size: s }, height) => (t) => ({ Low: 0.1, Mid: 0.132, High: 0.172 }[height] * s) + 0.12 * (t + 0.03 * s);
+
+/** The cleats, built over each foot from its joints. */
+export function cleats(body, { gear }, { studded = true } = {}) {
+  const { size: s, hang, ground } = body, items = [], { local, world, upper, foot, mid, L, stud, plate, bed, toe, back } = lastOf(body, { studded }), collar = collarOf(body, gear.Cleats);
   const lo = world(back, 0, 0).map((v, a) => v - [0.075, 0.01, 0.02][a] * s), hi = world(toe, 0, 0.2 * s).map((v, a) => v + [0.075, 0, 0.02][a] * s);
-  const rim = (x, y, z) => { const [t, , v] = local(x, y, z); return high + 0.12 * (t + 0.03 * s) - v; };
+  const rim = (x, y, z) => { const [t, , v] = local(x, y, z); return collar(t) - v; };
   const shoe = cut(nets(upper, lo, hi, 0.0062), rim);
   // The tongue's gap is laced; the sole wraps up over the toe.
   const sole = nets((x, y, z) => { const [t, u, v] = local(x, y, z); return both(foot(t, u, 0.003 * s), Math.abs(v - stud - plate * 0.72) - plate * 0.72, 0.006); }, lo, hi, 0.0062);

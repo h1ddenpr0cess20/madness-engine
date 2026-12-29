@@ -1,6 +1,6 @@
 import { armAlong, mix, neckUp, oval, shareOf, SIDES } from '../athlete/body.js';
-import { boned, both, cut, even, flip, grid, join, lining, melt, nets, sewn, smooth, split, swell } from '../athlete/cloth.js';
-import { cleats } from '../football/gear.js';
+import { boned, both, cut, even, flip, join, lining, melt, nets, smooth, split, swell } from '../athlete/cloth.js';
+import { cleats, collarOf, lastOf } from '../football/gear.js';
 import { legOf } from '../hockey/gear.js';
 
 /** What he trains in, piece by piece, as the players' gear is (football/gear.js): a fitted T-shirt, shorts, socks and running shoes, and the rest of him bare. */
@@ -85,21 +85,36 @@ function outTo(body) {
   };
 }
 
-/** From the shin down into the shoe, which it fills: the ankle and the heel, that the body's own skin stops short of. */
+/** The left one of a pair made into the right. */
+const mirrored = (p) => { const over = (v, i) => (i % 3 ? v : -v), nor = p.nor.map(over); return { ...flip({ ...p, pos: p.pos.map(over) }), nor }; };
+
+/** From the shin down into the shoe: the ankle, the heel and the instep, that the body's own skin stops short of. The foot of it is the shoe's own shape, drawn in, so that it fills the shoe's mouth. */
 function socks(body, { gear }) {
-  const { size: s, ankle, bones, skeleton } = body, high = ankle.y + (gear.Socks === 'Crew' ? 0.17 : 0.085) * s, low = ankle.y - 0.03 * s, whole = ankle.y + 0.038 * s, ROWS = gear.Socks === 'Crew' ? 26 : 18, COLS = 32, leg = legOf(body), far = outTo(body), id = (n) => skeleton.index.get(n);
+  const { size: s, ankle, bones, skeleton } = body, high = ankle.y + (gear.Socks === 'Crew' ? 0.17 : 0.085) * s, whole = ankle.y + 0.038 * s, leg = legOf(body), far = outTo(body), id = (n) => skeleton.index.get(n);
+  const { local, upper } = lastOf(body, { studded: false }), collar = collarOf(body, gear.Shoes), ROWS = 48, COLS = 48, low = ankle.y - 0.1 * s, top = high + 0.02 * s;
   const radius = (turn, y) => { const q = leg(y), e = [ankle.rx + 0.0036, ankle.rz + 0.0046], round = 1 / Math.hypot(Math.cos(turn) / e[0], Math.sin(turn) / e[1]), own = far(q.x, q.z, turn, Math.max(y, whole)) + 0.0032 * s; return mix(round, own > 0.01 ? own : round, smooth(ankle.y + 0.012 * s, whole + 0.012 * s, y)); };
-  const rings = Array.from({ length: ROWS + 1 }, (_, r) => { const y = mix(high, low, r / ROWS), q = leg(y), k = smooth(whole, ankle.y, y); return { y, x: mix(q.x, ankle.x, k), z: mix(q.z, ankle.z, k), r: Array.from({ length: COLS }, (_v, c) => radius((c / COLS) * Math.PI * 2, y)) }; });
-  const items = SIDES.map((m) => {
-    const S = m > 0 ? 'L' : 'R'; let p = sewn(grid(ROWS, COLS, (a, b) => { const g = rings[Math.round(a * ROWS)], c = Math.round((m > 0 ? 1 - b : b) * COLS) % COLS, turn = (c / COLS) * Math.PI * 2; return [m * (g.x + Math.cos(turn) * g.r[c]), g.y, g.z + Math.sin(turn) * g.r[c]]; }), COLS);
-    if (p.nor[0] * (p.pos[0] - m * rings[0].x) + p.nor[2] * (p.pos[2] - rings[0].z) < 0) p = flip(p);
+  const rings = Array.from({ length: ROWS + 1 }, (_, r) => { const y = mix(low, top, r / ROWS), q = leg(y), k = smooth(whole, ankle.y, y); return { x: mix(q.x, ankle.x, k), z: mix(q.z, ankle.z, k), r: Array.from({ length: COLS }, (_v, c) => radius((c / COLS) * Math.PI * 2, y)) }; });
+  /** How far outside the shin (x, y, z) is, between the rings that were measured. */
+  const shin = (x, y, z) => {
+    const h = Math.min(ROWS - 1e-6, Math.max(0, ((y - low) / (top - low)) * ROWS)), r = Math.floor(h), [a, b] = [rings[r], rings[r + 1]], k = h - r, dx = x - mix(a.x, b.x, k), dz = z - mix(a.z, b.z, k);
+    const c = ((Math.atan2(dz, dx) / (Math.PI * 2) + 1) % 1) * COLS, i = Math.floor(c) % COLS, j = (i + 1) % COLS, f = c - Math.floor(c); return Math.hypot(dx, dz) - mix(mix(a.r[i], a.r[j], f), mix(b.r[i], b.r[j], f), k);
+  };
+  const field = (x, y, z) => {
+    const [t, , v] = local(x, y, z), shoe = upper(x, y, z) + 0.0045 * s, over = v - collar(t), limb = melt(shin(x, y, z), both(shoe, over - 0.004 * s, 0.022 * s), 0.03 * s);
+    // Under the collar all of it is inside the shoe.
+    return both(limb, shoe - 0.06 * s * smooth(-0.002 * s, 0.022 * s, over), 0.01 * s);
+  };
+  // (No farther along the foot than its instep: past that the shoe bends with the toes, and nothing of it is seen.)
+  const kept = (x, y, z) => { const [t, , v] = local(x, y, z); return Math.min(high - y, 0.078 * s - t, v - 0.045 * s); };
+  const left = cut(nets(field, [ankle.x - 0.08 * s, low, ankle.z - 0.12 * s], [ankle.x + 0.08 * s, top, ankle.z + 0.17 * s], 0.0055), kept), items = SIDES.map((m) => {
+    const S = m > 0 ? 'L' : 'R', p = m > 0 ? { ...left } : mirrored(left);
     p.w = Array.from({ length: p.pos.length / 3 }, (_, i) => { const w = new Float32Array(bones), k = withShin(body, p.pos[3 * i + 1]); w[id(`shin${S}`)] = k; w[id(`foot${S}`)] = 1 - k; return w; });
     return p;
   }), sock = join(...items);
   return [{ name: 'socks', piece: sock, color: 'Socks', finish: 'knit' }, { name: 'sock tops', piece: lining(cut(sock, (x, y) => y - high + 0.012 * s), 0.003).rim, color: 'Socks', finish: 'knit' }];
 }
 /** How much of what is at the height `y` goes with the shin, about the joint of the ankle; the rest goes with the foot. */
-const withShin = ({ joints: J, size: s }, y) => smooth(J.foot[1] + 0.002 * s, J.foot[1] + 0.105 * s, y);
+const withShin = ({ joints: J, size: s }, y) => smooth(J.foot[1] - 0.02 * s, J.foot[1] + 0.07 * s, y);
 
 /** A soft collar, that gives with the ankle; the rest of the shoe goes with the foot. */
 const shoes = (body, design) => cleats(body, { gear: { Cleats: design.gear.Shoes } }, { studded: false }).map((item) => {
