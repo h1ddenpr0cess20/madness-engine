@@ -10,6 +10,13 @@ export const TRAINER_GEAR = Object.freeze({ Shorts: ['Mid-thigh', 'Knee'], Socks
 /** The colors of it, and what each is on. */
 export const TRAINER_COLORS = Object.freeze({ Shirt: 'the T-shirt', Collar: 'its collar', Shorts: 'the shorts', Stripe: 'the stripe down them', Socks: 'the socks', Shoes: 'the shoes', Trim: 'the flash on them', Soles: 'their soles and laces' });
 
+/** Under the shoulders, where the cloth is pulled straight from his ribs to his arm as that goes up. */
+const underArm = ({ joints: J, size: s, skeleton }) => {
+  const trunk = ['chest', 'spine', 'clavicleL', 'clavicleR'].map((n) => skeleton.index.get(n));
+  // (How far down from the joint, and in from it: the outside of the shoulder stays round. It comes on slowly, or the cloth folds where it starts.)
+  return (x, y, z, w) => { const aside = Math.max(-0.03 * s, Math.abs(x) - J.arm[0]); return smooth(-0.06 * s, 0.085 * s, 0.85 * (J.arm[1] - y) - 0.9 * aside) * smooth(0, 0.25, trunk.reduce((sum, i) => sum + w(i), 0)); };
+};
+
 /** Fitted, its short sleeves down to where his arms' own skin starts, worn over the shorts. */
 function shirt(body) {
   const { joints: J, size: s, suit } = body, hem = J.hips[1] - 0.05 * s, end = body.bare + 0.045 * s;
@@ -19,7 +26,7 @@ function shirt(body) {
   const made = swell(join(trunk, sleeves), loose), collar = cut(body.neck, (x, y, z) => { const up = neckUp(body, y, z); return Math.min(up - body.seam[0] + 0.03 * s, body.seam[1] + 0.006 * s - up); });
   const low = cut(made, (x, y, z, i, p) => (shareOf(body, p, i, body.sets.arm) > 0.5 ? 0.02 * s - end + armAlong(body, x, y, z) : hem + 0.03 * s - y));
   return [
-    { name: 'shirt', piece: made, color: 'Shirt', finish: 'jersey' }, { name: 'shirt hems', piece: lining(low, 0.003).rim, color: 'Shirt', finish: 'jersey' },
+    { name: 'shirt', piece: made, color: 'Shirt', finish: 'jersey', taut: underArm(body) }, { name: 'shirt hems', piece: lining(low, 0.003).rim, color: 'Shirt', finish: 'jersey' },
     { name: 'shirt collar', piece: swell(collar, 0.0045), color: 'Collar', finish: 'knit' },
   ];
 }
