@@ -38,7 +38,7 @@ const proceduralProps = import.meta.glob(['../../../src/props/*.js', '../../../s
 const textures = import.meta.glob('../../../src/textures/**/*.js');
 
 // Street furniture (trees, lamps, benches) has no skeleton: it stands on one root bone.
-const isDef = (v) => v && typeof v === 'object' && typeof v.sculpt === 'function' && (Array.isArray(v.bones) || v.bones === undefined);
+const isDef = (v) => v && typeof v === 'object' && (typeof v.sculpt === 'function' || typeof v.shape === 'function') && (Array.isArray(v.bones) || v.bones === undefined);
 const rooted = (def) => (def.bones ? def : { ...def, bones: [['root', null, [0, 0, 0]]] });
 const where = (path) => path.replace('../../../src/', '');
 const stem = (path) => where(path).split('/').pop().replace(/\.js$/, '');
