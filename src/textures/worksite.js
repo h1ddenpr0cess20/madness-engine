@@ -9,7 +9,7 @@
  *     WORKSITE.brick.tile                                            // how many meters that tile is
  *     paintWorksite('rust', { size: 1024 });                         // { size, color, height, rough }: the pixels, with no canvas
  *
- * They all wrap. Those that something is painted or made in (`paint`, `steel`, `rust`, `rubber`, `cloth`, `canvas`, `bark`, `timber`) are pale, to be
+ * They all wrap. Those that something is painted or made in (`paint`, `enamel`, `steel`, `rust`, `rubber`, `cloth`, `canvas`, `bark`, `timber`) are pale, to be
  * multiplied by a color of your own.
  */
 import { canvas, texture } from './painters.js';
@@ -98,7 +98,7 @@ const RUST = [[42, 24, 18], [78, 40, 24], [112, 56, 30], [140, 76, 40], [164, 10
 function flaking(n, seed, amount) { const a = noise(n, 7, 7, 6, seed, 0.62), b = noise(n, 60, 60, 3, seed + 1), at = 1 - amount, bare = a.map((v, i) => ramp(at, at + 0.025, v * 0.86 + b[i] * 0.14)); return { bare, lip: a.map((v, i) => ramp(at - 0.02, at, v * 0.86 + b[i] * 0.14) * (1 - bare[i])), run: runs(n, bare.map((v, i) => v * ramp(0.45, 0.7, b[i])), 0.991) }; }
 /** A coat of paint on steel, pale to take a color: chalked, scuffed, scratched, and through to the rust in places. */
 function coat(n) {
-  const F = flaking(n, 61, 0.335), mid = noise(n, 6, 6, 5, 63), peel = noise(n, 130, 130, 2, 64), grime = runs(n, noise(n, 70, 4, 3, 65).map((v) => ramp(0.66, 0.82, v)), 0.9975), scr = lines(n, 66, 46, { length: 0.12, width: 0.8, wobble: 0.05 }), rusty = noise(n, 40, 40, 4, 67);
+  const F = flaking(n, 61, 0.312), mid = noise(n, 6, 6, 5, 63), peel = noise(n, 130, 130, 2, 64), where = noise(n, 5, 3, 4, 68), smear = runs(n, noise(n, 90, 7, 3, 65).map((v) => ramp(0.68, 0.86, v)), 0.986 ** (1024 / n)), grime = smear.map((v, i) => v * 0.55 * ramp(0.42, 0.7, where[i]) + 0.45 * ramp(0.5, 0.75, where[i]) * mid[i]), scr = lines(n, 66, 46, { length: 0.12, width: 0.8, wobble: 0.05 }), rusty = noise(n, 40, 40, 4, 67);
   return paint(n, (i, x, y) => { const g = hash(x, y, 8) - 0.5; let c = times([232, 230, 226], 0.87 + 0.15 * mid[i] + g * 0.025); c = mix(c, [120, 108, 94], grime[i] * 0.3); c = mix(c, [150, 92, 58], F.run[i] * 0.34); c = mix(c, [176, 174, 170], scr[i] * 0.55); c = mix(c, times(c, 0.68), F.lip[i] * 0.5); const r = pick(RUST, rusty[i] * 1.2 - 0.1).map((v) => v * 1.25); c = mix(c, r, F.bare[i]); return [...c, lerp(0.7 + 0.05 * peel[i] - scr[i] * 0.06 + F.lip[i] * 0.04, 0.42 + 0.2 * rusty[i], F.bare[i]), lerp(0.42 + 0.2 * mid[i] + grime[i] * 0.2, 0.92, F.bare[i])]; });
 }
 /** Bare steel, rolled and handled: fine lines along it, dull stains, a first bloom of rust. */
@@ -268,10 +268,19 @@ function plaster(n) {
   return paint(n, (i, x, y) => { const g = hash(x, y, 29) - 0.5, off = ramp(0.672, 0.682, F[i]), lip = ramp(0.655, 0.673, F[i]) * (1 - off); let c = times([212, 204, 188], 0.82 + 0.16 * big[i] + 0.12 * (sweep[i] - 0.4) + 0.07 * (fine[i] - 0.5) + g * 0.03); c = mix(c, [116, 104, 86], wash[i] * 0.2); c = times(c, (1 - crack[i] * 0.6) * (1 - lip * 0.1)); c = mix(c, [B.color[4 * i] * 0.92, B.color[4 * i + 1] * 0.92, B.color[4 * i + 2] * 0.92], off); return [...c, lerp(0.86 + 0.08 * (sweep[i] - 0.5) + 0.03 * (fine[i] - 0.5) - crack[i] * 0.3, 0.3 * B.height[i], off), 0.9]; });
 }
 
+/** The paint on a machine somebody looks after: hard and even, with the skin of a sprayed coat; chips down to the primer and the steel, scuffs, dust, and rubbed places. */
+function enamel(n) {
+  const mid = noise(n, 4, 4, 5, 301), peel = noise(n, 210, 210, 2, 302), big = noise(n, 9, 9, 5, 303, 0.6), chip = cells(n, 58, 304, 1), ragged = noise(n, 190, 190, 3, 305), scr = lines(n, 306, 70, { length: 0.07, width: 0.5, wobble: 0.004 }), scuff = lines(n, 307, 20, { length: 0.12, width: 2.2, wobble: 0.004 }), dust = noise(n, 3, 5, 5, 308);
+  return paint(n, (i, x, y) => {
+    const g = hash(x, y, 30) - 0.5, id = chip.id[i], r = id > 0.9 + 0.09 * (1 - ramp(0.5, 0.66, big[i])) ? 0.1 + 0.3 * wrap(id * 41, 1) * ramp(0.42, 0.64, big[i]) : 0, d = r - chip.d[i] - (ragged[i] - 0.5) * 0.7, off = r ? ramp(0, 0.02, d) : 0, deep = r ? ramp(0.05, 0.075, d) : 0, dusty = ramp(0.5, 0.76, dust[i]);
+    let c = times([234, 233, 230], 0.93 + 0.08 * mid[i] + g * 0.012); c = mix(c, [168, 162, 150], dusty * 0.2); c = mix(c, [96, 94, 92], scuff[i] * 0.22); c = mix(c, [250, 250, 248], scr[i] * 0.3); c = mix(c, [142, 122, 108], off); c = mix(c, [92, 86, 82], deep);
+    return [...c, 0.7 + 0.035 * (peel[i] - 0.5) - scr[i] * 0.05 - off * 0.2 - deep * 0.12, lerp(0.26 + 0.12 * mid[i] + dusty * 0.24 + scuff[i] * 0.2 + scr[i] * 0.12, 0.7, off)];
+  });
+}
 /** Each: how many meters its tile is, how deep its relief is there (meters from its lowest to its highest), and what paints it. */
 export const WORKSITE = Object.freeze({
   brick: { tile: 0.9, deep: 0.012, make: brick }, block: { tile: 1.2, deep: 0.01, make: block }, stone: { tile: 2, deep: 0.022, make: stone }, marble: { tile: 1.8, deep: 0.003, make: marble },
-  paint: { tile: 1.1, deep: 0.0022, make: coat }, steel: { tile: 0.8, deep: 0.002, make: steel }, rust: { tile: 0.9, deep: 0.007, make: rust }, rubber: { tile: 0.7, deep: 0.004, make: rubber },
+  paint: { tile: 1.1, deep: 0.0022, make: coat }, enamel: { tile: 1.6, deep: 0.0022, make: enamel }, steel: { tile: 0.8, deep: 0.002, make: steel }, rust: { tile: 0.9, deep: 0.007, make: rust }, rubber: { tile: 0.7, deep: 0.004, make: rubber },
   corrugated: { tile: 0.9, deep: 0.022, make: corrugated }, plate: { tile: 0.7, deep: 0.005, make: plate }, grate: { tile: 0.8, deep: 0.018, make: grate }, hull: { tile: 2.4, deep: 0.012, make: hull },
   timber: { tile: 0.9, deep: 0.009, make: timber }, planks: { tile: 1.05, deep: 0.011, make: planks }, plywood: { tile: 1.8, deep: 0.004, make: plywood }, bark: { tile: 1, deep: 0.03, make: bark },
   cardboard: { tile: 0.8, deep: 0.003, make: cardboard }, canvas: { tile: 0.6, deep: 0.02, make: (n) => weave(n, 128, 181) }, cloth: { tile: 0.36, deep: 0.009, make: (n) => weave(n, 170, 191, { slub: 0.2, wrinkle: 0.26, stain: 0.16, fade: 0.14 }) },

@@ -63,11 +63,16 @@ export async function createSoldier(GFX, options = {}) {
   /** How far off the handguard, and off the pistol grip, a point in the rifle's frame is. */
   const guard = ([x, y, z]) => Math.hypot(Math.hypot(x, y - 0.036) - 0.0265 > 0 ? Math.hypot(x, y - 0.036) - 0.0265 : 0, Math.max(0, 0.148 - z, z - 0.388)), grip = ([x, y, z]) => { const t = clamp((-0.01 - y) / 0.086, 0, 1), q = Math.hypot(x / 0.0128, (z + 0.002 + 0.028 * t) / 0.02, Math.max(0, -0.1 - y) / 0.0128); return (q - 1) * 0.0128 * (1 + 0.4 * Math.min(1, Math.abs(z + 0.002 + 0.028 * t) / 0.02)); };
   /** Closes hand `m` on the rifle at `at`, turned by `F`: every finger until it touches; the one on the trigger lies along the side of it until it is wanted. */
-  function round(m, F, at, outside) {
-    k.compute(); const h = id(m > 0 ? 'handL' : 'handR'), fit = curl(m, (p) => { const d = sub(through(h, p), at); return outside(F.map((axis) => (axis[0] * d[0] + axis[1] * d[1] + axis[2] * d[2]) / s)) * s; }, { most: 1.5, spread: 0.3, close: true });
-    for (const [name, e] of Object.entries(fit)) k.pose[id(name)].rot.splice(0, 3, ...(m < 0 && name.startsWith('index') ? e.map((v) => v * (trigger ? 0.7 : 0.22)) : e));
+  function round(m, F, at, outside, letting = 0) {
+    k.compute(); const h = id(m > 0 ? 'handL' : 'handR'), key = `${doing} ${m}`, known = closed.get(rifle)?.[key], lies = [[0, 0, 0], [0.1, 0, 0], [0, 0.1, 0], [0, 0, 0.1]].map((p) => { const d = sub(through(h, add(pivot(m > 0 ? 'handL' : 'handR'), p)), at); return F.map((axis) => axis[0] * d[0] + axis[1] * d[1] + axis[2] * d[2]); });
+    // (A hand that lies on it as it first did keeps the fingers it had, and one that lies otherwise goes over to others by degrees: found again each time,
+    // they would jump from one good hold to another. One that is letting go goes back by degrees to what it was doing.)
+    const far = known && !letting ? Math.max(...lies.map((p, i) => Math.hypot(...p.map((v, e) => v - known.lies[i][e])))) / s : 0, fresh = known ? clamp((far - 0.008) / 0.05, 0, 1) : 1, found = fresh ? curl(m, (p) => { const d = sub(through(h, p), at); return outside(F.map((axis) => (axis[0] * d[0] + axis[1] * d[1] + axis[2] * d[2]) / s)) * s; }, { most: 1.5, spread: 0.3, close: true }) : known.fit;
+    // (Kept once his hand has lain the same way twice: the first time, his arm may still be on its way.)
+    if (!known && !letting) { const was = came[key]; came[key] = lies; if (was && lies.every((p, i) => p.every((v, e) => Math.abs(v - was[i][e]) < 0.004 * s))) closed.set(rifle, { ...closed.get(rifle), [key]: { lies, fit: found } }); }
+    for (const [name, b] of Object.entries(found)) { const r = k.pose[id(name)].rot, a = known ? known.fit[name] : b, e = b.map((v, i) => { const on = a[i] + (v - a[i]) * fresh; return on + (r[i] - on) * letting ** 2; }); r.splice(0, 3, ...(m < 0 && name.startsWith('index') ? e.map((v) => v * (trigger ? 0.7 : 0.22)) : e)); }
   }
-  let trigger = false;
+  let trigger = false, doing = ''; const closed = new WeakMap(), came = {};
   /** Holds it so, but as far off him as leaves his arms clear of what he wears. */
   function carry(how) { how = off(how); for (let n = 0; n < 5; n++) { grasp(how); const deep = Math.max(room.depth(1), room.depth(-1)); if (deep < 0.002) break; how = { ...how, at: add(add(how.at, worldTurn(id('chest'))[2], deep), [0, 1, 0], deep * 0.7) }; } }
 
@@ -84,7 +89,7 @@ export async function createSoldier(GFX, options = {}) {
     // The left: under the handguard, across it, unless he has let go of it.
     if (off < 1) {
       const lay = unit(turn(F, [-0.72, 0.12, 0.62])), face = square(Y, lay);
-      const go = () => { reach(1, (R) => add(add(out(P.forend), face, -0.0035 * s), turn(R, mid(1)), -1), () => between(hands[1].frame, frame(lay, face)), turn(worldTurn(id('chest')), [0.85, -1, 0.15])); round(1, F, at, guard); };
+      const go = () => { reach(1, (R) => add(add(out(P.forend), face, -0.0035 * s), turn(R, mid(1)), -1), () => between(hands[1].frame, frame(lay, face)), turn(worldTurn(id('chest')), [0.85, -1, 0.15])); round(1, F, at, guard, off); };
       if (off) limbs.eased(['clavicleL', 'armL', 'foreL', 'handL'], 1 - off, go); else go();
     }
     k.compute();
@@ -123,7 +128,7 @@ export async function createSoldier(GFX, options = {}) {
 
   const mine = (clip) => (typeof clip === 'string' && Object.hasOwn(DRILL, clip.toLowerCase()) ? clip.toLowerCase() : null);
   function called(state = {}) {
-    const clip = mine(state.clip); if (!rifle && clip) throw new Error(`soldier: ${clip} takes a rifle; hold(createRifle(GFX)) first`);
+    const clip = mine(state.clip); doing = clip ?? state.clip ?? ''; if (!rifle && clip) throw new Error(`soldier: ${clip} takes a rifle; hold(createRifle(GFX)) first`);
     if (!rifle) return { ...state, after(skeleton, laid) { state.after?.(skeleton, laid); k.compute(); both.clear([1, -1], laid, grips()); } };
     const { seconds, under } = DRILL[clip] ?? {}, long = seconds ?? hero.duration(under ?? state.clip ?? 'idle'), turns = (state.time ?? 0) * (state.speed ?? 1) / (long || 1), t = state.t != null ? clamp(state.t, 0, 1) : turns - Math.floor(turns);
     return { ...state, ...(clip ? { clip: under, t: seconds ? undefined : state.t, time: seconds ? (state.time ?? t * seconds) * 0.5 : state.time } : {}), after(skeleton, laid) {
