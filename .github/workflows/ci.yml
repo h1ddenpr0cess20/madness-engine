@@ -118,6 +118,8 @@ jobs:
             );
             await page.waitForTimeout(1500);
             await page.screenshot({ path: 'artifacts/semi.png', fullPage: true });
+            if (errors.length) throw new Error(errors.join('\\n'));
+            console.log('Rendered the semi in the asset viewer:', await page.locator('#title b').textContent());
             // Save the jack-o'-lantern to 3D print, as its button does.
             await page.evaluate(async () => {
               const jack = window.assetViewer.catalog.find((item) => item.id === 'props/pumpkin.js#jack');
@@ -131,8 +133,6 @@ jobs:
             });
             if (!printed.bytes) throw new Error(`Saving the jack to 3D print failed: ${printed.status}`);
             console.log(printed.status);
-            if (errors.length) throw new Error(errors.join('\\n'));
-            console.log('Rendered the semi in the asset viewer:', await page.locator('#title b').textContent());
           } finally {
             await browser.close();
           }
