@@ -1,0 +1,17 @@
+{
+  "name": "madness-engine-deadhead",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/patrick-hand": "^5.2.0",
+    "madness-engine": "file:../.."
+  },
+  "devDependencies": {
+    "vite": "^7.1.0"
+  }
+}

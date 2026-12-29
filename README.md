@@ -75,6 +75,7 @@ The repository includes working projects that demonstrate different parts of the
 - **[Training Montage](examples/training-montage/)** — Captain Claude trains to a beat with no end, printed as a three-ink poster. Write his combos, change his workout, or leave it streaming.
 - **[Past Due](examples/past-due/)** — Ram Stealin' Sam holds his fortified compound against everybody he owes: an endless siege engraved like a banknote, fought with keys, buttons or orders on a grid, to live music.
 - **[Up Late](examples/up-late/)** — Angst cannot sleep, and it is 2005: cigarettes, a tube television, an away message, an open fridge. An endless night of it, cut to a dusty loop.
+- **[Deadhead](examples/deadhead/)** — A midnight montage of X Country California: the rig, the town and the traffic in black ink on highway-sign colors, cut to a trucking band that never plays the same turn twice.
 - **[Pencil Band](examples/pencil-band/)** — A five-piece manga band in colored pencil that plays its songs note for note under stage lights, with a track list, a song maker and a wardrobe.
 - **[Asset viewer](examples/asset-viewer/)** — A browser-based way to inspect the engine's assets.
 

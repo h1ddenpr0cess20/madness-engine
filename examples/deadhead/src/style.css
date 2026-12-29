@@ -1,0 +1,32 @@
+:root { color-scheme: dark; --road: #1d1e23; --line: #ffc916; --white: #ffffff; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; overflow: hidden; background: var(--road); color: var(--white); font: 19px/1.15 "Patrick Hand", "Comic Sans MS", cursive; -webkit-tap-highlight-color: transparent; }
+#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#page { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.ready #page { opacity: 1; }
+#wait { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px; margin: 0; padding: 16px; text-align: center; background: var(--line); color: var(--road); font-size: 24px; }
+#wait b { font-size: clamp(56px, 13vw, 150px); font-weight: 400; line-height: 0.95; }
+.ready #wait { inset: auto 0 24px; background: none; } .ready #wait b { display: none; } .ready #say { padding: 4px 14px; background: var(--white); color: var(--road); }
+.still #controls, .live #controls { display: none; }
+.live { cursor: none; }
+
+/* The strip is the road: asphalt, with its line down the edge. */
+#controls { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 18px; margin: 0; padding: 13px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+#controls::before { content: ""; position: absolute; inset: 5px 0 auto; height: 4px; background: repeating-linear-gradient(90deg, var(--line) 0 30px, transparent 30px 74px); }
+button, select, input { font: inherit; color: inherit; }
+button, select { min-height: 44px; padding: 0 10px; border: 0; border-radius: 0; background: none; cursor: pointer; }
+select { appearance: none; padding: 0 22px 0 6px; text-overflow: ellipsis; background: linear-gradient(45deg, transparent 50%, var(--line) 50%) right 11px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--line) 50%) right 6px center / 5px 5px no-repeat; }
+option { background: var(--road); color: var(--white); }
+button:hover, select:hover { color: var(--line); }
+:focus-visible { outline: 3px solid var(--line); outline-offset: 1px; }
+svg { display: block; width: 20px; height: 20px; margin: auto; fill: currentColor; }
+label { display: flex; align-items: center; min-height: 44px; white-space: nowrap; }
+.round { flex: none; width: 50px; height: 50px; padding: 0; border-radius: 50%; background: var(--line); color: var(--road); } .round:hover { background: var(--white); color: var(--road); }
+.pick { display: flex; align-items: center; } .pick select { width: 224px; } .pick button { width: 44px; }
+.word { padding: 0 12px; box-shadow: inset 0 0 0 2px currentColor; min-height: 40px; border-radius: 6px; }
+#live { margin-left: auto; }
+input[type='range'] { appearance: none; width: 92px; height: 44px; margin: 0 0 0 8px; background: linear-gradient(var(--white), var(--white)) center / 100% 3px no-repeat; cursor: pointer; }
+input[type='range']::-webkit-slider-thumb { appearance: none; width: 12px; height: 24px; border: 0; background: var(--line); }
+input[type='range']::-moz-range-thumb { width: 12px; height: 24px; border: 0; border-radius: 0; background: var(--line); }
+@media (max-width: 720px) { body { font-size: 17px; } #controls { gap: 0 10px; } #controls { justify-content: space-between; } .pick { flex: 1 1 calc(100% - 70px); } .pick select { flex: 1; width: 0; } #live { margin-left: 0; } input[type='range'] { width: 76px; } }

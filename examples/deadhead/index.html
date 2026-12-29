@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Deadhead: a midnight montage of X Country</title>
+  <meta name="claude:search" content="Deadhead is an endless, live music-video animation of X Country California, the black-and-white ink trucking game. The rig, its driver, twelve townspeople, other people's trucks, cars, geese and a cow take turns, cut out in pen on flat highway-sign colors and cut to a trucking band. Play, pick who is on, change the tempo, camera and amount of effects, or leave it streaming.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <main id="stage"><canvas id="page" role="img" aria-label="The trucks and people of X Country California, drawn in pen on highway sign colors, cut to a beat"></canvas><p id="wait" role="status"><b>Deadhead</b><span id="say">Warming up the glow plugs&hellip;</span></p></main>
+  <form id="controls" aria-label="Controls">
+    <button id="play" class="round" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+    <div class="pick"><button id="prev" type="button" aria-label="Previous turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3L6 12l11 9z"/></svg></button><select id="who" aria-label="Who is on"></select><button id="next" type="button" aria-label="Next turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3l11 9-11 9z"/></svg></button></div>
+    <button id="hear" class="word" type="button" aria-pressed="false">Sound on</button>
+    <label>Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+    <label>Tempo <input id="tempo" type="range" min="70" max="140" step="1" value="104"></label>
+    <label>Camera <select id="camera"></select></label>
+    <label>Effects <select id="amount"><option value="clean">Clean</option><option value="lines" selected>Lines</option><option value="fried">Fried</option></select></label>
+    <button id="live" class="word" type="button">Stream</button>
+  </form>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
