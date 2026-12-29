@@ -1,6 +1,6 @@
 import './hero-editor.css';
 
-/** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer, createFigureSkater, createReferee or createSpaceman. */
+/** The viewer edits the same serializable design a game can give createFootballPlayer, createHockeyPlayer, createFigureSkater, createReferee, createSpaceman or createSoldier. */
 
 /** The gear's tabs: what is chosen on each, and the colors that go with it. */
 const PAGES = {
@@ -32,6 +32,11 @@ const PAGES = {
     Suit: { gear: ['Pinstripes', 'Script', 'Pack', 'Chest box'], colors: ['Suit', 'Pinstripes', 'Panels', 'Joints', 'Numbers', 'Trim', 'Pack'] },
     'Gloves and boots': { gear: [], colors: ['Gloves', 'Palms', 'Boots', 'Soles'] },
   },
+  soldier: {
+    Head: { gear: ['Helmet', 'Mount'], colors: ['Helmet'] },
+    Top: { gear: ['Pattern', 'Vest', 'Pouches', 'Radio', 'Gloves'], colors: ['Base', 'Patch', 'Dark', 'Undershirt', 'Vest', 'Webbing', 'Pouches', 'Gloves', 'Grip'] },
+    Legs: { gear: ['Knees', 'Boots'], colors: ['Belt', 'Pads', 'Boots', 'Soles'] },
+  },
   'football referee': {
     Head: { gear: ['Cap'], colors: ['Cap'] },
     Top: { gear: ['Sleeves', 'Whistle'], colors: ['Shirt', 'Stripes', 'Numbers', 'Undershirt', 'Whistle'] },
@@ -44,13 +49,13 @@ const PAGES = {
   },
 };
 /** What of a team's colors its button shows. */
-const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'hockey goalie': ['Jersey', 'Trim', 'Leg pads'], 'figure skater': ['Costume', 'Skirt', 'Trim'], spaceman: ['Suit', 'Panels', 'Glow'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
+const SWATCHES = { football: ['Helmet', 'Jersey', 'Pants'], hockey: ['Jersey', 'Trim', 'Pants'], 'hockey goalie': ['Jersey', 'Trim', 'Leg pads'], 'figure skater': ['Costume', 'Skirt', 'Trim'], spaceman: ['Suit', 'Panels', 'Glow'], soldier: ['Base', 'Patch', 'Vest'], 'football referee': ['Shirt', 'Stripes', 'Trousers'], 'hockey referee': ['Shirt', 'Stripes', 'Armbands'] };
 const BODY = ['Height', 'Muscle', 'Mass', 'V taper', 'Waist', 'Hips'];
 const FACE = ['Face shape', 'Jaw', 'Chin', 'Cheekbones', 'Chin dimple', 'Brow slope', 'Brow height', 'Eye size', 'Eye spacing', 'Nose width', 'Nose bridge', 'Mouth width', 'Lip volume', 'Smile'];
 const IRIS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green' };
 
 export function editPlayer(player, root, { el, focus }, { teams, positions, sport = 'football' }) {
-  const skater = sport === 'figure skater', referee = skater || sport.endsWith('referee'), named = referee || sport.endsWith('goalie');
+  const skater = sport === 'figure skater', referee = skater || sport.endsWith('referee'), soldier = sport === 'soldier', named = referee || soldier || sport.endsWith('goalie');
   const panel = el('div', { className: 'hero-editor' });
   const tabs = el('div', { className: 'zen-tabs' });
   const fields = el('div', { className: 'zen-fields' });
@@ -97,10 +102,10 @@ export function editPlayer(player, root, { el, focus }, { teams, positions, spor
       const plate = el('input', { type: 'text', value: nameplate, maxLength: 14 });
       plate.onchange = () => { player.customize({ nameplate: plate.value }); plate.value = player.design.nameplate; };
       return [
-        ...(skater ? [] : [row('Number', digits)]), ...(referee ? [] : [row('Name on back', plate)]),
-        heading(skater ? 'Style' : 'Position'),
+        ...(skater || soldier ? [] : [row('Number', digits)]), ...(referee || soldier ? [] : [row('Name on back', plate)]),
+        heading(skater ? 'Style' : soldier ? 'Role' : 'Position'),
         el('div', { className: 'zen-palettes' }, ...Object.keys(positions).map((name) => button(name, () => { player.setPosition(name); render(); }))),
-        heading(referee ? 'Look' : 'Team colors'),
+        heading(referee ? 'Look' : soldier ? 'Army' : 'Team colors'),
         el('div', { className: 'zen-palettes' }, ...Object.entries(teams).map(([name, values]) => {
           const b = button(name, () => { player.setTeam(name); render(); });
           b.prepend(...SWATCHES[sport].map((k) => el('i', { style: `background:${values[k]}` })));
