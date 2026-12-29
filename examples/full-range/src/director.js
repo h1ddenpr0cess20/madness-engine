@@ -20,7 +20,7 @@ const shown = (move) => { const most = Object.entries(move.works).sort((p, q) =>
 /** Where a close-up is taken from: past the plates of a barbell, which hide him from the side, and from behind for what is behind. */
 const BEHIND = ['hams', 'glutes', 'lowerback', 'upperback', 'lats', 'traps'], close = (a, move) => (move?.kit !== 'barbell' ? a.round : BEHIND.includes(Object.entries(move.works).sort((p, q) => q[1] - p[1])[0][0]) ? 148 : 30);
 /** Scenes to work to. `make({ t (0 to 1), move, side (1 or -1), seed, room, tall })`. */
-const WORK = {
+export const WORK = {
   plain: { size: 'big', make: ({ t, a, room }) => ({ views: [{ ...a, round: a.round + mix(-3, 3, t), rect: room.man }] }) },
   two: { size: 'many', make: ({ a, t, room, tall }) => { const other = Math.abs(((a.round % 180) + 180) % 180 - 90) < 45 ? 8 : 82; return { views: tall ? [{ ...a, rect: part(room.man, 0, 0.36, 1, 0.64) }, { ...a, round: other, up: 3, rect: part(room.man, 0.18, 0, 0.64, 0.32) }] : [{ ...a, rect: part(room.man, 0.4, 0, 0.6, 1) }, { ...a, round: other + mix(-3, 3, t), up: 3, rect: part(room.man, -0.02, 0.32, 0.4, 0.68) }] }; } },
   muscle: { size: 'big', make: ({ a, t, room, tall, side, move }) => ({ panel: true, views: [{ ...a, round: close(a, move) + side * mix(-12, 4, t), of: 'muscle', rect: tall ? { x: 0.02, y: 0.27, w: 0.96, h: 0.4 } : { x: 0.37, y: 0.02, w: 0.36, h: 0.92 } }, { ...a, rect: tall ? part(room.man, 0.2, 0.7, 0.6, 0.3) : { x: 0.77, y: 0.42, w: 0.2, h: 0.46, low: true } }] }) },
@@ -34,7 +34,7 @@ const WORK = {
 const HOLD = ['plain', 'round', 'muscle', 'two', 'round', 'small', 'high'], SETS = ['two', 'muscle', 'phases', 'low', 'row', 'round', 'small', 'high', 'plain'];
 
 /** Scenes to rest to: he shows what is next, and the page plays. Only the first is always there. */
-const REST = {
+export const REST = {
   corner: { size: 'small', make: ({ a, t, tall, side, seed }) => ({ views: [{ ...a, round: a.round + side * mix(-20, 20, t), rect: tall ? { x: pick([0.12, 0.5], seed), y: pick([0.34, 0.6], seed, 1), w: 0.38, h: 0.26 } : { x: pick([0.44, 0.76], seed), y: pick([0.2, 0.5], seed, 1), w: 0.2, h: 0.32 } }] }) },
   hero: { size: 'big', make: ({ a, t, side, tall }) => ({ views: [{ ...a, round: a.round + side * mix(-24, 6, t), up: -16, far: 2.5, fov: 64, roll: side * mix(0.16, -0.05, t), rect: tall ? { x: 0.02, y: 0.27, w: 0.96, h: 0.58 } : { x: 0.4, y: 0.04, w: 0.56, h: 0.87 } }] }) },
   tunnel: { size: 'many', trippy: true, make: ({ a, beat, t, side, tall }) => ({ effect: 'tunnel', side, count: beat, middle: tall ? [0.5, 0.56] : [0.64, 0.5], views: [{ ...a, round: a.round + t * 90, up: 12, rect: tall ? { x: 0.3, y: 0.44, w: 0.4, h: 0.24 } : { x: 0.5, y: 0.3, w: 0.28, h: 0.4 } }] }) },
@@ -72,13 +72,16 @@ export function scenesOf(seg, { trippy = true, held = 'director' } = {}) {
   return list;
 }
 
+/** What is on the page at `beat` of `seg` in the scene `s`, { name, set, from, long }. */
+export function look(s, seg, beat, { aspect, seed = seg.seed, side = hash(seed, 5) < 0.5 ? 1 : -1 }) {
+  const into = beat - s.from, t = clamp(into / s.long), room = layout(aspect), [round, up] = seg.move?.angle ?? [18, 3], a = { round: seg.other ? -round : round, up, fov: 28, far: 7.5, roll: 0, of: 'all' };
+  const { views, ...more } = s.set[s.name].make({ t, beat: into, move: seg.move, a, side, seed, room, tall: room.tall });
+  return { side, effect: null, ...more, name: s.name, trippy: Boolean(s.set[s.name].trippy), from: s.from, long: s.long, into, t, room, views };
+}
 export function createDirector() {
   const cache = new WeakMap();
   return function plan(seg, beat, { aspect, trippy = true, held = 'director' }) {
     let made = cache.get(seg); const key = `${trippy}${held}`; if (made?.key !== key) { made = { key, list: scenesOf(seg, { trippy, held }) }; cache.set(seg, made); }
-    const { list } = made; let i = list.length - 1; while (i > 0 && list[i].from > beat + 1e-6) i--; const s = list[i], into = beat - s.from, t = clamp(into / s.long), seed = seg.seed + i * 7, side = hash(seed, 5) < 0.5 ? 1 : -1, room = layout(aspect);
-    const [round, up] = seg.move?.angle ?? [18, 3], a = { round: seg.other ? -round : round, up, fov: 28, far: 7.5, roll: 0, of: 'all' };
-    const { views, ...more } = s.set[s.name].make({ t, beat: into, move: seg.move, a, side, seed, room, tall: room.tall });
-    return { side, effect: null, ...more, name: s.name, trippy: Boolean(s.set[s.name].trippy), scene: `${seg.at}/${i}`, from: s.from, long: s.long, into, t, room, views };
+    const { list } = made; let i = list.length - 1; while (i > 0 && list[i].from > beat + 1e-6) i--; return { ...look(list[i], seg, beat, { aspect, seed: seg.seed + i * 7 }), scene: `${seg.at}/${i}` };
   };
 }

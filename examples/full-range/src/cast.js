@@ -4,6 +4,7 @@ import { createTrainer } from 'madness-engine/people/trainer';
 import { expressionOf, mixFaces, poseFace } from 'madness-engine/people/human/face';
 import { createAbWheel, createBarbell, createDumbbell, createGripper, createKettlebell, createPushupBar, createYogaMat } from 'madness-engine/props/gym';
 import { lit, mapped, ZONES } from './body.js';
+import { fitOf } from './fit.js';
 import { EASE_POSE } from './moves.js';
 import { createPoser } from './posture.js';
 import { createFlesh } from './flesh.js';
@@ -19,7 +20,7 @@ const kindOf = (mesh) => {
 const PART = { iron: KIND.iron, grip: KIND.iron, steel: KIND.steel, accent: KIND.accent, mat: KIND.mat };
 
 export async function createCast() {
-  const scene = new GFX.Scene(), man = await createTrainer(GFX, { hairStyle: 'crop' }), flesh = createFlesh(man), poser = createPoser(man, flesh), root = man.group.children[0], k = man.skeleton, coded = [];
+  const scene = new GFX.Scene(), man = await createTrainer(GFX, { hairStyle: 'crop' }), flesh = (() => { let made = null; return () => (made ??= createFlesh(man)); })(), poser = createPoser(man, flesh), root = man.group.children[0], k = man.skeleton, coded = [];
   scene.add(man.group); man.pose({ clip: 'idle', time: 0 });
   man.group.traverse((m) => {
     if (!m.isMesh) return; const kind = m.userData.kind = kindOf(m); if (!kind) return;
@@ -36,7 +37,7 @@ export async function createCast() {
 
   // ——— What he trains with.
   const props = { barbell: createBarbell(GFX), bellL: createDumbbell(GFX), bellR: createDumbbell(GFX), kettlebell: createKettlebell(GFX, { size: 1.12 }), barL: createPushupBar(GFX), barR: createPushupBar(GFX), wheel: createAbWheel(GFX), gripper: createGripper(GFX), mat: createYogaMat(GFX), chair: createChair() };
-  for (const p of Object.values(props)) { p.group.traverse((m) => { if (m.isMesh) m.userData.kind = p === props.gripper && m.userData.part === 'accent' ? KIND.steel : PART[m.userData.part]; }); p.group.visible = false; p.group.matrixAutoUpdate = true; scene.add(p.group); }
+  for (const p of Object.values(props)) { p.group.traverse((m) => { if (m.isMesh) m.userData.kind = p === props.gripper && m.userData.part === 'accent' ? KIND.iron : PART[m.userData.part]; }); p.group.visible = false; p.group.matrixAutoUpdate = true; scene.add(p.group); }
   function createChair() {
     // An office chair with the wheels off: a seat 0.46 up, a low back, four thin legs.
     const group = new GFX.Group(), put = (g, part, at, turn = [0, 0, 0]) => { const m = new GFX.Mesh(g, new GFX.MeshBasicMaterial({})); m.position.set(...at); m.rotation.set(...turn); m.userData.part = part; group.add(m); };
@@ -84,11 +85,12 @@ export async function createCast() {
    * `move` at `t`: how far through a repetition, or (a stretch) how far into it. `other` is its other side. `face` a name of an expression and
    * `much` of it. `ready` a posture to come from, `into` how far.
    */
-  function play({ move, t = 0, idle = null, other = false, face = 'neutral', much = 1, blink = 0, works = move?.works ?? {}, breath = 0 }) {
+  function play({ move, t = 0, idle = null, other = false, face = 'neutral', much = 1, blink = 0, works = move?.works ?? {}, breath = 0, fit = fitOf(move, t, other), solve = !fit }) {
+    let found = null;
     const keys = move ? (other && move.other ? move.other : move.keys) : null;
     const { kit, hang, hand } = move ?? {}, mine = hand && other ? { L: 'R', R: 'L' }[hand] : hand; poser.burden = BURDEN[kit] ? () => BURDEN[kit](hang, mine) : null;
     man.pose({ clip: 'idle', time: idle ?? 0, after: (sk) => {
-      if (!move) { if (idle === null) poser.lean(EASE_POSE, EASE_POSE, 0); } else if (move.stretch) poser.lean(keys[0], keys[1], t); else poser.take(keys, t);
+      if (!move) { if (idle === null) poser.lean(EASE_POSE, EASE_POSE, 0); } else if (move.stretch) found = keys.length > 2 ? poser.path(keys, t, fit, solve) : poser.lean(keys[0], keys[1], t, fit, solve); else found = poser.take(keys, t, fit, solve);
       if (breath && idle === null) { sk.turn('chest', -0.02 * breath, 0, 0); sk.compute(); }
       poseFace(sk, { ...mixFaces(expressionOf('neutral'), expressionOf(face), much), blink, auto: false }, 0); sk.compute();
     } });
@@ -96,7 +98,7 @@ export async function createCast() {
     if (kit) HANDLE[kit]?.(hang, mine, move.shut ? move.shut(t) : 0);
     if (move?.chair) { props.chair.group.position.set(...move.chair); props.chair.group.visible = true; }
     props.mat.group.visible = Boolean(move && move.down > 0 && !move.chair); props.mat.group.rotation.y = move?.across ? Math.PI / 2 : 0; props.mat.group.position.set(...(move?.lies ?? [0, 0, 0])); props.mat.group.position.y = 0;
-    warm(works, move?.lit && (other ? { L: 'R', R: 'L' }[move.lit] : move.lit)); settle();
+    warm(works, move?.lit && (other ? { L: 'R', R: 'L' }[move.lit] : move.lit)); settle(); return found;
   }
   // ——— What there is of him to see, for the cameras: points of him, and of what he holds, all through a move.
   const BONES = Object.fromEntries([...['neck', 'traps', 'chest', 'upperback', 'lats', 'abs', 'obliques', 'lowerback'].map((m) => [m, m === 'neck' ? 'neck' : ['abs', 'obliques', 'lowerback', 'lats'].includes(m) ? 'spine' : 'chest']), ['delts', 'armL'], ['biceps', 'armL'], ['triceps', 'armL'], ['forearms', 'foreL'], ['glutes', 'hips'], ['hipflexors', 'hips'], ['quads', 'thighL'], ['hams', 'thighL'], ['adductors', 'thighL'], ['calves', 'shinL']]), seen = new Map();

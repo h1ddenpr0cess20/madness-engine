@@ -91,6 +91,7 @@ export function perform({ ctx, master, room, hiss, struck }, sessions, a, b, whe
       if (halt && !quiet) noise(on(x), 4 * BEAT, 0.09, { freq: 500, to: 6500, swell: true });
     }
     // ——— What to go by.
+    if (seg.hush) { const steps = work ? STEPS[move.id] : null; if (steps && !seg.held) for (let i = 0; i * cycle < beats; i++) for (const [k, what, hard] of steps) if ((i + k) * cycle < beats) hit(on((i + k) * cycle), what, { foot: 0.5, hand: 0.4, plates: 0.6, bell: 0.45, air: 0.16 }[what] * (0.35 + 0.65 * hard), { send: 0.28 }); continue; }
     const plan = [], twelve = kind === 'hold' ? 12 : 0;
     if (kind === 'ready') { for (const i of [3, 2, 1]) plan.push([beats - i, 76, 0.13, 0.11]); }
     if (work || kind === 'hold') plan.push([0, 88, 0.2, 0.5]);

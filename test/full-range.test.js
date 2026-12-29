@@ -4,7 +4,9 @@ import { createDirector, scenesOf } from '../examples/full-range/src/director.js
 import { LIST, MOVES } from '../examples/full-range/src/moves.js';
 import { KITS, PROGRAMS } from '../examples/full-range/src/programs.js';
 import { allowed, createSessions, deal, DEFAULTS, lacking } from '../examples/full-range/src/session.js';
+import { FITS } from '../examples/full-range/src/fits.js';
 import { createClip, tried } from '../scripts/full-range/clip.mjs';
+import { createSmooth } from '../scripts/full-range/smooth.mjs';
 
 const clip = await createClip(), moved = (n, by) => LIST.filter((_, i) => i % by === n);
 test('nothing goes through anything, in any move', () => {
@@ -13,6 +15,10 @@ test('nothing goes through anything, in any move', () => {
 });
 test('nor on the other side', () => {
   for (const m of moved(1, 6).filter((q) => q.other)) { const worst = clip.at(m, m.stretch ? 1 : 0.4, true), same = clip.at(m, m.stretch ? 1 : 0.4); for (const v of [worst, same]) assert.ok(Math.max(0, ...Object.values(v)) < 0.05, m.id); }
+});
+test('no joint jumps from one frame to the next', async () => {
+  const { worst } = await createSmooth(), fast = new Set(['boxer', 'burpees', 'jumpsquats', 'jacks']);
+  for (const m of LIST) { assert.ok(FITS[m.id] && (!m.other || FITS[`${m.id}~`]), `${m.id} has not been worked out: scripts/full-range/fit.mjs`); const w = worst(m); assert.ok(w.by < (fast.has(m.id) ? 34 : 16), `${m.id}: ${w.joint} jumps ${w.by.toFixed(0)} mm at ${w.t}`); }
 });
 test('every move says how it is done, and is in a program', () => {
   const used = new Set(Object.values(PROGRAMS).flatMap((p) => [...p.warm, ...p.main, ...p.cool]));

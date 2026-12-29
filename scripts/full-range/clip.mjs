@@ -10,7 +10,7 @@ const JOINED = new Set(['head neck', 'neck chest', 'chest spine', 'spine hips', 
 
 export async function createClip() {
   const cast = await createCast();
-  const { flesh } = cast, points = flesh.parts.flatMap((part) => flesh.points(part, /^(hand|foot)/.test(part) ? 160 : 220).map((p) => ({ ...p, part }))), solid = flesh.parts.filter((n) => !/^hand/.test(n)), deep = (name, q) => flesh.deep(name, q)?.d ?? 0;
+  const flesh = cast.flesh(), points = flesh.parts.flatMap((part) => flesh.points(part, /^(hand|foot)/.test(part) ? 160 : 220).map((p) => ({ ...p, part }))), solid = flesh.parts.filter((n) => !/^hand/.test(n)), deep = (name, q) => flesh.deep(name, q)?.d ?? 0;
   const P = cast.props, round = (at, axis, long, r) => ({ at, axis, long, r }), X = 0, Y = 1, Z = 2;
   /** What he uses, as cylinders and boxes in its own frame. */
   const solids = {

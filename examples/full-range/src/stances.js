@@ -11,6 +11,8 @@ export const CLASP = { at: [0.035, 1.42, 0.31], on: 'chest', run: [-0.45, 0.75, 
 export const AHEAD = { at: [0.12, 1.5, 0.72], on: 'chest', run: [-0.1, 0, 1], face: [-1, -0.2, 0], elbow: [0.5, -1, 0], grip: 0.1 };
 export const NAPE = { at: [0.075, 1.8, -0.085], on: 'head', run: [-0.9, 0.35, -0.3], face: [-0.25, 0, 1], elbow: [1, 0.15, 0.05], grip: 0.15 };
 export const UP = { at: [0.2, 2.2, 0.03], run: [0, 1, 0.05], face: [-1, 0, 0.1], elbow: [0.7, 0, 0.5], grip: 0.05 };
+/** On the way up overhead, or down from there: out in front, or out to the side, as an arm goes. */
+export const FRONT = { at: [0.25, 1.5, 0.52], run: [0, 0.2, 1], face: [-1, 0, 0], elbow: [0.7, -0.5, 0], grip: 0.05 }, ASIDE = { at: [0.74, 1.48, 0.1], run: [1, 0.15, 0.1], face: [0, 0, 1], elbow: [0.3, -0.5, -1], grip: 0.05 };
 export const FISTS = { at: [0.13, 1.55, 0.3], on: 'chest', run: [-0.15, 0.85, 0.35], face: [-0.8, 0, -0.55], elbow: [0.6, -1, 0.1], grip: 1 };
 
 // ——— Hands and feet on the floor.

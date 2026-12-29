@@ -28,3 +28,17 @@ for (const figure of ['male', 'female']) test(`the waist of the shorts stays und
     assert.ok(worst < 0.003, `${clip} ${time}: ${(worst * 1000).toFixed(1)} mm out`);
   }
 });
+for (const figure of ['male', 'female']) test(`the ankles fill the shoes, flat and on tiptoe: ${figure}`, async () => {
+  const man = await createTrainer(GFX, { figure }); let sock = null; man.group.traverse((m) => { if (m.isMesh && m.name === 'socks') sock = m.geometry.attributes.position; });
+  const k = man.skeleton, joint = (n) => k.point(n, k.pivots[k.index.get(n)]);
+  for (const [clip, time] of [['idle', 0], ['run', 0.1], ['run', 0.3], ['run', 0.5]]) {
+    man.pose({ clip, time });
+    for (const side of ['L', 'R']) {
+      const a = joint(`shin${side}`), b = joint(`foot${side}`), long = Math.hypot(...a.map((v, i) => v - b[i])), u = a.map((v, i) => (v - b[i]) / long);
+      // How thick it is, front to back, a little above the joint: neither pinched flat nor a stump at the front of the shoe.
+      const q = joint(`toes${side}`), f = q.map((v, i) => v - b[i]), along = f.reduce((s, v, i) => s + v * u[i], 0), g = f.map((v, i) => v - along * u[i]), n = Math.hypot(...g), ahead = g.map((v) => v / n); let least = 9, most = -9;
+      for (let i = 0; i < sock.count; i++) { const d = [0, 1, 2].map((c) => sock.array[3 * i + c] - b[c]), up = d.reduce((s, v, c) => s + v * u[c], 0); if (up < 0.03 || up > 0.06 || Math.hypot(...d) > 0.14) continue; const x = d.reduce((s, v, c) => s + v * ahead[c], 0); least = Math.min(least, x); most = Math.max(most, x); }
+      assert.ok(most - least > 0.06 && most - least < 0.15, `${clip} ${time} ${side}: ${((most - least) * 100).toFixed(1)} cm thick`); assert.ok(least < -0.015, `${clip} ${time} ${side}: nothing at the heel (${(least * 100).toFixed(1)} cm)`);
+    }
+  }
+});

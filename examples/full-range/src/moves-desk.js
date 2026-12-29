@@ -1,6 +1,6 @@
 /** For whoever sits all day: at a desk, in the chair or beside it. No mat, no sweat. As moves.js says; `chair` is where the chair is. */
 import { posture } from './posture.js';
-import { CLASP, HIPS, NAPE, rep, stand, UP } from './stances.js';
+import { ASIDE, CLASP, HIPS, NAPE, rep, stand, UP } from './stances.js';
 
 const CHAIR = [0, 0, 0], LAP = { at: [0.15, 0.665, 0.3], run: [-0.12, -0.1, 1], face: [0, -1, 0], elbow: [0.9, 0, -0.7], grip: 0.08 }, FEET = { ball: [0.15, 0, 0.6], pitch: 0, yaw: 6, knee: [0.1, 1, 0.4] };
 /** Sitting up on the front half of a chair. */
@@ -47,7 +47,7 @@ export const DESK_STRETCHES = {
   chairside: { ...SEATED, name: 'Seated side bend', sides: 'swap', lit: 'L', angle: [8, 4], works: { obliques: 1, lats: 1 }, cues: ['Hold the seat, reach over', 'Both hips stay on the chair', 'Breathe into the open side'], wrong: 'Leaning forward.',
     keys: [sit({ handL: { at: [0.2, 1.76, 0.08], run: [0, 1, 0], face: [-1, 0, 0], elbow: [1, 0, 0.3], grip: 0.05 } }), sit({ spine: [0, 0, 34], head: [0, 0, 6], handL: { at: [-0.44, 1.6, 0.08], run: [-0.88, 0.4, 0], face: [-0.4, -0.88, 0], elbow: [0.4, 1, 0], grip: 0.05 }, handR: { at: [-0.31, 0.47, -0.08], run: [0.1, -1, 0.1], face: [1, 0, 0], elbow: [-1, 0.2, -0.3], grip: 0.4 } })] },
   neckfront: { ...DESKED, name: 'Levator stretch', sides: 'swap', lit: 'L', angle: [18, 4], focus: 'head', works: { neck: 1, traps: 0.9, upperback: 0.4 }, cues: ['Nose toward your armpit', 'Hand rests on the back of your head', 'Other shoulder heavy'], wrong: 'Yanking the head down.',
-    keys: [stand(), stand({ head: [36, -34, 10], handR: { at: [-0.02, 1.9, -0.05], on: 'head', run: [0.6, 0.1, -0.7], face: [0.1, -1, 0.3], elbow: [-1, 0.2, 0.5], grip: 0.1 } })] },
+    keys: [stand(), stand({ head: [36, -34, 10], handR: { at: [-0.02, 1.9, -0.05], on: 'head', run: [0.6, 0.1, -0.7], face: [0.1, -1, 0.3], elbow: [-1, 0.2, 0.5], grip: 0.1 } })], via: { handR: { at: [-0.5, 1.72, 0.3], run: [0.1, 0.9, 0.2], face: [0.8, -0.2, -0.4], elbow: [-1, -0.4, 0.4], grip: 0.1 } } },
   prayer: { ...DESKED, name: 'Prayer stretch', angle: [14, 4], focus: 'hands', works: { forearms: 1 }, cues: ['Palms together, fingers up', 'Lower your hands, elbows out', 'Stop at a gentle pull'], wrong: 'Letting the heels of the hands part.',
     keys: [stand({ arms: { at: [0.004, 1.42, 0.27], run: [0, 1, 0.05], face: [-1, 0, 0], elbow: [1, -0.7, 0], grip: 0 } }), stand({ arms: { at: [0.004, 1.2, 0.25], run: [0, 1, 0.05], face: [-1, 0, 0], elbow: [1, -0.1, 0], grip: -0.05 } })] },
   wristup: { ...DESKED, name: 'Wrist flexor stretch', sides: 'swap', lit: 'L', angle: [40, 4], focus: 'handL', works: { forearms: 1, biceps: 0.3 }, cues: ['Arm straight, palm ahead, fingers up', 'Draw the fingers back', 'For everybody who types'], wrong: 'Bending the elbow.',
@@ -55,7 +55,7 @@ export const DESK_STRETCHES = {
   wristdown: { ...DESKED, name: 'Wrist extensor stretch', sides: 'swap', lit: 'L', angle: [40, 4], focus: 'handL', works: { forearms: 1 }, cues: ['Arm straight, fingers down', 'Press the back of the hand in', 'For everybody with a mouse'], wrong: 'Shrugging the shoulder.',
     keys: [stand(ahead('L', 1, false)), stand({ ...ahead('L', 1, false), handR: { at: [0.12, 1.41, 0.655], run: [0.95, -0.2, 0], face: [0, 0, -1], elbow: [-0.6, -1, 0.2], grip: 0.25 } })] },
   standhip: { ...DESKED, name: 'Standing hip flexor stretch', sides: 'swap', lit: 'L', angle: [80, 3], works: { hipflexors: 1, quads: 0.6, obliques: 0.5 }, cues: ['Step one foot back, heel up', 'Tuck the tail, squeeze that side', 'Reach up and a little over'], wrong: 'Arching the lower back.',
-    keys: [stand({ hips: [0, 1.0, -0.06], footL: { ball: [0.12, 0, -0.42], pitch: 40, yaw: 0 }, arms: HIPS, footR: { ball: [-0.12, 0, 0.3], pitch: 0, yaw: -4 } }), stand({ hips: [0, 0.91, 0.05], tilt: [-8], spine: [-8, 0, 12], footL: { ball: [0.12, 0, -0.5], pitch: 44, yaw: 0 }, footR: { ball: [-0.12, 0, 0.36], pitch: 0, yaw: -4 }, arms: HIPS, handL: { ...UP, at: [0.02, 2.0, -0.06] } })] },
+    keys: [stand({ hips: [0, 1.0, -0.06], footL: { ball: [0.12, 0, -0.42], pitch: 40, yaw: 0 }, arms: HIPS, footR: { ball: [-0.12, 0, 0.3], pitch: 0, yaw: -4 } }), stand({ hips: [0, 0.91, 0.05], tilt: [-8], spine: [-8, 0, 12], footL: { ball: [0.12, 0, -0.5], pitch: 44, yaw: 0 }, footR: { ball: [-0.12, 0, 0.36], pitch: 0, yaw: -4 }, arms: HIPS, handL: { ...UP, at: [0.02, 2.0, -0.06] } })], via: { handL: { ...ASIDE, at: [0.7, 1.42, 0.08] } } },
   calfstretch: { ...DESKED, name: 'Calf stretch', sides: 'swap', lit: 'L', angle: [80, 3], works: { calves: 1, hams: 0.3 }, cues: ['Back heel pressed down', 'Back leg straight, toes ahead', 'Lean from the ankle'], wrong: 'Turning the back foot out.',
     keys: [stand({ footL: { ball: [0.12, 0, -0.1], pitch: 0, yaw: 0 }, footR: { ball: [-0.12, 0, 0.36], pitch: 0, yaw: 0 }, hips: [0, 1.03, 0.02], arms: HIPS }), stand({ hips: [0, 0.94, 0.1], tilt: [14], head: [-8], footL: { ball: [0.12, 0, -0.32], pitch: 0, yaw: 0 }, footR: { ball: [-0.12, 0, 0.42], pitch: 0, yaw: 0 }, arms: { at: [0.16, 1.02, 0.36], run: [-0.5, -0.3, 0.8], face: [0, -1, 0], elbow: [1, 0, -0.4], grip: 0.15 } })] },
 };

@@ -33,7 +33,8 @@ It is not medical advice. If something hurts, stop.
 | --- | --- |
 | `src/moves.js`, `moves-kit.js`, `moves-desk.js`, `stances.js` | The moves, as keyed poses, with what each works and what to say |
 | `src/programs.js`, `session.js` | The programs, and dealing a session from a seed so that no two are alike |
-| `src/posture.js`, `flesh.js` | Puts him in a pose, hands on what they hold and feet on the floor, and keeps every part of him out of every other |
+| `src/posture.js`, `flesh.js` | Puts him in a pose, hands on what they hold and feet on the floor, and finds what keeps every part of him out of every other |
+| `src/fit.js`, `fits.js` | That, worked out beforehand for all of each move, and read off a smooth curve |
 | `src/cast.js`, `body.js` | Him (`createTrainer`), what he holds (`props/gym`), and where his muscles are |
 | `src/director.js`, `camera.js` | Which views are on the page, and where |
 | `src/press.js`, `film.js` | The poster: flat inks, the lit muscles, the numbers and the words |
@@ -45,10 +46,20 @@ It is not medical advice. If something hurts, stop.
 Write it in one of the `moves` files and put it in a program. Then, from the root of the repository:
 
 ```bash
+node scripts/full-range/fit.mjs mymove
+```
+
+That works out what keeps his hands and arms clear all through it. Do it again whenever its poses change. These two then say where anything still goes through anything else, and where a joint jumps from one frame to the next (for an arm on its way overhead, add a pose on the way, or for a stretch a `via`):
+
+```bash
 node scripts/full-range/clip.mjs mymove
 ```
 
-That tries it at twelve moments and says where anything goes through anything else. The next one works out when his feet, hands and weights land, for the sound:
+```bash
+node scripts/full-range/smooth.mjs mymove
+```
+
+The next one works out when his feet, hands and weights land, for the sound:
 
 ```bash
 node scripts/full-range/steps.mjs
@@ -58,6 +69,14 @@ And with `npm run dev` going, this one prints the small pictures in the list of 
 
 ```bash
 node scripts/full-range/pictures.mjs http://localhost:5173/
+```
+
+## The reel
+
+`reel.html` is half a minute to show it by, upright, its scenes in the order of `src/reel.js`. With `npm run dev` going, this makes a video of it (ffmpeg is needed):
+
+```bash
+node scripts/training-montage/film.mjs video http://localhost:5173/reel.html reel.mp4 --size 1080x1920
 ```
 
 The build leaves out what is never seen on him, such as the paint of costumes he does not wear (`vite.config.js`). His face, his skin and every point of him are the engine's own.
