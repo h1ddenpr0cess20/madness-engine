@@ -865,6 +865,39 @@ hero.customize({ beard: 'full' });
 It is grown on his own face, so it follows the face sliders, his jaw and his lips. The man's football player, hockey player
 and referee take `beard` too. The female figures have no such choice.
 
+### Hair
+
+`hairStyle` is one of `hero.choices.hairStyle`. Four cuts are baked in Blender with the heads: `'quiff'`, `'crop'`, `'bob'` and
+`'ponytail'` (and five more with the [wardrobe](hero-wardrobe.md), for a hero). Nine more are grown on the head in code, for
+both figures, and need nothing loaded:
+
+| Cut | What it is |
+| --- | --- |
+| `buzz` | Clipped to about 4 mm all over |
+| `receding` | Short and combed back, gone at the temples and thin on top |
+| `mohawk` | A standing strip from the forehead to the nape, up to 8 cm tall, over shaved sides |
+| `curls` | Loose ringlets, about 7 cm long |
+| `afro` | A round cloud of tight coils |
+| `cornrows` | Eleven rows plaited along the head, their ends loose on the neck |
+| `braids` | Box braids, each from its own square of the scalp: to the neck at the sides, down the back behind |
+| `locs` | Ropes of matted hair, to the neck at the sides and the shoulders behind |
+| `long` | Loose, parted in the middle, over the ears and down the back |
+
+```js
+const player = await createFootballPlayer(GFX, { hairStyle: 'cornrows', gear: { Helmet: 'None' }, colors: { Hair: '#1d1512' } });
+player.customize({ hairStyle: 'long' });
+```
+
+They work for every hero and everyone on a hero's body: the football and hockey players, the figure skater, the referee, the
+soldier and the spaceman. They take the `Hair` color, follow the face sliders and are hidden by whatever hides the baked
+cuts. Where a scalp shows, along a parting or a shaved side, there is hair growing out of it. What hangs lies over whatever is
+worn, pads or a cape, and is laid again when that changes; it goes with the head, the neck and the back, and has no swing of
+its own. The spaceman's closed helmet has no room for the big ones (`mohawk`, `curls`, `afro`, `braids`, `locs`, `long`): he
+has them tucked away in it.
+
+A cut is made the first time it is worn, which takes about half a second (up to one), then kept. It adds up to 2 ms to a pose. `braids` is
+the heaviest, at some 90,000 points, then `afro`, `locs` and `long` at 45,000 to 70,000: draw those on the people near the camera.
+
 ### Masks
 
 `mask` is `'none'` (the default), `'domino'`, `'wing'` or `'cowl'`, and `lens` is `'open'`, showing his own eyes, or `'lit'`.
@@ -923,7 +956,7 @@ lashes and hair are updated before the skin is posed.
 | --- | --- |
 | Body | Three build presets, height (1.55–2.15 m), muscle, mass, torso taper, waist, hips and skin tint |
 | Face | Face shape, jaw, chin, cheekbones, eye size and spacing, brow height and slope, nose width and bridge, lip volume, mouth width, smile, blink, cheek plane, chin dimple, nose tip, half smile and three iris maps |
-| Hair | Quiff, crop, bob, ponytail, fade, coils, sweep, knot, waves, tint and visibility |
+| Hair | Quiff, crop, bob, ponytail, buzz, receding, mohawk, curls, afro, cornrows, braids, locs, long, tint and visibility; with the wardrobe, fade, coils, sweep, knot and waves |
 | Mask | A domino, a winged mask or a full cowl, open eyes or lit lenses, the emblem on the chest, and their colors |
 | Suit | Four suit patterns, eight palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
 | [Style](hero-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
@@ -2203,6 +2236,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/human/clearance.js` | Keeping the arms out of the body: what they must clear, measured as he is shaped and dressed, and the turn that clears them. |
 | `people/human/lap.js` | The hands laid on the thighs, sitting or kneeling: how high what is on the legs stands under them, how far out the elbows go, what may lie on him then. |
 | `people/human/shape.js` | Puts the shapes on him: the skin, the joints, the eyes, and all that is worn or grown over the skin. |
+| `people/hero/cuts.js`, `strands.js` | The cuts grown on the heroes: where each grows and how it lies; the strands and the scalp they are painted with. |
 | `people/human/hair.js` | Hair and beards: where each grows, its length and combing, the cards, the strand texture. |
 | `people/human/teeth.js` | The teeth and gums, tooth by tooth, sized from average adult crowns. |
 | `people/human/body.js` | Measuring the body: rays onto its skin, zones, skin weights for cloth, the feet. |

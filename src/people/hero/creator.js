@@ -1,4 +1,5 @@
 import { HERO_BEARDS } from './beard.js';
+import { HERO_CUTS } from './cuts.js';
 import { EMBLEM_CHOICES, EYES, MASKS } from './mask.js';
 
 /** Blend sparse Blender deltas into the rest surface before skeletal deformation. */
@@ -36,12 +37,12 @@ function checked(base, updates, valid) {
 }
 
 /** A design is plain data. Validate a whole preset before changing anything on screen. */
-export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}, worn = null, beards = null) {
+export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}, worn = null, beards = null, cuts = null) {
   const { height, offset } = data;
   const limits = { Height: [1.55, 2.15, height], ...data.limits };
   const choices = {
     ...data.wardrobe?.choices,
-    hairStyle: [...new Set(parts.filter((p) => p.cut).map((p) => p.cut))],
+    hairStyle: [...new Set(parts.filter((p) => p.cut).map((p) => p.cut)), ...(cuts ? HERO_CUTS : [])],
     eyes: ['brown', 'lightblue', 'bluegreen'],
     pattern: atlases.suit?.patterns ?? [],
     ...(beards && { beard: [...HERO_BEARDS] }),
@@ -135,6 +136,8 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     }
     worn?.show(next, Object.keys(neutral).some((k) => next.features[k] !== current.features[k]));
     beards?.show(next);
+    // (A cowl covers these as it does the rest.)
+    cuts?.show((next.parts.hair ?? true) && !(worn && next.mask === 'cowl') ? next.hairStyle : null, next.colors.Hair);
     current = next;
     changed();
   }

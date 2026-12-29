@@ -184,13 +184,13 @@ for (const figure of HERO_FIGURES) {
         else assert.ok(layers.some((label) => label.endsWith(option)), option);
       }
     }
-    assert.equal(hero.choices.hairStyle.length, 9);
+    assert.equal(hero.choices.hairStyle.length, 18);
     hero.setPart('hair', false);
     hero.setColors({ Hair: '#0000ff' });
     hero.setPart('hair', true);
     for (const hairStyle of hero.choices.hairStyle) {
       hero.customize({ hairStyle });
-      assert.equal(styles('hair').size, 1);
+      assert.equal(new Set([...styles('hair')].map((name) => name.replace(/ \/ scalp$/, ''))).size, 1);
       const colors = active('hair').map((m) => m.material.color);
       assert.ok(colors.every((c) => c.r === 0 && c.g === 0 && c.b > 0.5), hairStyle);
       assert.ok(colors.some((c) => c.b > 0.99), hairStyle);

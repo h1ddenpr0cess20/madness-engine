@@ -4,6 +4,7 @@ import { streamOf } from './human/flight.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './hero/creator.js';
 import { createBeard } from './hero/beard.js';
+import { createCuts } from './hero/cuts.js';
 import { meetLids } from './hero/lids.js';
 import { createMouth, partLips } from './hero/mouth.js';
 import { prepareHair } from './hero/hair.js';
@@ -275,6 +276,8 @@ export async function createFigure(GFX, options = {}, dress = null) {
 
   // A beard is the man's.
   const beards = figure === 'male' ? createBeard(GFX, { skin: surface(/^body\s+\/\s+Skin/), skeleton, body }) : null;
+  // What hair that hangs has to lie over: all that is worn, or his suit (his cape is under it).
+  const cuts = createCuts(GFX, { skin: surface(/^body\s+\/\s+Skin/), skeleton, body, tucked: () => !!outfit?.tucks, over: () => (outfit ? outfit.surfaces() : parts.filter((p) => p.mesh.visible && !p.cut && !/^body\s+\/\s+(Skin|Iris|Brows)/.test(p.mesh.name)).map((p) => p.surface)) });
   const mouth = createMouth(GFX, { skeleton, body });
 
   const music = createMusic(GFX, {
@@ -293,6 +296,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
     outfit?.deform();
     worn?.deform();
     beards?.deform();
+    cuts.deform();
     mouth.deform();
     music.lay();
   }
@@ -329,11 +333,12 @@ export async function createFigure(GFX, options = {}, dress = null) {
     outfit?.dispose();
     worn?.dispose();
     beards?.dispose();
+    cuts.dispose();
     mouth.dispose();
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); }, worn, beards);
+  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); }, worn, beards, cuts);
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   await hero.painted();
   animation.pose();

@@ -20,7 +20,7 @@ const BODY = ['callsign', 'features', 'hairStyle', 'beard', 'eyes'];
 /**
  * @param {object} sport What sport he plays: `name` ('football'), `who` he is in it (its player, unless said), the `figures` he comes in (both, unless said), its `gear` (each choice's list, the default first), the
  *   `parts` that build it, its `teams` (finished colors) and `positions` (builds, numbers and gear), and `lift`, how far
- *   his shoes stand him off the ground. `settings` are what else his design has, { key: [default, valid(value)] }; `hair(gear)`, whether his shows; `build`, his features where they are not the hero's (broader, unless said).
+ *   his shoes stand him off the ground. `settings` are what else his design has, { key: [default, valid(value)] }; `hair(gear)`, whether his shows ('tucked' if it does, but there is no room for more than a head of short hair); `build`, his features where they are not the hero's (broader, unless said).
  * @param {object} options `figure`, `team` and any part of the design.
  * @returns {Promise<object>} `player`, the hero with the design's API; his `outfit`; and `start(changed)`, which puts the
  *   options on him. `changed` is called after every change.
@@ -82,10 +82,11 @@ export async function createAthlete(GFX, sport, options = {}) {
       for (const [k, v] of Object.entries(next.colors)) next.colors[k] = `#${v.replace('#', '').toLowerCase()}`;
     }
     outfit.dress(next);
+    outfit.tucks = hair(next.gear) === 'tucked';
     under.customize({
       ...Object.fromEntries(BODY.filter((k) => k in next).map((k) => [k, next[k]])),
       colors: { Skin: next.colors.Skin, Hair: next.colors.Hair },
-      parts: { hair: hair(next.gear) },
+      parts: { hair: !!hair(next.gear) },
     });
     body.position.y = offset * body.scale.y;
     current = next;
