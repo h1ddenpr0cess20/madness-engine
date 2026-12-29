@@ -167,6 +167,12 @@
               <div class="line"><label for="capsecs">Seconds</label><input id="capsecs" type="number" min="0.5" max="12" step="0.1" value="1.6" style="width:72px" /><span style="color:var(--dim)" id="capstatus" role="status"></span></div>
               <div id="capresult" style="display:none;gap:6px"><img id="capimg" alt="" style="max-width:100%;border-radius:6px;border:1px solid var(--line)" /><div class="line"><a id="capsave" style="color:var(--accent)">Save</a><span style="color:var(--dim)" id="capinfo"></span></div></div>
             </div>
+            <div class="group" id="printgroup"><h3>3D print</h3>
+              <div class="field"><label for="printsize">Size (mm)</label><input id="printsize" type="number" min="10" max="250" step="5" value="100" title="How long its longest side is, in millimeters" /></div>
+              <div class="field"><label for="printbase">Base</label><select id="printbase"><option value="auto">A stand if it needs one</option><option value="stand">Always a stand</option><option value="flat">Flat bottom</option><option value="none">As it is</option></select></div>
+              <div class="line"><button id="print3mf" title="Save it as one solid to print: 3MF, for Bambu Studio">Save .3mf</button><button id="printstl" title="The same, as STL, for any slicer">Save .stl</button></div>
+              <div style="color:var(--dim)" id="printstatus" role="status">It is printed in the pose shown: pause it where you want it.</div>
+            </div>
             <details class="disclosure"><summary>Keyboard shortcuts</summary><div class="disclosure-body" style="color:var(--dim)"><kbd>J</kbd>/<kbd>K</kbd> next / previous · <kbd>1</kbd>–<kbd>8</kbd> views · <kbd>Space</kbd> play / pause · <kbd>F</kbd> flag · <kbd>T</kbd> turntable · <kbd>C</kbd> all angles · <kbd>P</kbd> screenshot · <kbd>V</kbd> record a GIF · <kbd>M</kbd> mark areas · <kbd>R</kbd> reset the model · <kbd>/</kbd> search. Drag to orbit, wheel to zoom, right-drag to pan.</div></details>
           </section>
           <section class="inspector-panel" id="panel-review" role="tabpanel" aria-labelledby="tab-review" tabindex="0" hidden>
