@@ -3,7 +3,7 @@ export default `// The PCF lookup into the key light's shadow map: five taps on 
 // under it, so a shadow edge crawls with dots as the camera moves.)
 #if NUM_DIR_LIGHT_SHADOWS > 0
   uniform sampler2DShadow directionalShadowMap;
-  uniform vec4 directionalShadowParams; // intensity, bias, radius, 0
+  uniform vec4 directionalShadowParams; // intensity, bias, radius, depth to a meter
   uniform vec2 directionalShadowMapSize;
   in vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];
 
@@ -37,6 +37,12 @@ export default `// The PCF lookup into the key light's shadow map: five taps on 
   float directionalShadow() {
     return getShadow( directionalShadowMap, directionalShadowMapSize, directionalShadowParams.x,
       directionalShadowParams.y, directionalShadowParams.z, vDirectionalShadowCoord[ 0 ] );
+  }
+
+  // The same as it is \`through\` meters nearer the light: what is in the way beyond that thickness.
+  float directionalShadowThrough( float through ) {
+    return getShadow( directionalShadowMap, directionalShadowMapSize, directionalShadowParams.x,
+      directionalShadowParams.y - through * directionalShadowParams.w, directionalShadowParams.z, vDirectionalShadowCoord[ 0 ] );
   }
 #endif
 `;

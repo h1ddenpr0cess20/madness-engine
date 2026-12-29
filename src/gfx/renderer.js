@@ -491,6 +491,7 @@ export class Renderer {
         result = {
           texture, matrix: shadow.matrix.elements, normalBias: shadow.normalBias,
           intensity: shadow.intensity, bias: shadow.bias, radius: shadow.radius, mapSize: size,
+          depth: 1 / (shadow.camera.far - shadow.camera.near),
         };
       }
     }

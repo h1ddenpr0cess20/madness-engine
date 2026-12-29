@@ -136,12 +136,16 @@ fn bakedNormal(surf_pos: vec3f, N: vec3f, uv: vec2f, side: f32) -> vec3f {
 #endif
 #ifdef USE_SUBSURFACE
 // Light carried under the surface past where it falls: each color wrapped round the form as far as
-// it travels (skin's red furthest), over the smooth shape, not the pores'.
+// it travels (skin's red furthest), over the smooth shape, not the pores'. It joins the lit side and the dark
+// one with no edge at either.
 fn subsurfaceScatter(L: vec3f, lightColor: vec3f, N: vec3f, albedo: vec3f) -> vec3f {
   let nl = dot(N, L);
-  let wrapped = clamp((vec3f(nl) + u_draw.subsurfaceColor) / (vec3f(1.0) + u_draw.subsurfaceColor), vec3f(0.0), vec3f(1.0));
-  return lightColor * albedo * RECIPROCAL_PI * (wrapped - vec3f(clamp(nl, 0.0, 1.0)));
+  let far = max(u_draw.subsurfaceColor * 1.5, vec3f(0.001));
+  let over = max(far - vec3f(abs(nl)), vec3f(0.0));
+  return lightColor * albedo * RECIPROCAL_PI * over * over / (4.0 * far);
 }
+// How much of a head or a limb the light goes through to come out where the surface has turned from it, in meters.
+fn subsurfaceDepth(L: vec3f, N: vec3f) -> f32 { return 0.015 + 0.18 * max(-dot(N, L), 0.0); }
 #endif
 
 #ifdef USE_TOON
@@ -432,6 +436,13 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   #if NUM_DIR_LIGHTS > 0
   for (var i = 0; i < NUM_DIR_LIGHTS; i++) {
     var lightColor = u_frame.dirLightColor[i].xyz;
+    #ifdef USE_SUBSURFACE
+    // (Not shadowed by the skin it is under: that would cut it off in the middle.)
+    var underLight = lightColor;
+    #if NUM_DIR_LIGHT_SHADOWS > 0
+    if (i == 0) { underLight *= select(1.0, directionalShadowThrough(in.shadowCoord, subsurfaceDepth(u_frame.dirLightDirection[i].xyz, nonPerturbedNormal)), u_draw.receiveShadow > 0.5); }
+    #endif
+    #endif
     #ifdef USE_TOON
     // (The shadow cut as the light's own edge is: the cel shading takes it whole.)
     var toonShadow = 1.0;
@@ -446,7 +457,7 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
     RE_Direct_Physical(u_frame.dirLightDirection[i].xyz, lightColor, geometryNormal, geometryViewDir, geometryClearcoatNormal, material);
     #endif
     #ifdef USE_SUBSURFACE
-    directDiffuse += subsurfaceScatter(u_frame.dirLightDirection[i].xyz, lightColor, nonPerturbedNormal, material.diffuseContribution);
+    directDiffuse += subsurfaceScatter(u_frame.dirLightDirection[i].xyz, underLight, nonPerturbedNormal, material.diffuseContribution);
     #endif
     #ifdef USE_STRANDS
     directSpecular += strandSpecular(u_frame.dirLightDirection[i].xyz, lightColor, geometryNormal, geometryViewDir, strand, strandJitter, strandTint);

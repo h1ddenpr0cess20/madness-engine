@@ -32,4 +32,9 @@ fn getShadow(shadowMapSize: vec2f, shadowIntensity: f32, shadowBias: f32, shadow
 fn directionalShadow(shadowCoord: vec4f) -> f32 {
   return getShadow(u_frame.shadowMapSize, u_frame.shadowParams.x, u_frame.shadowParams.y, u_frame.shadowParams.z, shadowCoord);
 }
+
+// The same as it is \`through\` meters nearer the light: what is in the way beyond that thickness.
+fn directionalShadowThrough(shadowCoord: vec4f, through: f32) -> f32 {
+  return getShadow(u_frame.shadowMapSize, u_frame.shadowParams.x, u_frame.shadowParams.y - through * u_frame.shadowParams.w, u_frame.shadowParams.z, shadowCoord);
+}
 `;

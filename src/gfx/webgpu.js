@@ -411,7 +411,7 @@ export class WebGPUBackend {
     f.set(frame.ambient, 68);
     f[71] = flipped ? 1 : -1;
     if (frame.shadow) {
-      f.set([frame.shadow.intensity, frame.shadow.bias, frame.shadow.radius, 0], 72);
+      f.set([frame.shadow.intensity, frame.shadow.bias, frame.shadow.radius, frame.shadow.depth ?? 0], 72);
       f.set(frame.shadow.mapSize, 76);
       f[82] = frame.shadow.normalBias;
     }

@@ -239,7 +239,7 @@ export class WebGLBackend {
         if (fresh) {
           u.set('directionalShadowMatrix[0]', frame.shadow.matrix, 'm4');
           u.set('directionalShadowNormalBias[0]', frame.shadow.normalBias, 'f');
-          u.set('directionalShadowParams', [frame.shadow.intensity, frame.shadow.bias, frame.shadow.radius, 0], 'v4');
+          u.set('directionalShadowParams', [frame.shadow.intensity, frame.shadow.bias, frame.shadow.radius, frame.shadow.depth ?? 0], 'v4');
           u.set('directionalShadowMapSize', frame.shadow.mapSize, 'v2');
         }
       }

@@ -114,12 +114,15 @@ in vec3 vViewPosition;
   uniform vec3 subsurfaceColor;
 
   // Light carried under the surface past where it falls: each color wrapped round the form as far as
-  // it travels (skin's red furthest), over the smooth shape, not the pores'.
+  // it travels (skin's red furthest), over the smooth shape, not the pores'. It joins the lit side and the dark
+  // one with no edge at either.
   vec3 subsurfaceScatter( vec3 L, vec3 lightColor, vec3 N, vec3 albedo ) {
     float nl = dot( N, L );
-    vec3 wrapped = clamp( ( nl + subsurfaceColor ) / ( 1.0 + subsurfaceColor ), 0.0, 1.0 );
-    return lightColor * albedo * RECIPROCAL_PI * ( wrapped - clamp( nl, 0.0, 1.0 ) );
+    vec3 far = max( subsurfaceColor * 1.5, vec3( 0.001 ) ), over = max( far - abs( nl ), 0.0 );
+    return lightColor * albedo * RECIPROCAL_PI * over * over / ( 4.0 * far );
   }
+  // How much of a head or a limb the light goes through to come out where the surface has turned from it, in meters.
+  float subsurfaceDepth( vec3 L, vec3 N ) { return 0.015 + 0.18 * max( - dot( N, L ), 0.0 ); }
 #endif
 #ifdef USE_BUMPMAP
   uniform sampler2D bumpMap;
@@ -465,6 +468,13 @@ void main() {
   #if NUM_DIR_LIGHTS > 0
     for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
       vec3 lightColor = directionalLightColor[ i ];
+      #ifdef USE_SUBSURFACE
+        // (Not shadowed by the skin it is under: that would cut it off in the middle.)
+        vec3 underLight = lightColor;
+        #if NUM_DIR_LIGHT_SHADOWS > 0
+          if ( i == 0 && receiveShadow ) underLight *= directionalShadowThrough( subsurfaceDepth( directionalLightDirection[ i ], nonPerturbedNormal ) );
+        #endif
+      #endif
       #ifdef USE_TOON
         // (The shadow cut as the light's own edge is: the cel shading takes it whole.)
         float toonShadow = 1.0;
@@ -479,7 +489,7 @@ void main() {
       RE_Direct_Physical( directionalLightDirection[ i ], lightColor, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
       #endif
       #ifdef USE_SUBSURFACE
-        reflectedLight.directDiffuse += subsurfaceScatter( directionalLightDirection[ i ], lightColor, nonPerturbedNormal, material.diffuseContribution );
+        reflectedLight.directDiffuse += subsurfaceScatter( directionalLightDirection[ i ], underLight, nonPerturbedNormal, material.diffuseContribution );
       #endif
       #ifdef USE_STRANDS
         reflectedLight.directSpecular += strandSpecular( directionalLightDirection[ i ], lightColor, geometryNormal, geometryViewDir, strand, strandJitter, strandTint );

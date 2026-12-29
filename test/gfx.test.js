@@ -179,3 +179,16 @@ test('emissive cells split each repeat of the map for the scatter: a pane at a t
   assert.doesNotMatch(programSources(key)[1], /#define EMISSIVE_CELLS/);
   assert.doesNotMatch(moduleSource(key), /in\.mapUv \* vec2f/);
 });
+
+test('light under the skin is not cut off by the shadow of the skin it is under', async () => {
+  const { moduleSource } = await import('../src/gfx/shaders/wgsl.js');
+  const { programSources } = await import('../src/gfx/shaders/glsl.js');
+  const key = { kind: 'standard', output: 'srgb', opaque: true, hasNormal: true, physical: true, subsurface: true, numDir: 1, numPoint: 0, numHemi: 1, numDirShadows: 1 };
+  const uses = /subsurfaceScatter\([^;]*irection\[ ?i ?\][^;]*, underLight/;
+  assert.match(moduleSource(key), uses);
+  assert.match(moduleSource(key), /underLight \*= [^;]*directionalShadowThrough\(/);
+  const [, fragment] = programSources(key);
+  assert.match(fragment, uses);
+  assert.match(fragment, /underLight \*= directionalShadowThrough\(/);
+  assert.doesNotMatch(moduleSource({ ...key, subsurface: false }), /underLight/);
+});
