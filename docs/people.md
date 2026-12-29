@@ -1956,6 +1956,7 @@ man.face({ ...expressionOf('anger'), ...say(t) });   // his mouth at `t` seconds
 `mixFaces(a, b, u)` is the face `u` of the way from one to another. `sayingOf` works out the sounds from the spelling and shapes the mouth for each. For figures of your own that have the bones,
 `poseFace` drives them and `musclesOf` finds the muscles in their skin. The heroes have teeth, gums and a tongue
 (`people/hero/mouth.js`), drawn when the mouth is open.
+Their lids are fitted to their eyes (`people/hero/lids.js`): `skeleton.lids` is how much of the usual turn shuts them, and `poseFace` goes by it.
 
 ### Hands
 

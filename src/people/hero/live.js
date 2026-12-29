@@ -33,6 +33,8 @@ export function liveMotion(GFX, hero, body, sampled, ratio) {
     if (!guide) {
       guide = createHuman(GFX, { sex: hero.sex, outfit: [], detail: 0.3, motionOnly: true,
         hair: null, brows: null, beard: null, glasses: null, style });
+      // (It is posed for the hero, whose lids meet sooner than its own.)
+      guide.skeleton.lids = hero.skeleton.lids;
       // Only items equipped after setup belong in the hero's scene.
       guide.group.clear();
       guide.group.name = 'Held items';

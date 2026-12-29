@@ -4,6 +4,7 @@ import { streamOf } from './human/flight.js';
 import { Skeleton, skinDual } from '../models/rig.js';
 import { creator, sculptor } from './hero/creator.js';
 import { createBeard } from './hero/beard.js';
+import { meetLids } from './hero/lids.js';
 import { createMouth, partLips } from './hero/mouth.js';
 import { prepareHair } from './hero/hair.js';
 import { createTrappings } from './hero/mask.js';
@@ -263,6 +264,8 @@ export async function createFigure(GFX, options = {}, dress = null) {
   const atlases = outfit ? {} : Object.fromEntries(Object.entries(data.atlases).map(([key, atlas]) => [key, createAtlas(GFX, atlas, textureSize)]));
   const parts = data.groups.map((p) => part(GFX, p, atlases, textures));
   for (const p of parts) if (/^body\s+\/\s+Skin/.test(p.mesh.name)) partLips(p.surface, skeleton);
+  const lidded = parts.find((p) => /^body\s+\/\s+Skin/.test(p.mesh.name));
+  if (lidded) skeleton.lids = meetLids(lidded.surface, parts.filter((p) => /^body\s+\/\s+Brows/.test(p.mesh.name)).map((p) => p.surface), skeleton);
   for (const p of parts) body.add(p.mesh);
   outfit?.wear({ body, skeleton, textures });
   // The mask and the emblem go on the baked costume; the players have headgear of their own.

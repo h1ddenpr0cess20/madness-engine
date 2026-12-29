@@ -135,7 +135,7 @@ export function yelling(time) {
   return { jaw: (0.82 + shake) * on, lipUp: on, lipDown: 0.9 * on, wide: 0.55 * on, brows: -0.95, smile: -0.3 * on, pucker: 0 };
 }
 
-/** The face `f` (as `face(...)` sets it) at `time`, put on the bones of `k`: anything with a skeleton's `turn` and `move` (models/rig.js). `said` is what the mouth is doing besides (speech, singing, yelling, sayingOf). */
+/** The face `f` (as `face(...)` sets it) at `time`, put on the bones of `k`: anything with a skeleton's `turn` and `move` (models/rig.js), and `lids`, how much of the usual turn shuts its eyes, if that is not all of it (hero/lids.js). `said` is what the mouth is doing besides (speech, singing, yelling, sayingOf). */
 export function poseFace(k, face, time, said = null) {
   let f = { ...FACE_DEFAULT, ...face };
   if (said) {
@@ -156,14 +156,14 @@ export function poseFace(k, face, time, said = null) {
     const r = (n) => { const at = (i) => Math.sin(i * 12.9898 + n * 78.233) * 43758.5453 % 1; return at(step - 1) + (at(step) - at(step - 1)) * flick; };
     look = [look[0] + r(1) * 0.12, look[1] + r(2) * 0.05];
   }
-  const pull = k.pull ? (name, v) => { if (v) k.pull(name, v); } : () => {};
+  const shut = k.lids ?? 1, pull = k.pull ? (name, v) => { if (v) k.pull(name, v); } : () => {};
   for (const S of ['L', 'R']) {
     const b = f[`blink${S}`] ?? blink, brows = f[`brows${S}`] ?? f.brows, smile = f[`smile${S}`] ?? f.smile, sneer = f[`sneer${S}`] ?? f.sneer;
     // Scowling, the eyes open wider; the lids follow.
     const glare = Math.max(0, -brows) * Math.max(0, f.jaw - 0.3);
     // At rest the upper lids are lifted a little off the iris: awake, not drowsy. They go up and down with where he looks.
-    k.turn(`lidUp${S}`, 0.62 * b - (0.036 + 0.08 * brows + 0.12 * glare + 0.13 * f.wideEyes - 0.07 * f.squint + 0.35 * Math.max(-0.4, Math.min(0.3, look[1]))) * (1 - b), 0, 0);
-    k.turn(`lidLow${S}`, -0.18 * b - (0.038 + 0.11 * f.squint - 0.05 * f.wideEyes) * (1 - b) - 0.05 * Math.max(0, smile), 0, 0);
+    k.turn(`lidUp${S}`, 0.62 * shut * b - (0.036 + 0.08 * brows + 0.12 * glare + 0.13 * f.wideEyes - 0.07 * f.squint + 0.35 * Math.max(-0.4, Math.min(0.3, look[1]))) * (1 - b), 0, 0);
+    k.turn(`lidLow${S}`, -0.18 * shut * b - (0.038 + 0.11 * f.squint - 0.05 * f.wideEyes) * (1 - b) - 0.05 * Math.max(0, smile), 0, 0);
     k.turn(`eye${S}`, -look[1], look[0], 0);
     const m = S === 'L' ? 1 : -1;
     k.move(`brow${S}`, 0, 0.004 * brows, 0.001 * Math.max(0, brows));
