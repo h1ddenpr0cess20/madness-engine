@@ -47,18 +47,3 @@ export class Player {
     perform({ ...this.desk, master: this.gate, room: this.wet }, this.sessions, this.done, until, (t) => this.when(t), { pace: this.pace, music: this.music }); this.done = until;
   }
 }
-
-/** A coach's voice, if the browser has one: what is next, when to go, and to change sides. */
-export function createCoach() {
-  const synth = globalThis.speechSynthesis, has = Boolean(synth && globalThis.SpeechSynthesisUtterance); let was = null, half = null;
-  const say = (words) => { try { synth.cancel(); const u = new SpeechSynthesisUtterance(words); u.lang = 'en-US'; u.rate = 1.03; const voices = synth.getVoices(), voice = voices.find((v) => v.lang === 'en-US' && v.default) ?? voices.find((v) => v.lang === 'en-US'); if (voice) u.voice = voice; synth.speak(u); } catch { /* It goes on without one. */ } };
-  return {
-    has, hush() { was = null; try { synth?.cancel(); } catch { /* Nothing to hush. */ } },
-    at(seg, beat) {
-      if (!has) return; const key = `${seg.at}/${seg.move?.id}`;
-      if (key !== was) { const first = was === null; was = key; half = null; if (first && beat > 4) return; const m = seg.move;
-        if (seg.kind === 'intro') say(`${seg.title}. ${seg.count} rounds.`); else if (seg.kind === 'ready') say(seg.change ? 'Other side.' : seg.set > 1 ? `Rest. Set ${seg.set}.` : `Next, ${m.name}. ${m.cues[0]}.`); else if (seg.kind === 'work') say('Go.'); else if (seg.kind === 'hold') say('Ease in, and breathe.'); else if (seg.kind === 'done') say('Done. Well worked.'); }
-      if ((seg.kind === 'work' || seg.kind === 'hold') && half !== key && beat > seg.beats / 2 && seg.long > 24) { half = key; if (beat < seg.beats / 2 + 4) say(`Halfway. ${seg.move.cues.at(-1)}.`); }
-    },
-  };
-}

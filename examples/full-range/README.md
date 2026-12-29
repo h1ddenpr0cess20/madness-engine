@@ -14,7 +14,7 @@ It needs a browser with WebGL 2.
 
 ## Following along
 
-Every move is shown before it starts, with its name, what it works and what to look out for. The number behind him counts repetitions or seconds. The sound is enough by itself: a low note as a repetition starts, a high one as it turns, three beeps before the work and a bell when it is over. **Coach** says it aloud.
+Every move is shown before it starts, with its name, what it works and what to look out for. The number behind him counts repetitions or seconds. The sound is enough by itself: a low note as a repetition starts, a high one as it turns, three beeps before the work and a bell when it is over.
 
 - **19 programs** in three groups: for people who sit (a five-minute reset, moves to do in the chair, neck and shoulders, hands and wrists, undoing a day at the desk), strength, and stretching.
 - **121 moves**, each with three cues, an easier way and the usual mistake.

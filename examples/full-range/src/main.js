@@ -9,7 +9,7 @@
 import '@fontsource-variable/archivo';
 import './style.css';
 import { createFilm } from './film.js';
-import { createCoach, Player } from './player.js';
+import { Player } from './player.js';
 import { PROGRAMS } from './programs.js';
 import { createSessions } from './session.js';
 import { createControls, kept } from './ui.js';
@@ -26,10 +26,10 @@ globalThis.film = film; note.remove(); body.add('ready');
 if (still) film.seek(Number(params.get('at') ?? 0)); else run();
 
 function run() {
-  const player = new Player(film.sessions), coach = createCoach(); let live = null, awake = null;
-  const begin = (options_, on = true) => { film.sessions = player.sessions = createSessions(options_, fresh()); film.reset(); coach.hush(); player.seek(0); if (on) player.play(); wake(); ui?.refresh(); };
-  let ui = null; ui = createControls({ player, coach, sessions: () => film.sessions, begin, live: goLive, change(o) { film.sessions.change(o, player.now()); player.seek(player.now()); }, toggle() { if (player.playing) { player.pause(); coach.hush(); awake?.release?.().catch(() => {}); awake = null; } else { player.play(); wake(); } },
-    skip(by) { const s = film.sessions, t = player.now(), seg = s.at(t); const rests = (g) => g.kind === 'ready' && !g.change; let g = seg; if (by > 0) { do g = s.next(g); while (!rests(g) && g.kind !== 'done' && g.kind !== 'intro'); } else { while (!rests(g) && g.at > 0 && g.kind !== 'intro') g = s.before(g); if (t - g.at < 3 && g.at > 0) { do g = s.before(g); while (!rests(g) && g.at > 0 && g.kind !== 'intro'); } } coach.hush(); player.seek(g.at); } });
+  const player = new Player(film.sessions); let live = null, awake = null;
+  const begin = (options_, on = true) => { film.sessions = player.sessions = createSessions(options_, fresh()); film.reset(); player.seek(0); if (on) player.play(); wake(); ui?.refresh(); };
+  let ui = null; ui = createControls({ player, sessions: () => film.sessions, begin, live: goLive, change(o) { film.sessions.change(o, player.now()); player.seek(player.now()); }, toggle() { if (player.playing) { player.pause(); awake?.release?.().catch(() => {}); awake = null; } else { player.play(); wake(); } },
+    skip(by) { const s = film.sessions, t = player.now(), seg = s.at(t); const rests = (g) => g.kind === 'ready' && !g.change; let g = seg; if (by > 0) { do g = s.next(g); while (!rests(g) && g.kind !== 'done' && g.kind !== 'intro'); } else { while (!rests(g) && g.at > 0 && g.kind !== 'intro') g = s.before(g); if (t - g.at < 3 && g.at > 0) { do g = s.before(g); while (!rests(g) && g.at > 0 && g.kind !== 'intro'); } } player.seek(g.at); } });
   /** A phone is kept from going dark in the middle of a set. */
   let refused = false;
   async function wake() { if (refused || awake) return; if ((document.permissionsPolicy ?? document.featurePolicy)?.allowsFeature?.('screen-wake-lock') === false) { refused = true; return; } try { awake = await navigator.wakeLock?.request('screen'); awake?.addEventListener?.('release', () => { awake = null; }); } catch { awake = null; refused = true; } }
@@ -59,10 +59,10 @@ function run() {
     const amount = calm.matches ? 'calm' : live ? 'fried' : ui.amount, key = player.playing ? '' : [t, amount, ui.held, canvas.width, canvas.height, film.sessions.seed, ui.rev].join();
     if (key && key === shown) return; shown = key;
     const plan = film.draw(t, { amount, held: live ? 'director' : ui.held }); document.documentElement.style.setProperty('--page', plan.paper); document.documentElement.style.setProperty('--ink', plan.ink);
-    ui.at(plan.seg, plan.beat, t); if (player.playing && ui.voice && player.loud && !live) coach.at(plan.seg, plan.beat);
+    ui.at(plan.seg, plan.beat, t);
     // A machine that cannot keep up is given fewer pixels, not fewer pictures.
     if (took < 0.4 && !document.hidden && player.playing) slow = slow * 0.96 + (took > 0.028 ? 0.04 : 0); if (slow > 0.6 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); slow = 0; size(); }
   });
   new ResizeObserver(size).observe(stage); player.play(); ui.refresh(); if (location.hash === '#live') goLive();
-  Object.assign(globalThis, { range: { player, ui, coach, goLive, leave, begin } });
+  Object.assign(globalThis, { range: { player, ui, goLive, leave, begin } });
 }

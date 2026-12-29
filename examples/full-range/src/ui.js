@@ -20,9 +20,9 @@ const AMOUNT = { calm: 'Calm', poster: 'Poster', fried: 'Fried' }, PACE = { '0.7
 const SHOWN = { all: 'All of them', desk: 'At a desk', stretch: 'Stretches', none: 'No equipment', ...Object.fromEntries(Object.entries(KITS).filter(([k]) => !['mat', 'chair'].includes(k))) };
 const shows = (m, f) => (f === 'all' ? true : f === 'desk' ? m.desk : f === 'stretch' ? m.stretch : f === 'none' ? !m.stretch && !m.needs.some((n) => KITS[n]) : m.needs.includes(f));
 
-export function createControls({ player, coach, sessions, begin, live, toggle, skip, change }) {
+export function createControls({ player, sessions, begin, live, toggle, skip, change }) {
   const strip = document.querySelector('#strip'), panel = document.querySelector('#panel'), say = document.querySelector('#say'), body = document.body.classList; let tab = 'programs', filter = 'all', open = null, options = kept.options();
-  const ui = { amount: store.read('amount', 'poster'), held: 'director', voice: store.read('voice', true), rev: 0 };
+  const ui = { amount: store.read('amount', 'poster'), held: 'director', rev: 0 };
   player.volume = store.read('volume', 0.8); player.music = MUSIC[store.read('music', 'disco')] ? store.read('music', 'disco') : 'disco';
   const save = (o) => { options = { ...options, ...o }; store.write('options', options); };
   const start = (o) => { save(o.program === 'one' ? {} : o); begin({ ...options, ...o }); if (innerWidth < 900) ui.close(); ui.refresh(); };
@@ -31,7 +31,7 @@ export function createControls({ player, coach, sessions, begin, live, toggle, s
 
   // ——— The strip.
   const button = (name, i, f, more = {}) => el('button', { type: 'button', 'aria-label': name, title: name, className: 'round', on: { click: f }, ...more }, icon(i));
-  const play = button('Pause', 'pause', () => { toggle(); ui.refresh(); }), sound = button('Turn the sound on', 'mute', () => { player.setLoud(!player.loud); if (!player.loud) coach.hush(); ui.refresh(); }), name = el('b'), about = el('span', { title: 'Time left' }), choose = el('button', { type: 'button', className: 'choose', 'aria-expanded': 'false', on: { click: () => (panel.hidden ? ui.open() : ui.close()) } }, name, about);
+  const play = button('Pause', 'pause', () => { toggle(); ui.refresh(); }), sound = button('Turn the sound on', 'mute', () => { player.setLoud(!player.loud); ui.refresh(); }), name = el('b'), about = el('span', { title: 'Time left' }), choose = el('button', { type: 'button', className: 'choose', 'aria-expanded': 'false', on: { click: () => (panel.hidden ? ui.open() : ui.close()) } }, name, about);
   const volume = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: player.volume, 'aria-label': 'Volume', on: { input: () => { player.setVolume(Number(volume.value)); store.write('volume', player.volume); if (!player.loud) { player.setLoud(true); ui.refresh(); } } } });
   const amount = select('How it is printed', AMOUNT, ui.amount, (v) => { ui.amount = v; store.write('amount', v); });
   strip.append(el('div', { className: 'group' }, button('Back one move', 'back', () => skip(-1)), play, button('On to the next move', 'on', () => skip(1))), choose, el('div', { className: 'group sound' }, sound, volume),
@@ -52,7 +52,7 @@ export function createControls({ player, coach, sessions, begin, live, toggle, s
     }],
     mine: ['Routine', () => (options.routine.length ? [el('ol', { className: 'mine' }, options.routine.map((id, i) => el('li', {}, picture(id), el('span', {}, MOVES[id].name), el('button', { type: 'button', className: 'plain', disabled: i === 0, 'aria-label': `Move ${MOVES[id].name} up`, on: { click: () => { const r = [...options.routine]; [r[i - 1], r[i]] = [r[i], r[i - 1]]; save({ routine: r }); draw(); } } }, 'Up'), button(`Take out ${MOVES[id].name}`, 'close', () => { save({ routine: options.routine.filter((q) => q !== id) }); draw(); })))), el('button', { type: 'button', className: 'main', on: { click: () => start({ program: 'mine' }) } }, 'Start my routine'), el('p', {}, `It goes round until ${options.minutes} minutes are up. Set the length under Programs.`)] : [el('p', {}, 'Nothing in it yet. Under Moves, open one and choose Add to my routine.'), el('button', { type: 'button', className: 'main', on: { click: () => { tab = 'moves'; draw(); } } }, 'Look through the moves')])],
     settings: ['Equipment', () => [el('h2', {}, 'What you have'), chips(KITS, (k) => options.kit.includes(k), (k) => adjust({ kit: flip(options.kit, k) })), el('h2', {}, 'Leave out'), chips(AVOID, (k) => options.avoid.includes(k), (k) => adjust({ avoid: flip(options.avoid, k) })), el('p', {}, 'Changes start with the next move.'), el('h2', {}, 'Sound'), row('Music', select('Music', MUSIC, player.music, (v) => { player.setMusic(v); store.write('music', v); })),
-      coach.has ? chips({ voice: 'Coach calls out the moves' }, () => ui.voice, () => { ui.voice = !ui.voice; store.write('voice', ui.voice); if (!ui.voice) coach.hush(); draw(); }) : null, el('p', { className: 'small' }, 'Warm up first, stop if something hurts, and ask a doctor before you start if you have an injury or a condition.')]],
+      el('p', { className: 'small' }, 'Warm up first, stop if something hurts, and ask a doctor before you start if you have an injury or a condition.')]],
   };
   function draw() { if (panel.hidden) return; const was = document.activeElement?.closest?.('#panel') ? document.activeElement.textContent : null, high = panel.querySelector('.inside')?.scrollTop ?? 0, same = panel.dataset.at === tab + open; panel.dataset.at = tab + open;
     panel.replaceChildren(el('header', {}, el('div', { className: 'tabs' }, Object.entries(TABS).map(([k, [n]]) => el('button', { type: 'button', 'aria-pressed': String(tab === k), on: { click: () => { tab = k; open = null; draw(); } } }, n))), button('Close', 'close', () => ui.close())), el('div', { className: 'inside' }, TABS[tab][1]()));
