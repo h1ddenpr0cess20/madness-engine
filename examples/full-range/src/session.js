@@ -7,7 +7,7 @@
  */
 import { MOVES } from './moves.js';
 import { LEVELS, PROGRAMS } from './programs.js';
-import { hash } from './util.js';
+import { ease, hash, smooth } from './util.js';
 
 const PAGES = ['sky', 'leaf', 'silver', 'deep', 'lilac', 'sun'], power = (v) => 2 ** Math.max(1, Math.round(Math.log2(v)));
 /** How many beats once through a move takes, and how fast the beats go. */
@@ -117,4 +117,10 @@ export function createSessions(options, seed) {
       const moves = s.segs.filter((g) => g.kind === 'work' || g.kind === 'hold'); let i = 0; for (const g of s.segs) { g.index = i; g.count = moves.length; if (g.kind === 'work' || g.kind === 'hold') i++; }
     },
   };
+}
+
+/** How a stretch goes at `beat` of it: into it, then a little further with every breath out. { t, breath (0 out, 1 in), inward } */
+export function breathing(beat, cycle = 12) {
+  const at = ((beat % cycle) + cycle) % cycle, inward = at < 5, breath = inward ? ease(at / 5) : 1 - ease((at - 5) / (cycle - 5));
+  return { breath, inward, t: smooth(0, 7, beat) * (0.9 + 0.07 * smooth(0, 30, beat) + 0.03 * (1 - breath)) };
 }

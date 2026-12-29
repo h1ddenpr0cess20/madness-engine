@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDirector, scenesOf } from '../examples/full-range/src/director.js';
-import { LIST, MOVES } from '../examples/full-range/src/moves.js';
-import { KITS, PROGRAMS } from '../examples/full-range/src/programs.js';
-import { allowed, createSessions, deal, DEFAULTS, lacking } from '../examples/full-range/src/session.js';
-import { FITS } from '../examples/full-range/src/fits.js';
-import { createClip, tried } from '../scripts/full-range/clip.mjs';
-import { createSmooth } from '../scripts/full-range/smooth.mjs';
+import { register } from 'node:module';
+
+// The example has its own node_modules, which are not there unless it has been installed: what it asks of the engine is had from here.
+register(`data:text/javascript,${encodeURIComponent(`export const resolve = (name, context, next) => next(name, /^madness-engine(\\/|$)/.test(name) ? { ...context, parentURL: ${JSON.stringify(import.meta.url)} } : context);`)}`);
+const [{ createDirector, scenesOf }, { LIST, MOVES }, { KITS, PROGRAMS }, { FITS }, { allowed, createSessions, deal, DEFAULTS, lacking }] = await Promise.all(['director', 'moves', 'programs', 'fits', 'session'].map((n) => import(`../examples/full-range/src/${n}.js`)));
+const [{ createClip, tried }, { createSmooth }] = await Promise.all(['clip', 'smooth'].map((n) => import(`../scripts/full-range/${n}.mjs`)));
 
 const clip = await createClip(), moved = (n, by) => LIST.filter((_, i) => i % by === n);
 test('nothing goes through anything, in any move', () => {

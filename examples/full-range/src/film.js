@@ -5,8 +5,8 @@ import { createDirector } from './director.js';
 import { worked } from './moves.js';
 import { createPoster, PAGES } from './press.js';
 import { inkOf } from 'madness-engine/print';
-import { createSessions } from './session.js';
-import { clamp, ease, hash, mix, smooth, TAU } from './util.js';
+import { breathing, createSessions } from './session.js';
+import { clamp, hash, mix, smooth, TAU } from './util.js';
 
 const FONT = '"Archivo Variable", "Helvetica Neue", Helvetica, Arial, sans-serif';
 /** How much is done to it. */
@@ -14,14 +14,8 @@ export const AMOUNTS = { calm: { trippy: false, knock: 0, rings: 2.4, flow: 0.12
 const OTHER = { sky: 'sun', leaf: 'lilac', silver: 'deep', deep: 'silver', lilac: 'leaf', sun: 'sky' };
 const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s)) % 60).padStart(2, '0')}`;
 
-/** How a stretch goes at `beat` of it: into it, then a little further with every breath out. { t, breath (0 out, 1 in), inward } */
-export function breathing(beat, cycle = 12) {
-  const at = ((beat % cycle) + cycle) % cycle, inward = at < 5, breath = inward ? ease(at / 5) : 1 - ease((at - 5) / (cycle - 5));
-  return { breath, inward, t: smooth(0, 7, beat) * (0.9 + 0.07 * smooth(0, 30, beat) + 0.03 * (1 - breath)) };
-}
-
-export async function createFilm(canvas, { sessions = createSessions({}, 1), seconds = 60, direct = createDirector(), words = null } = {}) {
-  const cast = await createCast(), press = createPoster(), g = canvas.getContext('2d', { alpha: false }), sheet = () => { const c = document.createElement('canvas'); return { c, g: c.getContext('2d') }; }, cel = sheet(), shades = [sheet(), sheet()], kept = new Map();
+export async function createFilm(canvas, { sessions = createSessions({}, 1), seconds = 60 } = {}) {
+  const cast = await createCast(), press = createPoster(), g = canvas.getContext('2d', { alpha: false }), direct = createDirector(), sheet = () => { const c = document.createElement('canvas'); return { c, g: c.getContext('2d') }; }, cel = sheet(), shades = [sheet(), sheet()], kept = new Map();
   press.canvas.addEventListener('webglcontextlost', () => globalThis.dispatchEvent(new Event('film-lost')));
   let marks = null, was = '', state = '', amount = 'poster', held = 'director';
 
@@ -61,8 +55,7 @@ export async function createFilm(canvas, { sessions = createSessions({}, 1), sec
 
     // ——— Behind him.
     const man = plan.room.man, cx = W * (man.x + man.w / 2), cy = H * (man.y + man.h * 0.52);
-    if (words) words.behind?.({ g, text, sized, W, H, u, P, plan, seg, beat, T });
-    else if (seg.kind === 'hold' || move?.id === 'eyes') {
+    if (seg.kind === 'hold' || move?.id === 'eyes') {
       const { breath } = breathing(beat, 12), r = Math.min(W * man.w, H * man.h) * mix(0.3, 0.56, breath); g.fillStyle = P.big; g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill();
       g.strokeStyle = P.big; g.lineWidth = 7 * u; for (let i = 1; i < 4; i++) { g.globalAlpha = 1 - i * 0.27; g.beginPath(); g.arc(cx, cy, r + (i * 34 + 10 * breath * i) * u, 0, TAU); g.stroke(); } g.globalAlpha = 1;
     } else if (on || (seg.kind === 'ready' && !seg.change)) {
@@ -104,8 +97,6 @@ export async function createFilm(canvas, { sessions = createSessions({}, 1), sec
         const f = plan.count / 2, n = Math.floor(f), q = f - n; for (let i = 7; i >= 0; i--) { g.save(); g.translate(mx, my); g.rotate(plan.side * 0.05 * (i + q)); const z = 1.34 ** (i + q + 0.15) / k; g.scale(z, z); g.translate(-mx, -H / 2); g.drawImage(shades[(i + n) % 2].c, 0, 0); g.restore(); } g.drawImage(c, 0, 0);
       }
     }
-
-    if (words) { words.front({ g, text, sized, W, H, u, P, plan, seg, beat, T }); return { ...plan, paper: P.paper, ink: P.ink, seg, beat, view: live }; }
 
     // ——— The words, on a piece of the paper where the page behind them is busy.
     const M = tall ? 24 * u : 58 * u, wide = tall ? W - 2 * M : W * 0.3, ink = P.ink, write = () => {

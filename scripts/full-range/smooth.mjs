@@ -3,9 +3,8 @@
  * jumps. What is measured is how far each is from where the frames on either side of it say it should be, in millimeters.
  */
 import { createCast } from '../../examples/full-range/src/cast.js';
-import { breathing } from '../../examples/full-range/src/film.js';
 import { LIST, MOVES } from '../../examples/full-range/src/moves.js';
-import { paceOf } from '../../examples/full-range/src/session.js';
+import { breathing, paceOf } from '../../examples/full-range/src/session.js';
 
 const POSED = Symbol('posed'), JOINTS = ['head', 'hips', ...['L', 'R'].flatMap((S) => ['fore', 'hand', 'middle2', 'shin', 'foot', 'toes'].map((n) => n + S))];
 export async function createSmooth() {

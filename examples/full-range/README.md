@@ -71,12 +71,12 @@ And with `npm run dev` going, this one prints the small pictures in the list of 
 node scripts/full-range/pictures.mjs http://localhost:5173/
 ```
 
-## The reel
+## A sample of it on film
 
-`reel.html` is half a minute to show it by, upright, its scenes in the order of `src/reel.js`. With `npm run dev` going, this makes a video of it (ffmpeg is needed):
+With `npm run build` done and `dist` served, this films it playing, upright, a take from each of a few sessions, with its own sound (ffmpeg is needed):
 
 ```bash
-node scripts/training-montage/film.mjs video http://localhost:5173/reel.html reel.mp4 --size 1080x1920
+node scripts/full-range/reel.mjs http://localhost:8080/ reel.mp4
 ```
 
 The build leaves out what is never seen on him, such as the paint of costumes he does not wear (`vite.config.js`). His face, his skin and every point of him are the engine's own.

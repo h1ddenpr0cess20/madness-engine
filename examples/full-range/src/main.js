@@ -4,7 +4,7 @@
  *     npm install && npm run dev
  *
  * `#live` is stream mode: him and nothing else, one program after another. For contact sheets: `?still` leaves the clock alone, `?at=95` holds a
- * moment, `?seed=7`, `?program=barbell`, `?minutes=5`, `?for=30` how many seconds of it `film` says it is.
+ * moment, `?seed=7`, `?program=barbell`, `?minutes=5`, `?for=30` how many seconds of it `film` says it is, `?fine=3` more points to a pixel.
  */
 import '@fontsource-variable/archivo';
 import './style.css';
@@ -16,7 +16,7 @@ import { createControls, kept } from './ui.js';
 
 const params = new URLSearchParams(location.search), still = params.has('still') || params.has('at'), $ = (s) => document.querySelector(s), canvas = $('#page'), stage = $('#stage'), note = $('#wait'), body = document.body.classList;
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), fresh = () => 1 + Math.floor(Math.random() * 1e6); if (still) body.add('still');
-let dpr = Math.min(still ? 2 : 1.5, devicePixelRatio || 1);
+let dpr = Math.min(Number(params.get('fine')) || (still ? 2 : 1.5), devicePixelRatio || 1);
 const size = () => { const { clientWidth: w, clientHeight: h } = stage, a = Math.round(w * dpr), b = Math.round(h * dpr); if (a && b && (canvas.width !== a || canvas.height !== b)) { canvas.width = a; canvas.height = b; return true; } return false; };
 size();
 const options = { ...kept.options(), ...(PROGRAMS[params.get('program')] && { program: params.get('program') }), ...(params.get('minutes') && { minutes: Number(params.get('minutes')) }) };
