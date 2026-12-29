@@ -1,4 +1,5 @@
 import { Sculpt, build } from './sdf.js';
+import { Made } from './made.js';
 import { Skeleton, skin } from './rig.js';
 import { blendTurn, pacer } from '../motion.js';
 
@@ -21,6 +22,8 @@ import { blendTurn, pacer } from '../motion.js';
  *   scale      how big it is stood up in the world (1 as sculpted)
  *   budget     how many vertices its board mesh may have (the tests hold it to this; 9000 if not given)
  *   sculpt(s)  adds its shapes to the Sculpt s (sdf.js)
+ *   shape(m)   in place of `sculpt`: makes it with the Made m (made.js), its surfaces having texture coordinates. A material may then
+ *              have `paint(GFX)`, which gives what else to set on it (map, bumpMap, bumpScale...) where there is a document to paint in
  *   animate(skeleton, state)  poses it; state is { clip, t, time, seed, speed }, and
  *              `drift` to add to `time * speed` for a gait that stays in step as its speed changes (see `pacer`, motion.js)
  *   blend      how much of a clip (0..1 of its `t`) it takes to come out of the one before; 0 for at once. If not given,
@@ -52,6 +55,13 @@ function largest(sculpt) {
  */
 export function bake(def, { detail = 1 } = {}) {
   if (bakesOf(def).has(detail)) return bakesOf(def).get(detail);
+  if (def.shape) {
+    const made = new Made(Object.keys(def.materials), detail);
+    def.shape(made);
+    const data = made.finish();
+    bakesOf(def).set(detail, data);
+    return data;
+  }
   const cell = (def.cell ?? 0.012) / detail;
   const sculpt = new Sculpt();
   def.sculpt(sculpt);
@@ -116,8 +126,8 @@ export function materialsOf(GFX, def) {
   if (!byDef) materialCache.set(GFX, (byDef = new WeakMap()));
   if (!byDef.has(def)) {
     byDef.set(def, Object.entries(def.materials).map(([name, m]) => {
-      const { emissive, sheenColor, attenuationColor, side, ...rest } = m;
-      const material = new GFX.MeshPhysicalMaterial({ name: `${def.name}-${name}`, vertexColors: true, roughness: 0.6, ...rest });
+      const { emissive, sheenColor, attenuationColor, side, paint, ...rest } = m;
+      const material = new GFX.MeshPhysicalMaterial({ name: `${def.name}-${name}`, vertexColors: true, roughness: 0.6, ...rest, ...(paint && typeof document !== 'undefined' ? paint(GFX) : null) });
       if (emissive) material.emissive.set(emissive);
       if (sheenColor) material.sheenColor.set(sheenColor);
       if (attenuationColor) material.attenuationColor.set(attenuationColor);
@@ -152,6 +162,7 @@ export function createModel(GFX, def, { detail = 1 } = {}) {
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
   geometry.setAttribute('color', sharedAttribute(GFX, data, 'color'));
+  if (data.uv) geometry.setAttribute('uv', sharedAttribute(GFX, data, 'uv'));
   geometry.setIndex(sharedAttribute(GFX, data, 'index'));
   for (const g of data.groups) geometry.addGroup(g.start, g.count, g.materialIndex);
   geometry.computeBoundingSphere();
@@ -228,6 +239,7 @@ export function createStatic(GFX, def, { detail = 1 } = {}) {
     geometry.setAttribute('position', new GFX.BufferAttribute(data.position, 3));
     geometry.setAttribute('normal', new GFX.BufferAttribute(data.normal, 3));
     geometry.setAttribute('color', sharedAttribute(GFX, data, 'color'));
+  if (data.uv) geometry.setAttribute('uv', sharedAttribute(GFX, data, 'uv'));
     geometry.setIndex(sharedAttribute(GFX, data, 'index'));
     for (const g of data.groups) geometry.addGroup(g.start, g.count, g.materialIndex);
     geometry.computeBoundingSphere();
@@ -247,6 +259,6 @@ const shared = new WeakMap();
 function sharedAttribute(GFX, data, field) {
   let byGFX = shared.get(data);
   if (!byGFX) shared.set(data, (byGFX = new Map()));
-  if (!byGFX.has(field)) byGFX.set(field, new GFX.BufferAttribute(data[field], field === 'index' ? 1 : 3));
+  if (!byGFX.has(field)) byGFX.set(field, new GFX.BufferAttribute(data[field], field === 'index' ? 1 : field === 'uv' ? 2 : 3));
   return byGFX.get(field);
 }

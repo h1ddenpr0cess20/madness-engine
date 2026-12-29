@@ -1,6 +1,6 @@
 import { adopt, bake } from './model.js';
 
-const ARRAYS = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'index'];
+const ARRAYS = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'index', 'uv'];
 
 /**
  * The body of a bake worker: bakes models off the main thread. `sculpted` is
@@ -13,8 +13,9 @@ const ARRAYS = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'index
 export function serveBakes(sculpted) {
   self.onmessage = ({ data: { name, detail } }) => {
     const data = { ...bake(sculpted[name], { detail }) };
-    for (const k of ARRAYS) data[k] = data[k].slice();
-    self.postMessage({ name, detail, data }, ARRAYS.map((k) => data[k].buffer));
+    const arrays = ARRAYS.filter((k) => data[k]);
+    for (const k of arrays) data[k] = data[k].slice();
+    self.postMessage({ name, detail, data }, arrays.map((k) => data[k].buffer));
   };
 }
 
