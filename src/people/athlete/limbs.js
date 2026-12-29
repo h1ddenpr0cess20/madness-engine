@@ -246,8 +246,9 @@ export function createLimbs(k) {
   /**
    * The turns of every finger of hand `m`, closed joint by joint from open until each meets what it holds: `outside(p)` is
    * how far a point, in the hand's rest frame, is off that. `pads`: how thick the thumb and the fingers are over the bone.
+   * A joint that meets nothing is left a little bent; or with `close`, as near to it as it comes.
    */
-  function curl(m, outside, { pads = [0.0135, 0.0105], most = 1.35, spread = 1 } = {}) {
+  function curl(m, outside, { pads = [0.0135, 0.0105], most = 1.35, spread = 1, close = false } = {}) {
     const S = letter(m), rest = hands[m], fit = {};
     for (const finger of ['thumb', ...FINGERS]) {
       const joints = [1, 2, 3].map((n) => pivot(`${finger}${n}${S}`));
@@ -263,7 +264,7 @@ export function createLimbs(k) {
         // From open, closed until the far end of the bone would touch.
         let angle = first;
         while (angle < most && outside(end(angle + 0.03)) > gap) angle += 0.03;
-        if (angle >= most - 0.01) angle = 0.55;
+        if (angle >= most - 0.01) { angle = 0.55; if (close) { let least = Infinity; for (let a = first; a < most; a += 0.03) { const d = outside(end(a)); if (d < least) { least = d; angle = a; } } } }
         R = times(R, about(axis, angle));
         at = end(0);
         fit[`${finger}${n + 1}${S}`] = euler(R.map((v) => back(before, v)));

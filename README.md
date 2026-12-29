@@ -29,6 +29,7 @@ The engine also collects reusable content created across the games. Assets are o
 | **Heroes and props** | Playable rolling characters, dice, weapons, pickups, furniture, and general-purpose props. |
 | **The semi** | A highway tractor with its engine, cab and sleeper, and a van, refrigerated or flatbed trailer, customizable and drivable ([guide](docs/semi.md)). |
 | **Boats and fishing** | Eight fishing boats with a choice of motors, rods and reels, lures, freshwater fish, and an angler ([guide](docs/fishing.md)). |
+| **Tank** | A main battle tank with a turret, gun and tracks that move (`createTank` from `madness-engine/vehicles`). |
 | **Motorcycles** | A classic V-twin cruiser and a custom chopper, with their parts, paint and engines to choose, that every character can ride ([guide](docs/motorcycles.md)). |
 | **Flora** | Whole trees. |
 | **Textures and materials** | Surface painters, floors and walls, foliage, facades, roofing, roads, reflective rooms, and skies. |
@@ -95,7 +96,7 @@ The README describes the project and its main parts. Practical guides, API refer
 - **[API references](docs/reference/)** — Stage, graphics, physics, input, and module imports.
 - **[Library catalog](docs/library.md)** — The shared props, heroes and textures.
 - **[Adding an existing game to the engine](https://github.com/h1ddenpr0cess20/madness-classics/blob/main/docs/dropping-in.md)** — Integration and migration process.
-- **[People and characters](docs/people.md)** — Human models, clothing, animation, the heroes [Captain Claude and Lovelace](docs/people.md#heroes), their [masks](docs/people.md#masks) and [flight](docs/people.md#flight), the villain [Ram Stealin' Sam](docs/people.md#ram-stealin-sam), a [football player](docs/people.md#football-player) and a [figure skater](docs/people.md#figure-skater), a [hockey player](docs/people.md#hockey-player), [referees](docs/people.md#referee) and a [ballplayer in a spacesuit](docs/people.md#spaceman) with customizable gear.
+- **[People and characters](docs/people.md)** — New games use the hero-based people (`createHero`, `createFootballPlayer` and the other athletes), not the older `createHuman`. Human models, clothing, animation, the heroes [Captain Claude and Lovelace](docs/people.md#heroes), their [masks](docs/people.md#masks) and [flight](docs/people.md#flight), the villain [Ram Stealin' Sam](docs/people.md#ram-stealin-sam), a [football player](docs/people.md#football-player) and a [figure skater](docs/people.md#figure-skater), a [hockey player](docs/people.md#hockey-player), [referees](docs/people.md#referee) and a [ballplayer in a spacesuit](docs/people.md#spaceman) with customizable gear.
 - **[Weapons](docs/weapons.md)** — Weapon assets and their construction.
 - **[Instruments](docs/instruments.md)** — A guitar, a bass, a drum kit and a microphone, which people can wear, sit at, play and sing into.
 

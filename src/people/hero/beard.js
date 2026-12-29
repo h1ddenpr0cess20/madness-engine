@@ -1,5 +1,5 @@
 import { BEARDS, growBeard, hairTexture, headOf } from '../human/hair.js';
-import { skinDual } from '../../models/rig.js';
+import { skinFace } from '../human/muscles.js';
 
 /**
  * A beard for the baked man: the human's own (human/hair.js), grown strand by strand on this face, so it lies on his cheeks
@@ -23,10 +23,16 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 /** His ears are bare: they lie farther forward than the human's, so the sideburn starts in front of them, and the rest under the lobe. */
 export const clearOfEar = ([, y, z]) => Math.max(smooth(0.078, 0.084, z), smooth(1.738, 1.732, y));
 
+/** What a beard is made of, in two passes, as his hair is: the strands solid, then their soft edges blended over. Its points have shades of their own. */
+export function beardMaterials(GFX) {
+  const look = { name: 'Beard', side: GFX.DoubleSide, vertexColors: true, roughness: 0.6, strands: true, specularIntensity: 0.15, sheen: 0.15, sheenRoughness: 0.5, map: hairTexture(GFX) };
+  return { solid: new GFX.MeshPhysicalMaterial({ ...look, alphaTest: 0.5 }), edges: new GFX.MeshPhysicalMaterial({ ...look, alphaTest: 0.04, transparent: true, depthWrite: false }) };
+}
+
 /** `skin`: the surface of his face as it lies now (hero.js moves it with the sliders); `skeleton`: his bones; `body`: what it goes in. */
 export function createBeard(GFX, { skin, skeleton, body }) {
   const still = skin.position.slice(), { skinIndex, skinWeight } = skin;
-  const grown = new Map(), look = { name: 'Beard', side: GFX.DoubleSide, vertexColors: true, roughness: 0.6, strands: true, specularIntensity: 0.15, sheen: 0.15, sheenRoughness: 0.5 };
+  const grown = new Map();
   let head = null, solid = null, edges = null, worn = null;
 
   function grow(name) {
@@ -38,7 +44,7 @@ export function createBeard(GFX, { skin, skeleton, body }) {
     })();
     const part = growBeard(name, head, here, there, clearOfEar), n = part.count;
     const root = Uint16Array.from(part.weights), color = new Float32Array(3 * n), index = n > 65535 ? Uint32Array.from(part.idx) : Uint16Array.from(part.idx);
-    const rest = { position: Float32Array.from(part.pos), normal: Float32Array.from(part.given.flat()), skinIndex: new Uint8Array(4 * n), skinWeight: new Float32Array(4 * n) };
+    const rest = { over: skin, position: Float32Array.from(part.pos), normal: Float32Array.from(part.given.flat()), skinIndex: new Uint8Array(4 * n), skinWeight: new Float32Array(4 * n) };
     for (let i = 0; i < n; i++) {
       // (As light as his hair, whose cards are lighter than the human's.)
       color.fill(1.6 * part.tint[i], 3 * i, 3 * i + 3);
@@ -51,12 +57,11 @@ export function createBeard(GFX, { skin, skeleton, body }) {
     geometry.setAttribute('color', new GFX.BufferAttribute(color, 3));
     geometry.setIndex(new GFX.BufferAttribute(index, 1));
     geometry.boundingSphere = new GFX.Sphere(new GFX.Vector3(0, 1, 0), 3);
-    // In two passes, as his hair is: the strands solid, then their soft edges blended over.
-    const map = hairTexture(GFX);
-    solid ??= new GFX.MeshPhysicalMaterial({ ...look, map, alphaTest: 0.5 });
-    edges ??= new GFX.MeshPhysicalMaterial({ ...look, map, alphaTest: 0.04, transparent: true, depthWrite: false });
+    if (!solid) ({ solid, edges } = beardMaterials(GFX));
     const mesh = new GFX.Mesh(geometry, solid), soft = new GFX.Mesh(geometry, edges);
     mesh.name = 'beard';
+    // (For whatever bakes him.)
+    mesh.userData.surface = { ...rest, index, posed: position.array, version: 0 };
     soft.name = 'beard edges';
     mesh.castShadow = mesh.receiveShadow = soft.receiveShadow = true;
     mesh.add(soft);
@@ -69,7 +74,7 @@ export function createBeard(GFX, { skin, skeleton, body }) {
       },
       deform() {
         if (this.version !== skin.version) this.fit();
-        skinDual(rest, skeleton, position.array, normal.array);
+        skinFace(rest, skeleton, position.array, normal.array);
         position.needsUpdate = normal.needsUpdate = true;
       },
     };

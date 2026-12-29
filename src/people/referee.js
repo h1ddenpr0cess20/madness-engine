@@ -115,6 +115,8 @@ export async function createReferee(GFX, options = {}) {
     livePose(state = {}) { hero.livePose(called(state)); last = state; return player; },
     /** How far either arm is into what he wears as he stands now, in meters. */
     armsIn: () => Math.max(room.depth(1), room.depth(-1)),
+    /** Moves his arms out of what he wears, `sides` of them (1 his left, -1 his right): for whoever turns his bones after a pose. */
+    clearArms(sides) { k.compute(); room.clear(sides); k.compute(); return player; },
   });
   Object.defineProperty(player, 'sport', { value: sport, enumerable: true });
   return start(() => { room.fit(...outfit.worn()); player.pose(last); });
