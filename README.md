@@ -30,10 +30,10 @@ The engine also collects reusable content created across the games. Assets are o
 | **The semi** | A highway tractor with its engine, cab and sleeper, and a van, refrigerated or flatbed trailer, customizable and drivable ([guide](docs/semi.md)). |
 | **Boats and fishing** | Eight fishing boats with a choice of motors, rods and reels, lures, freshwater fish, and an angler ([guide](docs/fishing.md)). |
 | **Motorcycles** | A classic V-twin cruiser and a custom chopper, with their parts, paint and engines to choose, that every character can ride ([guide](docs/motorcycles.md)). |
-| **Vehicles and flora** | Drivable cars, buses and a space freighter, and whole trees. |
+| **Flora** | Whole trees. |
 | **Textures and materials** | Surface painters, floors and walls, foliage, facades, roofing, roads, reflective rooms, and skies. |
 
-The library is intentionally shared: a project can use an existing character, prop, texture, or environment instead of creating and maintaining another copy. Where games have distinct versions of an asset, those versions can be kept separately.
+The library is intentionally shared: a project can use an existing character, prop, texture, or environment instead of creating and maintaining another copy.
 
 The [library catalog](docs/library.md) lists the shared props, heroes and textures. It does not inventory every engine module or every standalone asset.
 

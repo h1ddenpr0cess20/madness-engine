@@ -1,8 +1,8 @@
 # What is in the library
 
 The engine's own props, heroes and textures, by what they are. Import any of it as
-`madness-engine/<path>` (without the `.js`). Where a game made a version of its own,
-it is beside the default, named after the game.
+`madness-engine/<path>` (without the `.js`). The names in parentheses are the games
+or apps a thing was first made for; `(engine)` was made here.
 
 The rolling games' characters, scenery, moods, music and pickups, and the Moat
 series' buildings, are in [Madness Classics](https://github.com/h1ddenpr0cess20/madness-classics).
@@ -10,7 +10,7 @@ People, weapons, vehicles and instruments have [guides of their own](README.md).
 
 ## props
 
-What lies about to be picked up: sculpted, still, for `createStatic`, and the colorable roleplaying dice (`DICE`) in `props/dice`.
+Sculpted definitions, still, for `createStatic`, and props built by a function of their own (`create…`), such as the colorable roleplaying dice (`DICE`) in `props/dice`.
 
 | Path | Versions (games) | What it is |
 |---|---|---|
@@ -43,6 +43,16 @@ What lies about to be picked up: sculpted, still, for `createStatic`, and the co
 | `props/metalglobe` | `metalglobe` | A planet in solid metal with its relief engraved into it, from a relief canvas with the height in its alpha (`loadEarthRelief`, `loadMarsEtch`, `loadMoonEtch`, `loadJupiterEtch({ relief: true })`). `createMetalGlobe(GFX, { radius, relief, metal, height, bump, soften, segments })`; `setMetal(name)` takes any of `METALS` (steel, silver, gold, copper, bronze, brass, titanium, chrome, platinum, rose gold, iron, pewter); `orient(lat, lon)`, `update(dt)`. `studioEnvironment(GFX, renderer)` makes a bright studio for it to reflect. |
 | `props/resinglobe` | `resinglobe` | A planet in cast resin, the dice's material (glossy, clearcoated), its relief engraved into it: `createResinGlobe(GFX, { radius, relief, color })`, or `colors: { low, high }` to color the engraved relief apart from the rest (the Earth's green land on its blue sea). |
 | `props/coin` | `coin` | A coin of the repository's logo, raised on both faces (cut into the geometry from `textures/coin/logo`, white on black), with a raised rim, in any of `METALS` (`props/metalglobe`): `createCoin(GFX, { radius, logo, metal })`; `setMetal(name)`, `update(dt)`. Stands on its edge and turns about the vertical. |
+| `props/bitcoin-coin` | `createBitcoinCoin` (engine) | `props/coin` with the Bitcoin mark on it, in any of the coin metals. |
+| `props/political-coin` | `createPoliticalCoin` (engine) | `props/coin` with the two parties' emblems on it, in any of the coin metals. |
+| `props/bouncy-ball` | `createBouncyBall` (engine) | A rubber ball, plain, swirled, marbled, tie-dyed, banded, flecked or a beach ball, that squashes and stretches as it lands. Goes with the physics' `RUBBER`. |
+| `props/bowling-pin` | `createBowlingPin` (engine) | A bowling pin in marbled resin, in the `BOWLING_PIN_DESIGNS`. |
+| `props/chair` | `chair` | A wooden chair at the height the `sit` clip lets a person down to: a slatted back, turned legs and rails. |
+| `props/park-bench` | `createParkBench` (engine) | A park bench: walnut slats on cast-iron ends. `rise` is how high the back is. |
+| `props/ram` | `createRam` (engine) | A stick of memory under a finned heat spreader, with a light along the top; every `stick()` shares one geometry. |
+| `props/rug` | `createPersianRug` (engine) | A Persian-style rug with a medallion, a border and fringes, in the `RUG_PALETTES`. |
+| `props/wood-board` | `createWoodBoard` (engine) | A board of any species in `textures/wood`, raw, sanded or lacquered. |
+| `props/granite-kitchen` | `createGraniteCounter`, `createKitchenSink`, `createGraniteKitchen` (engine) | A granite-topped run of cabinets, a sink, and the two together ([guide](granite-kitchen.md)). |
 
 ## heroes
 
@@ -65,6 +75,7 @@ The balls the games are played as, each with what it is made of.
 | `heroes/morningstar` | `morningstar` (metroll, metrlol) | The head of a morning star: a ball of dark forged steel with square spikes set into it, the kind on the end of a chain in a museum. |
 | `heroes/nat/geometry` | `geometry` (dungeon-roller) | Nat's d20, copied from `nat/src/client/nat/geometry.js`. |
 | `heroes/rock` | `rock` (rocknroller, rocknroller-ii, rocknroller-iii, metroll) | Rock. |
+| `heroes/rock-granite` | `createGraniteRock`, `createGraniteBoulder`, `GRANITES` (engine) | Rock in real granite: the same stone, sampled finer, with its feldspar, quartz and mica painted on. |
 | `heroes/rock-jewel` | `createJewelRock`, `createJewelBoulder`, `JEWELS` (engine) | The granite stone's shape, cut from a translucent gem instead: clear glass tinted by its color, the granite's grain sampled in 3D as inclusions, with no picture laid on it, and a mist of the same color inside. Ten colors (`JEWEL_CHOICES`: sapphire, ruby, emerald, amber, amethyst, topaz, aquamarine, garnet, peridot, tourmaline), or any hex as `color`; `setColor()` and `setMist()`. |
 | `heroes/yarn/ball` | `ball` (catroller) | As the tube in `model.js`: sides round it, and ply phase per meter over the texture's tile. |
 | `heroes/yarn/model` | `model` (catroller) | Carol's body: the wound ball and the strand laid out behind it, as two tubes built once, and `pose(s)` — everything about how she looks follows from how far along the floor she has rolled. |
@@ -73,10 +84,11 @@ The balls the games are played as, each with what it is made of.
 
 ## textures
 
-Painted on canvases at startup. `painters` is the toolkit and the floors and walls; `venue` the rock clubs' floors, walls, belts, grilles, tape, shutters, panels and glows; `town/` the town's; `lava` a material; `rooms/` what shiny things reflect (each `paintRoom`) and `skies/` what is round the scene (each `paintSky`).
+Painted on canvases at startup. `painters` is the toolkit, with floors to lay (concrete, planks, carpet, grass and more), and `pixel-kit` paints without a canvas; `lava` is a material; `rooms/` what shiny things reflect (each `paintRoom`) and `skies/` what is round the scene (each `paintSky`).
 
 | Path | Versions (games) | What it is |
 |---|---|---|
+| `textures/foliage` | `foliageTexture` (engine) | Leaves for cards, painted one by one: sprigs of oak, maple, elm and birch, and needles. |
 | `textures/road` | (engine) | Asphalt and concrete, painted as what they are made of, to the granite's standard: `asphaltTexture(GFX, { age, cracks, patches, stains, seed })` is crushed stone in a bitumen binder (every stone its own angular, faceted grain of granite, diorite, limestone, feldspar, quartz or basalt, three sizes of them with the contact shadow each throws, sand and pits between, the binder worn off the stones a worn road shows and coating them on a fresh one, hairline cracks, tar bands laid over them and oil), and `concreteTexture(GFX, { finish: 'broom' \| 'trowel' \| 'aged', slabs, wear, cracks, stains, seed })` is cement paste with its sand, bugholes, exposed pebbles, a broom's ridges, a control joint round each slab with years of dirt in it, and hairline cracks. Each gives `{ map, bump }`, wrapping and seamless, 2048 pixels (a millimeter a pixel for asphalt) and `TILE` meters across; `paintAsphalt` and `paintConcrete` are the same as raw pixels with no canvas, so they run under node (`node scripts/preview-road.mjs <dir> asphalt` writes PNGs of them). |
 | `textures/ground` | (engine) | Ground, painted to the same standard as `textures/road`: `turfTexture(GFX, { health, length, clover, dry, seed })` is grass as blades (every blade its own curved, tapering stroke, darker at the root, lighter at the tip, a pale rib down the middle, lit on the side facing the light, in four layers over thatch and soil, with clover leaves, dead straw, and with `dry` worn patches of soil with stones); `gravelTexture(GFX, { kind: 'ballast' \| 'roof' \| 'path', seed })` is stones laid on stones in three sizes (angular crushed railway ballast, rounded roof gravel over tar, pea gravel) with the shadow each throws; `paversTexture(GFX, { kind: 'brick' \| 'gray' \| 'tan', wear, seed })` is fired bricks in a running bond, each its own color and speckle with kiln flash, bevel and the odd chip, in sand joints with dirt and moss. Each gives `{ map, bump }`, wrapping, 2048 pixels and `TILE.<name>` meters across; `paintTurf`, `paintGravel` and `paintPavers` are the raw pixels with no canvas, for node. |
 | `textures/roofing` | (engine) | Roofs, painted the same way: `shinglesTexture(GFX, { color: 'charcoal' \| 'brown' \| 'gray' \| 'green', age, seed })` is asphalt shingles in courses (each course shadowed at its top and lit at its foot, three tabs to a strip with the slots cut between, every tab a shade of its own, a scatter of granules, and with age streaks of dirt, weathering and moss), laid `u` along the eave and `v` up the slope; `membraneTexture(GFX, { tone: 'white' \| 'gray' \| 'black' \| 'tan', age, seed })` is a single-ply flat roof with welded seams, a screw plate along each, the ripples of the deck under it and dirt gathered in its ponds. `TILE.shingles` and `TILE.membrane` meters across; `paintShingles` and `paintMembrane` are the raw pixels, for node. |

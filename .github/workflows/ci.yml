@@ -77,7 +77,7 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
-      - name: Render a jack-o'-lantern and the electric bus in the asset viewer
+      - name: Render a jack-o'-lantern and the semi in the asset viewer
         run: |
           mkdir -p artifacts
           npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/asset-viewer.log 2>&1 &
@@ -106,20 +106,20 @@ jobs:
             await page.waitForTimeout(1500);
             await page.screenshot({ path: 'artifacts/jack.png', fullPage: true });
             await page.evaluate(async () => {
-              const bus = window.assetViewer?.catalog?.find((item) => item.id === 'vehicles/electric-bus');
-              if (!bus) throw new Error('Electric bus is missing from the asset viewer catalog');
-              await window.assetViewer.show(bus);
+              const semi = window.assetViewer?.catalog?.find((item) => item.id === 'vehicles/semi/tractor');
+              if (!semi) throw new Error('The semi is missing from the asset viewer catalog');
+              await window.assetViewer.show(semi);
             });
             await page.waitForFunction(
-              () => document.querySelector('#title b')?.textContent?.toLowerCase().includes('electric bus')
+              () => document.querySelector('#title b')?.textContent?.toLowerCase().includes('cascadence')
                 && document.querySelector('#busy')?.style.display === 'none',
               null,
               { timeout: 120000 },
             );
             await page.waitForTimeout(1500);
-            await page.screenshot({ path: 'artifacts/electric-bus.png', fullPage: true });
+            await page.screenshot({ path: 'artifacts/semi.png', fullPage: true });
             if (errors.length) throw new Error(errors.join('\\n'));
-            console.log('Rendered the electric bus in the asset viewer:', await page.locator('#title b').textContent());
+            console.log('Rendered the semi in the asset viewer:', await page.locator('#title b').textContent());
           } finally {
             await browser.close();
           }

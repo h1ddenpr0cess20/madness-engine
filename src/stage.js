@@ -16,7 +16,7 @@ import { createView } from './views/arcade.js';
  *       sky: paintSky(),     // textures/skies/*: what is round the scene
  *       room: paintRoom(),   // textures/rooms/*: what shiny things reflect
  *     });
- *     stage.setMood(noir);  // moods/*: a set's light, sky, reflections and film at once
+ *     stage.setMood(noir);  // madness-classics/moods: a set's light, sky, reflections and film at once
  *     // every frame:
  *     stage.target.set(ball.x, ball.y, ball.z);
  *     stage.view.step(dt);
@@ -109,7 +109,7 @@ const canvasTexture = (canvas) => {
  *   - `sky`: a painted canvas round everything, or a color (`backdrop`)
  *   - `room`: a painted canvas the reflections come from, or null for none
  *   - `lights`: any of LIGHTS' parts to change; `fill: null` for no fill
- *   - `fixtures`: how many real lights a light show (scenery/lightshow) may set at once (0).
+ *   - `fixtures`: how many real lights a light show (`madness-classics/scenery/lightshow`) may set at once (0).
  *     The count is fixed, so no shader ever has to change; hand `stage.fixtureLights` to the show's `update`
  *   - `picture`: how the whole range of light is brought to the screen (gfx/picture.js), or null to draw straight to it
  *   - `shadow`: set on the key's shadow: `{ cascades, softness, distance, casters, spread }` (gfx/cascades.js)
@@ -274,7 +274,7 @@ export async function createStage(host, {
     },
 
     /**
-     * Dresses the stage in a mood (moods/*): its light, its sky, what its
+     * Dresses the stage in a mood (`madness-classics/moods`): its light, its sky, what its
      * chrome reflects and the film it is shot on, whichever of them the
      * mood has. Its light is the whole light of its set: the wash, the key,
      * and a lantern hung over `target` (the rock games hang one over Rock),
