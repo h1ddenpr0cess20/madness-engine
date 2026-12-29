@@ -70,12 +70,13 @@ function courses(n, tile, rows, per, seed, joint, wobble) {
   return { inside, id, across, up };
 }
 
-function brick(n) {
-  const T = 0.9, C = courses(n, T, 12, 4, 5, 0.011, 0.005), fine = noise(n, 220, 220, 2, 11), mid = noise(n, 30, 30, 4, 12), big = noise(n, 3, 3, 4, 13), pits = cells(n, 110, 14), chips = noise(n, 46, 46, 3, 15), crack = lines(n, 16, 5, { length: 0.35, width: 1.3, branch: 1 }), FIRED = [[92, 44, 34], [126, 58, 42], [146, 70, 50], [158, 84, 60], [116, 50, 40], [84, 46, 42]];
+function brick(n, k = 1) {
+  // (`k` nine-tenths of a meter to a tile: on a long wall a small one is seen to come round again.)
+  const T = 0.9 * k, C = courses(n, T, 12 * k, 4 * k, 5, 0.011, 0.005), fine = noise(n, 220 * k, 220 * k, 2, 11), mid = noise(n, 30 * k, 30 * k, 4, 12), big = noise(n, 3 * k, 3 * k, 4, 13), pits = cells(n, 110 * k, 14), chips = noise(n, 46 * k, 46 * k, 3, 15), crack = lines(n, 16, 5, { length: 0.35, width: 1.3, branch: 1 }), FIRED = [[92, 44, 34], [126, 58, 42], [146, 70, 50], [158, 84, 60], [116, 50, 40], [84, 46, 42]];
   return paint(n, (i, x, y) => {
     const id = C.id[i], gone = id > 0.93 ? 0.35 : 0, worn = ramp(0.0, 0.011, C.inside[i] - (chips[i] > 0.6 ? (chips[i] - 0.6) * 0.09 : 0)), pit = ramp(0.36, 0.1, pits.d[i]) * (pits.id[i] > 0.72 ? 1 : 0), g = hash(x, y, 3) - 0.5, soot = ramp(0.52, 0.76, big[i]);
     let face = times(pick(FIRED, id), 0.8 + 0.36 * mid[i] + 0.16 * (fine[i] - 0.5) + g * 0.07 - pit * 0.3); const pale = ramp(0.6, 0.8, mid[i]) * (id * 7 % 1) * 0.5; face = mix(face, [190, 170, 152], pale * 0.55); const mortar = times([150, 142, 130], 0.72 + 0.34 * mid[i] + g * 0.2 + (fine[i] - 0.5) * 0.35);
-    let c = mix(mortar, face, worn); c = mix(c, times(c, 0.42), soot * 0.62); c = times(c, 1 - crack[i] * 0.7); return [...c, lerp(0.28 + 0.1 * fine[i] + 0.06 * mid[i], 0.74 + 0.07 * (id - 0.5) + 0.12 * (mid[i] - 0.5) + 0.05 * fine[i] - pit * 0.16 - gone * 0.6, worn) - crack[i] * 0.35, 0.9 - worn * 0.08 + g * 0.06];
+    let c = mix(mortar, face, worn); c = mix(c, times(c, 0.42), soot * (k > 1 ? 0.34 : 0.62)); c = times(c, 1 - crack[i] * 0.7); return [...c, lerp(0.28 + 0.1 * fine[i] + 0.06 * mid[i], 0.74 + 0.07 * (id - 0.5) + 0.12 * (mid[i] - 0.5) + 0.05 * fine[i] - pit * 0.16 - gone * 0.6, worn) - crack[i] * 0.35, 0.9 - worn * 0.08 + g * 0.06];
   });
 }
 function block(n) {
@@ -279,7 +280,7 @@ function enamel(n) {
 }
 /** Each: how many meters its tile is, how deep its relief is there (meters from its lowest to its highest), and what paints it. */
 export const WORKSITE = Object.freeze({
-  brick: { tile: 0.9, deep: 0.012, make: brick }, block: { tile: 1.2, deep: 0.01, make: block }, stone: { tile: 2, deep: 0.022, make: stone }, marble: { tile: 1.8, deep: 0.003, make: marble },
+  brick: { tile: 2.7, deep: 0.012, make: (n) => brick(n, 3) }, block: { tile: 1.2, deep: 0.01, make: block }, stone: { tile: 2, deep: 0.022, make: stone }, marble: { tile: 1.8, deep: 0.003, make: marble },
   paint: { tile: 1.1, deep: 0.0022, make: coat }, enamel: { tile: 1.6, deep: 0.0022, make: enamel }, steel: { tile: 0.8, deep: 0.002, make: steel }, rust: { tile: 0.9, deep: 0.007, make: rust }, rubber: { tile: 0.7, deep: 0.004, make: rubber },
   corrugated: { tile: 0.9, deep: 0.022, make: corrugated }, plate: { tile: 0.7, deep: 0.005, make: plate }, grate: { tile: 0.8, deep: 0.018, make: grate }, hull: { tile: 2.4, deep: 0.012, make: hull },
   timber: { tile: 0.9, deep: 0.009, make: timber }, planks: { tile: 1.05, deep: 0.011, make: planks }, plywood: { tile: 1.8, deep: 0.004, make: plywood }, bark: { tile: 1, deep: 0.03, make: bark },
