@@ -8,8 +8,8 @@ import { createFigure, unzip } from './hero.js';
 
 /** The two figures, the hero's own, and what each shows of itself that the hero's suit covers. */
 const FIGURES = Object.freeze({
-  male: { skin: () => import('./athlete/male.js') },
-  female: { skin: () => import('./athlete/female.js') },
+  male: { skin: () => import('./athlete/male.js'), legs: () => import('./athlete/male-legs.js') },
+  female: { skin: () => import('./athlete/female.js'), legs: () => import('./athlete/female-legs.js') },
 });
 export const ATHLETE_FIGURES = Object.freeze(Object.keys(FIGURES));
 
@@ -20,13 +20,13 @@ const BODY = ['callsign', 'features', 'hairStyle', 'beard', 'eyes'];
 /**
  * @param {object} sport What sport he plays: `name` ('football'), `who` he is in it (its player, unless said), the `figures` he comes in (both, unless said), its `gear` (each choice's list, the default first), the
  *   `parts` that build it, its `teams` (finished colors) and `positions` (builds, numbers and gear), and `lift`, how far
- *   his shoes stand him off the ground. `settings` are what else his design has, { key: [default, valid(value)] }; `hair(gear)`, whether his shows; `build`, his features where they are not the hero's (broader, unless said).
+ *   his shoes stand him off the ground. `settings` are what else his design has, { key: [default, valid(value)] }; `hair(gear)`, whether his shows; `legs`, whether his are bare (body.bareLegs, to cut them from); `build`, his features where they are not the hero's (broader, unless said).
  * @param {object} options `figure`, `team` and any part of the design.
  * @returns {Promise<object>} `player`, the hero with the design's API; his `outfit`; and `start(changed)`, which puts the
  *   options on him. `changed` is called after every change.
  */
 export async function createAthlete(GFX, sport, options = {}) {
-  const { name: game, who = `${game} player`, figures = ATHLETE_FIGURES, gear: GEAR, parts, teams, positions, lift = 0, settings = {}, build = { Muscle: 0.12, Mass: 0.1 }, hair = (gear) => gear.Helmet === 'None' } = sport;
+  const { name: game, who = `${game} player`, figures = ATHLETE_FIGURES, gear: GEAR, parts, teams, positions, lift = 0, settings = {}, legs = false, build = { Muscle: 0.12, Mass: 0.1 }, hair = (gear) => gear.Helmet === 'None' } = sport;
   const { figure = 'male', team = Object.keys(teams)[0], ...wanted } = options;
   if (!figures.includes(figure)) throw new RangeError(`${who}: no figure ${figure}; choose ${figures.join(' or ')}`);
   if (!Object.hasOwn(teams, team)) throw new RangeError(`${who}: no team ${team}`);
@@ -36,7 +36,7 @@ export async function createAthlete(GFX, sport, options = {}) {
     return { ...base, ...patch };
   }
 
-  const { skin } = FIGURES[figure];
+  const { skin, legs: bare } = FIGURES[figure];
   let outfit, offset;
   const player = await createFigure(GFX, { figure }, async (data) => {
     const { arms, extraLimits, portrait, suitShapes } = await unzip(await skin());
@@ -47,7 +47,7 @@ export async function createAthlete(GFX, sport, options = {}) {
     Object.assign(data.groups.find((g) => g.swatch === 'Skin').shapes, suitShapes);
     data.wardrobe = { portrait, defaults: {}, choices: {} };
     data.swatches = { Skin: data.swatches.Skin, Hair: data.swatches.Hair };
-    outfit = createOutfit(GFX, data, { arms, parts, lift });
+    outfit = createOutfit(GFX, data, { arms, parts, lift, ...(legs && await unzip(await bare())) });
     return outfit;
   });
   const under = { customize: player.customize, choices: player.choices, limits: player.limits, defaults: player.defaults };

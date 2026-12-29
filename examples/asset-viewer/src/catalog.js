@@ -1194,6 +1194,16 @@ function soldierItem(figure) {
   });
 }
 
+/** The trainer, in what one wears to train, on either figure. */
+function trainerItem(figure) {
+  const female = figure === 'female';
+  return figureItem({ id: `people/trainer${female ? '-female' : ''}`, group: 'people', name: `Trainer${female ? ', female' : ''}`, source: 'people/trainer' }, async () => {
+    const { createTrainer, TRAINER_BUILDS, TRAINER_LOOKS } = await import('../../../src/people/trainer.js');
+    const hero = await createTrainer(GFX, { figure });
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: TRAINER_LOOKS, positions: TRAINER_BUILDS, sport: 'trainer' }) };
+  });
+}
+
 /** The spaceman, a ballplayer in a pressure suit, on either figure. */
 function spacemanItem(figure) {
   const female = figure === 'female';
@@ -2115,7 +2125,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem(), rifleItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
-  items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'));
+  items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'), trainerItem('male'), trainerItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
 

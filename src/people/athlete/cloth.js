@@ -399,7 +399,7 @@ export function rack(position, points, cell = 0.03) {
 }
 
 /** The bone weights of a point, from what it hangs on. */
-function boned(p, i, body, bones) {
+export function boned(p, i, body, bones) {
   const w = new Float32Array(bones);
   for (let a = 0; a < K; a++) {
     const v = p.src[K * i + a], s = p.share[K * i + a];

@@ -4,7 +4,7 @@
 
 **Use the hero-based people, unless the user asks for another kind.** They are the current, highest-quality model, and what this project's games are meant to look like.
 
-- `createFootballPlayer`, `createHockeyPlayer`, `createFigureSkater`, `createReferee`, `createSpaceman`, `createSoldier`: athletes, on the hero's body.
+- `createFootballPlayer`, `createHockeyPlayer`, `createFigureSkater`, `createReferee`, `createSpaceman`, `createSoldier`, `createTrainer`: athletes, on the hero's body.
 - `createHero`: everybody else.
 - All from `madness-engine/people`, all on `src/people/hero.js`.
 

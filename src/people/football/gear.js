@@ -596,14 +596,14 @@ function socks(body, { gear }) {
 }
 
 /** The cleats, built over each foot from its joints. */
-export function cleats(body, { gear }) {
+export function cleats(body, { gear }, { studded = true } = {}) {
   const { joints: J, size: s, hang, ground } = body, items = [];
   const heel = [J.foot[0], J.foot[2]], ball = [J.toes[0], J.toes[2]];
   const dir = unit([ball[0] - heel[0], ball[1] - heel[1]]), L = Math.hypot(ball[0] - heel[0], ball[1] - heel[1]);
   /** In the left foot's frame: how far forward of the ankle, how far out to his left, how high off the ground. */
   const local = (x, y, z) => { const a = [x - heel[0], z - heel[1]]; return [dot([...a, 0], [...dir, 0]), a[0] * dir[1] - a[1] * dir[0], y - ground]; };
   const world = (t, u, v) => [heel[0] + dir[0] * t + dir[1] * u, ground + v, heel[1] + dir[1] * t - dir[0] * u];
-  const stud = 0.012 * s, plate = 0.008 * s, bed = stud + plate, toe = L + 0.082 * s, back = -0.062 * s;
+  const stud = (studded ? 0.012 : 0.001) * s, plate = (studded ? 0.008 : 0.0165) * s, bed = stud + plate, toe = L + 0.082 * s, back = -0.062 * s;
   // The sole's outline: its half-width and its middle along the foot.
   const wide = (t) => { const k = clamp((t - back) / (toe - back), 0, 1); return s * (0.031 + 0.0165 * smooth(0.3, 0.72, k) - 0.004 * smooth(0.12, 0.38, k) * smooth(0.6, 0.4, k)); };
   const mid = (t) => s * 0.007 * smooth(0, L, t) - s * 0.012 * smooth(L * 0.9, toe, t);
@@ -650,7 +650,7 @@ export function cleats(body, { gear }) {
   put('cleat flashes', flash, 'Trim', 'leather');
   put('cleat rand', swell(toeCap, 0.0012), 'Soles', 'rubber');
   put('cleat collar', join(swell(top, 0.0028), lining(swell(top, 0.0028), 0.006).rim), 'Cleats', 'knit');
-  put('soles', join(sole, ...studs), 'Soles', 'plastic');
+  put('soles', join(sole, ...(studded ? studs : [])), 'Soles', 'plastic');
   put('cleat laces', join(...laces), 'Soles', 'cloth');
   return items;
 }

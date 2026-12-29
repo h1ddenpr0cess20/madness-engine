@@ -128,13 +128,13 @@ const HEX = /^#[\da-f]{6}$/i;
 /**
  * @param {object} data The hero's baked data (hero.js).
  * @param {object} options `parts`: each part of the gear, what builds it and which choices it is built `from`; `lift`: how
- *   far his shoes stand him off the ground (m, at rest) past the hero's own; `arms`: his bare arms' surface.
+ *   far his shoes stand him off the ground (m, at rest) past the hero's own; `arms`: his bare arms' surface, and `legs` his legs', if he shows them.
  */
-export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
+export function createOutfit(GFX, data, { arms, legs = null, parts, lift = 0 }) {
   // What of the hero's body the gear is cut from. His suit, boots and trappings are not worn.
   const group = (test) => data.groups.find((g) => test.test(g.name));
-  const kept = ['face', 'suit', 'arms', 'boots'];
-  const sources = [group(/^body\s+\/\s+Skin/), group(/^body\s+\/\s+Suit/), arms, group(/^body\s+\/\s+Boot/)].map((g) => ({ data: g, ...surfaceOf(g) }));
+  const kept = ['face', 'suit', 'arms', 'boots', 'legs'];
+  const sources = [group(/^body\s+\/\s+Skin/), group(/^body\s+\/\s+Suit/), arms, group(/^body\s+\/\s+Boot/), ...(legs ? [legs] : [])].map((g) => ({ data: g, ...surfaceOf(g) }));
   data.groups = data.groups.filter((g) => g.name.startsWith('hair') || /^body\s+\/\s+(Skin|Iris|Brows)/.test(g.name));
 
   let base = 0;
@@ -159,7 +159,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     const { skeleton } = on, [face, suit] = sources, n = suit.base;
     body = measure({
       ...skin, skeleton, bones: skeleton.names.length, ground: -data.offset - lift,
-      suit: piece('suit'), face: piece('face'), arms: piece('arms'), bareArms: piece('arms', { merge: false }),
+      suit: piece('suit'), face: piece('face'), arms: piece('arms'), bareArms: piece('arms', { merge: false }), ...(legs && { bareLegs: piece('legs', { merge: false }) }),
       // The two together: they meet round the neck.
       neck: weld({
         position: still.position.subarray(0, 3 * n + suit.rest.position.length), normal: still.normal,

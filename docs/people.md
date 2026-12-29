@@ -2,7 +2,7 @@
 
 > **Which to use.** For a new game, use the hero-based people: [`createHero`](#heroes), or the athletes built on the same body,
 > [`createFootballPlayer`](#football-player), [`createHockeyPlayer`](#hockey-player), [`createFigureSkater`](#figure-skater),
-> [`createReferee`](#referee), [`createSpaceman`](#spaceman) and [`createSoldier`](#soldier). They are the newer and better model. `createHuman`, which this
+> [`createReferee`](#referee), [`createSpaceman`](#spaceman), [`createSoldier`](#soldier) and [`createTrainer`](#trainer). They are the newer and better model. `createHuman`, which this
 > page describes first, is the older one: use it only for what is built on it already, or when it is asked for.
 
 `madness-engine/people` holds a real-size human, built to be dressed,
@@ -1490,6 +1490,26 @@ soldier.setRole('Medic');
 - The camouflage is not a picture: the cloth is cut along the edges of the blotches, so they are sharp from any distance.
 - `design`, `customize`, `setColors` and the rest are as the other athletes have them.
 
+## Trainer
+
+Somebody in a T-shirt, shorts and running shoes, on the hero's body. His forearms, thighs and shins are bare skin, with the
+hero's skin color and normals.
+
+```js
+import { createTrainer } from 'madness-engine/people';
+
+const trainer = await createTrainer(GFX, { look: 'Navy' });
+stage.scene.add(trainer.group);
+trainer.pose({ clip: 'idle', time });
+trainer.setLook('Red');
+trainer.setBuild('Lean');
+```
+
+- `TRAINER_LOOKS`: Gray, Navy, Red, White. `TRAINER_BUILDS`: Muscular, Lean, Heavy.
+- `TRAINER_GEAR` lists what can be chosen and `TRAINER_COLORS` what each color is on.
+- He has a hero's clips and no exercises. Those are poses in [Full Range](../examples/full-range/), which has 121 of them.
+- What he trains with is in [`props/gym`](library.md#props).
+
 ## Use
 
 ```js
@@ -2231,6 +2251,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/figure-skater.js` | `createFigureSkater`: her looks and styles, and posing her. |
 | `people/figure/plays.js`, `pose.js`, `gear.js` | Her tricks and attacks, as data; how a pose is put on her; her costume and skates. |
 | `people/soldier.js`, `soldier/gear.js` | `createSoldier`: a soldier, his drill with a rifle, and what he wears. |
+| `people/trainer.js`, `trainer/gear.js` | `createTrainer`: somebody dressed to train, his forearms and legs bare. |
 | `people/athlete/both.js` | Keeps both hands on what they hold while the arms are kept clear of the pads. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
