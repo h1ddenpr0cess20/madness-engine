@@ -595,15 +595,15 @@ function socks(body, { gear }) {
   return items;
 }
 
-/** The cleats, built over each foot from its joints. */
-export function cleats(body, { gear }) {
-  const { joints: J, size: s, hang, ground } = body, items = [];
+/** The left shoe's shape, from the joints of its foot: `upper(x, y, z)` is below nothing inside it, and `local` and `world` go to and from the foot's own frame. */
+export function lastOf(body, { studded = true } = {}) {
+  const { joints: J, size: s, ground } = body;
   const heel = [J.foot[0], J.foot[2]], ball = [J.toes[0], J.toes[2]];
   const dir = unit([ball[0] - heel[0], ball[1] - heel[1]]), L = Math.hypot(ball[0] - heel[0], ball[1] - heel[1]);
   /** In the left foot's frame: how far forward of the ankle, how far out to his left, how high off the ground. */
   const local = (x, y, z) => { const a = [x - heel[0], z - heel[1]]; return [dot([...a, 0], [...dir, 0]), a[0] * dir[1] - a[1] * dir[0], y - ground]; };
   const world = (t, u, v) => [heel[0] + dir[0] * t + dir[1] * u, ground + v, heel[1] + dir[1] * t - dir[0] * u];
-  const stud = 0.012 * s, plate = 0.008 * s, bed = stud + plate, toe = L + 0.082 * s, back = -0.062 * s;
+  const stud = (studded ? 0.012 : 0.001) * s, plate = (studded ? 0.008 : 0.0165) * s, bed = stud + plate, toe = L + 0.082 * s, back = -0.062 * s;
   // The sole's outline: its half-width and its middle along the foot.
   const wide = (t) => { const k = clamp((t - back) / (toe - back), 0, 1); return s * (0.031 + 0.0165 * smooth(0.3, 0.72, k) - 0.004 * smooth(0.12, 0.38, k) * smooth(0.6, 0.4, k)); };
   const mid = (t) => s * 0.007 * smooth(0, L, t) - s * 0.012 * smooth(L * 0.9, toe, t);
@@ -611,7 +611,7 @@ export function cleats(body, { gear }) {
     const r = wide(t) + grow, a = back + wide(back), b = toe - wide(toe) * 0.95, c = clamp(t, a, b);
     return Math.hypot(t - c, u - mid(c)) - r;
   };
-  const high = { Low: 0.1, Mid: 0.132, High: 0.172 }[gear.Cleats] * s, at = body.ankle;
+  const at = body.ankle;
   // The shaft stands round the ankle, a sock's thickness clear of it.
   const lean = local(at.x, at.y, at.z), long = at.rz + 0.0075, broad = at.rx + 0.0065;
   const upper = (x, y, z) => {
@@ -622,8 +622,16 @@ export function cleats(body, { gear }) {
     const shaft = (Math.hypot((t - lean[0]) / long, (u - lean[1]) / broad) - 1) * broad;
     return Math.max(melt(body_, shaft, 0.045 * s), bed - v);
   };
+  return { local, world, upper, foot, wide, mid, L, stud, plate, bed, toe, back };
+}
+/** How high a low shoe's collar, or a higher one's, stands off the ground, `t` ahead of the ankle. */
+export const collarOf = ({ size: s }, height) => (t) => ({ Low: 0.1, Mid: 0.132, High: 0.172 }[height] * s) + 0.12 * (t + 0.03 * s);
+
+/** The cleats, built over each foot from its joints. */
+export function cleats(body, { gear }, { studded = true } = {}) {
+  const { size: s, hang, ground } = body, items = [], { local, world, upper, foot, mid, L, stud, plate, bed, toe, back } = lastOf(body, { studded }), collar = collarOf(body, gear.Cleats);
   const lo = world(back, 0, 0).map((v, a) => v - [0.075, 0.01, 0.02][a] * s), hi = world(toe, 0, 0.2 * s).map((v, a) => v + [0.075, 0, 0.02][a] * s);
-  const rim = (x, y, z) => { const [t, , v] = local(x, y, z); return high + 0.12 * (t + 0.03 * s) - v; };
+  const rim = (x, y, z) => { const [t, , v] = local(x, y, z); return collar(t) - v; };
   const shoe = cut(nets(upper, lo, hi, 0.0062), rim);
   // The tongue's gap is laced; the sole wraps up over the toe.
   const sole = nets((x, y, z) => { const [t, u, v] = local(x, y, z); return both(foot(t, u, 0.003 * s), Math.abs(v - stud - plate * 0.72) - plate * 0.72, 0.006); }, lo, hi, 0.0062);
@@ -650,7 +658,7 @@ export function cleats(body, { gear }) {
   put('cleat flashes', flash, 'Trim', 'leather');
   put('cleat rand', swell(toeCap, 0.0012), 'Soles', 'rubber');
   put('cleat collar', join(swell(top, 0.0028), lining(swell(top, 0.0028), 0.006).rim), 'Cleats', 'knit');
-  put('soles', join(sole, ...studs), 'Soles', 'plastic');
+  put('soles', join(sole, ...(studded ? studs : [])), 'Soles', 'plastic');
   put('cleat laces', join(...laces), 'Soles', 'cloth');
   return items;
 }

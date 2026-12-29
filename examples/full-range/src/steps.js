@@ -1,0 +1,23 @@
+/** What comes down, and when, in each move: [0 to 1 of the way through, what, how hard]. Written by scripts/full-range/steps.mjs from the poses. */
+export const STEPS = {
+  jacks: [[0.15, 'air', 0.91], [0.38, 'air', 0.86], [0.44, 'foot', 0.29], [0.65, 'air', 0.86], [0.88, 'air', 0.91], [0.94, 'foot', 0.29]],
+  knees: [[0.46, 'foot', 0.49], [0.96, 'foot', 0.49]],
+  burpees: [[0.04, 'foot', 0.15], [0.06, 'air', 0.39], [0.13, 'hand', 1], [0.77, 'air', 0.9]],
+  stepburpees: [[0.17, 'hand', 0.59], [0.73, 'air', 0.42], [0.94, 'air', 0.38]],
+  skaters: [[0.44, 'foot', 0.23], [0.94, 'foot', 0.23]],
+  boxer: [[0.13, 'air', 0.43], [0.46, 'air', 0.71], [0.63, 'air', 0.43], [0.96, 'air', 0.71]],
+  jumpsquats: [[0.73, 'foot', 0.48]],
+  sidelunges: [[0.21, 'foot', 0.18], [0.48, 'foot', 0.2], [0.71, 'foot', 0.18], [0.98, 'foot', 0.2]],
+  deadlifts: [[0.85, 'foot', 0.4]],
+  taps: [[0, 'hand', 0.68], [0.13, 'air', 0.39], [0.4, 'air', 0.39], [0.5, 'hand', 0.68], [0.63, 'air', 0.39], [0.9, 'air', 0.39]],
+  supermans: [[0.98, 'hand', 0.29]],
+  crunches: [[0.83, 'hand', 0.27]],
+  birddogs: [[0.46, 'foot', 0.31], [0.46, 'hand', 0.36], [0.96, 'foot', 0.31], [0.96, 'hand', 0.36]],
+  inchworms: [[0.17, 'hand', 0.34], [0.29, 'hand', 0.17], [0.31, 'hand', 0.25], [0.69, 'hand', 0.18], [0.71, 'hand', 0.23]],
+  renegades: [[0.42, 'hand', 0.32], [0.42, 'bell', 0.32], [0.92, 'hand', 0.32], [0.92, 'bell', 0.32]],
+  bardeadlifts: [[0.9, 'plates', 0.36]],
+  marches: [[0.48, 'foot', 0.5], [0.98, 'foot', 0.5]],
+  gobletsides: [[0.21, 'foot', 0.18], [0.48, 'foot', 0.2], [0.71, 'foot', 0.18], [0.98, 'foot', 0.2]],
+  bartucks: [[0.35, 'foot', 0.19], [0.85, 'foot', 0.19]],
+  seatedmarch: [[0.44, 'foot', 0.27], [0.94, 'foot', 0.27]],
+};

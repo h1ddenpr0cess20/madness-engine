@@ -1,0 +1,17 @@
+{
+  "name": "madness-engine-full-range",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "madness-engine": "file:../.."
+  },
+  "devDependencies": {
+    "vite": "^7.1.0"
+  }
+}
