@@ -30,14 +30,14 @@ Three things hold it together:
 | 11:48 | **Orbit** | Full 3D, black sky | Space Slam, Tunnel II, Alan | The rings of a glass Jupiter, past the glass Moon and Mars. A satellite pitches baseballs across the track and the spaceman hits them back. |
 | 11:49 | **The Cloud Sea** | Full 3D, moonlight | Alan, Krystal, Vibey, Slimey | Banks of cloud that sag and spring under the marble. Alan's eye fills the sky, and where he looks, the cloud thins. |
 | 11:50 | **The Mountain** | Full 3D, snow | Rock 'n' Roller III and V, Tunnel IV, Figure H8, Hockeyfight | A natural half-pipe of snow, then out over a frozen lake where hockey players and a figure skater are mid-game. A snowplow goes the other way. |
-| 11:51 | **The Wet Valley** | Watercolor | Open Sourcery I and II, Moat I and II, Vince | A road still being painted. Wet paint drags, dry paper runs fast, and spilled washes creep over the track. A castle, its moat, and a very large penguin. |
+| 11:51 | **The Wet Valley** | Watercolor | Open Sourcery I and II | A road still being painted. Wet paint drags, dry paper runs fast, and spilled washes creep over the track. Its village on both banks, the windmill, and the library at the end. |
 | 11:52 | **The River** | Colored pencil | Endless River, Endless Ocean, Pro Fishin', Pencil Band | The marble floats. Canal, bends, then rapids, between boats, lures and a bass that wants it. |
 | 11:53 | **The Harbor** | Manga ink | Manga Man, Swords Man, Kenta, Drummer Boy | A brushstroke across black water. Swordsmen duel over it, each cut slices the road, and the pieces slide apart. |
 | 11:54 | **The Undercroft** | Full 3D, torchlight | Dungeon Roller, Nat, Blubber | A spiral stair worn smooth by feet, over the lava. Nat's d20 comes down behind you, and the number it lands on opens a gate. |
 | 11:55 | **The House** | Full 3D, lamplight | Catroller, Short Order, Grill'n'Chill, Cake'n'Bake, Marc, Tater, Runny Egg, Eggscape | At last a marble at its real size: floorboards, a table's edge, a marble counter. Cats bat at it, eggs roll into it, butter is slick, the pan is hot. |
 | 11:56 | **The Show** | Full 3D, stage light | Rock 'n' Roller I, II and IV, Metroll, Robobowl, Rock | The neck of a giant Claudecaster, its strings for rails, onto a mirror-black stage. Everything that slams does it on the band's drums. Rock and the mace are on the track too. |
 | 11:57 | **The Vault** | Banknote engraving | Ram Stealin' Sam, Past Due, Capital Adventures, Bodega | Inside a banknote, along the ribbons of its own lathe-work. Coins roll, stamps come down, and Sam's wall of RAM has a gap in it. |
-| 11:58 | **The City** | Neon rain, television static | 3d-city, Petroll, Metrlol, Dario Kart, Crazy Cat Lady, Moat III and IV, ROFL, Robat, HORSE, Tunnel V, Up Late | Gutters, traffic, karts and rooftops on wet asphalt, past lit windows with the smaller games going on inside them. |
+| 11:58 | **The City** | Neon rain, television static | 3d-city, Petroll, Metrlol, Dario Kart, Crazy Cat Lady, ROFL, Robat, HORSE, Tunnel V, Up Late | Gutters, traffic, karts and rooftops on wet asphalt, past lit windows with the smaller games going on inside them. |
 | 11:59 | **Midnight** | Full 3D, every light on | All of them | See below. |
 
 Four places are drawn and eight are lit in 3D, and each one changes the light, the scale or the ground from the last.
@@ -53,7 +53,7 @@ Miss midnight and the marble still gets there, to a square being swept, with one
 ## How it plays
 
 - **Ground does the talking.** Each place changes one thing about rolling, through the options `stepBall` already takes (`push`, `airPush`, `topSpeed`, `drag`): snow glides, wet paint drags, butter does nothing you ask. It is learned in the first five seconds and tested in the last fifteen.
-- **The old hazards, recast.** Steelies become hockey players, eggs, coins and the d20. Slimes become spilled paint and lava. Hammers become stamps, drums and paws. Lifts become clouds, boats and a guitar slide. Chutes and bowls become the land itself.
+- **The old hazards, recast.** Steelies become hockey players, eggs, coins and the d20. Slimes become spilled paint and lava. Hammers become stamps, drums and wooden spoons. Lifts become clouds, boats and a guitar slide. Chutes and bowls become the land itself.
 - **A short way and a long way.** *Madness* did this in two of its races. Here every place has one fork: narrow and quick, or wide and slow.
 - **Twelve sparks.** One is hidden off the short way in each place. Each lights a lamp on the ring at the end. They are for finding, and nothing needs them.
 - **After midnight.** Any place reached can be played alone against its best time, and the whole descent can be run with a ghost of your best night.
