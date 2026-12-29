@@ -4,7 +4,7 @@ import * as GFX from '../src/gfx/index.js';
 import { createHuman, GARMENTS } from '../src/people/human.js';
 import { foldPixels } from '../src/people/human/textures.js';
 
-test('lashes follow each eyelid independently of gaze and the other eye', () => {
+test('lashes follow each eyelid, not the eye under it nor the other eye', () => {
   for (const sex of ['male', 'female']) {
     const human = createHuman(GFX, { sex, detail: 0.5, hair: null, brows: null, glasses: null, outfit: [] });
     const { geometry, material } = human.body;
@@ -17,7 +17,11 @@ test('lashes follow each eyelid independently of gaze and the other eye', () => 
       return [...ids].map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
     }
     const open = sample({ blink: 0 });
-    assert.deepEqual(sample({ look: [0.35, 0.1] }), open);
+    assert.deepEqual(sample({ look: [0.35, 0] }), open, 'a look to the side moves no lash');
+    // Looking down, the upper lids go down after the eyes, though nothing like as far as in a blink.
+    const down = sample({ look: [0, -0.2] }), low = Math.max(...open.map(([, y], i) => y - down[i][1]));
+    assert.ok(low > 0.0004 && low < 0.003, `${low}`);
+    sample({ look: [0, 0] });
     const wink = sample({ blinkL: 1 });
     const drop = open.map(([x, y], i) => x > 0 ? y - wink[i][1] : 0);
     assert.ok(Math.max(...drop) > 0.006);

@@ -337,7 +337,17 @@ const hash = (id, salt = 0) => { const r = random(id * 7919 + salt * 104729 + 1)
  * wide on the wood): its height (0 at the bottom of a fissure, 1 on the face of a plate) and its color, before it is
  * lit (paintBark shades the hollows and the slopes from the heights).
  */
+const spruceBark = (snow) => (seed) => {
+  // A spruce's: small round scales, gray-brown, lifting at their edges, the red of what is under them between.
+  const scales = cells(seed + 2, 11, 13, 1, 1.5), warp = fbm(seed, 4, 3, 3), grit = fbm(seed + 4, 64, 48, 3, 0.6), tone = fbm(seed + 5, 4, 3, 4), lichen = fbm(seed + 9, 7, 5, 4, 0.6), face = hex('#5d5046'), light = hex('#8b7c6e'), red = hex('#5a3324'), black = hex('#170f0b'), pale = hex('#8f9a86');
+  return (u, v) => {
+    const w = (warp(u, v) - 0.5) * 0.1, [c1, c2, id] = scales(u + w, v + w), gap = c2 - c1, g = grit(u, v), top = smooth(0, 0.028, gap), lift = 1 - smooth(0, 0.13, c1), height = clamp(top * (0.45 + 0.3 * hash(id, seed) + 0.18 * lift) + 0.1 * g);
+    let c = mix(face, light, clamp(0.75 * hash(id, seed + 1) + 0.5 * (tone(u, v) - 0.5))); c = scale(c, 0.78 + 0.42 * g); c = mix(c, red, (1 - top) * 0.75); c = mix(c, black, (1 - smooth(0, 0.011, gap)) * 0.8); c = mix(c, pale, smooth(0.6, 0.72, lichen(u, v)) * 0.4 * top); if (snow) c = mix(c, SNOW, smooth(0.52, 0.66, tone(u + 0.31, v)) * 0.55 * top); return [height, c];
+  };
+};
 const BARKS = {
+  spruce: spruceBark(false),
+  'spruce-snow': spruceBark(true),
   // The Ryukyu pine: thick bark cut by deep fissures that wander up the trunk, joining and parting, into long plates,
   // which narrower cracks break across; each plate flat-faced, weathered dark gray-brown and layered in thin scales,
   // the fresh red-brown showing where scales have come away and down the walls of the fissures.
@@ -546,6 +556,8 @@ export const FOLIAGE_GRID = 2;
  * round from its middle, for the cards that face out of a clump or the top of a pad.
  */
 const FOLIAGE = {
+  spruce: (S, rnd, toPx, cell, q) => paintFrond(S, rnd, toPx, cell, q, 0),
+  'spruce-snow': (S, rnd, toPx, cell, q) => paintFrond(S, rnd, toPx, cell, q, 1),
   pine: (S, rnd, toPx, cell, q) => (q === 3 ? paintWhorl(S, rnd, toPx, cell) : paintPineSpray(S, rnd, toPx, cell)),
   fukugi: (S, rnd, toPx, cell, q) => (q === 3 ? paintRosette(S, rnd, toPx, cell, FUKUGI) : paintSpray(S, rnd, toPx, cell, FUKUGI)),
   cherry: (S, rnd, toPx, cell, q) => paintBlossom(S, rnd, toPx, cell, q),
@@ -845,6 +857,38 @@ function paintWhorl(S, rnd, toPx, cell) {
   }
   shoots.sort((a, b) => a.depth - b.depth);
   for (const s of shoots) brush(S, rnd, toPx, k, s.pts, { count: 48, length: 0.15, shade: 0.8 + 0.25 * s.depth, width: 4 });
+}
+
+// ———— the spruce
+
+const FIR_DARK = hex('#16291f'), FIR = hex('#33553a'), FIR_TIP = hex('#6f8f5c'), FIR_TWIG = hex('#6a4c34'), SNOW = hex('#eef3fa'), SNOW_SHADE = hex('#b4c4da');
+
+/**
+ * A spruce's branchlet, as flat as a feather: a twig with others leaving it in pairs, shorter toward its tip, each set close with short stiff
+ * needles all along; the last square is one that hangs, longer and thinner. With `snow` it has been snowed on: caps of it along the twigs, the
+ * needles' tips coming out from under.
+ */
+function paintFrond(S, rnd, toPx, cell, q, snow) {
+  const k = cell / 512, hangs = q === 3, main = arc([0, 0.01], (rnd() - 0.5) * 0.06, 0.93, (rnd() - 0.5) * 0.16, 10), twigs = [];
+  const pairs = hangs ? 15 : 13;
+  for (let i = 0; i < pairs; i++) for (const side of [-1, 1]) {
+    const t = 0.05 + 0.87 * (i + 0.25 * (side > 0 ? 1 : 0) + rnd() * 0.3) / pairs, [p, a] = along(main, t), turn = a + side * (0.86 - 0.22 * t + (rnd() - 0.5) * 0.16);
+    const L = Math.min((hangs ? 0.2 : 0.47) * Math.pow(1 - t, 0.75) * (0.82 + 0.3 * rnd()) * Math.min(1, 0.55 + t * 4) + 0.05, room(p, turn, 0.05)); twigs.push({ pts: arc(p, turn, L, -side * (0.25 + 0.2 * rnd()), 6), L, depth: rnd() });
+  }
+  twigs.sort((x, y) => x.depth - y.depth); twigs.push({ pts: main, L: 0.93, depth: 1, main: true });
+  for (const w of twigs) {
+    const count = Math.round(w.L * 125), light = 0.72 + 0.4 * w.depth;
+    stroke(S, w.pts.map(toPx), (t) => (w.main ? 8 - 5 * t : 4.6 - 2.6 * t) * k, (t, x) => scale(FIR_TWIG, (0.95 - 0.3 * Math.abs(x)) * light));
+    for (let i = 0; i < count; i++) for (const side of [-1, 1]) {
+      const t = (i + rnd()) / count, [p, a] = along(w.pts, t), n = a + side * (0.62 + 0.3 * rnd()) * (t > 0.95 ? 0.4 : 1), L = Math.min((0.034 + 0.016 * rnd()) * (w.main ? 1.15 : 1), room(p, n, 0.006)), lit = light * (0.7 + 0.5 * rnd());
+      stroke(S, [p, [p[0] + Math.sin(n) * L, p[1] + Math.cos(n) * L]].map(toPx), (h) => (4.3 - 2.6 * h) * k, (h, x) => scale(mix(mix(FIR_DARK, FIR, 0.3 + 0.7 * w.depth), FIR_TIP, h * (0.35 + 0.5 * t)), lit * (1 - 0.25 * Math.abs(x))));
+    }
+    if (!snow) continue;
+    // Snow lies along the twig, in lumps, thinner at its tip; what is under its edge is in shade.
+    const phase = rnd() * 6.28, much = 0.55 + 0.6 * rnd(), pts = w.pts.map(toPx), wide = (t) => Math.max(0, (w.main ? 27 : 23) * much * (0.55 + 0.45 * Math.sin(t * 13 * w.L * 2 + phase) + 0.25 * Math.sin(t * 37 * w.L + phase * 2)) * Math.pow(1 - t, 0.35)) * k;
+    stroke(S, pts.map(([x, y]) => [x + 1.5 * k, y + 3 * k]), wide, () => scale(FIR_DARK, 0.9)); stroke(S, pts, (t) => wide(t) * 0.94, (t, x) => scale(mix(SNOW, SNOW_SHADE, clamp(0.15 + 0.7 * Math.max(0, x) + 0.25 * (1 - w.depth))), 0.93 + 0.07 * Math.abs(Math.sin(t * 40 + phase))));
+    for (let i = 0; i < count * 0.3; i++) { const side = rnd() < 0.5 ? -1 : 1, [p, a] = along(w.pts, rnd()), n = a + side * (0.7 + 0.3 * rnd()), L = Math.min(0.045, room(p, n, 0.006)); stroke(S, [[p[0] + Math.sin(n) * L * 0.4, p[1] + Math.cos(n) * L * 0.4], [p[0] + Math.sin(n) * L, p[1] + Math.cos(n) * L]].map(toPx), (h) => (3.6 - 2 * h) * k, (h) => scale(mix(FIR, FIR_TIP, h * 0.6), light)); }
+  }
 }
 
 // ———— the cherry in bloom

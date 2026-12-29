@@ -247,10 +247,12 @@ export function undershirt(body, hem, waist = false) {
     const throat = Math.min(y - J.arm[1] + 0.075 * s, (z > J.neck[2] ? 0.11 : 0.09) * s - Math.abs(x));
     return waist ? Math.max(throat, Math.min(y - J.hips[1] + 0.03 * s, J.hips[1] + 0.2 * s - y)) : throat;
   });
+  // (The suit it is cut from ends in steps, a face at a time, where the arm's skin starts: the hem goes on over the skin in between.)
+  const steps = cut(body.arms, (x, y, z) => { const down = armAlong(body, x, y, z), end = body.bare + 0.032 * s - down; return bare ? end : Math.min(end, down - hem + 0.035 * s); });
   // Its collar covers where the neck's skin starts.
   const collar = cut(body.neck, (x, y, z) => { const up = neckUp(body, y, z); return Math.min(up - body.seam[0] + 0.03 * s, body.seam[1] + 0.006 * s - up); });
   return [
-    { name: 'undershirt', piece: swell(shirt, 0.001), color: 'Undershirt', finish: 'stretch' },
+    { name: 'undershirt', piece: swell(join(shirt, steps), 0.001), color: 'Undershirt', finish: 'stretch' },
     { name: 'undershirt collar', piece: swell(collar, 0.0032), color: 'Undershirt', finish: 'stretch' },
   ];
 }

@@ -1,5 +1,10 @@
 # People
 
+> **Which to use.** For a new game, use the hero-based people: [`createHero`](#heroes), or the athletes built on the same body,
+> [`createFootballPlayer`](#football-player), [`createHockeyPlayer`](#hockey-player), [`createFigureSkater`](#figure-skater),
+> [`createReferee`](#referee), [`createSpaceman`](#spaceman) and [`createSoldier`](#soldier). They are the newer and better model. `createHuman`, which this
+> page describes first, is the older one: use it only for what is built on it already, or when it is asked for.
+
 `madness-engine/people` holds a real-size human, built to be dressed,
 posed and animated, and to carry the weapons. He is his own model: none
 of the cast's code is used to build him. He moves to the same clip
@@ -32,6 +37,7 @@ by casting rays onto that body.
 - [Figure skater](#figure-skater)
 - [Referee](#referee)
 - [Spaceman](#spaceman)
+- [Soldier](#soldier)
 - [Use](#use)
 - [Dressing](#dressing)
 - [The later wardrobe](#the-later-wardrobe)
@@ -656,7 +662,7 @@ man.pose({ clip: 'run', time, from: { clip: 'walk', time }, mix });    // crossf
   (`people/ink/held.js`). `setPixelRatio(renderer.getPixelRatio())` keeps the hatching the same size on every screen.
 - `setInk(v)` scales the line round him (0 hides it); `setLook({ paper, ink, hair, shoe, lace })` changes his colors.
 - He blinks, and his mouth opens as he talks, sings and yells. He is drawn flat, so lights do not shade him; he casts shadows.
-- `?you=ink` plays him in Human World (`examples/human-world`).
+- `?you=ink` plays him in Human World (in [Madness Classics](https://github.com/h1ddenpr0cess20/madness-classics)).
 
 `scripts/ink-portrait` builds him in Blender from the drawing, his face's lines traced off it. `python build.py out.blend` makes
 the Grease Pencil version; `python export.py` stands him square, weights him to the bones and regenerates `src/people/ink/data.js`.
@@ -683,7 +689,7 @@ man.pose({ clip: 'attack', attack: 'slash', t });
 - `setLook({ ... })` changes their colors (`PAINT_LOOK`, `ACCOUNTANT_LOOK`), and `setInk(v)` scales the line round them (0 hides it).
   `setPixelRatio(renderer.getPixelRatio())` keeps the paper's grain the same size on every screen.
 - Lights do not shade them: Paint Guy's light is the painter's, high on the left. Both cast shadows.
-- `?you=paint` and `?you=accountant` play them in Human World (`examples/human-world`).
+- `?you=paint` and `?you=accountant` play them in Human World (in [Madness Classics](https://github.com/h1ddenpr0cess20/madness-classics)).
 
 `scripts/drawn-people` builds them in Python with `bpy`, `numpy`, `scipy` and `scikit-image`. `python export.py paint_guy` (or
 `accountant`) regenerates `src/people/{paint,accountant}/data.js`. For a Blender file to animate, his strokes and outline live Grease
@@ -1461,6 +1467,29 @@ batter.setTeam('Eclipse');
 - `SPACEMAN_GEAR` lists what can be chosen and `SPACEMAN_COLORS` what each color is on.
 - `design`, `customize`, `setColors`, `setNumber` and the rest are as the other athletes have them.
 
+## Soldier
+
+A soldier of no army in particular, on the hero's body: fatigues, a plate carrier with its pouches and radio, a helmet in
+its cover, gloves and boots, with a rifle in both hands. In the asset viewer, choose **People → Soldier**.
+
+```js
+import { createSoldier } from 'madness-engine/people';
+import { createRifle } from 'madness-engine/weapons';
+
+const soldier = await createSoldier(GFX, { figure: 'female', army: 'Snow' });
+soldier.hold(createRifle(GFX));
+soldier.pose({ clip: 'march', time });
+soldier.setArmy('Desert');
+soldier.setRole('Medic');
+```
+
+- `SOLDIER_ARMIES`: Green, Gray, Desert, Snow. `SOLDIER_ROLES`: Rifleman, Sergeant (with a radio), Medic.
+- `SOLDIER_DRILL`, the clips that take a rifle: `ready`, `aim`, `fire`, `kneel`, `kneel fire`, `march`, `charge`, `advance`,
+  `empty` (it clicks, and he looks into it) and `attention`. `aim` and `fire` take a `pitch`. In every other clip he
+  carries it across his chest.
+- The camouflage is not a picture: the cloth is cut along the edges of the blotches, so they are sharp from any distance.
+- `design`, `customize`, `setColors` and the rest are as the other athletes have them.
+
 ## Use
 
 ```js
@@ -1821,6 +1850,11 @@ where the hand cannot have the grip without coming through him, it comes off
 the grip a little, not through him. `man.armDepth()` says how far each arm is
 in (0 when clear).
 
+The athletes (football, hockey, referee, soldier) measure their pads and clothes instead (`people/athlete/room.js`). With
+both hands on one thing, the thing goes out from the body with both hands still on it (`people/athlete/both.js`); neither
+hand is moved off the grip. `player.armsIn()` says how far an arm is in, in meters, and `player.clearArms()` does it again after
+a game has turned bones itself.
+
 ## The rig
 
 66 bones. The engine's movement vocabulary (`root`, `hips`, `spine`,
@@ -1906,6 +1940,22 @@ man.face({ auto: false });       // stop his own blinking and glances
 `lipDown`, `pucker`, `wide`, each 0..1. Held until changed. `speech(time,
 { amount, loud })` and `yelling(time)` give the mouth's values for a moment
 of speech, to drive a face yourself.
+
+The rest of the range, for the human, the heroes and the athletes alike: `smileL`/`smileR`, `browsL`/`browsR`, `worry`, `cheeks`,
+`sneer` (and `sneerL`/`sneerR`), `chin`, `press`, `squint`, `wideEyes`, `jawSide`, `jawOut` and `tongueUp`. Some of these are not bones but
+muscles (`people/human/muscles.js`): patches of skin that `skeleton.pull(name, amount)` moves before the bones do.
+
+```js
+import { EXPRESSIONS, expressionOf, sayingOf } from 'madness-engine/people';
+
+man.face(expressionOf('contempt', 0.7));       // one of EXPRESSIONS, at 0.7 of itself
+const say = sayingOf('Up the middle!', { loud: 0.6 });
+man.face({ ...expressionOf('anger'), ...say(t) });   // his mouth at `t` seconds into the words; say.seconds is how long they take
+```
+
+`mixFaces(a, b, u)` is the face `u` of the way from one to another. `sayingOf` works out the sounds from the spelling and shapes the mouth for each. For figures of your own that have the bones,
+`poseFace` drives them and `musclesOf` finds the muscles in their skin. The heroes have teeth, gums and a tongue
+(`people/hero/mouth.js`), drawn when the mouth is open.
 
 ### Hands
 
@@ -2136,6 +2186,9 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 
 | File | What it is |
 |---|---|
+| `people/human/face.js` | Expressions, speech from words, and what a face does with its bones. |
+| `people/human/muscles.js` | The muscles of the face: what moves skin and no bone. |
+| `people/hero/mouth.js` | The heroes' teeth, gums and tongue, and their lips let apart. |
 | `people/human.js` | `createHuman`: meshes, wardrobe, face, hands, holding, posing. |
 | `people/human/skeleton.js` | Proportions, joints, bones and the skin-weight rules. |
 | `people/human/data/base.js` | The baked body (generated by `scripts/bake-human.mjs`). |
@@ -2177,6 +2230,8 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/hockey/goalie.js`, `crease.js` | A goalie's gear; what he does in his crease, as data and as poses. |
 | `people/figure-skater.js` | `createFigureSkater`: her looks and styles, and posing her. |
 | `people/figure/plays.js`, `pose.js`, `gear.js` | Her tricks and attacks, as data; how a pose is put on her; her costume and skates. |
+| `people/soldier.js`, `soldier/gear.js` | `createSoldier`: a soldier, his drill with a rifle, and what he wears. |
+| `people/athlete/both.js` | Keeps both hands on what they hold while the arms are kept clear of the pads. |
 | `people/referee.js` | `createReferee`: the referee of either game, giving signals. |
 | `people/referee/gear.js`, `signals.js` | The stripes and the rest of the gear; the signals, as data. |
 | `people/paint.js`, `people/accountant.js`, `people/senator.js`, `people/burnout.js` | `createPaintGuy`, `createAccountant`, `createSenatorBanhammer`, `createSenatorBurnout`: their colors and how their faces move. |

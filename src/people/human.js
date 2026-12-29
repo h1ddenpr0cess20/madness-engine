@@ -11,7 +11,11 @@ import { zoneOf } from './human/body.js';
 import { BONES as BAKED_BONES } from './human/data/base.js';
 import { DEFAULT_OUTFIT, GARMENTS, GARMENTS_FEMALE, garmentsFor, OUTFIT_HANGS, TAIL_GARMENTS, wardrobeLooks } from './human/outfits.js';
 import { humanTextures } from './human/textures.js';
-import { CLIPS, moveHuman, slouched, TEMPO } from './human/motion.js';
+import { EXPRESSIONS, expressionOf, FACE_DEFAULT, mixFaces, poseFace, sayingOf, singing, speech, yelling } from './human/face.js';
+import { skinFace } from './human/muscles.js';
+import { CLIPS, moveHuman, slouched } from './human/motion.js';
+
+export { EXPRESSIONS, expressionOf, FACE_DEFAULT, mixFaces, poseFace, sayingOf, singing, speech, yelling };
 import { onHands } from './human/dance.js';
 import { BLADE_MOVES, fightHands, MOVES, stanceTakesBoth } from './human/martial.js';
 import { BUILDS, checkFeatures, CUSTOMIZATION, customizationFor, DEFAULT_FEATURES } from './human/features.js';
@@ -26,7 +30,7 @@ import { apply as applyAt, bookPlace, boneAt, cross as crossV, dot as dotV, hand
 import { carried, levelOffsets, massOf, placeEyes, SHAPE_KEYS, shapeFor, thickenBrows } from './human/shape.js';
 import { buildGlasses, SUNGLASSES } from './human/glasses.js';
 import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
-import { blendPose, ease, pacer } from '../motion.js';
+import { blendPose, pacer } from '../motion.js';
 
 /**
  * A human, at real size (1.76 m, one world unit a meter, as the weapons
@@ -700,135 +704,9 @@ function gripShape(sex, radius, slant = 0) {
 }
 
 /**
- * The face, set by `face(...)` and held until changed: `jaw` 0 shut to 1
- * wide open, `blink` (or `blinkL`, `blinkR`) 0 open to 1 shut, `look`
- * [yaw, pitch] in radians (+yaw to his left, +pitch up), `smile` −1..1,
- * `brows` −1 (a frown) .. 1 (raised), `tongue` 0..1 out, and the lips:
- * `lipUp` (the upper lifted off the teeth), `lipDown` (the lower pulled
- * down), `pucker` (rounded and pushed out, as for "oo"), `wide` (stretched,
- * as for "ee"), each 0..1. With `auto` (the default) he blinks on his own
- * and his eyes wander a little.
+ * The older human. For a new game use the hero-based people instead (`createHero`, `createFootballPlayer`, …: hero.js), which are the
+ * better model; this one is for what is built on it already, or when he is asked for.
  */
-const FACE_DEFAULT = Object.freeze({ jaw: 0, blink: 0, blinkL: null, blinkR: null, look: [0, 0], smile: 0, brows: 0, tongue: 0, lipUp: 0, lipDown: 0, pucker: 0, wide: 0, auto: true });
-
-const hash = (n, k) => { const x = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-const ease01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-
-/** The mouth's shapes for the sounds of speech: open vowels, spread, rounded, and closed lips. */
-const SOUNDS = [
-  { jaw: 0.45, wide: 0.15 }, // "ah"
-  { jaw: 0.2, wide: 0.6, lipUp: 0.15 }, // "ee"
-  { jaw: 0.25, pucker: 0.85 }, // "oo"
-  { jaw: 0.3, wide: 0.3 }, // "eh"
-  { jaw: 0.02, pucker: 0.15 }, // "m", "b", "p"
-  { jaw: 0.12, lipUp: 0.25, lipDown: 0.2 }, // "f", "s", "t"
-];
-/** The same by name, for a tune (instruments/part.js), and one more. */
-const NAMED = { ah: SOUNDS[0], ee: SOUNDS[1], oo: SOUNDS[2], eh: SOUNDS[3], m: SOUNDS[4], s: SOUNDS[5], oh: { jaw: 0.38, pucker: 0.5 } };
-
-/**
- * What speech does to the face at `time`: syllables at a talking pace, each
- * a sound from SOUNDS, run into one another, in phrases with breaths between,
- * and the brows lifting on the stressed ones. `loud` (0..1) shouts it: the
- * mouth opened wide and squared, the lips off the teeth, the brows down.
- */
-export function speech(time, { amount = 1, loud = 0 } = {}) {
-  const rate = 4.4 + loud * 0.6;
-  const phrase = 3.1, gap = 0.45 + loud * 0.15;
-  const into = ((time % phrase) + phrase) % phrase;
-  const on = ease01(into / 0.12) * ease01((phrase - gap - into) / 0.15);
-  const x = time * rate, n = Math.floor(x), f = x - n;
-  const shape = (i) => SOUNDS[Math.floor(hash(i, 1) * SOUNDS.length)];
-  const a = shape(n), b = shape(n + 1);
-  // Into the next sound over the last third of this one.
-  const blend = ease01((f - 0.66) / 0.34);
-  const size = (i) => 0.7 + 0.6 * hash(i, 2);
-  const open = 0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, f * 1.15));
-  const out = {};
-  for (const key of ['jaw', 'wide', 'pucker', 'lipUp', 'lipDown']) {
-    const v = (a[key] ?? 0) * size(n) * (1 - blend) + (b[key] ?? 0) * size(n + 1) * blend;
-    out[key] = v * (key === 'jaw' ? open : 1) * on * amount;
-  }
-  const stress = hash(n, 3) > 0.78 ? Math.sin(Math.PI * f) : 0;
-  out.brows = 0.35 * stress * on * amount;
-  if (loud > 0) {
-    out.jaw = Math.min(1, out.jaw * (1 + 1.1 * loud) + 0.25 * loud * on);
-    out.lipUp = Math.min(1, out.lipUp + 0.85 * loud * on);
-    out.lipDown = Math.min(1, out.lipDown + 0.7 * loud * on);
-    out.wide = Math.min(1, out.wide + 0.45 * loud * on);
-    out.pucker *= 1 - 0.6 * loud;
-    out.brows = out.brows * (1 - loud) - 0.85 * loud;
-    out.smile = -0.25 * loud * on;
-  }
-  return out;
-}
-
-/** What is sung in a line of four bars: each note's beat, how long it is held, and its sound (one of SOUNDS). */
-const SUNG = [[0, 1, 0], [1, 0.5, 3], [1.5, 0.5, 1], [2, 1.6, 2], [4, 0.5, 3], [4.5, 1, 0], [5.5, 0.5, 1], [6, 1.7, 0], [8, 1, 1], [9, 0.5, 0], [9.5, 0.5, 3], [10, 1.5, 2], [12, 3.2, 0]];
-/** Singing at `time` (`tune`, or a line of its own), on the beat that `play` keeps: vowels held as long as their notes, a breath between phrases, wide open on the long ones. */
-export function singing(time, tune = null) {
-  const long = tune?.round ?? 16, beat = (((time * TEMPO) % long) + long) % long, out = { jaw: 0, wide: 0, pucker: 0, lipUp: 0, lipDown: 0, brows: 0 };
-  for (const [at, long, sound] of tune ? tune.notes.map((n) => [n.beat, n.long, n.sound]) : SUNG) {
-    const into = beat - at, on = ease01(into / 0.14) * ease01((long - into) / 0.16);
-    if (into <= 0 || on <= 0) continue;
-    const held = ease01((long - 0.9) / 0.8), shake = held * ease01((into - 0.6) / 0.6) * Math.sin(time * 36) * 0.03;
-    for (const [key, v] of Object.entries(SOUNDS[sound] ?? NAMED[sound])) out[key] += v * on * (key === 'jaw' ? 1.25 + 0.55 * held : 0.9);
-    out.jaw += shake * on; out.lipUp += 0.18 * held * on; out.brows += 0.55 * held * on;
-  }
-  return out;
-}
-
-/** A sustained shout at `time`: the mouth wide and squared, shaking with it, in breaths. */
-export function yelling(time) {
-  const cycle = 2.2, into = ((time % cycle) + cycle) % cycle;
-  const on = ease01(into / 0.15) * ease01((cycle - 0.45 - into) / 0.2);
-  const shake = 0.05 * Math.sin(time * 31) + 0.03 * Math.sin(time * 47 + 1);
-  return { jaw: (0.82 + shake) * on, lipUp: on, lipDown: 0.9 * on, wide: 0.55 * on, brows: -0.95, smile: -0.3 * on, pucker: 0 };
-}
-
-function poseFace(k, f, time, said = null) {
-  if (said) {
-    f = { ...f };
-    for (const [key, v] of Object.entries(said)) f[key] = key === 'brows' || key === 'smile' ? f[key] + v : Math.max(f[key], v);
-  }
-  let blink = f.blink;
-  let look = f.look;
-  if (f.auto && time !== undefined) {
-    // A blink every few seconds, never quite as many: shut quickly and opened more slowly.
-    const cycle = 3.7, round = Math.floor(time / cycle), wait = 1.79 + (Math.sin(round * 12.9898) * 43758.5453 % 1) * 1.1;
-    const lid = time - round * cycle - wait;
-    blink = Math.max(blink, ease(lid / 0.06) * (1 - ease((lid - 0.08) / 0.14)));
-    // The eyes settling on a new spot now and then: a flick from the last, too quick to follow but not no time at all.
-    const step = Math.floor(time / 1.9), flick = ease((time - step * 1.9) / 0.05);
-    const r = (n) => { const at = (i) => Math.sin(i * 12.9898 + n * 78.233) * 43758.5453 % 1; return at(step - 1) + (at(step) - at(step - 1)) * flick; };
-    look = [look[0] + r(1) * 0.12, look[1] + r(2) * 0.05];
-  }
-  // Scowling, the eyes open wider; the lids follow.
-  const glare = Math.max(0, -f.brows) * Math.max(0, f.jaw - 0.3);
-  for (const S of ['L', 'R']) {
-    const b = f[`blink${S}`] ?? blink;
-    // At rest the upper lids are lifted a little off the iris: awake, not drowsy.
-    k.turn(`lidUp${S}`, 0.62 * b - (0.036 + 0.08 * f.brows + 0.12 * glare) * (1 - b), 0, 0);
-    k.turn(`lidLow${S}`, -0.18 * b - 0.038 * (1 - b) - 0.04 * Math.max(0, f.smile), 0, 0);
-    k.turn(`eye${S}`, -look[1], look[0], 0);
-    const m = S === 'L' ? 1 : -1;
-    k.move(`brow${S}`, 0, 0.004 * f.brows, 0.001 * Math.max(0, f.brows));
-    // Raised, they lift well up, the inner ends a little more (surprise, worry).
-    if (f.brows > 0) { k.move(`brow${S}`, 0, 0.0045 * f.brows, 0.0008 * f.brows); k.turn(`brow${S}`, 0, 0, m * 0.18 * f.brows); }
-    // Frowning, they knit: drawn in and down, the inner ends lowest.
-    if (f.brows < 0) { k.move(`brow${S}`, m * 0.0035 * f.brows, 0.0025 * f.brows, 0); k.turn(`brow${S}`, 0, 0, -m * 0.45 * f.brows); }
-    k.move(`lipCorner${S}`, m * (0.0035 * f.smile + 0.0055 * f.wide - 0.0045 * f.pucker), 0.004 * f.smile - 0.004 * f.wide * f.lipDown, -0.002 * Math.abs(f.smile) + 0.0025 * f.pucker - 0.0015 * f.wide);
-  }
-  // Bring the vermilion edges together at rest, releasing them for speech.
-  const seal = Math.max(0, 1 - 5 * (f.jaw + f.lipUp + f.lipDown));
-  k.move('lipUpper', 0, 0.0065 * f.lipUp - 0.001 * seal, 0.0018 * f.lipUp + 0.0035 * f.pucker);
-  k.turn('lipUpper', -0.18 * f.lipUp, 0, 0);
-  k.move('lipLower', 0, -0.0045 * f.lipDown + 0.0011 * seal, 0.0012 * f.lipDown + 0.0035 * f.pucker);
-  k.turn('lipLower', 0.18 * f.lipDown, 0, 0);
-  k.turn('jaw', 0.36 * f.jaw, 0, 0);
-  k.move('tongue', 0, 0, 0.03 * f.tongue);
-}
-
 export function createHuman(GFX, options = {}) {
   // The character creator's choices (features.js): those the human shows yet set his look and
   // grooming, the rest are kept for when they are built. `look`, `hair`, `beard` and `brows`, given
@@ -1537,6 +1415,9 @@ export function createHuman(GFX, options = {}) {
   }
 
   /** The vertices of `m` its triangles use (those left showing under what is worn), or null for all of them. */
+  /** Whether vertex `v` of the body, past its skin, is a lash. */
+  const LIDS = new Set(['lidUpL', 'lidUpR', 'lidLowL', 'lidLowR'].map((n) => NAMES.indexOf(n)));
+  const lashed = (data, v) => LIDS.has(data.skinIndex[4 * v]) && data.skinWeight[4 * v] > 0;
   function drawn(m) {
     const index = m.geometry.index;
     if (drawnOf.has(index)) return drawnOf.get(index);
@@ -1992,7 +1873,8 @@ export function createHuman(GFX, options = {}) {
       return api;
     }
     // Only what shows is moved: the skin under his clothes is left where it was.
-    skinDual(body.data, skeleton, body.position.array, body.normal.array, drawn(body));
+    // (The eyes and the teeth are on the same mesh as the skin, and no muscle of the face moves those.)
+    skinFace(body.data, skeleton, body.position.array, body.normal.array, drawn(body), (v) => v >= (body.source ?? body.data).skin.eyes[0] && !lashed(body.data, v));
     body.position.needsUpdate = true;
     body.normal.needsUpdate = true;
     for (const { mesh: m } of worn.values()) {
@@ -2012,7 +1894,7 @@ export function createHuman(GFX, options = {}) {
     for (const kind of ['hair', 'beard', 'brows']) {
       if (!groomed[kind] || groomed[kind].rigid) continue;
       const m = groomed[kind].mesh;
-      skinDual(m.data, skeleton, m.position.array, m.normal.array);
+      (kind === 'hair' ? skinDual : skinFace)(m.data, skeleton, m.position.array, m.normal.array);
       m.position.needsUpdate = true;
       m.normal.needsUpdate = true;
     }

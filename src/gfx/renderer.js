@@ -16,7 +16,9 @@ import {
 } from './core.js';
 import { Euler, Frustum, Matrix3, Matrix4, Sphere, Vector3, Vector4 } from './math.js';
 import { pmremLayout } from './pmrem.js';
+import { fitCascades } from './cascades.js';
 import { lensOf } from './lens.js';
+import { pictureOf } from './picture.js';
 
 const _projScreenMatrix = new Matrix4();
 const _envEuler = new Euler();
@@ -88,7 +90,10 @@ export class Renderer {
     this._environments = new WeakMap();
     /** What is done to the picture before it is shown (lens.js): { bloom, threshold, spread, focus, range, blur }, or null for nothing. */
     this.lens = null;
+    /** The whole range of light, exposed and graded for the screen (picture.js), in place of `lens`; null to draw straight to what the screen can show. */
+    this.picture = null;
     this._capturing = false;
+    this._time = null;
   }
 
   /**
@@ -193,9 +198,10 @@ export class Renderer {
 
     let shadow = null;
     if (shadowsOn) shadow = this._renderShadows(scene, camera, lists.shadows);
+    const picture = this._capturing ? null : pictureOf(this.picture, { orthographic: camera.isOrthographicCamera === true });
 
-    const lighting = this._setupLights(lists.lights, shadowsOn);
-    const context = { scene, camera, env, envRotation, lighting, shadow };
+    const lighting = this._setupLights(lists.lights, shadowsOn, camera);
+    const context = { scene, camera, env, envRotation, lighting, shadow, open: picture?.occlusion ? this._renderOcclusion(lists.opaque, camera, picture.occlusion) : null };
 
     if (lists.transmissive.length > 0) {
       const size = [this.domElement.width, this.domElement.height];
@@ -215,9 +221,13 @@ export class Renderer {
       context.transmission = { size, bounds: cut?.bounds ?? [0, 0, 0, 0], maxLod: CROP_LOD };
     }
 
-    const frame = this._frame_(context, 'srgb', context.transmission ?? null);
-    const lens = this._capturing ? null : lensOf(this.lens, { orthographic: camera.isOrthographicCamera === true });
-    this.backend.beginPass({ target: 'canvas', clear: [0, 0, 0, 0], frame, ...(lens ? { lens } : {}) });
+    // (The same time a frame as the eye has had to get used to the light.)
+    if (picture) { const now = globalThis.performance?.now() ?? 0; Object.assign(picture, { dt: this._time === null ? 0 : Math.min(0.25, Math.max(0, (now - this._time) / 1000)), frame: this._frame }); this._time = now; }
+    const frame = this._frame_(context, picture ? 'linear' : 'srgb', context.transmission ?? null);
+    frame.open = context.open;
+    frame.picture = picture !== null;
+    const lens = this._capturing || picture ? null : lensOf(this.lens, { orthographic: camera.isOrthographicCamera === true });
+    this.backend.beginPass({ target: 'canvas', clear: [0, 0, 0, 0], frame, ...(lens ? { lens } : {}), ...(picture ? { picture } : {}) });
     this._renderItems(lists.opaque, context, frame);
     this._renderItems(lists.transmissive, context, frame);
     this._renderItems(lists.transparent, context, frame);
@@ -380,10 +390,26 @@ export class Renderer {
     else lists.opaque.push(item);
   }
 
+  /** The depths of what is solid, drawn ahead of it, and from them how open to the light each place is: whatever the backend keeps that in. */
+  _renderOcclusion(items, camera, occlusion) {
+    const projection = camera.projectionMatrix.elements;
+    this.backend.beginDepthPass();
+    for (const { object, geometry, material, group } of items) {
+      // (What moves its own vertices, or leaves no depth, is not where its geometry says.)
+      if (!object.isMesh || material.isShaderMaterial || !material.depthWrite || !material.depthTest || !material.colorWrite) continue;
+      const draw = this._geometryRange(object, geometry, group);
+      if (draw === null || draw.count === 0) continue;
+      object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
+      this.backend.drawDepth({ geometry, ...draw, modelViewMatrix: object.modelViewMatrix.elements, projectionMatrix: projection, cull: cullMode(material.side, object), instances: instancesOf(object), alpha: alphaCutOf(material) });
+    }
+    this.backend.endPass();
+    return this.backend.occlude(occlusion, projection);
+  }
+
   /** Intensities folded into colors; view-space directions are done per pass. */
-  _setupLights(lights, shadowsOn) {
+  _setupLights(lights, shadowsOn, camera = null) {
     const ambient = [0, 0, 0];
-    const directional = [], point = [], hemi = [];
+    const directional = [], point = [], hemi = [], spot = [];
     for (const light of lights) {
       if (light.isAmbientLight) {
         ambient[0] += light.color.r * light.intensity;
@@ -391,6 +417,8 @@ export class Renderer {
         ambient[2] += light.color.b * light.intensity;
       } else if (light.isDirectionalLight) {
         directional.push({ light, color: colorArray(light.color, light.intensity), castShadow: shadowsOn && light.castShadow });
+      } else if (light.isSpotLight) {
+        spot.push({ light, color: colorArray(light.color, light.intensity), distance: light.distance, decay: light.decay, spot: true });
       } else if (light.isPointLight) {
         point.push({ light, color: colorArray(light.color, light.intensity), distance: light.distance, decay: light.decay });
       } else if (light.isHemisphereLight) {
@@ -398,14 +426,16 @@ export class Renderer {
       }
     }
     const numDirShadows = directional.filter((d) => d.castShadow).length;
-    return { ambient, directional, point, hemi, numDirShadows };
+    // Spots go first among the points; where a backend takes only so many, the ones that matter most from here are kept.
+    const lamps = strongest([...spot, ...point], this.backend.maxLamps ?? Infinity, camera);
+    return { ambient, directional: strongest(directional, this.backend.maxDirectional ?? Infinity), point: lamps, hemi, numDirShadows, numSpots: lamps.filter((p) => p.spot).length };
   }
 
   /** Everything a pass shares: the camera, the lights seen from it, the maps. */
   _frame_(context, output, transmission) {
     const { camera, lighting, env, shadow, scene } = context;
     const view = camera.matrixWorldInverse;
-    const fog = scene?.fog ? { color: [scene.fog.color.r, scene.fog.color.g, scene.fog.color.b], density: scene.fog.density } : null;
+    const fog = scene?.fog ? { color: [scene.fog.color.r, scene.fog.color.g, scene.fog.color.b], density: scene.fog.density, base: scene.fog.base ?? 0, falloff: scene.fog.falloff ?? 0 } : null;
     const directional = lighting.directional.map((d) => {
       const direction = new Vector3().setFromMatrixPosition(d.light.matrixWorld);
       _vector3.setFromMatrixPosition(d.light.target.matrixWorld);
@@ -414,7 +444,7 @@ export class Renderer {
     });
     const point = lighting.point.map((p) => ({
       position: new Vector3().setFromMatrixPosition(p.light.matrixWorld).applyMatrix4(view).toArray(),
-      color: p.color, distance: p.distance, decay: p.decay,
+      color: p.color, distance: p.distance, decay: p.decay, ...(p.spot ? { cone: this._cone(p.light, view) } : {}),
     }));
     const hemi = lighting.hemi.map((h) => ({
       direction: new Vector3().setFromMatrixPosition(h.light.matrixWorld).transformDirection(view).toArray(),
@@ -434,16 +464,30 @@ export class Renderer {
       point,
       hemi,
       numDirShadows: lighting.numDirShadows,
+      numSpots: lighting.numSpots,
+      open: null,
       shadow,
       env,
       transmission,
     };
   }
 
+  /** Which way a spot shines, seen from the camera, and the cosines of its edge and of where it begins to die away: [x, y, z, edge, whole]. */
+  _cone(light, view) {
+    light.target.updateMatrixWorld();
+    const way = new Vector3().setFromMatrixPosition(light.matrixWorld).sub(_vector3.setFromMatrixPosition(light.target.matrixWorld)).transformDirection(view), edge = Math.cos(light.angle);
+    return [...way.toArray(), edge, Math.max(edge + 1e-4, Math.cos(light.angle * (1 - light.penumbra)))];
+  }
+
   _renderShadows(scene, camera, shadowLights) {
     let result = null;
     for (const light of shadowLights) {
       const shadow = light.shadow;
+      if (shadow.cascades > 1 || shadow.softness > 0) {
+        // (Only the first is sampled.)
+        if (result === null) result = this._renderCascades(scene, camera, light);
+        continue;
+      }
       shadow.updateMatrices(light);
       const items = [];
       const collect = (object) => {
@@ -495,6 +539,41 @@ export class Renderer {
       }
     }
     return result;
+  }
+
+  /** The light's shadow over what the camera sees, slice by slice (cascades.js), side by side in one map. */
+  _renderCascades(scene, camera, light) {
+    const { shadow } = light, size = shadow.mapSize.x, toward = new Vector3().setFromMatrixPosition(light.matrixWorld).sub(_vector3.setFromMatrixPosition(light.target.matrixWorld));
+    const slices = fitCascades(camera, toward, { cascades: shadow.cascades, distance: shadow.distance, casters: shadow.casters, size }), across = slices.length > 1 ? 2 * size : size;
+    const texture = this.backend.beginShadowPass(light, [across, across]);
+    for (const slice of slices) {
+      this.backend.shadowTile(slice.tile);
+      const projection = slice.projection.elements;
+      const visit = (object) => {
+        if (object.visible === false) return;
+        if (object.isGroup && object.boundingSphere && object.frustumCulled && !sphereInView(slice.frustum, object)) return;
+        if (object.layers.test(camera.layers) && (object.isMesh || object.isLine) && object.castShadow && !(object.isInstancedMesh && object.count === 0) && (!object.frustumCulled || slice.frustum.intersectsObject(object))) {
+          this._sync(object.geometry);
+          if (object.isInstancedMesh) this._syncInstances(object);
+          object.modelViewMatrix.multiplyMatrices(slice.view, object.matrixWorld);
+          for (const [material, group] of Array.isArray(object.material) ? object.geometry.groups.map((g) => [object.material[g.materialIndex], g]) : [[object.material, null]]) {
+            if (!material?.visible) continue;
+            const draw = this._geometryRange(object, object.geometry, group);
+            // (Both sides: with the backs alone, light gets in where a thing stands on the ground. The lookup keeps a surface off itself.)
+            if (draw !== null) this.backend.drawDepth({ geometry: object.geometry, ...draw, modelViewMatrix: object.modelViewMatrix.elements, projectionMatrix: projection, cull: 'none', instances: instancesOf(object), alpha: alphaCutOf(material) });
+          }
+        }
+        for (const child of object.children) visit(child);
+      };
+      visit(scene);
+    }
+    this.backend.endPass();
+    const four = (f) => [0, 1, 2, 3].map((i) => f(slices[Math.min(i, slices.length - 1)])), matrices = new Float32Array(64);
+    four((s) => s).forEach((s, i) => matrices.set(s.matrix.elements, i * 16));
+    return {
+      texture, matrix: slices[0].matrix.elements, normalBias: 0, intensity: shadow.intensity, bias: shadow.bias, radius: shadow.radius, mapSize: [across, across],
+      cascades: { count: slices.length, matrices, splits: four((s) => s.split), texels: four((s) => s.texel), depths: four((s) => s.depth), soft: [shadow.softness, shadow.spread] },
+    };
   }
 
   _renderItems(items, context, frame) {
@@ -562,6 +641,15 @@ export class Renderer {
   }
 }
 
+/** The `most` lights that matter most, in the order they came: the brightest, and nearest to the camera. Shadow casters are always among them. */
+function strongest(lights, most, camera = null) {
+  if (lights.length <= most) return lights;
+  const eye = camera ? new Vector3().setFromMatrixPosition(camera.matrixWorld) : null;
+  const matter = new Map(lights.map((l) => [l, l.castShadow ? Infinity : Math.max(...l.color) / (eye ? 1 + _vector3.setFromMatrixPosition(l.light.matrixWorld).distanceToSquared(eye) : 1)]));
+  const kept = new Set([...lights].sort((a, b) => matter.get(b) - matter.get(a)).slice(0, most));
+  return lights.filter((l) => kept.has(l));
+}
+
 /** Whether a group's bounding sphere, where it is in the world, is in `frustum`. */
 function sphereInView(frustum, group) {
   _sphere.copy(group.boundingSphere).applyMatrix4(group.matrixWorld);
@@ -606,7 +694,7 @@ function describe(object, geometry, material, side, context, frame) {
   const output = frame.output;
   const hasNormal = geometry.attributes.normal !== undefined;
   const opaque = material.transparent === false && material.blending === NormalBlending;
-  const lights = { numDir: frame.directional.length, numPoint: frame.point.length, numHemi: frame.hemi.length };
+  const lights = { numDir: frame.directional.length, numPoint: frame.point.length, numHemi: frame.hemi.length, ...(frame.numSpots ? { numSpots: frame.numSpots } : {}), ...(frame.shadow?.cascades ? { cascades: frame.shadow.cascades.count } : {}) };
   const instanced = object.isInstancedMesh === true;
   if (instanced && !(material.isMeshStandardMaterial || material.isMeshBasicMaterial)) {
     throw new Error(`gfx: an InstancedMesh draws with standard and basic materials, not ${material.type}`);
@@ -654,6 +742,7 @@ function describe(object, geometry, material, side, context, frame) {
       transmission: physical && material.transmission > 0,
       ...lights,
       numDirShadows: frame.numDirShadows,
+      ...(frame.open && opaque && !(physical && material.transmission > 0) && material.depthWrite ? { occluded: true } : {}),
     };
     const params = {
       diffuse: colorArray(material.color),
@@ -741,7 +830,7 @@ function describe(object, geometry, material, side, context, frame) {
   }
 
   if (material.isShaderMaterial) {
-    return { key: { kind: 'custom', output, material: material.id, ...(material.vertexColors === true ? { vertexColors: true } : {}) }, params: {}, textures: {} };
+    return { key: { kind: 'custom', output, material: material.id, ...(frame.picture && !material.glsl.fragment.includes('OUTPUT_SRGB') ? { shown: true } : {}), ...(material.vertexColors === true ? { vertexColors: true } : {}) }, params: {}, textures: {} };
   }
 
   throw new Error(`gfx: cannot draw ${material.type}`);

@@ -1,21 +1,16 @@
 /**
  * Every asset in the repo, found rather than listed: the sculpted definitions
- * (characters, props, vehicles, street furniture) are whatever the modules
+ * (the props) are whatever the modules
  * export that has a `sculpt` and `bones`, so a new file shows up by itself.
- * The rest (heroes, buildings, textures, skies, rooms, moods) have a loader each.
+ * The rest (people, heroes, vehicles, textures, skies, rooms) have a loader each.
  *
  * An item is { id, category, group, name, source, kind, build(opts) }. `build`
  * returns { object, pose?, clips?, info } for the viewer to stand up.
  */
 import * as GFX from '../../../src/gfx/index.js';
-import { adopt, bake, createModel, createStatic, hasBake } from '../../../src/models/model.js';
-import { createBuildings, FOOTPRINTS } from '../../../src/buildings/index.js';
-import { CALIFORNIA_FOOTPRINTS } from '../../../src/buildings/california.js';
-import { NEWYORK_FOOTPRINTS } from '../../../src/buildings/newyork.js';
-import { PACK_FOOTPRINTS, PACK_LABELS, PACK_OF } from '../../../src/buildings/packs/index.js';
+import { adopt, bake, createStatic, hasBake } from '../../../src/models/model.js';
 import { editPlayer } from './player-editor.js';
 import { editHero } from './hero-editor.js';
-import { MOODS } from '../../../src/moods/index.js';
 import { tiled } from '../../../src/textures/painters.js';
 import { DICE_TYPES, createDieProp } from '../../../src/dice.js';
 import { createBowlingBall } from '../../../src/props/bowling-ball.js';
@@ -28,19 +23,17 @@ import { WOOD_FINISHES, WOOD_SPECIES } from '../../../src/textures/wood.js';
 import { STAFF_TOPPERS } from '../../../src/weapons/staff.js';
 import { GRANITE_CHOICES } from '../../../src/heroes/rock-granite.js';
 import { JEWEL_CHOICES } from '../../../src/heroes/rock-jewel.js';
-import { dress, extraItems } from './extras.js';
+import { extraItems } from './extras.js';
 import { claudecasterItem, claudegearItem, drumKitItem, fold, heading, microphoneItem, musicUi, stageOf } from './instruments.js';
 import { motorcycleItems, rideUi } from './motorcycles.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
-import { HANDS, RANGE } from '../../../src/weapons/categories.js';
-import { createFreighter, FREIGHTER, FREIGHTER_DRIVE } from '../../../src/vehicles/freighter.js';
+import { handlingInfo, HANDS, RANGE } from '../../../src/weapons/categories.js';
 import { createFish, createLure, createRod, FISH, LURE_PATTERNS, LURES, ROD_ACTIONS, ROD_GRIPS, ROD_PALETTES, ROD_POWERS, ROD_TYPES } from '../../../src/fishing/index.js';
 import { BOAT_FINISHES, BOAT_PALETTES, BOAT_SCHEMES, BOATS, createBoat, MOTOR_MAKES, MOTOR_POWERS, PROP_BLADES } from '../../../src/vehicles/boats.js';
-import { createElectricCar, ELECTRIC_CAR, ELECTRIC_CAR_DRIVE } from '../../../src/vehicles/electric-car.js';
-import { createElectricBus, ELECTRIC_BUS, ELECTRIC_BUS_DRIVE } from '../../../src/vehicles/electric-bus.js';
+import { createTank, TANK_DIMENSIONS } from '../../../src/vehicles/tank.js';
 import { semiItems } from './semi.js';
 
-const sculpted = import.meta.glob('../../../src/{characters,props,scenery}/**/*.js');
+const sculpted = import.meta.glob('../../../src/props/**/*.js');
 const proceduralProps = import.meta.glob(['../../../src/props/*.js', '../../../src/props/**/*.js']);
 const textures = import.meta.glob('../../../src/textures/**/*.js');
 
@@ -49,8 +42,6 @@ const isDef = (v) => v && typeof v === 'object' && typeof v.sculpt === 'function
 const rooted = (def) => (def.bones ? def : { ...def, bones: [['root', null, [0, 0, 0]]] });
 const where = (path) => path.replace('../../../src/', '');
 const stem = (path) => where(path).split('/').pop().replace(/\.js$/, '');
-const CLIPS = ['idle', 'walk', 'run', 'attack', 'cast', 'hit', 'ko', 'win', 'jump', 'leap', 'sit', 'talk'];
-const CATEGORY = { characters: 'Characters', props: 'Props', scenery: 'Scenery & vehicles' };
 export const METAL_CHOICES = Object.keys(METAL_FINISHES);
 const WOOD_SPECIES_CHOICES = Object.keys(WOOD_SPECIES);
 const WOOD_FINISH_CHOICES = [...WOOD_FINISHES];
@@ -84,20 +75,8 @@ function countOf(object) {
   return { vertices, triangles: Math.round(triangles) };
 }
 
-/** Which shelf a character goes on: people (on the shared body), or the animals and monsters. */
-function kindOf(def) {
-  const names = new Set((def.bones ?? []).map(([n]) => n));
-  if (names.has('thighL') && names.has('armL') && names.has('head')) return 'people';
-  return 'animals & monsters';
-}
-
-/** A painter's file as a shelf's name: `venue (rocknroller-ii)` for `textures/venue.rocknroller-ii.js`. */
-const shelf = (path) => {
-  const name = path.split('/').pop().replace(/\.js$/, '');
-  const [base, game] = name.split('.');
-  const dir = path.split('/').slice(0, -1).join('/');
-  return `${dir ? `${dir} ` : ''}${base}${game ? ` (${game})` : ''}`;
-};
+/** A painter's file as a shelf's name: `skies cosmos` for `skies/cosmos.js`. */
+const shelf = (path) => path.replace(/\.js$/, '').split('/').join(' ');
 
 /**
  * Bakes off the page's thread (bake.worker.js), so that a big model never freezes the page: one worker, kept, its
@@ -129,42 +108,30 @@ function bakeElsewhere(job) {
 }
 
 /**
- * A sculpted definition: animated if it has `animate`, a still prop if not. `job` says where it is found ({ path,
- * key, sub }), for the worker to bake it; if it can't, it is baked here.
+ * A sculpted definition, a still prop. `job` says where it is found ({ path, key, sub }), for the worker to bake it;
+ * if it can't, it is baked here.
  */
-function sculptedItem(def, category, group, name, source, job = null) {
-  // A person can be shown in other colors (characters/person.js `variant`): `palette` says which, and `colors` is the
-  // viewer's choice of them, { skin, hair, eyes, brow, look: { torso, ... }, colors }.
-  const people = typeof def.variant === 'function' && typeof def.palette === 'function';
+function sculptedItem(def, group, name, source, job) {
   return {
-    id: source, category, group, name, source, kind: 'object',
-    palette: people ? def.palette() : null,
-    async build({ detail = 1, colors = null }) {
-      const shown = people && colors && Object.keys(colors).length ? def.variant(colors) : def;
-      if (job && !hasBake(shown, detail)) {
-        try { adopt(shown, detail, await bakeElsewhere({ ...job, detail, colors })); } catch (err) { console.warn(`${source}: baked here instead (${err.message})`); }
+    id: source, category: 'Props', group, name, source, kind: 'object',
+    async build({ detail = 1 }) {
+      if (!hasBake(def, detail)) {
+        try { adopt(def, detail, await bakeElsewhere({ ...job, detail })); } catch (err) { console.warn(`${source}: baked here instead (${err.message})`); }
       }
-      const data = bake(shown, { detail });
+      const data = bake(def, { detail });
       const info = {
         Source: source,
         Vertices: data.count,
         Triangles: data.index.length / 3,
-        'Vertex budget': `${shown.budget ?? 9000} (${Math.round((data.count / (shown.budget ?? 9000)) * 100)}% used)`,
-        Materials: Object.keys(shown.materials).join(', '),
-        Bones: shown.bones.length,
-        Scale: shown.scale ?? 1,
+        'Vertex budget': `${def.budget ?? 9000} (${Math.round((data.count / (def.budget ?? 9000)) * 100)}% used)`,
+        Materials: Object.keys(def.materials).join(', '),
+        Bones: def.bones.length,
+        Scale: def.scale ?? 1,
       };
-      if (typeof shown.animate === 'function') {
-        const m = createModel(GFX, shown, { detail });
-        const pose = (s) => m.pose(s);
-        pose({ clip: 'idle', t: 0, time: 0, seed: 1, speed: 1 });
-        return { object: m.group, pose, clips: CLIPS, info };
-      }
-      return { object: createStatic(GFX, shown, { detail }), info };
+      return { object: createStatic(GFX, def, { detail }), info };
     },
   };
 }
-
 
 /** What was last written into the book, kept across rebuilds (a different page count makes a new book). */
 let bookText = '';
@@ -414,35 +381,6 @@ function heroItem([name, make, palette = null, options = null]) {
   };
 }
 
-function buildingItems() {
-  const buildings = createBuildings();
-  const sizes = { ...FOOTPRINTS, ...CALIFORNIA_FOOTPRINTS, ...NEWYORK_FOOTPRINTS, ...PACK_FOOTPRINTS };
-  return buildings.types().map((type) => ({
-    id: `buildings/${type}`, category: 'Buildings', group: type in CALIFORNIA_FOOTPRINTS ? 'california' : type in NEWYORK_FOOTPRINTS ? 'new york' : type in PACK_OF ? PACK_LABELS[PACK_OF[type]].toLowerCase() : 'medieval town', name: type, source: 'buildings', kind: 'object',
-    options: { level: [1, 2, 3], variant: [0, 1, 2, 3, 4, 5, 6, 7], construction: [0, 0.25, 0.5, 0.75] },
-    build({ level = 1, variant = 0, construction = 0, lights = [] }) {
-      const model = buildings.modelFor(type, construction ? { level, variant, building: true, progress: construction } : { level, variant });
-      const group = new GFX.Group();
-      for (const [mat, p] of Object.entries(model.parts)) {
-        const g = new GFX.BufferGeometry();
-        g.setAttribute('position', new GFX.BufferAttribute(p.pos, 3));
-        g.setAttribute('normal', new GFX.BufferAttribute(p.nor, 3));
-        g.setAttribute('color', new GFX.BufferAttribute(p.col, 3));
-        const m = new GFX.Mesh(g, new GFX.MeshStandardMaterial({ name: mat, vertexColors: true, roughness: 0.85 }));
-        m.castShadow = m.receiveShadow = true;
-        group.add(m);
-      }
-      const [w, d] = sizes[type] ?? [1, 1];
-      return {
-        object: group,
-        pose: dress(model, group, lights),
-        info: { Source: 'buildings', Footprint: `${w} × ${d} tiles`, Materials: Object.keys(model.parts).join(', '), ...countOf(group), Lights: model.lights.length, 'Moving parts': model.anim.length, Smokes: model.smoke.length },
-        footprint: [w, d],
-      };
-    },
-  }));
-}
-
 /** A painter's result ({ map, bump }) laid on a slab, repeated so the tiling shows. */
 function textureItem(id, name, source, make) {
   return {
@@ -474,49 +412,6 @@ function paintedItem(category, id, name, source, paint) {
     },
   };
 }
-
-/** The light fixtures of scenery/lightshow.js: each alone over a flat floor, lit and moving on the beat like in a set. */
-const FIXTURES = [
-  ['bulb', 'Caged bulb'], ['par', 'PAR can'], ['spot', 'Moving head spotlight'], ['strobe', 'Strobe'], ['ball', 'Mirror ball'],
-  ['laser', 'Laser'], ['chandelier', 'Chandelier'], ['festoon', 'Festoon lights'], ['neon', 'Neon sign'], ['klieg', 'Searchlight'],
-  ['blinds', 'Venetian blind light'], ['marquee', 'Marquee'], ['streetlamp', 'Street lamp'],
-];
-
-/** Lights that would point straight down are turned to throw across the floor, as the house lights in a set are. */
-const AIM = { par: { aim: [2.4, 1.2] }, spot: { aim: [2.4, 1.2] } };
-
-function fixtureItem([kind, name]) {
-  return {
-    id: `lights/${kind}`, category: 'Lights', group: 'lights', name, source: 'scenery/lightshow.js', kind: 'object',
-    async build({ lights = [] } = {}) {
-      const { createLightshow } = await import('../../../src/scenery/lightshow.js');
-      const tempo = 120;
-      const venue = {
-        name: 'viewer', tempo, lowest: 0, palette: {}, look: {}, lamps: [],
-        heightAt: () => 0,
-        cell: () => ({ kind: 'floor', h: [0, 0, 0, 0] }),
-        fixtures: [{ kind, x: 0, z: 0, ...AIM[kind] }],
-      };
-      const show = createLightshow(GFX, venue);
-      const pose = ({ time }) => show.update({ time, beat: (time * tempo) / 60, troll: [0, 0, 0], lights, flashing: true });
-      pose({ time: 0 });
-      return { object: show.group, pose, dark: true, info: { Source: 'scenery/lightshow.js', Kind: kind, 'Real lights': lights.length, Tempo: `${tempo} bpm` } };
-    },
-  };
-}
-
-function moodItem([name, mood]) {
-  return {
-    id: `moods/${name}`, category: 'Moods', group: mood.game ?? 'moods', name: `${name} — ${mood.name ?? ''}`, source: 'moods', kind: 'mood', mood,
-    async build() {
-      const { default: punk } = await import('../../../src/characters/punk.js');
-      const m = createModel(GFX, punk, { detail: 0.5 });
-      m.pose({ clip: 'idle', t: 0, time: 0, seed: 1, speed: 1 });
-      return { object: m.group, pose: (s) => m.pose(s), clips: CLIPS, info: { Source: 'moods', Game: mood.game ?? '?', Weather: mood.weather ?? 'none', Music: mood.music?.theme ?? 'none', Film: mood.film?.grade ?? mood.film?.filter ?? 'none' } };
-    },
-  };
-}
-
 
 /** The RPG dice are still props, but use their own faceted geometry rather than the sculpt baker. */
 function diceItems() {
@@ -1056,53 +951,25 @@ function humanItem(sex) {
   };
 }
 
-/** The robot: a slim humanoid machine on the human's rig, its shell resin, metal or wood and its frame metal; each chosen live. */
-/** The vehicles you drive (src/vehicles): each stands still in the viewer, and its clips run the same driving model a game does. */
-const VEHICLE_PAINTS = Object.assign(['white', 'red', 'blue', 'green', 'yellow', 'black'], { default: 'white' });
-const VEHICLE_PAINT = { white: '#f4f5f6', red: '#c8382c', blue: '#2c5fc8', green: '#2f8f4e', yellow: '#e0b020', black: '#26292d' };
-const VEHICLE_WHEELS = Object.assign(['treaded', 'classic'], { default: 'treaded' });
-/** What the driver does in each clip: { throttle, brake, steer (+ left), handbrake }. */
-const VEHICLE_CLIPS = {
-  idle: {},
-  drive: { throttle: 1 },
-  'turn left': { throttle: 1, steer: 1 },
-  'turn right': { throttle: 1, steer: -1 },
-  reverse: { brake: 1 },
-};
-
-function vehicleItem({ id, name, create, dimensions, drive }) {
-  return {
-    id: `vehicles/${id}`, category: 'Vehicles', group: 'vehicles', name, source: `vehicles/${id}`, kind: 'object',
-    options: { paint: VEHICLE_PAINTS, wheels: VEHICLE_WHEELS },
-    async build({ paint = 'white', wheels = 'treaded' } = {}) {
-      const vehicle = create(GFX, { paint: VEHICLE_PAINT[paint] ?? VEHICLE_PAINT.white, wheels });
-      let clip = 'idle', last = 0;
-      // The vehicle is driven with the game's own update and held where it is, so the wheels roll and steer as they do in a game.
-      const pose = ({ clip: now = 'idle', time = 0 }) => {
-        if (now !== clip) { clip = now; vehicle.reset(); last = time; }
-        const dt = Math.max(0, time - last);
-        last = time;
-        vehicle.update(dt, VEHICLE_CLIPS[clip] ?? {});
-        vehicle.group.position.set(0, 0, 0);
-        vehicle.group.rotation.y = 0;
-      };
-      pose({ clip: 'idle', time: 0 });
-      return {
-        object: vehicle.group, pose, clips: Object.keys(VEHICLE_CLIPS),
-        info: {
-          Source: `vehicles/${id}`, Wheels: `${vehicle.wheels.length} (${vehicle.steeredWheels.length} steer)`,
-          Length: `${dimensions.length} m`, 'Top speed': `${Math.round(drive.maxForward * 3.6)} km/h`, ...countOf(vehicle.group),
-        },
-      };
-    },
-  };
-}
-
-const vehicleItems = () => [
-  vehicleItem({ id: 'electric-car', name: 'Electric car', create: createElectricCar, dimensions: ELECTRIC_CAR, drive: ELECTRIC_CAR_DRIVE }),
-  vehicleItem({ id: 'electric-bus', name: 'Electric bus', create: createElectricBus, dimensions: ELECTRIC_BUS, drive: ELECTRIC_BUS_DRIVE }),
-  vehicleItem({ id: 'freighter', name: 'Electric freighter', create: createFreighter, dimensions: FREIGHTER, drive: FREIGHTER_DRIVE }),
-];
+const TANK_PAINTS = { olive: '#5d6148', gray: '#5b6168', desert: '#a48c62', snow: '#d3d6d6' };
+/** The tank, in any army's paint. */
+const tankItem = () => ({
+  id: 'vehicles/tank', category: 'Vehicles', group: 'vehicles', name: 'Tank', source: 'vehicles/tank', kind: 'object',
+  options: { paint: Object.keys(TANK_PAINTS) },
+  async build({ paint = 'olive' } = {}) {
+    const tank = createTank(GFX, { color: TANK_PAINTS[paint] ?? TANK_PAINTS.olive });
+    let last = 0;
+    const pose = ({ clip = 'idle', time = 0 }) => {
+      const dt = Math.max(0, time - last), beat = time % 3;
+      last = time;
+      if (clip === 'drive') tank.roll(3 * dt);
+      tank.aim(clip === 'aim' ? 0.9 * Math.sin(time * 0.7) : 0, clip === 'aim' ? 0.1 + 0.12 * Math.sin(time * 1.1) : 0);
+      tank.kick(clip === 'fire' ? Math.max(0, 1 - beat * 1.6) ** 2 : 0);
+    };
+    pose({});
+    return { object: tank.group, pose, clips: ['idle', 'drive', 'aim', 'fire'], info: { Source: 'vehicles/tank', Length: `${TANK_DIMENSIONS.length} m`, ...countOf(tank.group) } };
+  },
+});
 
 const BOAT_CLIPS = { idle: {}, 'half ahead': { throttle: 0.4 }, 'full ahead': { throttle: 1 }, 'hard to port': { throttle: 0.6, steer: 1 }, 'hard to starboard': { throttle: 0.6, steer: -1 }, astern: { throttle: -0.35 } };
 
@@ -1316,6 +1183,17 @@ function refereeItem(sport, figure) {
   });
 }
 
+/** The soldier, on either figure, his rifle in his hands. */
+function soldierItem(figure) {
+  const female = figure === 'female';
+  return figureItem({ id: `people/soldier${female ? '-female' : ''}`, group: 'people', name: `Soldier${female ? ', female' : ''}`, source: 'people/soldier' }, async () => {
+    const [{ createSoldier, SOLDIER_ARMIES, SOLDIER_ROLES }, { createRifle }] = await Promise.all([import('../../../src/people/soldier.js'), import('../../../src/weapons/rifle.js')]);
+    const hero = await createSoldier(GFX, { figure });
+    hero.hold(createRifle(GFX));
+    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: SOLDIER_ARMIES, positions: SOLDIER_ROLES, sport: 'soldier' }) };
+  });
+}
+
 /** The spaceman, a ballplayer in a pressure suit, on either figure. */
 function spacemanItem(figure) {
   const female = figure === 'female';
@@ -1465,6 +1343,7 @@ function figureItem({ id, group, name, source }, make, carries = []) {
   };
 }
 
+/** The robot: a slim humanoid machine on the human's rig, its shell resin, metal or wood and its frame metal; each chosen live. */
 function robotItem() {
   return {
     id: 'people/robot',
@@ -2125,6 +2004,19 @@ function metalBatItem() {
 }
 
 /** The katana: the metals of its blade, fittings and tsuba and the line of its temper from the option menus, the cord and the ray skin from the color pickers. */
+function rifleItem() {
+  return {
+    id: 'weapons/rifle', category: 'Weapons', group: weaponShelf({ range: RANGE.RANGED }), name: 'Rifle', source: 'weapons/rifle', kind: 'object',
+    options: { furniture: ['black', 'olive', 'tan', 'gray'], bolt: ['closed', 'open'] },
+    async build({ furniture = 'black', bolt = 'closed' } = {}) {
+      const { createRifle, RIFLE_SPEC } = await import('../../../src/weapons/rifle.js');
+      const made = createRifle(GFX, { furniture: { black: '#2b2c2a', olive: '#5a5c43', tan: '#94805a', gray: '#50565d' }[furniture] ?? '#2b2c2a' });
+      made.setBolt(bolt === 'open' ? 1 : 0);
+      return { object: made.group, info: { Source: 'weapons/rifle', ...handlingInfo(made.handling), Length: `${RIFLE_SPEC.overallLength} m`, ...countOf(made.group) } };
+    },
+  };
+}
+
 function katanaItem() {
   return {
     id: 'weapons/katana',
@@ -2187,18 +2079,12 @@ export async function loadCatalog(onProgress = () => {}) {
   let n = 0;
   const total = Object.keys(sculpted).length + Object.keys(proceduralProps).length + Object.keys(textures).length;
 
-  // Defaults before their versions: where a version is only the default under another name (rat.dungeon-roller), the
-  // one model is listed once, under its own name.
-  const isVersion = (path) => stem(path).includes('.');
-  const files = Object.entries(sculpted).sort(([a], [b]) => isVersion(a) - isVersion(b));
-  for (const [path, load] of files) {
+  for (const [path, load] of Object.entries(sculpted)) {
     onProgress(++n / total);
     const file = stem(path);
     if (file === 'index') continue;
     let mod;
     try { mod = await load(); } catch (err) { console.warn(`${where(path)}: ${err.message}`); continue; }
-    const folder = where(path).split('/')[0];
-    const group = folder === 'scenery' ? file.split('.')[0] : folder;
     for (const [key, value] of Object.entries(mod)) {
       const defs = isDef(value) ? [[key, value]] : value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value).filter(([, v]) => isDef(v)) : [];
       for (const [k, def] of defs) {
@@ -2208,10 +2094,10 @@ export async function loadCatalog(onProgress = () => {}) {
         // Its own name: the file's, for a file of one thing (or its default); the export's, for one of several
         // things in a file (halloween.js has a haybale, a scarecrow, a coffin...), with the file's name only where
         // the export's is no name of its own.
-        const own = (name) => (name === def.name || file === name || file.startsWith(`${name}.`) ? (file.startsWith(`${name}.`) ? file : name) : `${file} · ${name}`);
+        const own = (name) => (name === def.name || file === name ? name : `${file} · ${name}`);
         const label = direct && key === 'default' ? file : own(direct ? key : k);
         const source = `${where(path)}${direct && key === 'default' ? '' : `#${direct ? key : `${key}.${k}`}`}`;
-        items.push(sculptedItem(rooted(def), CATEGORY[folder], folder === 'characters' ? kindOf(def) : group, folder === 'scenery' ? `${file}${direct && key !== 'default' ? ` · ${key}` : direct ? '' : ` · ${k}`}` : label, source, { path, key, sub: direct ? null : k }));
+        items.push(sculptedItem(rooted(def), 'props', label, source, { path, key, sub: direct ? null : k }));
       }
     }
   }
@@ -2226,15 +2112,14 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...HEROES.map(heroItem), ...MOVING.map(movingItem));
   items.push(...diceItems(), ...bowlingBallItems(), ...bouncyBallItems(), ...bowlingPinItems());
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
-  items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem());
+  items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem(), rifleItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
-  items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'));
+  items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
-  items.push(...vehicleItems(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
-  items.push(...buildingItems());
+  items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
 
-  // A painter re-exported from another file (venue.js passes the floors and walls of painters.js on) is listed once.
+  // A painter re-exported from another file is listed once.
   const painted = new Set();
   for (const [path, load] of Object.entries(textures)) {
     onProgress(++n / total);
@@ -2253,9 +2138,8 @@ export async function loadCatalog(onProgress = () => {}) {
     }
   }
 
-  items.push(...FIXTURES.map(fixtureItem), ...extraItems());
-  items.push(...Object.entries(MOODS).map(moodItem));
-  const order = ['People', 'Characters', 'Props', 'Weapons', 'Instruments', 'Animated props', 'Stage gear', 'Scenery & vehicles', 'Vehicles', 'Heroes', 'Lights', 'Flora', 'Water', 'Effects', 'Dungeon', 'Buildings', 'Textures', 'Skies', 'Rooms', 'Moods'];
+  items.push(...extraItems());
+  const order = ['People', 'Props', 'Weapons', 'Instruments', 'Animated props', 'Vehicles', 'Heroes', 'Water', 'Effects', 'Textures', 'Skies', 'Rooms'];
   // By category, and within one by shelf, so that each shelf's things are together under its heading.
   return items.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0));
 }

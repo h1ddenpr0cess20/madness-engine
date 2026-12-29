@@ -92,7 +92,7 @@ The input system returns movement and view changes separately. It does not decid
 ## Explore the code and assets
 
 - [Module map](../reference/modules.md) lists the common import paths.
-- [Generated library catalog](../library.md) lists the extracted shared asset categories.
+- [The library catalog](../library.md) lists the shared props, heroes and textures.
 - [People and characters](../people.md) and [weapons](../weapons.md) document the detailed character and weapon APIs.
 - [Asset viewer](../../examples/asset-viewer/) lets you inspect assets in the repository.
 

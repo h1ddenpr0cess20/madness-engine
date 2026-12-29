@@ -1,25 +1,5 @@
-import bucket from './bucket.js';
-import caseModel from './case.js';
 import chair from './chair.js';
-import chest from './chest.js';
-import clapper from './clapper.js';
-import demo from './demo.js';
-import globe from './globe.js';
-import gold from './gold.js';
-import key from './key.js';
-import lighter from './lighter.js';
-import pass from './pass.js';
-import pick from './pick.js';
 import podium from './podium.js';
-import popcorn from './popcorn.js';
-import potion from './potion.js';
-import record from './record.js';
-import reel from './reel.js';
-import revive from './revive.js';
-import suitcase from './suitcase.js';
-import tape from './tape.js';
-import vinyl from './vinyl.js';
-import whetstone from './whetstone.js';
 import { bones, cauldron, coffin, cross, deadtree, haybale, mushrooms, obelisk, scarecrow, tombstone } from './halloween.js';
 import { barrel, cornshock, gourd, haystack, table, whitepumpkin } from './harvest.js';
 import { CAFE } from './cafe.js';
@@ -29,11 +9,10 @@ import { candycane, candycorn, caramelapple, gumdrop, lollipop, peppermint, swee
 import { crystals, pine, snowball, snowheap, snowlantern, snowrock } from './winter.js';
 
 /**
- * Every sculpted prop in the library, by name: the default version of each.
+ * Every sculpted prop in the library, by name: the default version of each. (The rolling games' own, their pickups and treasure, are in `madness-classics/props`.)
  */
 export const PROPS = {
-  bucket, case: caseModel, chair, chest, clapper, demo, globe, gold, key, lighter, pass, pick, podium, popcorn,
-  potion, record, reel, revive, suitcase, tape, vinyl, whetstone,
+  chair, podium,
   // Blubber's: the pumpkins, the harvest, the sweets, the graveyard and the winter.
   pumpkin, jack, bigpumpkin, pumpkinpile, whitepumpkin, gourd, cornshock, barrel, haystack, table,
   sweet, candycorn, lollipop, caramelapple, peppermint, gumdrop, candycane,

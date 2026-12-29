@@ -7,7 +7,7 @@ register('./helpers/engine-by-name.js', import.meta.url);
 const { arrange, BARS, FORM, makeLine, readLine, ROUND } = await import('../examples/pencil-band/src/arrange.js');
 const { direct } = await import('../examples/pencil-band/src/scenes.js');
 const { worldAt } = await import('../examples/pencil-band/src/worlds.js');
-const synth = await import('../examples/pencil-band/src/synth.js');
+const synth = await import('../src/audio/synth.js');
 const { chordsIn, songFrom } = await import('../examples/pencil-band/src/panels.js');
 const { FEELS, SONGS } = await import('../examples/pencil-band/src/songs.js');
 const { BASS, GUITAR } = await import('../examples/pencil-band/src/theory.js');

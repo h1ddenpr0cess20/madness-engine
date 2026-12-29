@@ -11,7 +11,7 @@ const triangles = (part) => part.index.length / 3;
 
 test('every kind of tree grows into bark and leaves that are whole, upright and within budget', () => {
   // Most a tree can cost, in triangles: a banyan, the most, is a whole grove in itself.
-  const budget = { pine: [24000, 12000], fukugi: [16000, 10000], cherry: [16000, 8000], banyan: [60000, 26000], itajii: [40000, 22000] };
+  const budget = { pine: [24000, 12000], fukugi: [16000, 10000], cherry: [16000, 8000], banyan: [60000, 26000], itajii: [40000, 22000], spruce: [40000, 40000], 'spruce-snow': [40000, 40000] };
   assert.deepEqual([...TREE_KINDS].sort(), Object.keys(budget).sort());
   for (const kind of TREE_KINDS) for (const seed of [1, 2]) {
     const t = growTree(kind, { seed }), label = `${kind} ${seed}`;

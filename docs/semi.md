@@ -64,7 +64,7 @@ Two things are settled when it is built. `cabin: false` or `drivetrain: false` l
 
 ## Who drives it
 
-Every person in `madness-engine/people` can (not the small cast of `madness-engine/characters`):
+Every person in `madness-engine/people` can (not the small cast of `madness-classics/characters`):
 
 ```js
 scene.add(semi.group, man.group, woman.group);   // in the same parent

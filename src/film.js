@@ -7,8 +7,8 @@
  * same stock (the noir's).
  *
  *     const film = createFilm(host, { ui: [hud] });
- *     film.set(noir.film);       // moods/*: the film of each set
- *     film.set(GRADES.sepia);    // moods/grades: every grade, on its game's film
+ *     film.set(noir.film);       // madness-classics/moods: the film of each set
+ *     film.set(GRADES.sepia);    // madness-classics/moods/grades: every grade, on its game's film
  *     film.set(null);            // straight
  *
  * The stage has one (`stage.film`), and `stage.setMood` sets it.
