@@ -198,6 +198,7 @@ fn getLightsRadiance(viewDir: vec3f, normal: vec3f, roughness: f32) -> vec3f {
   #endif
   return radiance * RECIPROCAL_PI;
 }
+#include <fog>
 #if NUM_POINT_LIGHTS > 0
 fn getDistanceAttenuation(lightDistance: f32, cutoffDistance: f32, decayExponent: f32) -> f32 {
   var distanceFalloff = 1.0 / max(pow(lightDistance, decayExponent), 0.01);
@@ -286,7 +287,7 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   var metalnessFactor = u_draw.metalness;
   #ifdef USE_ORMMAP
   let orm = textureSample(t_orm, s_orm, in.mapUv).rgb;
-  let occlusion = mix(1.0, orm.r, u_draw.center.y);
+  var occlusion = mix(1.0, orm.r, u_draw.center.y);
   roughnessFactor *= orm.g;
   metalnessFactor *= orm.b;
   #endif
@@ -412,6 +413,9 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
     let lightDistance = length(lVector);
     var lightColor = u_frame.pointLightColor[i].xyz;
     lightColor *= getDistanceAttenuation(lightDistance, u_frame.pointLightPosition[i].w, u_frame.pointLightColor[i].w);
+    #if NUM_SPOT_LIGHTS > 0
+    if (i < NUM_SPOT_LIGHTS) { lightColor *= smoothstep(u_frame.spotLightCone[i].w, u_frame.spotLightWhole[i].x, dot(lightDirection, u_frame.spotLightCone[i].xyz)); }
+    #endif
     #ifdef USE_TOON
     toonDirect(lightDirection, lightColor, 1.0, geometryNormal, material.diffuseContribution);
     #else
@@ -502,7 +506,16 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   RE_IndirectSpecular_Physical(radiance, iblIrradiance, clearcoatRadiance, geometryNormal, geometryViewDir, geometryClearcoatNormal, material);
   #endif
 
+  #if defined(USE_OPENMAP) && !defined(USE_TOON)
+  // (What the picture shows to be shut in, picture.js, as well as what the map says is.)
+  let open_ = textureLoad(t_open, vec2i(in.position.xy), 0).r;
   #ifdef USE_ORMMAP
+  occlusion = min(occlusion, open_);
+  #else
+  let occlusion = open_;
+  #endif
+  #endif
+  #if defined(USE_ORMMAP) || (defined(USE_OPENMAP) && !defined(USE_TOON))
   // What is shut in takes less of the light all round: the diffuse by the occlusion itself, the reflections by how much
   // of their cone it closes (Lagarde and de Rousiers), a glossy one less than a rough one.
   indirectDiffuse *= occlusion;
@@ -553,7 +566,7 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   diffuseColor.a *= material.transmissionAlpha;
   #endif
   // Fog: into the haze with distance (nothing where the scene has none).
-  outgoingLight = mix(outgoingLight, u_frame.fogColor, 1.0 - exp(-u_frame.fogDensity * length(in.viewPosition)));
+  outgoingLight = mix(outgoingLight, u_frame.fogColor, fogAmount(-in.viewPosition));
   return linearToOutputTexel(vec4f(outgoingLight, diffuseColor.a));
 }
 `;

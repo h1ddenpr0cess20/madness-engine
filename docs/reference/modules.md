@@ -17,24 +17,23 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/physics` | Ball physics and collision worlds. |
 | `madness-engine/input` | Keyboard, pointer, touch, and gamepad controls. |
 | `madness-engine/gamepad` | The controller rules: buttons by place, dead zones, the active pad, button labels, rumble. |
-| `madness-engine/audio` | Web Audio helpers. |
+| `madness-engine/audio` | Sound with no recordings: impacts, footsteps, blasts, weather, rooms, and places in the world. See [audio](audio.md). |
+| `madness-engine/audio/band` | A rock band that plays and sings any arrangement. |
+| `madness-engine/audio/motor` | Engines that run on the audio thread. |
 | `madness-engine/effects` | Particles, weather, and visual effects. |
 | `madness-engine/view` | Camera view helpers and coordinate conversion. |
 | `madness-engine/director` | Says where the camera goes in a scene of people talking: shots by name, one side of the line, a clear view. See [filming a scene](director.md). |
 | `madness-engine/people` | Human and robot characters. |
 | `madness-engine/weapons` | Measured weapon factories and categories. |
 | `madness-engine/instruments` | Instruments people can wear, sit at, play and sing into. |
-| `madness-engine/characters` | Shared character definitions and roster. |
 | `madness-engine/props` | Shared props and prop factories. |
 | `madness-engine/props/dice` | Dice definitions and constructors. |
-| `madness-engine/buildings` | Procedural building models and footprints. |
 | `madness-engine/vehicles` | Drivable vehicle models, a customizable [semi and its trailers](../semi.md), [motorcycles](../motorcycles.md), and fishing boats. |
 | `madness-engine/fishing` | Rods and reels, lures, fish, and fishing line. |
 | `madness-engine/sketch` | Draws a whole scene in pencil. |
 | `madness-engine/print` | Prints models as a screen-printed poster, in three inks on a colored page (WebGL 2). |
 | `madness-engine/engrave` | Prints models engraved like a banknote, in two inks and a bright one for what glows, with the lathe's fine lines to go behind them (WebGL 2). |
 | `madness-engine/crosshatch` | Draws models in six colored pencils, crosshatched, on paper with or without a weave of its own (WebGL 2). |
-| `madness-engine/moods` | Reusable scene and lighting moods. |
 
 ## Submodules
 
@@ -43,13 +42,12 @@ Many systems expose smaller modules for focused imports. Examples include:
 - `madness-engine/models/model` — sculpted model baking and instantiation.
 - `madness-engine/models/rig` — skeleton and skinning utilities.
 - `madness-engine/mesher` — low-level mesh building and batching.
-- `madness-engine/venue/venue` — venue grid and simulation data.
-- `madness-engine/venue/gig` — rolling-game venue simulation.
-- `madness-engine/venue/scenery` — venue meshes and exits.
-- `madness-engine/characters/punk` — an individual shared character definition.
+- `madness-engine/flora/trees` — broadleaf trees and spruces of limbs and painted leaf cards.
 - `madness-engine/props/glass-planets` — glass planet assets and their maps.
 - `madness-engine/textures/wood` — shared wood texture materials.
 - `madness-engine/flora/grove` — whole trees of the Ryukyus (Ryukyu pine, fukugi, Okinawan cherry, banyan, itajii): a grown skeleton with bark tubes and alpha-cut foliage cards, their textures painted in workers (`prepareTrees`), geometry from `treeGeometry` and materials from `treeMaterials`.
+
+The rolling games' characters, scenery, venues, moods and bands, and the Moat series' buildings, are a package of their own: [Madness Classics](https://github.com/h1ddenpr0cess20/madness-classics).
 
 The package export map is in `package.json`. Its wildcard subpath exports make source modules importable by path, but they do not create aggregate entry points for every directory. For example, import `madness-engine/models/model`, not `madness-engine/models`.
 

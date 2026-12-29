@@ -23,6 +23,7 @@ import common from './glsl/chunks/common.glsl.js';
 import cube_uv from './glsl/chunks/cube_uv.glsl.js';
 import instancing from './glsl/chunks/instancing.glsl.js';
 import iridescence from './glsl/chunks/iridescence.glsl.js';
+import fog from './glsl/chunks/fog.glsl.js';
 import output from './glsl/chunks/output.glsl.js';
 import physical_lighting from './glsl/chunks/physical_lighting.glsl.js';
 import shadow_pars_fragment from './glsl/chunks/shadow_pars_fragment.glsl.js';
@@ -47,7 +48,7 @@ import standardFragment from './glsl/standard.frag.glsl.js';
 import standardVertex from './glsl/standard.vert.glsl.js';
 
 const CHUNKS = {
-  common, cube_uv, instancing, iridescence, output, physical_lighting,
+  common, cube_uv, fog, instancing, iridescence, output, physical_lighting,
   shadow_pars_fragment, shadow_pars_vertex, shadow_vertex, transmission,
 };
 
@@ -91,13 +92,22 @@ function standardDefines(key) {
     USE_SUBSURFACE: key.subsurface,
     USE_TOON: key.toon,
     MAP_KEEPS_COVER: key.keptCover,
-  }) + `#define NUM_DIR_LIGHTS ${key.numDir}\n#define NUM_POINT_LIGHTS ${key.numPoint}\n`
+    USE_OPENMAP: key.occluded,
+  }) + `#define NUM_CASCADES ${key.cascades ?? 0}\n#define NUM_SPOT_LIGHTS ${key.numSpots ?? 0}\n` + `#define NUM_DIR_LIGHTS ${key.numDir}\n#define NUM_POINT_LIGHTS ${key.numPoint}\n`
     + `#define NUM_HEMI_LIGHTS ${key.numHemi}\n#define NUM_DIR_LIGHT_SHADOWS ${key.numDirShadows}\n`
     + (key.envMap ? cubeUVDefines(key.env) : '')
     + (key.alphaTest > 0 ? `#define USE_ALPHATEST\n#define ALPHA_TEST ${key.alphaTest.toFixed(4)}\n` : '')
     + (key.emissiveScatter > 0 ? `#define EMISSIVE_SCATTER ${key.emissiveScatter.toFixed(3)}\n` : '')
     + (key.emissiveCells ? `#define EMISSIVE_CELLS vec2( ${key.emissiveCells[0].toFixed(1)}, ${key.emissiveCells[1].toFixed(1)} )\n` : '');
 }
+
+// What a shader that writes the screen's own colors, whatever it is drawn into, comes to in linear light: it looks under a picture (gfx/picture.js) as it was painted.
+const SHOWN = `void main() {
+  shownMain();
+  vec3 c = clamp( pc_fragColor.rgb, 0.0, 1.0 );
+  pc_fragColor.rgb = mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) );
+}
+`;
 
 export function programSources(key, material) {
   switch (key.kind) {
@@ -125,7 +135,8 @@ export function programSources(key, material) {
     // `OUTPUT_SRGB` says what the target stores, for the shader to encode for: sRGB for the canvas, linear for anything read back.
     case 'custom': return [
       program(defines({ USE_COLOR: key.vertexColors }), customVertex) + material.glsl.vertex + '\n',
-      program('', customFragment) + `const bool OUTPUT_SRGB = ${key.output === 'srgb'};\n` + material.glsl.fragment + '\n',
+      program('', customFragment) + `const bool OUTPUT_SRGB = ${key.output === 'srgb'};\n`
+        + (key.shown ? `#define main shownMain\n${material.glsl.fragment}\n#undef main\n${SHOWN}` : material.glsl.fragment + '\n'),
     ];
     default: throw new Error(`gfx: no GLSL for ${key.kind}`);
   }

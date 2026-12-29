@@ -1,5 +1,7 @@
 import { createFilm } from './film.js';
 import * as GFX from './gfx/index.js';
+import { hdrTexture } from './gfx/hdr.js';
+import { paintAtmosphere } from './gfx/atmosphere.js';
 import { Renderer } from './gfx/renderer.js';
 import { WebGLBackend } from './gfx/webgl.js';
 import { WebGPUBackend } from './gfx/webgpu.js';
@@ -14,7 +16,7 @@ import { createView } from './views/arcade.js';
  *       sky: paintSky(),     // textures/skies/*: what is round the scene
  *       room: paintRoom(),   // textures/rooms/*: what shiny things reflect
  *     });
- *     stage.setMood(noir);  // moods/*: a set's light, sky, reflections and film at once
+ *     stage.setMood(noir);  // madness-classics/moods: a set's light, sky, reflections and film at once
  *     // every frame:
  *     stage.target.set(ball.x, ball.y, ball.z);
  *     stage.view.step(dt);
@@ -107,9 +109,11 @@ const canvasTexture = (canvas) => {
  *   - `sky`: a painted canvas round everything, or a color (`backdrop`)
  *   - `room`: a painted canvas the reflections come from, or null for none
  *   - `lights`: any of LIGHTS' parts to change; `fill: null` for no fill
- *   - `fixtures`: how many real lights a light show (scenery/lightshow) may set at once (0).
+ *   - `fixtures`: how many real lights a light show (`madness-classics/scenery/lightshow`) may set at once (0).
  *     The count is fixed, so no shader ever has to change; hand `stage.fixtureLights` to the show's `update`
- *   - `shadows`: whether the key casts them (true); `shadowSize`, the map's size (2048)
+ *   - `picture`: how the whole range of light is brought to the screen (gfx/picture.js), or null to draw straight to it
+ *   - `shadow`: set on the key's shadow: `{ cascades, softness, distance, casters, spread }` (gfx/cascades.js)
+ *   - `shadows`: whether the key casts them (true); `shadowSize`, the map's size (2048), of one slice of it with cascades
  *   - `pixelRatio`: the most device pixels a CSS pixel gets (2)
  *   - `ui`: elements shot on the same film as the picture where a film says so (film.js)
  *   - `label`: the game's name, for the console
@@ -133,12 +137,15 @@ export async function createStage(host, {
   preference = preferredRenderer(),
   label = 'madness-engine',
   depth = {},
+  picture = null,
+  shadow = {},
 } = {}) {
   // The depth range: the near plane a `ratio` of the way to what the camera looks at, kept between `min` and `most`; the
   // far plane at `far`, or, for a camera that goes far out (a whole city from above), `reach` times its distance past that.
   const range = { ratio: 0.02, min: 0.005, most: 0.3, far: 400, reach: 0, ...depth };
   const renderer = await createRenderer(preference, { label });
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, pixelRatio));
+  renderer.picture = picture;
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = GFX.PCFShadowMap;
   host.appendChild(renderer.domElement);
@@ -174,6 +181,7 @@ export async function createStage(host, {
   key.shadow.mapSize.set(shadowSize, shadowSize);
   key.shadow.bias = -0.0003;
   key.shadow.normalBias = NORMAL_BIAS.least;
+  Object.assign(key.shadow, shadow);
   // The shadows cover what's in view: further out, a wider square.
   let span = 0;
   const shadowSpan = (zoom) => {
@@ -210,7 +218,7 @@ export async function createStage(host, {
   });
 
   const pmrem = new GFX.PMREMGenerator(renderer);
-  let lanternHeight = 0;
+  let lanternHeight = 0, hdrSky = null;
 
   const stage = {
     GFX, renderer, scene, camera, view, key, hemi, fill, film, fixtureLights,
@@ -223,26 +231,50 @@ export async function createStage(host, {
     /** Where the key light comes from (a unit vector toward it, `lights.key.from`): move it to move the sun. */
     keyFrom: new GFX.Vector3().copy(rig.key.from),
 
-    /** Paints the sky round everything with `canvas` (or the backdrop color if null). */
+    /** Paints the sky round everything with `canvas` (or the backdrop color if null), or with a picture of the whole range of light (gfx/hdr.js). */
     setSky(canvas) {
-      const map = canvasTexture(canvas);
+      let map;
+      if (canvas?.data) {
+        map = hdrTexture(canvas);
+        // (Those are laid out as reflections are; the dome's own go round the other way.)
+        map.repeat.x = -1;
+        map.offset.x = 1;
+      } else map = canvasTexture(canvas);
+      hdrSky?.dispose();
+      hdrSky = canvas?.data ? map : null;
       backdropMaterial.map = map;
       backdropMaterial.color.set(map ? '#ffffff' : backdrop);
       backdropMaterial.needsUpdate = true;
     },
 
-    /** What shiny things reflect: an equirectangular `canvas`, or null for nothing. */
+    /** What shiny things reflect: an equirectangular `canvas` or picture (gfx/hdr.js), or null for nothing. */
     setRoom(canvas) {
       if (!canvas) { scene.environment = null; return; }
-      const texture = new GFX.Texture(canvas);
+      const texture = canvas.data ? hdrTexture(canvas) : new GFX.Texture(canvas);
       texture.mapping = GFX.EquirectangularReflectionMapping;
-      texture.colorSpace = GFX.SRGBColorSpace;
+      if (!canvas.data) texture.colorSpace = GFX.SRGBColorSpace;
       texture.needsUpdate = true;
       scene.environment = pmrem.fromEquirectangular(texture).texture;
     },
 
     /**
-     * Dresses the stage in a mood (moods/*): its light, its sky, what its
+     * A clear sky at some time of day (gfx/atmosphere.js; `options` are its own): what is overhead, what is reflected, the light all round and the
+     * sun, all from the same air. Its light has the whole range in it, so it wants `renderer.picture`. Returns what was painted.
+     */
+    setAtmosphere(options) {
+      const air = paintAtmosphere(options), { direction: way, color } = air.sun, most = Math.max(...color);
+      stage.setSky(air);
+      stage.setRoom(air);
+      hemi.intensity = 0;
+      if (fill) fill.visible = false;
+      stage.keyFrom.set(...way);
+      key.intensity = most;
+      if (most > 0) key.color.setRGB(...color.map((v) => v / most));
+      return air;
+    },
+
+    /**
+     * Dresses the stage in a mood (`madness-classics/moods`): its light, its sky, what its
      * chrome reflects and the film it is shot on, whichever of them the
      * mood has. Its light is the whole light of its set: the wash, the key,
      * and a lantern hung over `target` (the rock games hang one over Rock),

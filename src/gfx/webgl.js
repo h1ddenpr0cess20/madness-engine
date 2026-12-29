@@ -11,6 +11,7 @@ import { keyString } from './renderer.js';
 import { pmremEquirect, pmremGGX, programSources } from './shaders/glsl.js';
 import { pmremLayout, pmremPlanes, pmremSchedule } from './pmrem.js';
 import { WebGLLens } from './webgl-lens.js';
+import { WebGLPicture } from './webgl-picture.js';
 
 const ATTRIBUTES = ['position', 'normal', 'uv', 'color', 'outputDirection', 'instancePlace', 'instanceLook'];
 /** The attributes that step once a copy rather than once a vertex: an instanced mesh's. */
@@ -108,11 +109,14 @@ export class WebGLBackend {
   // ------------------------------------------------------------ passes
 
   /** `scissor`: for the transmission map, the pixels [x, y, width, height] (from the bottom left) that are drawn and kept; the rest is left as it was. */
-  beginPass({ target, clear, frame, scissor = null, lens = null }) {
+  beginPass({ target, clear, frame, scissor = null, lens = null, picture = null }) {
     const gl = this.gl;
     if (target === 'canvas') {
       let to = null;
-      if (lens) {
+      if (picture) {
+        to = this._picture().target(this.width, this.height, picture.spread);
+        this._touchUnit();
+      } else if (lens) {
         this.lens ??= new WebGLLens(gl, Uniforms);
         to = this.lens.target(this.width, this.height, lens.spread);
         this._touchUnit();
@@ -132,8 +136,42 @@ export class WebGLBackend {
     gl.clearColor(clear[0], clear[1], clear[2], clear[3]);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.pass = { target, frame, lens };
+    this.pass = { target, frame, lens, picture };
   }
+
+  _picture() { return (this.picture ??= new WebGLPicture(this.gl, Uniforms)); }
+
+  /** The depths of what is solid, ahead of the scene (`drawDepth`), for `occlude`. */
+  beginDepthPass() {
+    const gl = this.gl, to = this._picture().depthTarget(this.width, this.height);
+    this._touchUnit();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to);
+    gl.viewport(0, 0, this.width, this.height);
+    this._scissor(null);
+    gl.depthMask(true);
+    this.st.depthWrite = true;
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    this.pass = { target: 'depth' };
+  }
+
+  /** How open to the light each place on the screen is (picture.js): a texture the draws read by pixel. */
+  occlude(occlusion, projection) {
+    this._bare();
+    const open = this._picture().occlude(occlusion, projection);
+    this._forget();
+    return open;
+  }
+
+  /** A vertex array with nothing in it, for a pass whose three corners come from no buffer. */
+  _bare() {
+    this.bare ??= this.gl.createVertexArray();
+    this.gl.bindVertexArray(this.bare);
+    this.boundVao = this.bare;
+  }
+
+  /** The part of the shadow map the draws after this go in: [x, y, width, height]. */
+  shadowTile(tile) { this.gl.viewport(...tile); }
 
   beginShadowPass(light, size) {
     const gl = this.gl;
@@ -164,11 +202,12 @@ export class WebGLBackend {
       gl.bindTexture(gl.TEXTURE_2D, rt.texture);
       this._touchUnit();
       gl.generateMipmap(gl.TEXTURE_2D);
+    } else if (this.pass?.picture) {
+      this._bare();
+      this.picture.finish(this.pass.picture, this.pass.frame.camera.projectionMatrix);
+      this._forget();
     } else if (this.pass?.lens) {
-      // (Its three corners come from no buffer: a vertex array with nothing in it.)
-      this.bare ??= gl.createVertexArray();
-      gl.bindVertexArray(this.bare);
-      this.boundVao = this.bare;
+      this._bare();
       this.lens.finish(this.pass.lens, this.pass.frame.camera.projectionMatrix);
       this._forget();
     }
@@ -198,6 +237,7 @@ export class WebGLBackend {
       u.set('isOrthographic', frame.camera.isOrthographic ? 1 : 0, 'i');
       u.set('fogColor', frame.fog ? frame.fog.color : [0, 0, 0], 'v3');
       u.set('fogDensity', frame.fog ? frame.fog.density : 0, 'f');
+      u.set('fogShape', frame.fog ? [frame.fog.base ?? 0, frame.fog.falloff ?? 0] : [0, 0], 'v2');
     }
 
     // Uploads bind whatever unit is active, so every texture is made resident
@@ -234,6 +274,7 @@ export class WebGLBackend {
       if (ormMap) bindTexture('ormMap', ormMap);
       if (frame.env && call.key.envMap) bindTexture('envMap', frame.env.gpu.texture);
       bindTexture('dfgLUT', this.dfg);
+      if (frame.open) bindTexture('openMap', frame.open);
       if (frame.shadow && u.has('directionalShadowMap')) {
         bindTexture('directionalShadowMap', frame.shadow.texture.texture);
         if (fresh) {
@@ -241,6 +282,23 @@ export class WebGLBackend {
           u.set('directionalShadowNormalBias[0]', frame.shadow.normalBias, 'f');
           u.set('directionalShadowParams', [frame.shadow.intensity, frame.shadow.bias, frame.shadow.radius, 0], 'v4');
           u.set('directionalShadowMapSize', frame.shadow.mapSize, 'v2');
+          const c = frame.shadow.cascades;
+          if (c) {
+            u.set('cascadeMatrix[0]', c.matrices, 'm4');
+            u.set('cascadeSplit', c.splits, 'v4');
+            u.set('cascadeTexel', c.texels, 'v4');
+            u.set('cascadeDepth', c.depths, 'v4');
+            u.set('shadowSoft', c.soft, 'v2');
+          }
+        }
+        if (frame.shadow.cascades && u.has('shadowDepth')) {
+          // The same map again, its depths as they are: on a unit of its own, whose sampler does not compare.
+          if (!this.plainDepth) {
+            this.plainDepth = plainSampler(this.gl);
+            this.gl.bindSampler(PLAIN_DEPTH_UNIT, this.plainDepth);
+          }
+          this._bindUnit(PLAIN_DEPTH_UNIT, frame.shadow.texture.texture);
+          u.set('shadowDepth', PLAIN_DEPTH_UNIT, 'i');
         }
       }
       if (frame.transmission && u.has('transmissionSamplerMap')) {
@@ -345,6 +403,10 @@ export class WebGLBackend {
       u.set(`pointLightColor[${i}]`, l.color, 'v3');
       u.set(`pointLightDistance[${i}]`, l.distance, 'f');
       u.set(`pointLightDecay[${i}]`, l.decay, 'f');
+      if (l.cone) {
+        u.set(`spotLightCone[${i}]`, l.cone.slice(0, 4), 'v4');
+        u.set(`spotLightWhole[${i}]`, l.cone[4], 'f');
+      }
     });
     frame.hemi.forEach((l, i) => {
       u.set(`hemisphereLightDirection[${i}]`, l.direction, 'v3');
@@ -513,14 +575,15 @@ export class WebGLBackend {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, texture.premultiplyAlpha);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-      const internal = texture.colorSpace === SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+      const wide = image.data instanceof Uint16Array;
+      const internal = wide ? gl.RGBA16F : texture.colorSpace === SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8;
       gl.texStorage2D(gl.TEXTURE_2D, levels, internal, image.width, image.height);
       if (image.data && ArrayBuffer.isView(image.data)) {
-        // DataTexture stores tightly packed RGBA8 texels, not a DOM image.
-        if (image.data.byteLength !== image.width * image.height * 4) {
+        // DataTexture stores tightly packed RGBA8 texels (or 16-bit floats, gfx/hdr.js), not a DOM image.
+        if (image.data.byteLength !== image.width * image.height * (wide ? 8 : 4)) {
           throw new Error('WebGL DataTexture expects RGBA8 texels');
         }
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, gl.RGBA, wide ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, image.data);
       } else {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
       }
@@ -596,6 +659,11 @@ export class WebGLBackend {
   _shadowTarget([width, height]) {
     const gl = this.gl;
     if (this.shadowMap && this.shadowMap.width === width && this.shadowMap.height === height) return this.shadowMap;
+    if (this.shadowMap) {
+      gl.deleteTexture(this.shadowMap.texture);
+      gl.deleteFramebuffer(this.shadowMap.framebuffer);
+      this.units = [];
+    }
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     this._touchUnit();
@@ -722,6 +790,14 @@ export class WebGLBackend {
       dispose: () => gl.deleteTexture(atlas.texture),
     };
   }
+}
+
+/** The unit the shadow map is read plainly on, past any the draws hand out. */
+const PLAIN_DEPTH_UNIT = 15;
+function plainSampler(gl) {
+  const s = gl.createSampler();
+  for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.NONE], [gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.samplerParameteri(s, k, v);
+  return s;
 }
 
 function setLinearClamp(gl, mipmaps) {

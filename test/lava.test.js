@@ -56,8 +56,6 @@ test('spherical lava textures have identical longitude borders and pole rows', (
   assert.equal(maps.map.wrapT, GFX.ClampToEdgeWrapping);
 });
 
-
-
 test('lava time and brightness controls animate the molten layer while keeping local basalt anchored', () => {
   const material = createLavaMaterial(GFX, { mapping: 'local' });
   material.uniforms.uTime.value = 24;
@@ -86,7 +84,6 @@ test('world lava retains time and brightness controls on the original shader', (
   assert.match(material.glsl.fragment, /float bulge =/);
 });
 
-
 test('lava bubbling adds smooth, localized surface inflation without changing other Slimey variants', async () => {
   const { createDeformer } = await import('../src/heroes/slimey/deform.js');
   const { createLobes } = await import('../src/heroes/slimey/lobes.js');
@@ -108,7 +105,6 @@ test('lava bubbling adds smooth, localized surface inflation without changing ot
   for (let i = 0; i < plain.length; i++) largestDelta = Math.max(largestDelta, Math.abs(plain[i] - bubbled[i]));
   assert.ok(largestDelta > 0.005, 'bubbling should visibly inflate local patches');
 });
-
 
 test('the lava pit is Slimey\'s melt computed per pixel in 3D world space, with no baked textures', async () => {
   const { createLavaPitMaterial, createLavaSurface, createLavaPit, lavaFlicker } = await import('../src/textures/lavapit.js');
@@ -135,17 +131,6 @@ test('the lava pit is Slimey\'s melt computed per pixel in 3D world space, with 
   assert.ok(Math.abs(pit.light.intensity - 5 * lavaFlicker(3)) < 1e-9);
   const surface = createLavaSurface(GFX, new GFX.PlaneGeometry(1, 1, 1, 1));
   assert.equal(surface.mesh.material, surface.material);
-});
-
-test('the dungeon draws its lava with the pit shader', async () => {
-  const { createDungeonMeshes } = await import('../src/scenery/dungeon.js');
-  const quad = { position: new Float32Array([0, -1, 0, 0, -1, 1, 1, -1, 0]), normal: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), color: new Float32Array(9), uv: new Float32Array(6) };
-  const empty = { position: new Float32Array(0), normal: new Float32Array(0), color: new Float32Array(0), uv: new Float32Array(0) };
-  const meshes = createDungeonMeshes(GFX, { tops: empty, walls: empty, lava: quad });
-  const lava = meshes.group.children.find((c) => c.name === 'lava');
-  assert.ok(lava);
-  meshes.update(2.5);
-  assert.equal(lava.material.uniforms.uTime.value, 2.5);
 });
 
 test('the pit WGSL reads every uniform through `material.`, as the GLSL reads it bare', async () => {

@@ -2,7 +2,7 @@
 
 This is an internal planning list, not a catalog of implemented assets. Names below are proposed identifiers and design notes only. Check the source and asset viewer before assuming an item does not already exist. Update or remove an idea when the asset is built.
 
-A list of characters and props the library doesn't have yet, gathered by where they'd be used. None of them is a duplicate of something in `docs/library.md`. When one is made, take it off this list and give it its row there.
+A list of characters and props the library doesn't have yet, gathered by where they'd be used. None of them is a duplicate of something in `docs/library.md` or in [Madness Classics](https://github.com/h1ddenpr0cess20/madness-classics). When one is made, take it off this list and give it its row there.
 
 Each line gives the name a file would have, then what it is. A note in brackets says which game it suits, if it suits one in particular.
 

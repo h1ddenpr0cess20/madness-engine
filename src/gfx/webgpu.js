@@ -20,12 +20,13 @@ import {
 } from './shaders/wgsl.js';
 import { pmremLayout, pmremPlanes, pmremSchedule } from './pmrem.js';
 import { WebGPULens } from './webgpu-lens.js';
+import { WebGPUPicture } from './webgpu-picture.js';
 
 const SAMPLES = 4;
 const DEPTH_FORMAT = 'depth24plus';
 /** The bytes of a cut shadow caster's uniforms: two 4 by 4 matrices, a 3 by 3 (a column to 16 bytes), and the test. */
 const DEPTH_CUT_SIZE = 192;
-const FRAME_SIZE = 1072;
+const FRAME_SIZE = 1664;
 const DRAW_SIZE = 512;
 const OBJECT_SIZE = 320;
 const ARENA_SIZE = 16 << 20;
@@ -93,6 +94,9 @@ export class WebGPUBackend {
 
   constructor(canvas, device, context) {
     this.isWebGPU = true;
+    /** The most lights a pass takes: the renderer keeps the ones that matter most. */
+    this.maxLamps = MAX_POINT_LIGHTS;
+    this.maxDirectional = MAX_DIR_LIGHTS;
     this.canvas = canvas;
     this.device = device;
     this.context = context;
@@ -151,6 +155,7 @@ export class WebGPUBackend {
         { binding: 5, visibility: F, sampler: { type: 'comparison' } },
         { binding: 6, visibility: F, texture: { sampleType: 'float' } },
         { binding: 7, visibility: F, sampler: { type: 'filtering' } },
+        { binding: 8, visibility: F, texture: { sampleType: 'float' } },
       ],
     });
     this.drawLayout = d.createBindGroupLayout({
@@ -208,7 +213,7 @@ export class WebGPUBackend {
   // ------------------------------------------------------------ passes
 
   /** `scissor`: for the transmission map, the pixels [x, y, width, height] (from the bottom left, as WebGL counts them) that are drawn; the rest is cleared and left. */
-  beginPass({ target, clear, frame, scissor = null, lens = null }) {
+  beginPass({ target, clear, frame, scissor = null, lens = null, picture = null }) {
     const d = this.device;
     // Every pass is drawn upside down, the canvas included: that is what
     // ANGLE does under WebGL, and it puts the multisample pattern — which
@@ -216,7 +221,14 @@ export class WebGPUBackend {
     // flipped the right way round on its way to the screen (`_present`).
     const flipped = true;
     let colorView, resolveTarget, depthView, format, height;
-    if (target === 'canvas' && lens) {
+    if (target === 'canvas' && picture) {
+      const t = this._picture().target(this.width, this.height, picture.spread);
+      colorView = t.msaa.createView();
+      resolveTarget = t.resolve.createView();
+      depthView = t.depth.createView();
+      format = this.picture.format;
+      height = this.height;
+    } else if (target === 'canvas' && lens) {
       this.lens ??= new WebGPULens(d, this.format, SAMPLES, DEPTH_FORMAT);
       const t = this.lens.target(this.width, this.height, lens.spread);
       colorView = t.msaa.createView();
@@ -253,6 +265,7 @@ export class WebGPUBackend {
         { binding: 5, resource: this.comparison },
         { binding: 6, resource: (target === 'canvas' && frame.transmission ? this.transmission.texture : this.dummy2D).createView() },
         { binding: 7, resource: this.trilinear },
+        { binding: 8, resource: (frame.open ?? this.dummy2D).createView() },
       ],
     });
 
@@ -263,13 +276,29 @@ export class WebGPUBackend {
         clearValue: { r: clear[0], g: clear[1], b: clear[2], a: clear[3] },
         loadOp: 'clear', storeOp: 'discard',
       }],
-      depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: lens ? 'store' : 'discard' },
+      depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: lens || picture ? 'store' : 'discard' },
     });
     // Drawn upside down, the rows of the pass are WebGL's, bottom first: its scissor is counted the same way.
     if (scissor && target !== 'canvas') pass.setScissorRect(scissor[0], scissor[1], scissor[2], scissor[3]);
     this.arenaUsed = 0;
-    this.pass = { target, frame, flipped, encoder, pass, frameGroup, format, samples: SAMPLES, depth: true, lens };
+    this.pass = { target, frame, flipped, encoder, pass, frameGroup, format, samples: SAMPLES, depth: true, lens, picture };
   }
+
+  _picture() { return (this.picture ??= new WebGPUPicture(this.device, this.format, SAMPLES, DEPTH_FORMAT, (texture, format) => this._generateMipmaps(texture, format))); }
+
+  /** The depths of what is solid, ahead of the scene (`drawDepth`), for `occlude`. */
+  beginDepthPass() {
+    const view = this._picture().depthTarget(this.width, this.height).createView(), encoder = this.device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+    this.arenaUsed = 0;
+    this.pass = { target: 'depth', flipped: true, encoder, pass, samples: 1 };
+  }
+
+  /** How open to the light each place on the screen is (picture.js): a texture the draws read by pixel. */
+  occlude(occlusion, projection) { return this.picture.occlude(occlusion, projection); }
+
+  /** The part of the shadow map the draws after this go in: [x, y, width, height]. */
+  shadowTile([x, y, w, h]) { this.pass.pass.setViewport(x, y, w, h, 0, 1); }
 
   beginShadowPass(light, [width, height]) {
     const d = this.device;
@@ -288,8 +317,15 @@ export class WebGPUBackend {
   }
 
   endPass() {
-    const { encoder, pass, target, lens, frame } = this.pass;
+    const { encoder, pass, target, lens, frame, picture } = this.pass;
     pass.end();
+    if (target === 'canvas' && picture) {
+      // (The uniforms first: the picture may send what is drawn so far on its way before it is done.)
+      if (this.arenaUsed > 0) this.device.queue.writeBuffer(this.arena, 0, this.arenaData, 0, this.arenaUsed);
+      this.device.queue.submit([this.picture.finish(encoder, this.context.getCurrentTexture().createView(), picture, frame.camera.projectionMatrix).finish()]);
+      this.pass = null;
+      return;
+    }
     if (target === 'canvas' && lens) this.lens.finish(encoder, this.context.getCurrentTexture().createView(), lens, frame.camera.projectionMatrix);
     else if (target === 'canvas') this._present(encoder);
     if (this.arenaUsed > 0) this.device.queue.writeBuffer(this.arena, 0, this.arenaData, 0, this.arenaUsed);
@@ -434,6 +470,10 @@ export class WebGPUBackend {
     if (frame.fog) { f.set(frame.fog.color, 260); f[263] = frame.fog.density; }
     if (frame.transmission?.bounds) f.set(frame.transmission.bounds, 264);
     if (frame.transmission) f[83] = frame.transmission.maxLod ?? 0;
+    const c = frame.shadow?.cascades;
+    if (c) { f.set(c.matrices, 268); f.set(c.splits, 332); f.set(c.texels, 336); f.set(c.depths, 340); f.set(c.soft, 344); }
+    if (frame.fog) f.set([frame.fog.base ?? 0, frame.fog.falloff ?? 0], 348);
+    frame.point.forEach((l, i) => { if (l.cone) { f.set(l.cone.slice(0, 4), 352 + i * 4); f[384 + i * 4] = l.cone[4]; } });
     return f;
   }
 
@@ -738,7 +778,8 @@ export class WebGPUBackend {
       const given = texture.mipmaps ?? [];
       const mipmaps = (texture.generateMipmaps || given.length > 1) && texture.minFilter === LinearMipmapLinearFilter;
       const levels = mipmaps ? Math.floor(Math.log2(Math.max(image.width, image.height))) + 1 : 1;
-      const format = texture.colorSpace === SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm';
+      const wide = image.data instanceof Uint16Array;
+      const format = wide ? 'rgba16float' : texture.colorSpace === SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm';
       entry.texture?.destroy();
       entry.texture = this.device.createTexture({
         size: [image.width, image.height], format, mipLevelCount: levels,
@@ -748,7 +789,7 @@ export class WebGPUBackend {
         // DataTexture is raw RGBA bytes, not an external image/canvas source.
         // WebGPU's copyExternalImageToTexture accepts DOM image sources only;
         // upload typed texels with writeTexture and pad rows to 256 bytes.
-        if (image.data.byteLength !== image.width * 4 * image.height) {
+        if (image.data.byteLength !== image.width * (wide ? 8 : 4) * image.height) {
           throw new Error('WebGPU DataTexture expects RGBA8 texels');
         }
         this._writeTexels(entry.texture, image, 0);
@@ -788,9 +829,9 @@ export class WebGPUBackend {
     return entry;
   }
 
-  /** Writes `{ data, width, height }`, tightly packed RGBA8 texels, into `level` of `texture`, its rows padded as WebGPU asks. */
+  /** Writes `{ data, width, height }`, tightly packed RGBA8 texels (or 16-bit floats), into `level` of `texture`, its rows padded as WebGPU asks. */
   _writeTexels(texture, { data: texels, width, height }, level) {
-    const tightBytesPerRow = width * 4, bytesPerRow = alignTo(tightBytesPerRow, 256);
+    const tightBytesPerRow = width * (texels instanceof Uint16Array ? 8 : 4), bytesPerRow = alignTo(tightBytesPerRow, 256);
     let data = new Uint8Array(texels.buffer, texels.byteOffset, texels.byteLength);
     if (bytesPerRow !== tightBytesPerRow) {
       const padded = new Uint8Array(bytesPerRow * height);

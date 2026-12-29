@@ -112,6 +112,82 @@ stage.renderer.lens = null;
 Focus looks at 36 points round every pixel, so keep it for scenes and leave it off in play. What blends (smoke, glass) is
 blurred by what is behind it.
 
+## The whole range of light
+
+Left to itself the renderer draws straight to what a screen can show, and whatever is brighter than white is cut off at it. With
+`renderer.picture` set, the scene is drawn in floats, in linear light, and then exposed, spilled, graded and brought down to the
+screen by a film's curve, on both backends. It is `null` until set, and then nothing is drawn differently from before. **Colors do
+not come out the same with it as without**, so set a game's lights with it on.
+
+```js
+stage.renderer.picture = {};                                                   // the defaults
+stage.renderer.picture = { auto: 0.6, bloom: 0.08, focus: 2.4, vignette: 0.3 };
+stage.renderer.picture = null;
+```
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `exposure` | How much light is let in; 2 is a stop more. | `1` |
+| `auto` | How far the eye gets used to the light there is: 0 not at all, 1 wholly. | `0` |
+| `speed`, `stops` | How fast it does (parts a second), and the most it opens or closes. | `1.6`, `3` |
+| `tone` | `'agx'` (soft; bright colors go to white as film's do), `'aces'` (hard and rich), `'neutral'` (colors as painted, only the brightest pressed), `'none'` (cut off). | `'agx'` |
+| `bloom`, `spread` | How much of the light spills, 0 to 1, and how far, 1 to 8. There is no threshold: what is bright spills more because it is brighter. | `0.05`, `6` |
+| `occlusion` | What is shut in (a corner, under a car) takes less of the light all round: `{ radius, strength }`, `radius` in world units, or `false`. | `{ radius: 0.6, strength: 1.2 }` |
+| `contrast`, `saturation` | 1 is as it is. | `1` |
+| `temperature`, `tint` | -1 to 1: cooler to warmer, greener to pinker. | `0` |
+| `vignette`, `grain` | How dark the corners go; how much grain there is. | `0` |
+| `focus`, `range`, `blur` | As the lens's. | `null`, `0.35`, `0.011` |
+
+It takes the place of `renderer.lens`. A `capture` is taken without it. `occlusion` draws what is solid once more, for its depths;
+set it to `false` where that costs too much. The edge of something many times brighter than white is less smooth than other edges.
+A `ShaderMaterial` that writes linear light where `OUTPUT_SRGB` is false may write past 1, and spills; one that never looks at
+`OUTPUT_SRGB` is taken to write the screen's colors, and looks as it was painted.
+
+### Skies and reflections with the whole range in them
+
+`stage.setAtmosphere({ height, turn, haze })` works out a clear sky from the air (`gfx/atmosphere`): what is overhead,
+what is reflected, the light all round, and the key light as its sun, from noon to after sunset. `stage.setSky` and `stage.setRoom` also take
+a picture in floats, `{ width, height, data }`, as `loadHDR` reads from a Radiance `.hdr` file:
+
+```js
+import { loadHDR, splitSun } from 'madness-engine/gfx/hdr';
+
+const { direction, color, picture } = splitSun(await loadHDR('field.hdr'));  // the sun, as a light that casts shadows
+stage.setRoom(picture);
+```
+
+## Shadows over a whole landscape
+
+By default the key light has one shadow map over what is near. Its shadow can instead be fitted to what the camera sees, in up to
+four slices, sharp near and coarser farther off, with edges that go softer the farther the shadow falls:
+
+```js
+const stage = await createStage(host, { shadow: { cascades: 4, softness: 0.02, distance: 120 } });
+Object.assign(stage.key.shadow, { cascades: 3, softness: 0 });                                    // or at any time
+```
+
+| On `light.shadow` | Meaning | Default |
+|---|---|---|
+| `cascades` | How many slices, 1 to 4. The map is twice `mapSize` each way with more than one. | `1` |
+| `softness` | How wide the light is for how far off it is; the sun is 0.0047, and more looks softer. | `0` |
+| `spread` | The softest an edge gets, in world units. | `0.5` |
+| `distance` | How far off there are shadows at all. | `80` |
+| `casters` | How far toward the light something may be and still cast one. | `100` |
+
+With `cascades` over 1 or any `softness`, the shadow's `camera`, `bias` and `normalBias` are not used. As before, only the first light that casts a shadow has it drawn.
+
+## Spotlights, and more lamps than there is room for
+
+`new GFX.SpotLight(color, intensity, distance, angle, penumbra, decay)` shines from its `position` toward its `target` (add both to
+the scene), within `angle` of the way there, dying away over the outer `penumbra` of it. It casts no shadow. WebGPU takes eight
+point lights and spots together, and eight directional lights; of more, the brightest and nearest to the camera are drawn, so one may
+come or go as the camera moves.
+
+## Mist that lies low
+
+`scene.fog = new GFX.FogExp2(color, density)` is as thick at any height. Give it a `falloff` and it thins going up, by e every
+`1 / falloff`, from `density` at the height `base`: mist in a valley, with the hilltops clear.
+
 ## A picture of a scene, as a texture
 
 `renderer.capture(scene, camera, texture, { scale })` draws the scene and keeps the frame in a `FrameTexture`, `scale` of

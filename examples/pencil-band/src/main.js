@@ -12,7 +12,7 @@ import { createFilm } from './film.js';
 import { buildMaker, buildWardrobe, savedLineup, savedSongs } from './panels.js';
 import { CAMERAS } from './scenes.js';
 import { SONGS } from './songs.js';
-import { Player, rehearse, renderSound } from './sound.js';
+import { Player, rehearse, renderSound } from 'madness-engine/audio/band';
 
 start();
 

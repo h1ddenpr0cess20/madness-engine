@@ -26,5 +26,14 @@ struct Frame {
   fogDensity: f32,
   // Where the rays may leave the glass, [u0, v0, u1, v1] of the transmission map; all zero where all of it was drawn.
   transmissionBounds: vec4f,
+  // The key light's shadow slice by slice (cascades.js): from the camera's space to the map, where each ends, its texel and its depth in the world.
+  cascadeMatrix: array<mat4x4f, 4>,
+  cascadeSplit: vec4f,
+  cascadeTexel: vec4f,
+  cascadeDepth: vec4f,
+  shadowSoft: vec4f,
+  fogShape: vec4f,
+  spotLightCone: array<vec4f, MAX_POINT_LIGHTS>,
+  spotLightWhole: array<vec4f, MAX_POINT_LIGHTS>,
 };
 `;

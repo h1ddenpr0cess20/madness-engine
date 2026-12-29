@@ -1,6 +1,6 @@
 /**
  * Track lighting: a ceiling rail with PAR cans hung from it, each can turned to aim where it is told. The cans are
- * the light show's PAR can (scenery/lightshow.js): a short barrel, wider at the lens end, with a glowing lens, here
+ * the light show's PAR can (`madness-classics/scenery/lightshow`): a short barrel, wider at the lens end, with a glowing lens, here
  * hung on a stem from the rail rather than stood on a post. A track can carry its own warm light: the renderer has
  * point lights only (eight at most), so a whole track shares one, set where it lights its target best.
  *

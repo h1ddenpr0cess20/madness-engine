@@ -1,5 +1,7 @@
 export default `// The shadow-map coordinate of a vertex, nudged along its normal by the normal bias.
-#if NUM_DIR_LIGHT_SHADOWS > 0
+#if NUM_CASCADES > 0
+  vDirectionalShadowCoord[ 0 ] = vec4( mvPosition.xyz, 1.0 );
+#elif NUM_DIR_LIGHT_SHADOWS > 0
   #ifdef HAS_NORMAL
     vec3 shadowWorldNormal = transformNormalByInverseViewMatrix( transformedNormal, viewMatrix );
   #else

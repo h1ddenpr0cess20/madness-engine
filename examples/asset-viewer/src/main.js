@@ -1,6 +1,6 @@
 /**
- * The asset viewer: every character, prop, vehicle, hero, building, texture,
- * sky, room and mood in the repo, to orbit from every angle and flag when one
+ * The asset viewer: every person, prop, vehicle, hero, weapon, texture, sky
+ * and room in the repo, to orbit from every angle and flag when one
  * needs fixing. Flags are kept in the browser and, under `npm run dev`, in
  * `flags.json` beside this app, so they can be read back and worked through.
  *
@@ -12,9 +12,7 @@ import * as GFX from '../../../src/gfx/index.js';
 import { OrbitControls } from '../../../src/gfx/controls.js';
 import { createStage } from '../../../src/stage.js';
 import { texture } from '../../../src/textures/painters.js';
-import { paintRoom } from '../../../src/textures/rooms/studio.js';
-import { MOODS } from '../../../src/moods/index.js';
-import { diverse } from '../../../src/characters/person.js';
+import { paintRoom } from '../../../src/textures/rooms/softbox.js';
 import { GLASS_PLANET_NAMES } from '../../../src/props/glass-planets.js';
 import { ART, createArt, familyOf, inkFor, pagesOf } from './art.js';
 import { boundsOf, loadCatalog, METAL_CHOICES } from './catalog.js';
@@ -111,7 +109,7 @@ scene.add(plate);
 
 // ———————————————————————————————————————————————— the viewer's state
 
-const view = { item: null, colors: {}, draft: {}, colorsFor: null, weaponMetals: {}, seed: 0, built: null, radius: 1, center: new GFX.Vector3(), clip: 'idle', speed: 1, paused: false, clock: 0, clipStart: 0, token: 0 };
+const view = { item: null, colors: {}, draft: {}, colorsFor: null, weaponMetals: {}, built: null, radius: 1, center: new GFX.Vector3(), clip: 'idle', speed: 1, paused: false, clock: 0, clipStart: 0, token: 0 };
 const options = { level: 1, variant: 0, construction: 0, detail: 1 };
 
 const VIEWS = [
@@ -163,8 +161,8 @@ async function show(item) {
     const saved = view.weaponMetals[item.id] ?? {};
     options.metal = saved.metal ?? item.palette.metal ?? 'steel';
   }
-  // Another person starts in their own colors.
-  if (view.colorsFor !== item.id) { view.colors = {}; view.draft = {}; view.colorsFor = item.id; view.seed = 0; }
+  // Another item starts in its own colors.
+  if (view.colorsFor !== item.id) { view.colors = {}; view.draft = {}; view.colorsFor = item.id; }
   $('busy').style.display = 'grid';
   $('err').textContent = '';
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -189,12 +187,6 @@ async function show(item) {
     // What an item can switch on and off (the glass globe's mist).
     $('togglegroup').style.display = built.mist ? '' : 'none';
     if (built.mist) $('mistbox').checked = built.mist.get();
-    // A flyer's origin is its middle: lift it clear of the floor rather than half under it. Only characters fly: a
-    // building's footings, a tree's roots and a river's bed go below the ground on purpose, and stay there.
-    if (!built.noFloor && !built.frame && item.kind === 'object' && item.category === 'Characters') {
-      const lo = boundsOf(built.object).min[1];
-      if (lo < -0.005) built.object.position.y += -lo + 0.08;
-    }
     if (built.dark) {
       // A light wants a dark room to show in; the Lighting panel can bring it back.
       key.intensity = rest.key * 0.06;
@@ -207,8 +199,6 @@ async function show(item) {
     if (built.environment) scene.environment = built.environment;
     if (item.kind === 'sky') { stage.setSky(built.canvas); stage.setRoom(built.canvas); }
     if (item.kind === 'room') stage.setRoom(built.canvas);
-    if (item.kind === 'mood') { stage.setMood(item.mood); syncLights(); }
-    $('moodrow').style.display = item.kind === 'object' ? '' : 'none';
     // Models stand on y = 0; center the thing over the origin and look at its middle.
     const b = built.frame ? { min: built.frame.center.map((c) => c - built.frame.radius), max: built.frame.center.map((c) => c + built.frame.radius), size: [2, 2, 2].map((v) => v * built.frame.radius) } : boundsOf(built.object);
     floor.visible = !built.noFloor && $('gridbtn').classList.contains('on');
@@ -398,7 +388,7 @@ function resetItem() {
     options.bladeMetal = item.palette.bladeMetal ?? 'steel';
     options.hiltMetal = item.palette.hiltMetal ?? 'steel';
   } else if (item.palette?.kind === 'morningstar') options.metal = item.palette.metal ?? 'steel';
-  view.colors = {}; view.draft = {}; view.seed = 0;
+  view.colors = {}; view.draft = {};
   show(item);
 }
 $('itemreset').onclick = resetItem;
@@ -416,7 +406,6 @@ function resetDress() {
   stage.setRoom(paintRoom());
   if (stage.lantern) stage.lantern.visible = false;
   stage.film.set(null);
-  $('mood').value = '';
   syncLights();
 }
 
@@ -502,7 +491,7 @@ function animGroup(built) {
 
 // ———————————————————————————————————————————————— colors
 
-/** What a person's colors are to be: what has been chosen (not yet applied: `view.draft`), or what they come in. */
+/** What an item's colors are to be: what has been chosen (not yet applied: `view.draft`), or what they come in. */
 function colorRows(item) {
   const pal = item.palette, c = view.draft;
   if (pal.kind === 'granite-weapon') return [['Leather grip', pal.grip, c.gripColor, (v) => { c.gripColor = v; }, () => { delete c.gripColor; }]];
@@ -582,29 +571,14 @@ function colorRows(item) {
       ['Neck enamel', pal.stripe, c.stripe, (v) => { c.stripe = v; }, () => { delete c.stripe; }],
     ];
   }
-  if (pal.kind === 'dice') {
-    const rows = [
-      ['Resin', pal.color, c.color, (v) => { c.color = v; }, () => { delete c.color; }],
-      ['Numbers / dots', pal.markingColor, c.markingColor, (v) => { c.markingColor = v; }, () => { delete c.markingColor; }],
-    ];
-    if (pal.highlightColor) {
-      rows.push(['D20 highlight', pal.highlightColor, c.highlightColor,
-        (v) => { c.highlightColor = v; }, () => { delete c.highlightColor; }]);
-    }
-    return rows;
-  }
+  // Dice.
   const rows = [
-    ['Skin', pal.skin, c.skin, (v) => { c.skin = v; }, () => { delete c.skin; }],
-    ['Hair', pal.hair ?? '#3a2a20', c.hair, (v) => { c.hair = v; }, () => { delete c.hair; delete c.brow; }],
-    ['Eyes', pal.eyes, c.eyes, (v) => { c.eyes = v; }, () => { delete c.eyes; }],
-    ['Brows', pal.brow, c.brow, (v) => { c.brow = v; }, () => { delete c.brow; }],
+    ['Resin', pal.color, c.color, (v) => { c.color = v; }, () => { delete c.color; }],
+    ['Numbers / dots', pal.markingColor, c.markingColor, (v) => { c.markingColor = v; }, () => { delete c.markingColor; }],
   ];
-  // Clothes that are one color change together, so a suit stays a suit.
-  for (const slots of pal.groups) {
-    const was = pal.look[slots[0]], now = c.look?.[slots[0]];
-    rows.push([slots.join(' · '), was, now,
-      (v) => { c.look = { ...c.look, ...Object.fromEntries(slots.map((s) => [s, v])) }; },
-      () => { for (const s of slots) delete c.look?.[s]; if (c.look && !Object.keys(c.look).length) delete c.look; }]);
+  if (pal.highlightColor) {
+    rows.push(['D20 highlight', pal.highlightColor, c.highlightColor,
+      (v) => { c.highlightColor = v; }, () => { delete c.highlightColor; }]);
   }
   return rows;
 }
@@ -633,7 +607,7 @@ function randomBowlingPinPalette(random = Math.random) {
 /** Whether what is chosen in the pickers is not what is on show. */
 const colorDirty = () => JSON.stringify(view.draft) !== JSON.stringify(view.colors);
 
-/** The color pickers for the person on show; nothing for what is not a person. Choosing changes nothing on show until Apply. */
+/** The color pickers for the item on show, if it has any. Choosing changes nothing on show until Apply. */
 function colorGroup(item) {
   const group = $('colorgroup');
   group.style.display = item.palette ? '' : 'none';
@@ -650,10 +624,9 @@ function colorGroup(item) {
   const isMorningstar = item.palette.kind === 'morningstar';
   const isStaff = item.palette.kind === 'staff';
   const isBat = item.palette.kind === 'bat';
-  const isKatana = item.palette.kind === 'katana';
   const isBaseball = item.palette.kind === 'baseball';
   const isFootball = item.palette.kind === 'football';
-  $('colordiverse').style.display = isBaseball || isFootball || isStaff || isBat || isKatana || isDice || isWeapon || isGraniteWeapon || isMorningstar ? 'none' : '';
+  $('colordiverse').style.display = isBowlingBall || isBowlingPin || isBouncyBall ? '' : 'none';
   if (isWeapon || isMorningstar) {
     const metalOptions = isMorningstar ? [['metal', 'Head / haft metal']] : [['bladeMetal', 'Blade metal'], ['hiltMetal', 'Hilt metal']];
     for (const [key, label] of metalOptions) {
@@ -676,9 +649,7 @@ function colorGroup(item) {
   $('colordiverse').textContent = isBowlingPin ? 'Random pin color' : isBowlingBall || isBouncyBall ? 'Randomize colors' : 'Randomize';
   $('colordiverse').title = isBowlingPin
     ? 'Generate a coordinated random resin and enamel palette for this pin'
-    : isBowlingBall
-      ? 'Pick a coordinated random bowling-ball palette'
-      : 'Randomize this character palette';
+    : isBouncyBall ? 'Pick random colors for this ball' : 'Pick a coordinated random bowling-ball palette';
   $('bowlingdesignrow').style.display = isBowlingBall || isBowlingPin || isBouncyBall ? '' : 'none';
   if (isBowlingBall || isBowlingPin || isBouncyBall) {
     const choices = isBowlingPin
@@ -724,7 +695,7 @@ function colorGroup(item) {
       ? 'Choose a surface design and change the base resin, swirl, accent veins, and recessed finger-hole color. Apply updates the ball.'
       : isBowlingPin
         ? 'Choose a resin finish and tune the base, marbling, pearlescent highlight, and red neck enamel. Apply updates the pin.'
-        : 'The same model in other colors: variant(). Choices are applied (re-baked) when you press Apply. Hair also dyes beards and crests.';
+        : 'Choose the colors, then press Apply.';
   $('colorrows').replaceChildren(...colorRows(item).map(([label, was, now, set, clear]) => {
     const input = el('input', { type: 'color', value: now ?? was });
     const undo = el('button', { title: 'Back to how they come', textContent: '×' });
@@ -752,10 +723,6 @@ $('colordiverse').onclick = () => {
     const current = { ...view.item.palette, ...view.colors, ...view.draft };
     const design = current.design ?? 'marble';
     view.draft = { ...randomBowlingBallPalette(Math.random, current), design };
-  } else {
-    const keep = view.draft.look;
-    view.draft = { ...diverse(view.seed++ + Math.floor(Math.random() * 1e6)) };
-    if (keep) view.draft.look = keep;
   }
   colorGroup(view.item);
 };
@@ -839,8 +806,8 @@ $('colorcopy').onclick = async () => {
   } else if (view.item.palette?.kind === 'granite-weapon') {
     const factory = view.item.factory;
     const variable = view.item.name.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    code = "import * as GFX from 'madness-engine/gfx';\\n"
-      + "import { " + factory + " } from 'madness-engine/" + view.item.source + "';\\n\\n"
+    code = "import * as GFX from 'madness-engine/gfx';\n"
+      + "import { " + factory + " } from 'madness-engine/" + view.item.source + "';\n\n"
       + "const " + variable + " = " + factory + "(GFX, { graniteColor: '"
       + (view.colors.graniteColor ?? view.item.palette.granite ?? 'gray')
       + "', gripColor: '" + (view.colors.gripColor ?? view.item.palette.grip ?? '#101010') + "' });";
@@ -860,9 +827,6 @@ $('colorcopy').onclick = async () => {
       + "import { createBowlingPin } from 'madness-engine/props/bowling-pin';\n\n"
       + "const bowlingPin = createBowlingPin(GFX, { colors: "
       + JSON.stringify(view.colors, null, 2) + ", design: '" + (view.colors.design ?? 'classic') + "' });";
-  } else {
-    const name = view.item.name.replace(/[^a-z0-9]/gi, '');
-    code = `import ${name} from 'madness-engine/${view.item.source.replace(/\.js$/, '')}';\n\nconst ${name}Again = ${name}.variant(${JSON.stringify(view.colors, null, 2)});`;
   }
   try { await navigator.clipboard.writeText(code); flash($('colorcopy'), 'Copied'); } catch { flash($('colorcopy'), 'Copy failed'); }
 };
@@ -984,7 +948,7 @@ function poseNow() {
 }
 
 const art = createArt(host);
-/** Whether the model is being printed. (A sky, a room or a mood is the stage's own light, so it is always shown in that.) */
+/** Whether the model is being printed. (A sky or a room is the stage's own light, so it is always shown in that.) */
 const printing = () => $('art').value !== 'studio' && view.built !== null && view.item?.kind === 'object';
 /** Draws it as the art style has it, and gives the canvas it is on. */
 function render() {
@@ -1308,13 +1272,6 @@ $('speed').oninput = () => {
 $('clip').onchange = () => selectPreviewClip($('clip').value);
 $('detail').onchange = () => { options.detail = Number($('detail').value); show(view.item); };
 for (const id of ['keyi', 'keyc', 'ambi', 'filli', 'keyaz', 'keyel', 'shadows']) $(id).oninput = applyLights;
-$('mood').replaceChildren(el('option', { value: '' }, 'None'), ...Object.keys(MOODS).map((n) => el('option', { value: n }, n)));
-$('mood').onchange = () => {
-  const name = $('mood').value;
-  resetDress();
-  $('mood').value = name;
-  if (name) { stage.setMood(MOODS[name]); syncLights(); }
-};
 $('lightreset').onclick = resetDress;
 $('art').replaceChildren(...Object.entries(ART).map(([value, name]) => el('option', { value }, name)));
 /** The pages and the ink of the style it is in now. (They are left as they are from one screen print, engraving or pencil drawing to another.) */
@@ -1325,7 +1282,7 @@ function layPages() {
 }
 $('page').onchange = () => { if (pagesFor === 'engraved') $('ink').value = inkFor($('art').value, $('page').value); };
 $('art').onchange = () => { layPages(); for (const id of ['pagerow', 'inkrow']) $(id).hidden = $('art').value === 'studio'; $('bg').disabled = $('art').value !== 'studio'; };
-$('bg').onchange = () => { if (view.item?.kind === 'object' || view.item?.kind === 'mood') stage.setSky(solid($('bg').value)); };
+$('bg').onchange = () => { if (view.item?.kind === 'object') stage.setSky(solid($('bg').value)); };
 
 const flash = (button, text) => { const was = button.dataset.was ?? button.textContent; button.dataset.was = was; button.textContent = text; setTimeout(() => { button.textContent = was; }, 1500); };
 $('copyflags').onclick = async () => {
