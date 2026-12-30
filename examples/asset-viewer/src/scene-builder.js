@@ -14,7 +14,7 @@ import { texture } from '../../../src/textures/painters.js';
 import { paintRoom } from '../../../src/textures/rooms/softbox.js';
 import { gather } from '../../../src/printable/gather.js';
 import { boxOf, ownCorners } from '../../../src/people/seat.js';
-import { isPerson, letGo, putTo, restingOn, seatFit, standOn, usesOf } from '../../../src/diorama.js';
+import { handFit, isPerson, letGo, putTo, restingOn, seatFit, standOn, usesOf } from '../../../src/diorama.js';
 import { loadCatalog } from './catalog.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,6 +88,8 @@ function thingOf(built) {
   if (person) return person;
   for (const k of ['thing', 'bike', 'semi']) if (built[k]) return built[k];
   const made = built.made;
+  // (The book on its shelf comes wrapped with its controls: the book itself is what is held.)
+  if (typeof made?.book?.turnTo === 'function') return made.book;
   return made && (made.group?.isObject3D || made.isObject3D) ? made : built.object;
 }
 
@@ -212,7 +214,13 @@ function check() {
     if (body && !entryOf(body.key)) uses.body = null;
     else if (body && ['sit', 'drive', 'passenger', 'drums'].includes(body.how) && !person.kit) { uses.body = null; stoodUp(p); }
     else if (body?.how === 'ride' && !person.riding) { uses.body = null; stoodUp(p); }
-    for (const h of ['R', 'L']) if (uses[h] && person.held(h) !== entryOf(uses[h].key)?.thing) uses[h] = null;
+    // (A hand that has let go, as one does when the other takes something it needs both for, gives it back.)
+    for (const h of ['R', 'L']) {
+      const u = uses[h], t = u && entryOf(u.key);
+      if (!u || (t && person.held(u.open ? 'R' : h) === t.thing)) continue;
+      uses[h] = null;
+      if (t && !heldBy(t)) giveBack(t);
+    }
   }
 }
 
@@ -243,8 +251,11 @@ function setUse(p, slot, use) {
   if (use.how === 'hold') {
     const other = heldBy(t);
     if (other) for (const h of ['R', 'L']) if (other.uses[h]?.key === t.key) setUse(other, h, null);
-    // (Held at the size it is shown.)
-    t.object.scale.copy(t.home.scale).multiplyScalar(2 ** t.place.size);
+    // An open book takes both hands.
+    if (use.open) for (const h of ['R', 'L']) if (h !== slot && p.uses[h]) setUse(p, h, null);
+    // (Held at the size such things are held, a book or a coin as the viewer holds them, and as much bigger or smaller as it is shown.)
+    const { lo, hi } = boxIn(t), fit = handFit(t.thing, hi.map((v, i) => v - lo[i]));
+    t.object.scale.copy(t.home.scale).multiplyScalar(fit * 2 ** t.place.size);
   }
   try {
     if (use.how === 'stand') {
@@ -253,6 +264,10 @@ function setUse(p, slot, use) {
     } else putTo(GFX, p.person, t.thing, use);
     p.uses[slot] = use;
     if (slot === 'body' && use.how !== 'stand' && p.clip === 'idle' && p.built.clips?.includes('sit') && use.how !== 'play' && use.how !== 'sing' && use.how !== 'ride') p.clip = 'sit';
+    // Sat with a book open, they read it.
+    const reading = ['R', 'L'].some((h) => p.uses[h]?.open), sat = p.uses.body && ['sit', 'passenger'].includes(p.uses.body.how);
+    if (reading && sat && p.clip === 'sit' && p.built.clips?.includes('read')) p.clip = 'read';
+    if (!reading && p.clip === 'read' && sat) p.clip = 'sit';
   } catch (err) {
     console.error(err);
     $('err').textContent = `${nameOf(p)} could not do that: ${err.message}`;
@@ -423,12 +438,13 @@ function choicesFor(p, slot) {
     for (const u of uses) {
       if ((slot === 'body') === (u.how === 'hold')) continue;
       if (slot !== 'body' && u.hand !== slot) continue;
-      out.push([JSON.stringify({ key: t.key, how: u.how, hand: u.hand, seat: u.seat, label: u.how === 'hold' ? 'Holds' : u.label }), `${u.how === 'hold' ? 'Hold' : u.label}: ${nameOf(t)}`]);
+      const short = u.how !== 'hold' ? u.label : u.open ? 'Read it, open in both hands' : u.open === false ? 'Hold it shut' : 'Hold';
+      out.push([valueOf({ key: t.key, how: u.how, hand: u.hand, seat: u.seat, open: u.open, label: u.how !== 'hold' ? u.label : u.open ? 'Reads' : 'Holds' }), `${short}: ${nameOf(t)}`]);
     }
   }
   return out;
 }
-const valueOf = (u) => (u ? JSON.stringify({ key: u.key, how: u.how, hand: u.hand, seat: u.seat, label: u.label }) : '');
+const valueOf = (u) => (u ? JSON.stringify({ key: u.key, how: u.how, hand: u.hand, seat: u.seat, open: u.open, label: u.label }) : '');
 
 function renderSelected(onlyPlace = false) {
   const e = selected;
@@ -455,8 +471,10 @@ function renderSelected(onlyPlace = false) {
     const fillIn = (select, choices, now) => { select.replaceChildren(...choices.map(([v, label]) => el('option', { value: v }, label))); select.value = choices.some(([v]) => v === now) ? now : ''; };
     fillIn($('use'), choicesFor(e, 'body'), valueOf(e.uses.body));
     for (const [h, label] of [['R', 'Right hand'], ['L', 'Left hand']]) {
-      const s = el('select', { id: `hand${h}` });
-      fillIn(s, choicesFor(e, h), valueOf(e.uses[h]));
+      const s = el('select', { id: `hand${h}` }), both = h === 'L' && e.uses.R?.open;
+      // (An open book is in both hands: the left has nothing else.)
+      fillIn(s, both ? [['', `Both hands hold ${nameOf(entryOf(e.uses.R.key))}`]] : choicesFor(e, h), both ? '' : valueOf(e.uses[h]));
+      s.disabled = Boolean(both);
       s.onchange = () => setUse(e, h, s.value ? JSON.parse(s.value) : null) || afterUse();
       hands.append(el('div', { className: 'field' }, el('label', { htmlFor: s.id }, label), s));
     }
@@ -712,7 +730,7 @@ $('category').onchange = applyFilter;
 $('librarytoggle').onclick = () => { const open_ = !$('library').classList.contains('expanded'); $('library').classList.toggle('expanded', open_); $('librarytoggle').setAttribute('aria-expanded', String(open_)); };
 applyFilter();
 
-window.sceneBuilder = { catalog, entries, add, remove, setUse, select, place3, move, poseAll, open: openScene, specOf, savePrintable, frameAll, usesOf: (e) => choicesFor(e, 'body'), renderer, scene, camera, controls, world };
+window.sceneBuilder = { catalog, entries, add, remove, setUse, select, place3, move, poseAll, open: openScene, specOf, savePrintable, frameAll, usesOf: (e) => choicesFor(e, 'body'), choices: choicesFor, renderer, scene, camera, controls, world };
 
 // The scene as it was left.
 try {

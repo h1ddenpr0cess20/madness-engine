@@ -133,7 +133,7 @@ jobs:
             });
             if (!printed.bytes) throw new Error(`Saving the chair to 3D print failed: ${printed.status}`);
             console.log(printed.status);
-            // The scene builder: a chair, a bench, Captain Claude sat on the chair with a katana, and the whole scene saved to print as one piece.
+            // The scene builder: a chair, a bench, Captain Claude sat on the chair with a katana and then reading a book, and the whole scene saved to print as one piece.
             await page.goto('http://127.0.0.1:4173/scene.html?empty', { waitUntil: 'commit', timeout: 60000 });
             await page.waitForFunction(() => window.sceneBuilder?.catalog?.length > 0, null, { timeout: 120000 });
             const scened = await page.evaluate(async () => {
@@ -148,6 +148,15 @@ jobs:
               if (!hero.person.kit) throw new Error(`Captain Claude did not sit down: ${document.getElementById('err').textContent}`);
               b.setUse(hero, 'R', { key: katana.key, how: 'hold', hand: 'R', label: 'Holds' });
               if (hero.person.held('R') !== katana.thing) throw new Error('Captain Claude did not take the katana');
+              // Then the Book of Madness, read open in both hands, sat down: the book itself, at the size the viewer holds it.
+              const book = await b.add(find('animated/book'));
+              if (!book) throw new Error(document.getElementById('err').textContent);
+              const read = b.choices(hero, 'R').map(([v]) => v && JSON.parse(v)).find((u) => u?.key === book.key && u.open);
+              if (!read) throw new Error('Captain Claude was not offered the book to read');
+              b.setUse(hero, 'R', read);
+              if (hero.person.held('R') !== book.thing || typeof book.thing.turnTo !== 'function') throw new Error('Captain Claude is not holding the book open');
+              if (hero.uses.L || hero.clip !== 'read') throw new Error(`Reading, the left hand is free of the katana and the pose is read, not ${hero.clip}`);
+              if (Math.abs(book.object.scale.x - 0.457) > 0.02) throw new Error(`The book is held at ${book.object.scale.x} of its shelf size`);
               b.frameAll();
               document.getElementById('printsize').value = '60';
               document.getElementById('printdetail').value = 'standard';

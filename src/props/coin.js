@@ -194,6 +194,8 @@ export function createCoin(GFX, { radius = 0.3, logo = null, backLogo = logo, me
 
   const api = {
     group, spin, body, material, metal, spinRate: 0,
+    /** How it is held: between thumb and forefinger (people/carrier.js). */
+    holdAs: 'pinch',
     /** Changes the metal: any key of `METALS`. */
     setMetal(name) {
       const m = METALS[name];
