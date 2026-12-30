@@ -26,6 +26,7 @@ class Songbird:
     eye = (1.62, 1.40, 0.041, 0.25, 1.02, 0.60, 0.92)     # station, angle round, radius, how far forward it looks, how far the feathers part, how deep it sits, how open its lids are
     pupil = 0.62
     disc = None                    # the station of the rim of its face, if that is a disc
+    speckles = ()                  # marks on the breast feathers (position along the shaft, radius)
     iris = staticmethod(lambda x: mix((0.020, 0.008, 0.004), (0.045, 0.020, 0.008), x))
     lid, lid_wide = (0.012, 0.010, 0.010), 0.075
     # The coat: how long its feathers are by station, how much they stand off.
@@ -144,7 +145,7 @@ class Cardinal(Songbird):
     leg_color = rgb('#7c5148')
 
     def extras(self, bird):
-        bird.crest(0.95, 3.1, 0.85, (-1.30, 2.35), 0.20, lambda k, q: mix(rgb('#d8240f'), rgb('#b81d10'), ease(1.5, 3, k)), 1300)
+        bird.crest(0.95, 3.1, 0.85, (-1.60, 2.09), 0.20, lambda k, q: mix(rgb('#d8240f'), rgb('#b81d10'), ease(1.5, 3, k)))
 
 
 def SH(name):
@@ -240,7 +241,7 @@ class BlueJay(Songbird):
         return np.ones((len(t), 1)) * np.array([0.014, 0.014, 0.016]) * (1 + 0.7 * y[:, None])
 
     def extras(self, bird):
-        bird.crest(1.0, 3.0, 0.75, (-1.85, 1.40), 0.19, lambda k, q: mix(self.CROWN, rgb('#5a7fc6'), ease(1.5, 3, k)), 1100)
+        bird.crest(1.0, 3.0, 0.75, (-2.05, 1.54), 0.19, lambda k, q: mix(self.CROWN, rgb('#5a7fc6'), ease(1.5, 3, k)))
 
 
 class Robin(Songbird):
@@ -566,6 +567,7 @@ class BarnOwl(Songbird):
     eye = (1.12, 1.16, 0.036, 2.6, 1.0, 0.45, 0.80)
     pupil = 0.80
     disc = 2.3
+    speckles = ((0.81, 0.048), (0.86, 0.035))
     iris = staticmethod(lambda x: np.asarray(x)[..., None] * 0 + np.array([0.010, 0.006, 0.004]))
     lid, lid_wide = (0.12, 0.060, 0.045), 0.11
     coat = (0.10, 10.3)
@@ -760,12 +762,6 @@ class BarnOwl(Songbird):
         c = mix(mix(rgb('#b9783a'), self.GOLD, ease(0.0, 0.35, g) * ease(0.6, 0.3, np.abs(a))), self.ASH, 0.75 * ease(0.35, 0.8, g) * ease(0.55, 0.35, np.abs(a)) * (r.random(m) < 0.45))
         c = mix(c, rgb('#e6dac6'), ease(0.60, 0.74, np.abs(a)))
         bird.tufts(path[:, 0], unit(path[:, -1] - path[:, 0]), face[:, 0], np.full(m, 0.17 * d['r']), c, bone='head', wide=0.62, path=path, face=face)
-        # The small dark spots on its breast and flanks.
-        m = 120
-        L = bird.loft
-        s, q = L.s_of(r.uniform(5.6, 8.8, m)), r.uniform(1.95, np.pi + 1.2, m)
-        q = np.where(q > np.pi, q - 2 * np.pi, q)
-        bird.lay(s, q, np.full(m, 0.021 * bird.unit) * r.uniform(0.7, 1.2, m), 0.03, color=lambda f, w, n: np.ones((n, len(f), 3, 3)) * rgb('#5a493c'), wide=0.75, grow=0.011 * bird.unit, bone='body')
 
 
 def X_(v):

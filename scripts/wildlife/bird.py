@@ -169,6 +169,15 @@ class Bird(Creature):
         lift = np.broadcast_to(np.asarray(lift, float), (n,)) * r.uniform(0.75, 1.25, n)
         up = F[:, None, None] * (-0.045 + (lift[:, None, None] + 0.045) * f[None, :, None] ** 1.3 - 0.035 * w[None, None] ** 2 + r.uniform(-0.006, 0.006, n)[:, None, None])
         v = L.at(s, q, grow) + nrm * up[..., None]
+        # Beyond the rump the coverts taper onto the tail instead of continuing
+        # in a blunt tube while the tail slopes away under them.
+        if s.max() > L.long:
+            C, _, U, _ = L.frame(L.long)
+            over = np.maximum(s - L.long, 0)
+            t = ease(0, sp.tail * 0.26, over)
+            slope = sp.tail_angle.get(self.pose, 0)
+            height = (v - C) @ U
+            v += (t * (over * math.sin(slope) - height * 0.82))[..., None] * U
         # The feathers round an eye part for it.
         for side in (1, -1):
             e = self.eye * [side, 1, 1]
@@ -186,9 +195,16 @@ class Bird(Creature):
         else:
             c = color(f, w, n)
         c = c * r.uniform(0.92, 1.08, n)[:, None, None, None]
-        # (Toward the body's own normals, so that the coat takes the light as one.)
-        tilted = nrm
+        # Give the two vanes a slight ridge and shade the roots under the next row.
+        across = unit(v[:, :, 2] - v[:, :, 0])
+        tilted = unit(nrm + 0.14 * w[None, None, :, None] * across[:, :, None])
+        c *= (0.75 + 0.25 * ease(0.15, 0.78, f))[None, :, None, None]
         cells = r.integers(0, CONTOURS, n) if cells is None else r.choice(cells, n)
+        if sp.speckles:
+            # Only the breast and flanks use the marked cells at the end of the atlas.
+            k = L.k_of(S)
+            breast = (np.abs(Q) > 1.95) & (k > 5.4) & (k < 8.8)
+            cells = np.where(breast, cells, cells % (CONTOURS - len(sp.speckles)))
         box = np.array([cell(int(i)) for i in range(CONTOURS)])[cells]
         uv = np.stack([box[:, 0, None, None] + (box[:, 2] - box[:, 0])[:, None, None] * (w[None, None] + 1) / 2 * np.ones((1, rows, 1)),
                        box[:, 1, None, None] + (box[:, 3] - box[:, 1])[:, None, None] * f[None, :, None] * np.ones((1, 1, 3))], -1)
@@ -216,8 +232,13 @@ class Bird(Creature):
         z = np.zeros(A.shape)
         c = sp.coat_color(L.k_of(A), np.abs(B), hx, hy, dict(f=z + 0.5, w=z, one=z + 0.5, F=None)) * 0.6
         n = self.faced(L.normal(A, B)[0], A)
-        bone = np.where(np.repeat(L.k_of(s) < sp.neck, 37), 'head', 'body').astype(object)
-        self.add('bare', v, grid_faces(60, 37)[:, ::-1], n, None, c.reshape(-1, 3), bone)
+        # Overlapping, tapered ends inside the neck keep it closed when the head turns.
+        cut = np.searchsorted(s, L.s_of(sp.neck))
+        for bone, rows, taper in (('head', slice(None, cut + 3), np.arange(60) - cut),
+                                  ('body', slice(cut - 3, None), cut - np.arange(60))):
+            shrink = 0.32 * ease(-1, 3, taper[rows])[:, None, None]
+            shell = v[rows] + shrink * (C[rows] - v[rows])
+            self.add('bare', shell, grid_faces(*shell.shape[:2]), n[rows], None, c[rows].reshape(-1, 3), bone)
         # Closed at the front, behind the bill.
         front = np.vstack([C[0, :1], v[0]])
         T = L.frame(0.0)[1]
@@ -225,13 +246,13 @@ class Bird(Creature):
 
     # ---- flight feathers
 
-    def vane(self, name, base, angle, long, wide, place, layer=0.0, sweep=0.0, point=0.5, rows=13, bone='body', under=None, tint=(1, 1, 1), bend=0.0, tuck=0.0, side=None):
+    def vane(self, name, base, angle, long, wide, place, layer=0.0, sweep=0.0, point=0.5, rows=13, bone='body', under=None, tint=(1, 1, 1), bend=0.0, tuck=0.0):
         """A flight feather in a plane: from `base`, `angle` from the plane's first axis toward its second; `place(points, height)` puts the plane
         in space. The outer vane is on the second axis's side. `sweep` curves it that way, `bend` toward the back of the plane."""
         shaft = (SHAFT(name) + 1) / 2
         # (Closer together toward the tip, to turn it smoothly.)
-        m = rows - 7
-        t = np.r_[np.linspace(0, 1 - point, m, endpoint=False), 1 - point + point * np.sin(np.linspace(0, np.pi / 2, 7))]
+        m = max(1, rows - 7)
+        t = np.r_[np.linspace(0, 1 - point, m, endpoint=False), 1 - point + point * np.sin(np.linspace(0, np.pi / 2, rows - m))]
         v = np.array([0, shaft * 0.5, shaft, shaft + (1 - shaft) * 0.33, shaft + (1 - shaft) * 0.7, 1.0])
         d = np.array([math.cos(angle), math.sin(angle)])
         p = np.array([-d[1], d[0]])
@@ -257,12 +278,22 @@ class Bird(Creature):
         X3 = X0.reshape(-1, 3)
         if np.sum(np.cross(X3[F[:, 1]] - X3[F[:, 0]], X3[F[:, 2]] - X3[F[:, 0]]) * n.reshape(-1, 3)[F[:, 0]]) < 0:
             F = F[:, ::-1]
-        put = self.both if side is None else (lambda *k: self.add(*k))
-        put('feathers', X0, F, n, uv, tint, bone)
+        def put(points, faces, normals, coords, color):
+            if bone == 'tail':
+                # The central pair overlap. Stagger them by half a layer instead of
+                # letting two mirrored vanes occupy the same plane along the shaft.
+                mirror = np.array([-1, 1, 1])
+                self.add('feathers', points, faces, normals, coords, color, bone)
+                self.add('feathers', (points - unit(out) * self.spec.tail * 0.0011) * mirror,
+                         faces[:, ::-1], normals * mirror, coords, color, bone)
+            else:
+                self.both('feathers', points, faces, normals, coords, color, bone)
+
+        put(X0, F, n, uv, tint)
         if under:
             u0, v0, u1, v1 = cell(under)
             uv2 = np.stack([u0 + (u1 - u0) * V, v0 + (v1 - v0) * T], -1)
-            put('feathers', place(P, h - long * 0.0025), F[:, ::-1], -n, uv2, (1, 1, 1), bone)
+            put(place(P, h - long * 0.00055), F[:, ::-1], -n, uv2, (1, 1, 1))
 
     def tail(self):
         sp, L = self.spec, self.loft
@@ -330,8 +361,10 @@ class Bird(Creature):
         wide = np.maximum(r[..., 0], self.loft.frame(self.loft.s_of(self.spec.wrist[0]))[3][0] * 0.95)
         up = np.where(np.cos(q) > 0, r[..., 1], r[..., 2]) + g
         x = (wide + g) * np.sin(q) + r[..., 0] - wide
-        least = 0.012 * c + g
-        x = np.where(x < least * 2, least * 2 * np.exp(np.minimum(x / np.maximum(least * 2, 1e-9) - 1, 0)), x)
+        # Keep the folded tips on their own side of the rump, even when tucked
+        # under the mantle. An exponential falloff rounded both sides to x = 0.
+        least = np.maximum(0.002 * c, 0.012 * c + g)
+        x = np.where(x < 2 * least, least + least / (1 + np.maximum(0, 2 - x / least)), x)
         return C + x[..., None] * X + (up * np.cos(q))[..., None] * U
 
     def fold_wing(self):
@@ -440,9 +473,18 @@ class Bird(Creature):
         C, T, U, r = L.frame(s0)
         o, f = P[..., 0], P[..., 1]
         x = np.clip(o / b, -0.2, 1.3)
+        # Round the buried ends into each shoulder so the mirrored roots never
+        # form a second wing surface through the middle of the back.
+        inset = 0.26 * r[0]
+        span = r[0] * 0.62 + np.where(o < 0, inset * np.tanh(o / inset), o)
+        if sp.name == 'hummingbird':
+            # The secondaries narrow sharply at the base of a hovering wing.
+            # A full chord here would sweep through the throat on each reversal.
+            span += 0.23 * r[0]
+            f = f * (0.24 + 0.76 * ease(0.0, 0.36, x))
         lift = b * (sp.rise * x - sp.arch * x ** 2)
         camber = -0.10 * np.clip(-f, 0, None) ** 2 / (0.4 * b)
-        return C + X * (r[0] * 0.62 + o)[..., None] + U * (r[1] * sp.shoulder[1] + lift + camber + np.asarray(h))[..., None] - T * f[..., None]
+        return C + X * span[..., None] + U * (r[1] * sp.shoulder[1] + lift + camber + np.asarray(h))[..., None] - T * f[..., None]
 
     def edge(self, o):
         """The leading edge of the spread wing, by how far out."""
@@ -473,11 +515,19 @@ class Bird(Creature):
             back_ = self.edge(P[..., 0]) - P[..., 1]
             x = np.clip(back_ / (0.42 * b), 0, 1)
             return side * thick(P) * np.sqrt(x) * (1 - x) ** 1.5 * 2.2
-        # (What is laid on it thins to nothing at the leading edge, where the upper side and the under side meet.)
-        on = lambda P: ease(-0.010, 0.05, (self.edge(P[..., 0]) - P[..., 1]) / b)
-        within = lambda P: np.stack([P[..., 0], np.minimum(P[..., 1], self.edge(P[..., 0]))], -1)
-        top = lambda P, h: self.spread(within(P), h * on(P) + airfoil(P, 1))
-        low = lambda P, h: self.spread(within(P), -h * on(P) + airfoil(P, -1))
+        def cover(P, h, side):
+            # Roll the quills under the leading edge. Clamping them all to the
+            # edge collapsed triangles onto a line and gave them zero normals.
+            edge = self.edge(P[..., 0])
+            d = (edge - P[..., 1]) / b
+            # Match position and slope where the flat part meets the roll.
+            back = np.where(d < 0.025, 0.025 / (1 + np.maximum(0, 1 - d / 0.025)), d)
+            Q = np.stack([P[..., 0], edge - back * b], -1)
+            on = ease(0, 0.05, back)
+            height = airfoil(Q, side) * (0.78 + 0.22 * on) + side * h * on
+            return self.spread(Q, height)
+        top = lambda P, h: cover(P, h, 1)
+        low = lambda P, h: cover(P, h, -1)
         for j, (name, at, a, long, wide, bone, under, point) in enumerate(plan):
             self.vane(name, at, out(a), long, wide, self.spread, layer=th * j, sweep=-sp.sweep if name[0] == 'P' else -0.03, point=point, bone=bone, under=under, bend=-0.035 if name[0] == 'P' else 0.0, rows=15)
             # Its covert, over its quill and under it.
@@ -487,7 +537,6 @@ class Bird(Creature):
         for i in range(3):
             self.vane('alula', w + np.array([0.0 + 0.012 * i, 0.012 - 0.006 * i]) * b, out(64 - 5 * i), b * (0.15 - 0.02 * i), b * 0.028, top, layer=th * (len(plan) + 6 + i), point=0.4, bone='hand', rows=7)
         # The rest of its coverts, in rows from the back forward to the leading edge and round it.
-        span = np.linspace(-0.02 * b, H[0] + 0.02 * b, 60)
         rows = sp.covert_rows
         for place, kind, flip in ((top, None, False), (low, 'under', True)):
             for i in range(rows):
@@ -503,20 +552,24 @@ class Bird(Creature):
                 F, hand = np.full(m, long) * r.uniform(0.93, 1.07, m), o > w[0] - 0.03 * b
                 for some, which in ((~hand, kind or ('median' if i <= sp.median_rows - 1 else 'lesser')), (hand, kind or 'primary')):
                     self.patch(o[some], f_[some], F[some], which, th * (18 + i * 2), place=place, bone=list(bone[some]), flip=flip, turn=np.radians(a[some] - 90))
-        # The wing's flesh, under them all.
-        o, x = np.meshgrid(np.linspace(-0.06 * b, H[0], 30), np.r_[np.linspace(0, 1, 9) ** 2], indexing='ij')
-        depth = np.interp(o, [0, E[0], w[0], H[0]], [0.16 * b, 0.17 * b, 0.07 * b, 0.02 * b])
-        P = np.stack([o, self.edge(o) - 0.004 * b - x * depth], -1)
-        bone = np.where(o < E[0], 'arm', np.where(o < w[0], 'forearm', 'hand')).reshape(-1)
-        for place, kind, flip in ((top, 'lesser', 1), (low, 'under', -1)):
-            v = place(P, np.zeros(o.shape) + 0.0)
-            F = grid_faces(*o.shape)
-            n = np.zeros(v.shape) + [0, flip, 0]
-            v3 = v.reshape(-1, 3)
-            if (np.cross(v3[F[:, 1]] - v3[F[:, 0]], v3[F[:, 2]] - v3[F[:, 0]])[:, 1].mean() < 0) == (flip > 0):
-                F = F[:, ::-1]
-            z = np.zeros(o.shape) + 0.5
-            self.both('bare', v, F, n, None, (sp.covert(kind, z, z * 0, P / sp.chord) * 0.6).reshape(-1, 3), list(bone))
+        # The two surfaces meet at the leading edge. Overlap the elbow and wrist:
+        # a single strip split by the exporter would unzip when the bones turn.
+        for bone, start, end in (('arm', -0.06 * b, E[0]), ('forearm', E[0], w[0]), ('hand', w[0], H[0])):
+            lap = 0.025 * b
+            o, x = np.meshgrid(np.linspace(start - lap, end + lap, 12), np.linspace(0, 1, 9) ** 2, indexing='ij')
+            depth = np.interp(o, [0, E[0], w[0], H[0]], [0.16 * b, 0.19 * b, 0.085 * b, 0.024 * b])
+            # Recess the part past the joint, including its edge, inside its neighbor.
+            lap_weight = ease(0, lap, np.maximum(start - o, o - end))
+            P = np.stack([o, self.edge(o) - 0.014 * b * lap_weight - x * depth], -1)
+            for kind, side in (('lesser', 1), ('under', -1)):
+                v = self.spread(P, airfoil(P, side) * (1 - 0.55 * lap_weight))
+                # Smoothly roll the upper surface into the lower one along the front.
+                n = unit(np.cross(np.gradient(v, axis=0), np.gradient(v, axis=1)))
+                n *= side
+                n[:, 0] = unit(np.cross(np.gradient(v[:, 0], axis=0), [0, 1, 0]))
+                z = np.zeros(o.shape)
+                c = sp.covert(kind, z + 0.5, z, P / sp.chord) * (0.9 - 0.35 * x[..., None])
+                self.both('bare', v, grid_faces(*o.shape), n, None, c.reshape(-1, 3), bone)
 
     # ---- the bare parts
 
@@ -529,8 +582,17 @@ class Bird(Creature):
             pupil, rim = sp.pupil, 1.12
             c = np.where((a < pupil)[:, None], 0.0015, sp.iris(np.clip((a - pupil) / (rim - pupil), 0, 1)))
             return np.where((a > rim)[:, None], np.asarray(sp.lid) * 0.5, c)
-        for side in (1, -1):
+        # A thin spherical lid rotates around the eye, hidden under the brow at rest.
+        axis = unit(np.cross(look, up))
+        self.info['lid'] = axis.tolist()
+        a, b = np.meshgrid(np.linspace(1.16, 3.48, 13), np.linspace(-1.18, 1.18, 17), indexing='ij')
+        gaze = np.cos(a)[..., None] * look + np.sin(a)[..., None] * np.cross(axis, look)
+        cap = gaze * np.cos(b)[..., None] + axis * np.sin(b)[..., None]
+        for side, name in ((1, 'left'), (-1, 'right')):
             m = np.array([side, 1, 1])
+            bone = f'lid {name}'
+            self.bones.append((bone, 'head', at * m))
+            self.add('bare', (at + cap * R * 1.015) * m, grid_faces(*cap.shape[:2]), cap * m, None, sp.lid, bone)
             self.ball('eye', at * m, R * 1.0, n=30, bone='head', axis=look * m, paint=paint)
             # The lids: a ring of bare skin.
             fw = unit(h['fwd'] - (h['fwd'] @ look) * look); u = np.cross(look, fw)
@@ -557,16 +619,15 @@ class Bird(Creature):
             x = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.8
             side = M[:, None] + (R - M)[:, None] * y[None, :, None]
             v = C + (x[None] * w[:, None] * L)[..., None] * X + side[..., :1] * L * fwd + side[..., 1:] * L * up
-            # Closed across, inside the mouth.
-            inner = v[:, ::-1].copy()
-            inner -= up * L * 0.004 * (-1 if lower else 1)
+            # Close the mandible across the mouth, darkening the cutting edge.
+            # A second reversed copy of the outer surface showed through the tip.
+            inner = C + (x[None, -2:0:-1] * w[:, None] * L)[..., None] * X + M[:, None, :1] * L * fwd + M[:, None, 1:] * L * up
             v = np.concatenate([v, inner], 1)
-            F = grid_faces(26, 26, True)
-            if lower:
-                F = F[:, ::-1]
-            n = None
-            c = color(np.repeat(t, 26), np.tile(np.r_[y, y[::-1]], 26))
-            self.add('bill', v, F[:, ::-1], n, None, c, 'head')
+            F = grid_faces(len(t), v.shape[1], True)
+            c = color(np.repeat(t, v.shape[1]), np.tile(np.r_[y, y[-2:0:-1]], len(t)))
+            shade = np.r_[0.30 + 0.70 * ease(0, 0.28, y), np.full(len(y) - 2, 0.08)]
+            c = c * np.tile(shade, len(t))[:, None]
+            self.add('bill', v, F[:, ::-1] if lower else F, None, None, c, 'head')
         half(sp.culmen, sp.tomium, sp.bill_wide, lambda t_, y: sp.bill_color(t_, y, True), False)
         half(sp.gonys, sp.tomium_low, [(p, q * 0.92) for p, q in sp.bill_wide], lambda t_, y: sp.bill_color(t_, y, False), True)
         # The nostrils.
@@ -579,16 +640,30 @@ class Bird(Creature):
 
     def toe(self, path, r, claw, color, nail, bone='body'):
         """A toe along a path of points, padded and scaled, and the claw on its end."""
+        def grip(points, radii):
+            if self.pose == 'perched':
+                # Follow the cylinder even between control points and where the
+                # claw curls inward. Leave room for the pad and the breathing motion.
+                R = self.spec.perch
+                center = np.array([self.ground - R, self.spec.foot * self.unit])
+                delta = points[:, 1:] - center
+                gap = np.linalg.norm(delta, axis=1) - (R * 1.015 + radii)
+                points[:, 1:] -= np.minimum(0, gap)[:, None] * unit(delta)
+
         P = catmull(np.array(path), np.linspace(0, len(path) - 1, 34))
         t = np.linspace(0, 1, 34)
         rad = r * (1.0 - 0.32 * t) * (1 + 0.11 * np.abs(np.sin(t * np.pi * 8)) ** 0.6 - 0.05)
         ringed = np.asarray(color) * (0.80 + 0.28 * np.abs(np.sin(t * np.pi * 8)))[:, None]
+        grip(P, rad)
         self.tube('bare', P, rad, ringed, 9, bone)
         d = unit(P[-1] - P[-4]); down = claw[1]
         long = claw[0]
         s = np.linspace(0, 1, 12)
         C = P[-1] - d * r * 0.5 + long * (np.sin(s * 1.5) * 0.72)[:, None] * d + long * (1 - np.cos(s * 1.5))[:, None] * 0.62 * down
-        self.tube('bill', C, r * 0.72 * (1 - s) ** 0.75 + 1e-6, np.asarray(nail) * np.ones((12, 1)), 9, bone)
+        # Keep the last ring wider than one step of the packed positions.
+        taper = r * 0.72 * (1 - s) ** 0.75 + max(1e-6, r * 0.001)
+        grip(C, taper)
+        self.tube('bill', C, taper, np.asarray(nail) * np.ones((12, 1)), 9, bone)
 
     def legs(self):
         sp, L = self.spec, self.loft
@@ -669,7 +744,8 @@ class Bird(Creature):
             side = unit(np.cross(np.gradient(path, axis=1), face))
             v = path[:, :, None] + ((np.asarray(wide) * F / 2)[:, None, None] * w[None, None])[..., None] * side[:, :, None]
             nn = np.broadcast_to(face[:, :, None], v.shape)
-        box = np.array([cell(int(i)) for i in range(CONTOURS)])[self.rng.integers(0, CONTOURS, n)]
+        plain = CONTOURS - len(self.spec.speckles)
+        box = np.array([cell(int(i)) for i in range(plain)])[self.rng.integers(0, plain, n)]
         uv = np.stack([box[:, 0, None, None] + (box[:, 2] - box[:, 0])[:, None, None] * (w[None, None] + 1) / 2 * np.ones((1, rows, 1)), box[:, 1, None, None] + (box[:, 3] - box[:, 1])[:, None, None] * f[None, :, None] * np.ones((1, 1, 3))], -1)
         c = np.asarray(color, float)
         c = np.broadcast_to(c if c.ndim == 1 else c[:, None, None], (n, rows, 3, 3)).copy()
@@ -685,42 +761,31 @@ class Bird(Creature):
         faces[bad] = faces[bad][:, ::-1]
         self.add('feathers', v3, faces, n3, uv.reshape(-1, 2), c.reshape(-1, 3), bone)
 
-    def crest(self, k0, k1, wide, apex, long, color, count=110):
-        """A crest: feathers from the crown (stations k0 to k1, `wide` each side of the middle) that meet toward `apex`, (forward, up) from the eye in half heads."""
+    def crest(self, k0, k1, wide, apex, long, color, count=320):
+        """Swept crown feathers. The longest grow on the centerline, the shorter ones blend into the nape."""
         L, r, h = self.loft, self.rng, self.head
-        mid = self.eye * [0, 1, 1]
-        A = mid + (h['fwd'] * apex[0] + h['up'] * apex[1]) * h['r']
-        def cone(k, q, f):
-            s = L.s_of(k)
-            p, n = L.at(s, q), L.normal(s, q)[0]
-            # It leaves along the head, inward and back, and then sweeps up.
-            m = L.at(s + 0.30 * h['r'], q * 0.42) + n * 0.10 * h['r']
-            f = np.asarray(f)[..., None]
-            return p * (1 - f) ** 2 + 2 * m * f * (1 - f) + A * f ** 2 - n * h['r'] * 0.05 * (1 - f)
-        # What is under it, then its feathers, from the lowest row up.
-        q, f = np.meshgrid(np.linspace(-wide, wide, 17), np.linspace(0, 0.9, 12), indexing='ij')
-        for k_, face in ((k0, 1), (k1, -1)):
-            v = cone(np.full(q.shape, k_), q * 0.96, f)
-            self.add('bare', v, grid_faces(*q.shape)[:, ::face], None, None, color(np.full(q.shape, k_), np.abs(q)).reshape(-1, 3) * 0.55, 'head')
-        ks, f = np.meshgrid(np.linspace(k0, k1, 17), np.linspace(0, 0.9, 12), indexing='ij')
-        for q_, face in ((wide, -1), (-wide, 1)):
-            self.add('bare', cone(ks, np.full(ks.shape, q_ * 0.96), f), grid_faces(*ks.shape)[:, ::face], None, None, color(ks, np.abs(ks * 0 + q_)).reshape(-1, 3) * 0.55, 'head')
-        f = r.random(count) ** 1.25 * 0.86 - 0.06
-        side = r.random(count)
-        rim = r.uniform(0, 4, count)
-        # (Round its four sides: the front, the back, and the two flanks.)
-        k = np.where(rim < 0.7, k0, np.where(rim < 1.3, k1, k0 + (k1 - k0) * side))
-        q = np.where(rim < 1.3, (side * 2 - 1) * wide, np.where(rim < 2.65, wide, -wide))
-        t = np.linspace(0, 1, 7)
-        far = np.minimum(f + (1 - f) * r.uniform(0.55, 1.0, count) * 0.9 + 0.12, r.uniform(0.93, 1.06, count))
-        path = np.stack([cone(k, q, f + (far - f) * x) for x in t], 1)
-        core = np.stack([cone(np.full(count, (k0 + k1) / 2), np.zeros(count), f + (far - f) * x) for x in t], 1)
-        out = unit(path - core)
-        path = path + out * h['r'] * (r.uniform(0.0, 0.035, count)[:, None] * np.sin(t * np.pi * 0.6)[None])[..., None] + r.normal(0, 0.05, (count, 3))[:, None] * h['r'] * (t ** 2)[None, :, None]
-        F = np.linalg.norm(path[:, -1] - path[:, 0], axis=1)
-        d = np.gradient(path, axis=1)
-        out = unit(out + 0.7 * h['up'] + 0.5 * (1 - t)[None, :, None] * L.normal(L.s_of(k), q)[0][:, None])
-        self.tufts(path[:, 0], unit(d[:, 0]), out[:, 0], F, color(k, np.abs(q)), bone='head', wide=long * h['r'] / np.maximum(F, 1e-9), path=path, face=out)
+        k = r.uniform(k0, k1, count)
+        q = r.uniform(-wide, wide, count)
+        s = L.s_of(k)
+        R, up, back = h['r'], h['up'], -h['fwd']
+        n = L.normal(s, q)[0]
+        root = L.at(s, q) - n * (0.055 * R)
+        # The crest streams back in flight. Keep the tips separate even at the highest point.
+        u, side = (k - k0) / (k1 - k0), q / wide
+        raised = (1 - 0.63 * side ** 2) * (1 - 0.52 * (2 * u - 1) ** 2) * r.uniform(0.65, 1.04, count)
+        height = (apex[1] - 0.90) * (0.28 if self.pose == 'flying' else 1)
+        reach = -apex[0] + (0.65 if self.pose == 'flying' else 0)
+        tip = self.eye * [0, 1, 1] + R * (
+            (0.88 + height * raised - 0.30 * side ** 2)[:, None] * up
+            + (reach + 0.90 * (u - 0.5) + r.normal(0, 0.10, count))[:, None] * back
+            + (side * (0.65 - 0.44 * raised) + r.normal(0, 0.034, count))[:, None] * X)
+        t = np.linspace(0, 1, 8)[None, :, None]
+        control = 0.5 * (root + tip) + R * (0.32 * n - 0.26 * back)
+        path = root[:, None] * (1 - t) ** 2 + 2 * control[:, None] * t * (1 - t) + tip[:, None] * t ** 2
+        face = unit(n[:, None] * (1 - t) + (up + side[:, None] * X * 1.3)[:, None] * t)
+        F = np.linalg.norm(tip - root, axis=1)
+        tint = color(k, np.abs(q)) * r.uniform(0.76, 1.18, count)[:, None]
+        self.tufts(root, tip - root, n, F, tint, bone='head', wide=long * R / F, path=path, face=face)
 
     def build(self):
         sp = self.spec

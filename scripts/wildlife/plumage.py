@@ -58,7 +58,7 @@ def flight(paint, name, seed):
     return lit, high, alpha
 
 
-def contour(seed, loose):
+def contour(seed, loose, speckle=None):
     """A contour feather in grays, to be tinted by its points' colors: round-tipped, its barbs coming apart at the edge by `loose`."""
     y, x = np.mgrid[0:SHORT, 0:CONTOUR]
     t, v = 1 - (y + 0.5) / SHORT, (x + 0.5) / CONTOUR * 2 - 1
@@ -83,6 +83,11 @@ def contour(seed, loose):
     quill = np.clip(1 - d / 0.022, 0, 1) * (t < 0.93)
     shade = 0.95 + 0.03 * np.sin(2 * np.pi * 92 * line) + 0.10 * (smooth_noise(t.shape, (30, 9), seed + 3) - 0.5) + 0.05 * quill
     shade *= 0.86 + 0.14 * ease(0.15, 0.75, t)            # in the shadow of the one over it
+    if speckle:
+        # The spot belongs to the barbs. It needs no extra surface above the feather.
+        at, radius = speckle
+        dist = np.hypot(0.25 * v, t - at - 0.03 * d + 0.003 * b)
+        shade *= 1 - 0.94 * ease(radius, 0.75 * radius, dist)
     return np.repeat(shade[..., None], 3, -1), 0.05 * b + 0.25 * quill, alpha
 
 
@@ -96,16 +101,17 @@ def SHAFT(name):
     return {'greater': -0.15, 'under tail': 0.0}.get(name, -0.22)
 
 
-def atlas(paint):
+def atlas(spec):
     """Paints the atlas: (color with alpha, sRGB, uint8), (normals, uint8), each SIZE square, rows from the top."""
     color, high, alpha = np.full((SIZE, SIZE, 3), 0.5), np.zeros((SIZE, SIZE)), np.ones((SIZE, SIZE))
     for i, name in enumerate(CELLS):
         x, y = i % 16 * WIDE, i // 16 * TALL
-        c, h, a = flight(paint, name, 100 + i * 7)
+        c, h, a = flight(spec.paint, name, 100 + i * 7)
         s = (slice(y, y + TALL), slice(x, x + WIDE))
         color[s], high[s], alpha[s] = c, h, a
-    for i in range(CONTOURS):
-        c, h, a = contour(900 + i * 11, [0.6, 0.7, 0.75, 0.65, 0.9, 1.0, 1.0, 0.8][i])
+    marks = (None,) * (CONTOURS - len(spec.speckles)) + spec.speckles
+    for i, mark in enumerate(marks):
+        c, h, a = contour(900 + i * 11, [0.6, 0.7, 0.75, 0.65, 0.9, 1.0, 1.0, 0.8][i], mark)
         s = (slice(2 * TALL, 2 * TALL + SHORT), slice(i * CONTOUR, (i + 1) * CONTOUR))
         color[s], high[s], alpha[s] = c, h, a
     gx = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) * 0.5

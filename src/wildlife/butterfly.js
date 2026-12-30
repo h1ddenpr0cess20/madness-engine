@@ -9,7 +9,7 @@ import { assemble, oneOf, partsOf, picturesOf } from './creature.js';
 export const BUTTERFLIES = Object.freeze({
   monarch: { label: 'Monarch', latin: 'Danaus plexippus', beat: 9 },
   peacock: { label: 'European peacock', latin: 'Aglais io', beat: 12 },
-  'blue morpho': { label: 'Blue morpho', latin: 'Morpho menelaus', beat: 6, shine: true },
+  'blue morpho': { label: 'Blue morpho', latin: 'Morpho menelaus', beat: 6, shine: true, hindSweep: -0.20 },
   'scarce swallowtail': { label: 'Scarce swallowtail', latin: 'Iphiclides podalirius', beat: 9 },
   'red admiral': { label: 'Red admiral', latin: 'Vanessa atalanta', beat: 13 },
   apollo: { label: 'Small apollo', latin: 'Parnassius phoebus', beat: 9 },
@@ -33,7 +33,10 @@ const LOAD = {
 function materialsOf(GFX, kind, { map, normalMap }) {
   const make = (name, options) => Object.assign(new GFX.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, ...options }), { name: `${kind} ${name}` });
   // (The morpho's blue is made by the build of its scales, and has something of a metal's shine.)
-  const wings = make('wings', { roughness: BUTTERFLIES[kind].shine ? 0.45 : 0.7, metalness: BUTTERFLIES[kind].shine ? 0.35 : 0, map, normalMap, normalScale: 0.6, alphaTest: map ? 0.5 : 0 });
+  const scales = BUTTERFLIES[kind].shine
+    ? { roughness: 0.42, metalness: 0.28, iridescence: 0.35, iridescenceThicknessRange: [100, 325] }
+    : { roughness: 0.74, specularIntensity: 0.46 };
+  const wings = make('wings', { ...scales, map, normalMap, normalScale: 0.42, alphaTest: map ? 0.64 : 0 });
   return { wings, body: make('body', { roughness: 0.6 }), eyes: make('eyes', { roughness: 0.16, clearcoat: 0.4 }), fur: make('fur', { roughness: 0.75, side: GFX.DoubleSide }) };
 }
 
@@ -50,48 +53,66 @@ export async function createButterfly(GFX, { kind = 'monarch', pose = 'open' } =
   const [model, pictures] = await Promise.all([partsOf(GFX, kind, load.model), picturesOf(GFX, kind, load.pictures)]);
   const materials = materialsOf(GFX, kind, pictures), { group, bones } = assemble(GFX, kind, model, materials), { info } = model;
   const { body } = bones, rest = body.position.clone();
-  let now = pose, phase = 0, time = 0;
-  /** Turns the forewings and the hind wings: each swung `back` in its own plane, and then raised by `up`. */
-  const wing = (up, back) => {
-    for (const [side, m] of [['left', 1], ['right', -1]]) for (const [i, which] of ['fore', 'hind'].entries()) {
-      const y = m * back[i] / 2, z = m * up[i] / 2, sy = Math.sin(y), cy = Math.cos(y), sz = Math.sin(z), cz = Math.cos(z);
-      bones[`${which} ${side}`].quaternion.set(-sz * sy, cz * sy, sz * cy, cz * cy);
-    }
-  };
+  let now = pose, time = 0;
+  // Sweep in the wing's own plane, then raise the pair about the thorax.
+  // Mirror the two rotations together (qZ * qY).
+  function wing(which, up, back) {
+    const sy = Math.sin(back / 2), cy = Math.cos(back / 2), sz = Math.sin(up / 2), cz = Math.cos(up / 2);
+    bones[`${which} left`].quaternion.set(-sz * sy, cz * sy, sz * cy, cz * cy);
+    bones[`${which} right`].quaternion.set(-sz * sy, -cz * sy, -sz * cy, cz * cy);
+  }
+
+  function fly() {
+    const phase = time * spec.beat * 2 * Math.PI;
+    const s = Math.sin(phase), c = Math.cos(phase);
+    // Fore- and hindwings overlap and move as one. A small change of incidence
+    // lets the trailing edge flex without passing through the forewing on reversal.
+    const up = 0.48 + 0.91 * s;
+    wing('fore', up, 0.18 + 0.055 * c);
+    wing('hind', up - 0.037 - 0.014 * c, spec.hindSweep ?? 0);
+    body.rotation.x = -0.16 + 0.11 * c;
+    body.position.y = rest.y - s * 0.085 * info.high[0];
+    bones.head.rotation.x = -0.08 * c;
+    bones.abdomen.rotation.x = -0.16 * Math.cos(phase - 0.55);
+  }
+
   const butterfly = {
     group, bones, materials, info: { ...info, ...spec, kind, get pose() { return now; } },
     /** Its wings, from shut over its back (0) to spread flat (1). */
     setWings(open) {
       const t = Math.min(1, Math.max(0, open)), of = (shut, spread) => shut + (spread - shut) * t;
-      wing([of(1.51, 0.10), of(1.525, 0.07)], [of(info.folded, 0.18), of(0.05, 0.03)]);
+      wing('fore', of(1.49, 0.10), of(info.folded, 0.18));
+      // The morpho's broad inner margins need extra clearance along the abdomen.
+      wing('hind', of(1.46, 0.07), spec.hindSweep ?? 0);
       return butterfly;
     },
     setPose(to) {
       oneOf(to, BUTTERFLY_POSES, 'butterfly pose');
       now = to;
+      time = 0;
       const flying = now === 'flying';
-      body.position.set(rest.x, rest.y - (flying ? 0 : info.stand), rest.z);
+      body.position.set(rest.x, rest.y - (flying ? 0 : info.low[1]), rest.z);
       body.rotation.set(0, 0, 0);
+      bones.head.rotation.set(0, 0, 0);
       bones.abdomen.rotation.set(0, 0, 0);
-      // In the air its legs are drawn up behind it.
-      for (const side of ['left', 'right']) for (const i of [1, 2, 3]) bones[`leg ${i} ${side}`].rotation.x = flying ? [0, 0.9, 0.7][i - 1] + (info.legs === 6 && i === 1 ? 1.1 : 0) : 0;
-      if (flying) wing([0.30, 0.24], [0, 0]); else butterfly.setWings(now === 'open' ? 1 : 0);
+      // Trail the legs under the abdomen. Leave the reduced forelegs on the chest.
+      for (const [side, m] of [['left', 1], ['right', -1]]) for (const i of [1, 2, 3]) {
+        const tuck = flying && (i !== 1 || info.legs === 6);
+        bones[`leg ${i} ${side}`].rotation.set(tuck ? [1.45, 1.1, 0.40][i - 1] : 0, tuck ? m * 0.4 : 0, 0, 'YXZ');
+      }
+      if (flying) fly();
+      else butterfly.setWings(now === 'open' ? 1 : 0);
       return butterfly;
     },
-    /** Moves it on by `seconds`: it flutters if it is flying, and at rest opens and closes its wings a little, slowly. */
+    /** Flutter in flight, or fan the wings slowly at rest. */
     update(seconds) {
-      time += seconds;
-      if (now === 'flying') {
-        phase += seconds * spec.beat * 2 * Math.PI;
-        // Up until they all but meet, and down past level; the hind wings follow the forewings.
-        const s = Math.sin(phase), late = Math.sin(phase - 0.35);
-        wing([0.50 + 0.88 * s, 0.46 + 0.82 * late], [0.10 * Math.cos(phase), 0]);
-        body.rotation.x = -0.10 + 0.13 * Math.cos(phase);
-        body.position.y = rest.y - s * 0.12 * info.high[0];
-        bones.abdomen.rotation.x = -0.12 * Math.cos(phase - 0.5);
-      } else {
-        const slow = 0.5 + 0.5 * Math.sin(time * 0.9);
-        butterfly.setWings(now === 'open' ? 1 - 0.22 * slow ** 3 : 0.05 * slow ** 3);
+      if (!seconds) return butterfly;
+      time = Math.max(0, time + seconds);
+      if (now === 'flying') fly();
+      else {
+        const slow = (0.5 - 0.5 * Math.cos(time * (0.45 + spec.beat * 0.05))) ** 3;
+        butterfly.setWings(now === 'open' ? 1 - 0.22 * slow : 0.05 * slow);
+        bones.head.rotation.set(0.044 * Math.sin(time * 1.7), 0.09 * Math.sin(time * 1.15), 0);
       }
       return butterfly;
     },
