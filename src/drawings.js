@@ -6,8 +6,12 @@
  *
  *     const look = createDrawing(GFX, { drawing: 'manga' });
  *     look.draw(car.group);                 // or [car.group, driver.group]
- *     look.update(time);                    // each frame: the lines boil, and follow what moved
+ *     look.render(time, () => stage.render());   // each frame: drawn for the frame, the lines boiling and following what moved
  *     look.setDrawing(null);                // its own materials again (or 'cel', 'pencil', 'pencil-mono', 'noir')
+ *
+ * A drawing puts its materials on a model's meshes only while the frame is drawn (`render`), and the model's own back
+ * after it: so whatever changes a model by its meshes' materials between frames (a hero's skin tone, a car's paint)
+ * changes its own, and the drawing follows. (`update` puts the drawing on and leaves it, and `lift` takes it off.)
  *
  * Nothing is changed until it is drawn: a model's own look is its own unless a drawing is asked for. What is drawn by a
  * shader of its own (a sky, a figure that is drawn already) and what is instanced (leaves, a chain's links) keep their own.
@@ -81,13 +85,20 @@ export function createDrawing(GFX, { drawing = null, ink = 1, size = null, pixel
     },
     /** How heavy the lines are (0 for none). */
     setInk(v) { thick = Math.max(0, v); dress(); return api; },
-    /** Each frame: the lines drawn again a few times a second, and laid round what moved or was rebuilt. */
+    /** Puts the drawing on, as it is now: the lines drawn again a few times a second, and laid round what moved or was rebuilt. */
     update(time = 0) {
       if (!mode) return api;
       const b = Math.floor(time * BOIL);
       if (b !== boil) { boil = b; tune(); }
       dress();
       return api;
+    },
+    /** Gives the models their own materials back, and takes the lines off, till the drawing is put on again. */
+    lift() { dresser.lift(); return api; },
+    /** Each frame: draws `frame` (what renders it) with the drawing on, at `time` (seconds), and the models their own again after; what `frame` gives back. */
+    render(time, frame) {
+      api.update(time);
+      try { return frame(); } finally { dresser.lift(); }
     },
     /** Their own materials again, and the drawing's let go. */
     dispose() {

@@ -12,6 +12,8 @@ import { createKatana } from '../src/weapons/index.js';
 import { createBowlingBall } from '../src/props/index.js';
 import { gather } from '../src/printable/gather.js';
 
+// (The color a pencil drawing washes a surface in.)
+const flat = (m) => (m.metalness > 0.6 && !m.map && !m.vertexColors ? m.color.clone().multiplyScalar(0.55) : m.color).getHexString();
 const meshesOf = (group) => { const out = []; group.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
 // (The lines drawn round it: a model may have meshes of its own named so, as a car's lettering.)
 const inks = (group, own = new Map()) => meshesOf(group).filter((m) => / ink$/.test(m.name) && !own.has(m));
@@ -109,4 +111,28 @@ test('a model in a drawing prints as it is, without its ink line', () => {
   const drawn = gather(katana);
   assert.equal(drawn.corners.length, plain.corners.length);
   assert.deepEqual(drawn.meshes, plain.meshes);
+});
+
+test('the hero recolored between frames in a drawing keeps the new skin tone, drawn and in his own materials after', async () => {
+  const hero = await createHero(GFX, { includeWardrobe: true });
+  const head = meshesOf(hero.group).find((m) => /head and nape$/.test(m.name)), own = head.material, was = hero.colors.Skin;
+  const shown = [];
+  for (const drawing of DRAWINGS) {
+    const look = createDrawing(GFX, { drawing }).draw(hero.group);
+    look.render(0.1, () => shown.push(head.material));
+    assert.equal(head.material, own, `${drawing}: his own material between frames`);
+    assert.equal(inks(hero.group).length, 0, `${drawing}: no line on him between frames`);
+    // (The creator's skin tone, as the asset viewer sets it.)
+    hero.customize({ colors: { Skin: '#5c3524' } });
+    assert.equal(own.color.getHexString(), '5c3524', `${drawing}: the skin tone is his`);
+    look.render(0.2, () => {
+      assert.notEqual(head.material, own, `${drawing}: drawn while the frame is`);
+      assert.ok(inks(hero.group).some((m) => m.visible), `${drawing}: his line on for the frame`);
+      if (drawing === 'cel') assert.equal(head.material.color.getHexString(), '5c3524', 'drawn in the new tone');
+      if (drawing === 'pencil') assert.equal(head.material.uniforms.uColor.value.getHexString(), flat(own), 'sketched in the new tone');
+    });
+    hero.customize({ colors: { Skin: was } });
+    look.dispose();
+  }
+  assert.equal(shown.length, DRAWINGS.length);
 });
