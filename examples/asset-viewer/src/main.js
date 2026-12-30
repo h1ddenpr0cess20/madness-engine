@@ -15,7 +15,7 @@ import { texture } from '../../../src/textures/painters.js';
 import { paintRoom } from '../../../src/textures/rooms/softbox.js';
 import { GLASS_PLANET_NAMES } from '../../../src/props/glass-planets.js';
 import { ART, createArt, familyOf, inkFor, pagesOf } from './art.js';
-import { boundsOf, loadCatalog, METAL_CHOICES } from './catalog.js';
+import { boundsOf, loadCatalog, METAL_CHOICES, modelDrawing } from './catalog.js';
 import { randomBowlingBallPalette } from './bowling-ball-palettes.js';
 import { GifEncoder } from './gif.js';
 import { gather } from '../../../src/printable/gather.js';
@@ -110,7 +110,7 @@ scene.add(plate);
 
 // ———————————————————————————————————————————————— the viewer's state
 
-const view = { item: null, colors: {}, draft: {}, colorsFor: null, weaponMetals: {}, built: null, radius: 1, center: new GFX.Vector3(), clip: 'idle', speed: 1, paused: false, clock: 0, clipStart: 0, token: 0 };
+const view = { item: null, colors: {}, draft: {}, colorsFor: null, weaponMetals: {}, built: null, radius: 1, center: new GFX.Vector3(), clip: 'idle', speed: 1, paused: false, clock: 0, clipStart: 0, token: 0, drawing: null, drawingChoice: 'own' };
 const options = { level: 1, variant: 0, construction: 0, detail: 1 };
 
 const VIEWS = [
@@ -140,6 +140,8 @@ function sizeCamera() {
 
 function clearStage() {
   for (const l of stage.fixtureLights) l.intensity = 0;
+  view.drawing?.dispose();
+  view.drawing = null;
   if (view.built) {
     scene.remove(view.built.object);
     view.built.dispose?.();
@@ -184,6 +186,17 @@ async function show(item) {
     if (token !== view.token) { built.dispose?.(); return; }
     view.built = built;
     scene.add(built.object);
+    // Any model can be drawn as the shonen figures are (but those drawn already, or that choose their own drawing).
+    if (drawable(item, built)) {
+      const backdrop = (canvas) => setSky(canvas ?? built.sky ?? null);
+      const drawing = await modelDrawing(built.object, { stage, setSky: backdrop, choice: view.drawingChoice });
+      if (token !== view.token) { drawing.dispose(); return; }
+      view.drawing = drawing;
+      const own = built.ui ?? [];
+      built.ui = [...drawing.ui, ...own];
+      const was = drawing.ui[0].set;
+      drawing.ui[0].set = (v) => { was(v); view.drawingChoice = drawing.choice; };
+    }
     renderItemUi(built.ui ?? [], built.motionUi);
     // What an item can switch on and off (the glass globe's mist).
     $('togglegroup').style.display = built.mist ? '' : 'none';
@@ -231,6 +244,14 @@ async function show(item) {
   markSelected();
 }
 
+
+/** Whether `built` (of `item`) can be drawn in the shonen figures' drawings: a model with materials of its own to draw, not one that chooses its own drawing. */
+function drawable(item, built) {
+  if (item.kind !== 'object' || (built.ui ?? []).some((sp) => sp.label === 'Drawing')) return false;
+  let any = false;
+  built.object.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && [o.material].flat().some((m) => m?.isMeshStandardMaterial)) any = true; });
+  return any;
+}
 
 // ———————————————————————————————————————————————— what an item offers
 
@@ -961,6 +982,8 @@ function render() {
 
 /** Moves the camera and lights as they follow what is looked at, and draws. */
 function drawScene() {
+  // (A model in a drawing: its lines drawn again a few times a second, and laid round it as it is posed.)
+  view.drawing?.update(performance.now() / 1000);
   sizeCamera();
   controls.update();
   key.position.copy(controls.target).addScaledVector(stage.keyFrom, 40);
