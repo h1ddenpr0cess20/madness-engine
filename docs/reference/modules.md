@@ -31,6 +31,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/props/dice` | Dice definitions and constructors. |
 | `madness-engine/vehicles` | Drivable vehicle models, a customizable [semi and its trailers](../semi.md), [motorcycles](../motorcycles.md), and fishing boats. |
 | `madness-engine/fishing` | Rods and reels, lures, fish, and fishing line. |
+| `madness-engine/wildlife` | [Birds and butterflies](../wildlife.md), true to their species and life-size. |
 | `madness-engine/sketch` | Draws a whole scene in pencil. |
 | `madness-engine/print` | Prints models as a screen-printed poster, in three inks on a colored page (WebGL 2). |
 | `madness-engine/printable` | Makes models into closed solids to 3D print, in millimeters on the plate, saved as 3MF or STL. See [3D printing](../3d-printing.md). |
