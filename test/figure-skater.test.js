@@ -52,6 +52,9 @@ test('every choice of costume is whole, on either figure', async () => {
     for (const Costume of FIGURE_SKATER_GEAR.Costume) for (const Neckline of FIGURE_SKATER_GEAR.Neckline) { it.setGear({ Costume, Neckline }); sound(it, `${Costume} ${Neckline}`); }
     for (const [k, values] of Object.entries(FIGURE_SKATER_GEAR)) for (const v of values) { it.setGear({ [k]: v }); assert.equal(it.gear[k], v); }
     for (const style of Object.keys(FIGURE_SKATER_STYLES)) it.setStyle(style);
+    // (How anybody fights is set by the same name, as the asset viewer does.)
+    it.setStyle({ stance: 'guard', attack: 'cross' });
+    it.pose({ clip: 'attack', t: 0.5 });
     for (const look of Object.keys(FIGURE_SKATER_LOOKS)) { it.setLook(look); assert.equal(it.colors.Costume, FIGURE_SKATER_LOOKS[look].Costume); }
     it.dispose();
   }

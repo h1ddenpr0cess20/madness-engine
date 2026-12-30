@@ -4,7 +4,8 @@
  * the shoulders, its seams running on from the lapels'. Made from the figure's own gi, at rest, as the track suit is
  * (tracksuit.js).
  */
-import { calm, carriedBy, normalsOf, sheet } from './tracksuit.js';
+import { calm, carriedBy } from './tracksuit.js';
+import { normalsOf, sheet } from './solids.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

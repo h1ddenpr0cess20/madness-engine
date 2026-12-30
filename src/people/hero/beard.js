@@ -85,7 +85,7 @@ export function createBeard(GFX, { skin, skeleton, body }) {
       if (beard !== 'none' && !grown.has(beard)) grown.set(beard, grow(beard));
       worn = grown.get(beard) ?? null;
       for (const b of grown.values()) b.mesh.visible = b.soft.visible = b === worn;
-      for (const m of [solid, edges]) if (m) { m.color.set(colors.Hair); m.sheenColor.copy(m.color); }
+      for (const m of [solid, edges]) if (m) { m.color.set(colors.Beard ?? colors.Hair); m.sheenColor.copy(m.color); }
       worn?.deform();
     },
     deform() { worn?.deform(); },

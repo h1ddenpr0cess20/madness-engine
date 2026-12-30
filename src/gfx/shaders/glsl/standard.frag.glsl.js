@@ -77,7 +77,7 @@ in vec3 vViewPosition;
     vec3 q1perp = cross( q1, N ), q0perp = cross( N, q0 );
     vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;
     float det = max( dot( T, T ), dot( B, B ) );
-    float scale = det == 0.0 ? 0.0 : inversesqrt( det );
+    float scale = det < 1e-30 ? 0.0 : inversesqrt( det ); // (not == 0.0: of the edge of a sliver it is next to nothing, and its root past all numbers)
     vec3 n = texture( normalMap, uv ).xyz * 2.0 - 1.0;
     n.xy *= normalScale * side;
     return normalize( T * ( n.x * scale ) + B * ( n.y * scale ) + N * n.z );

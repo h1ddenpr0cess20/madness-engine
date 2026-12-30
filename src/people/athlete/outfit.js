@@ -4,6 +4,8 @@ import { skinMaterial, surfaceOf } from '../hero.js';
 import { skinFace } from '../human/muscles.js';
 import { bytes } from '../hero/maps.js';
 import { sculptor } from '../hero/creator.js';
+import { MARK_LIMITS } from '../hero/marks.js';
+import { landmarks, shaped, SIZES } from '../hero/shape.js';
 import { K, rack, skinOf, weld } from './cloth.js';
 import { measure } from './body.js';
 import { METALS } from '../../props/metalglobe.js';
@@ -145,8 +147,9 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
   const now = { position: still.position.slice(), normal: still.normal.slice() };
   const uvs = all(Float32Array, 2, (s) => s.uv);
   const skin = { skinIndex: all(Uint8Array, 4, (s) => s.rest.skinIndex), skinWeight: all(Float32Array, 4, (s) => s.rest.skinWeight) };
-  const sculpts = sources.map((s) => sculptor(s.rest, s.data.shapes, bytes));
-  const neutral = Object.fromEntries(Object.entries(data.limits).map(([k, r]) => [k, r[2]]));
+  const marks = landmarks(data.rig), sculpts = sources.map((s) => sculptor(s.rest, s.data.shapes, bytes, shaped(s.rest, marks)));
+  // (What is painted on him, and how big his bones are, changes nothing of how it is cut.)
+  const neutral = Object.fromEntries(Object.entries(data.limits).filter(([k]) => !(k in MARK_LIMITS) && !(k in SIZES)).map(([k, r]) => [k, r[2]]));
   const listed = (name, every = 1) => { const s = sources[kept.indexOf(name)]; return Array.from({ length: Math.floor(s.rest.position.length / 3 / every) }, (_, i) => s.base + i * every); };
   const piece = (name, options) => { const s = sources[kept.indexOf(name)]; return weld({ ...s.rest, index: s.index }, s.base, options); };
 
@@ -216,7 +219,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     // (For whatever bakes him: how it lies at rest, and the bones it goes with.)
     mesh.userData.surface = surface;
     return {
-      mesh, art, surface, worn: (!art || finish === 'striped') && bone === null,
+      mesh, art, surface, skin: finish === 'skin' ? { mesh, rest: { ...rest, position: p.pos, normal: p.nor, index, count: n } } : null, worn: (!art || finish === 'striped') && bone === null,
       fit() {
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < 3; c++) {
@@ -295,6 +298,8 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     },
     deform() { for (const piece of pieces()) piece.deform(); },
     surfaces: () => pieces().filter((p) => p.worn).map((p) => ({ ...p.surface })),
+    /** What of his own skin is among it: his arms, as they were modeled. */
+    skins: () => pieces().flatMap((p) => p.skin ?? []),
     /** How far out and how far ahead what he wears comes at `y`, at rest, his arms left out. */
     girth(y) {
       const out = { side: 0, front: 0 }, { sets } = body;

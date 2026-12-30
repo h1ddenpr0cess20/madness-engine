@@ -34,7 +34,7 @@ export const SPACEMAN_POSITIONS = Object.freeze({
  */
 export async function createSpaceman(GFX, options = {}) {
   const { start } = await createAthlete(GFX, {
-    name: 'space', who: 'spaceman', gear: GEAR, parts: PARTS, teams: SPACEMAN_TEAMS, positions: SPACEMAN_POSITIONS, lift: LIFT, build: {}, hair: () => true,
+    name: 'space', who: 'spaceman', gear: GEAR, parts: PARTS, teams: SPACEMAN_TEAMS, positions: SPACEMAN_POSITIONS, lift: LIFT, build: {}, hair: (gear) => (gear.Helmet === 'None' ? true : 'tucked'),
   }, { number: 42, callsign: options.figure === 'female' ? 'Lovelace' : 'Captain Claude', ...(options.figure !== 'female' && { hairStyle: 'quiff' }), ...options });
   return start();
 }

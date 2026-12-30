@@ -5,7 +5,8 @@
  * They are laid out here on the fighter's left foot, in millimeters, and fitted to the box round each figure's soles.
  * The street shoes have their own bend, from the toe up the sock to the shin.
  */
-import { ankleBend, calm, carriedBy, footOf, normalsOf, sheet } from './tracksuit.js';
+import { ankleBend, calm, carriedBy, footOf } from './tracksuit.js';
+import { normalsOf, sheet } from './solids.js';
 
 /** The shoes there are: a figure's `own`, or skate shoes. */
 export const SHONEN_SHOES = Object.freeze(['own', 'skate']);

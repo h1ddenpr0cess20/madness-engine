@@ -1,7 +1,8 @@
 /** The two traced portraits share a set of cuts, profiles and street clothes. All measurements
  * for the hair are in the drawing's frame, mirrored for the longer cut. */
 import { SHONEN_FACE } from './face.js';
-import { STREET_STYLES, normalsOf } from './tracksuit.js';
+import { STREET_STYLES } from './tracksuit.js';
+import { normalsOf } from './solids.js';
 
 const jaws = {
   own: {},

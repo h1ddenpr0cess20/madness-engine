@@ -9,8 +9,7 @@
  */
 import * as GFX from '../../../src/gfx/index.js';
 import { adopt, bake, createStatic, hasBake } from '../../../src/models/model.js';
-import { editPlayer } from './player-editor.js';
-import { editHero } from './hero-editor.js';
+import { editCharacter } from './creator.js';
 import { tiled } from '../../../src/textures/painters.js';
 import { DICE_TYPES, createDieProp } from '../../../src/dice.js';
 import { createBowlingBall } from '../../../src/props/bowling-ball.js';
@@ -33,6 +32,7 @@ import { createFish, createLure, createRod, FISH, LURE_PATTERNS, LURES, ROD_ACTI
 import { BOAT_FINISHES, BOAT_PALETTES, BOAT_SCHEMES, BOATS, createBoat, MOTOR_MAKES, MOTOR_POWERS, PROP_BLADES } from '../../../src/vehicles/boats.js';
 import { createTank, TANK_DIMENSIONS } from '../../../src/vehicles/tank.js';
 import { semiItems } from './semi.js';
+import { townItems } from './town.js';
 
 const sculpted = import.meta.glob('../../../src/props/**/*.js');
 const proceduralProps = import.meta.glob(['../../../src/props/*.js', '../../../src/props/**/*.js']);
@@ -1045,14 +1045,14 @@ function costumedHeroItem(figure, villain = false) {
     return figureItem({ id: 'people/ram-stealin-sam', group: 'people', name: 'Ram Stealin\' Sam', source: 'people/ram-stealin-sam' }, async () => {
       const { createRamStealinSam } = await import('../../../src/people/ram-stealin-sam.js');
       const hero = await createRamStealinSam(GFX, { includeWardrobe: true });
-      return { hero, edit: (root, tools) => editHero(hero, root, tools) };
+      return { hero, edit: (root, tools) => editCharacter(hero, root, tools) };
     });
   }
   const female = figure === 'female';
   return figureItem({ id: `people/hero${female ? '-female' : ''}`, group: 'people', name: female ? 'Lovelace' : 'Captain Claude', source: 'people/hero' }, async () => {
     const { createHero } = await import('../../../src/people/hero.js');
     const hero = await createHero(GFX, { figure, includeWardrobe: true });
-    return { hero, edit: (root, tools) => editHero(hero, root, tools) };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools) };
   });
 }
 
@@ -1065,7 +1065,7 @@ function footballPlayerItem(figure) {
     // He starts with the ball, and is given it again for a throw or a catch.
     const ball = await humanHeld('football');
     hero.hold(ball.thing);
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams, positions }), holding: { R: 'football' }, ball: ball.thing };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools, { teams, positions, sport: 'football' }), holding: { R: 'football' }, ball: ball.thing };
   }, [['football', 'Football']]);
 }
 
@@ -1139,7 +1139,7 @@ function hockeyPlayerItem() {
     ];
     const bare = bareHanded(hero, plays, (thing) => hero.hold(thing, { how: set.how }));
     const drive = (state) => { bare(state); return { ...state, ...(set.side === 'auto' ? {} : { side: set.side }), ...rival.answer(state) }; };
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams, positions: Object.fromEntries(Object.entries(positions).filter(([name]) => name !== 'Goalie')), sport: 'hockey' }), motion, drive, tidy() { stick.dispose(); puck.dispose(); rival.dispose(); } };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools, { teams, positions: Object.fromEntries(Object.entries(positions).filter(([name]) => name !== 'Goalie')), sport: 'hockey' }), motion, drive, tidy() { stick.dispose(); puck.dispose(); rival.dispose(); } };
   });
 }
 
@@ -1168,7 +1168,7 @@ function hockeyGoalieItem() {
     ];
     const bare = bareHanded(hero, plays, (thing) => hero.hold(thing, { how: set.how }));
     const drive = (state) => { bare(state); return { ...state, ...(set.side === 'auto' ? {} : { side: set.side }), ...rival.answer(state) }; };
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams, positions: { Goalie }, sport: 'hockey goalie' }), motion, drive, tidy() { stick.dispose(); puck.dispose(); rival.dispose(); } };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools, { teams, positions: { Goalie }, sport: 'hockey goalie' }), motion, drive, tidy() { stick.dispose(); puck.dispose(); rival.dispose(); } };
   });
 }
 
@@ -1180,7 +1180,7 @@ function refereeItem(sport, figure) {
     const hero = await createReferee(GFX, { sport, figure });
     let side = 'right';
     const motion = [heading('Signals'), { type: 'select', label: 'Signals with', options: [['right', 'Right arm'], ['left', 'Left arm']], get: () => side, set: (v) => { side = v; } }];
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: REFEREE_LOOKS[sport], positions: REFEREE_POSITIONS[sport], sport: `${sport} referee` }), motion, drive: (state) => ({ ...state, side }) };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools, { teams: REFEREE_LOOKS[sport], positions: REFEREE_POSITIONS[sport], sport: `${sport} referee` }), motion, drive: (state) => ({ ...state, side }) };
   });
 }
 
@@ -1191,7 +1191,7 @@ function soldierItem(figure) {
     const [{ createSoldier, SOLDIER_ARMIES, SOLDIER_ROLES }, { createRifle }] = await Promise.all([import('../../../src/people/soldier.js'), import('../../../src/weapons/rifle.js')]);
     const hero = await createSoldier(GFX, { figure });
     hero.hold(createRifle(GFX));
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: SOLDIER_ARMIES, positions: SOLDIER_ROLES, sport: 'soldier' }) };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools, { teams: SOLDIER_ARMIES, positions: SOLDIER_ROLES, sport: 'soldier' }) };
   });
 }
 
@@ -1201,7 +1201,7 @@ function spacemanItem(figure) {
   return figureItem({ id: `people/spaceman${female ? '-female' : ''}`, group: 'people', name: `Spaceman${female ? ', female' : ''}`, source: 'people/spaceman' }, async () => {
     const { createSpaceman, SPACEMAN_POSITIONS, SPACEMAN_TEAMS } = await import('../../../src/people/spaceman.js');
     const hero = await createSpaceman(GFX, { figure });
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: SPACEMAN_TEAMS, positions: SPACEMAN_POSITIONS, sport: 'spaceman' }) };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools, { teams: SPACEMAN_TEAMS, positions: SPACEMAN_POSITIONS, sport: 'spaceman' }) };
   });
 }
 
@@ -1235,7 +1235,7 @@ function figureSkaterItem(figure) {
       foe.pose(after > 0 && after < plays.hit.seconds ? { clip: 'hit', t: after / plays.hit.seconds } : { clip: 'ready', time: state.time ?? 0 });
       return { ...state, side, foe };
     }
-    return { hero, edit: (root, tools) => editPlayer(hero, root, tools, { teams: FIGURE_SKATER_LOOKS, positions: FIGURE_SKATER_STYLES, sport: 'figure skater' }), motion, drive, tidy: () => foe?.dispose() };
+    return { hero, edit: (root, tools) => editCharacter(hero, root, tools, { teams: FIGURE_SKATER_LOOKS, positions: FIGURE_SKATER_STYLES, sport: 'figure skater' }), motion, drive, tidy: () => foe?.dispose() };
   });
 }
 
@@ -2155,7 +2155,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
-  items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems(), ...wildlifeItems(countOf));
+  items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...townItems(countOf), ...boatItems(), ...fishingItems(), ...wildlifeItems(countOf));
 
   // A painter re-exported from another file is listed once.
   const painted = new Set();

@@ -128,7 +128,7 @@ fn bakedNormal(surf_pos: vec3f, N: vec3f, uv: vec2f, side: f32) -> vec3f {
   let T = q1perp * st0.x + q0perp * st1.x;
   let B = q1perp * st0.y + q0perp * st1.y;
   let det = max(dot(T, T), dot(B, B));
-  let scale = select(inverseSqrt(det), 0.0, det == 0.0);
+  let scale = select(inverseSqrt(max(det, 1e-30)), 0.0, det < 1e-30);
   let n = textureSample(t_normal, s_normal, uv).xyz * 2.0 - 1.0;
   let tilt = n.xy * u_draw.center.x * scale * side;
   return normalize(T * tilt.x + B * tilt.y + N * n.z);

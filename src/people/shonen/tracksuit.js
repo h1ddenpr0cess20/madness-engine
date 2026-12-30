@@ -7,6 +7,7 @@
  * they go over (its rings as far out as the widest thing there, eased), and the trousers are the gi's let down to the
  * ankle and pressed. Each point is carried by the bones as the nearest of the cloth or skin under it is. Meters, at rest.
  */
+import { normalsOf, sheet } from './solids.js';
 
 export const STREET_STYLES = Object.freeze(['street', 'layered', 'henley', 'hoodie', 'bomber', 'overshirt']);
 
@@ -67,22 +68,6 @@ function measureRound(sources, rows, cols, along) {
   return raw;
 }
 
-/** The normals of a mesh: each its triangles' own, by how big they are. */
-export function normalsOf(P, T) {
-  const N = new Float32Array(P.length);
-  for (let i = 0; i < T.length; i += 3) {
-    const [a, b, c] = [T[i] * 3, T[i + 1] * 3, T[i + 2] * 3];
-    const u = [0, 1, 2].map((k) => P[b + k] - P[a + k]), w = [0, 1, 2].map((k) => P[c + k] - P[a + k]);
-    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    for (const o of [a, b, c]) for (let k = 0; k < 3; k++) N[o + k] += n[k];
-  }
-  for (let v = 0; v < N.length; v += 3) {
-    const l = Math.hypot(N[v], N[v + 1], N[v + 2]) || 1;
-    for (let k = 0; k < 3; k++) N[v + k] /= l;
-  }
-  return N;
-}
-
 /** Shading normals as drawn cloth has them: spread over the cloth, so its big forms are in two clean tones, not every small dip. */
 export function calm(N, T, rounds = 12, keep = 0.2) {
   const n = N.length / 3, edges = new Set();
@@ -97,24 +82,6 @@ export function calm(N, T, rounds = 12, keep = 0.2) {
     M = unit(M.map((v, i) => v + sum[i]));
   }
   return unit(M.map((v, i) => keep * N[i] + (1 - keep) * v));
-}
-
-/** A sheet of `rows` × `cols` points (`point(i, j)`), facing `out(p, i, j)`; joined round if `round`. */
-export function sheet(rows, cols, point, round, out) {
-  const position = new Float32Array(rows * cols * 3), index = [];
-  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) position.set(point(i, j), (i * cols + j) * 3);
-  for (let i = 0; i + 1 < rows; i++) {
-    for (let j = 0; j < (round ? cols : cols - 1); j++) {
-      const a = i * cols + j, b = i * cols + ((j + 1) % cols), c = a + cols, d = b + cols;
-      index.push(a, b, c, b, d, c);
-    }
-  }
-  // Wound to face out, by most of it.
-  const N = normalsOf(position, index);
-  let sum = 0;
-  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const o = (i * cols + j) * 3, d = out(position.slice(o, o + 3), i, j); sum += N[o] * d[0] + N[o + 1] * d[1] + N[o + 2] * d[2]; }
-  if (sum < 0) for (let t = 0; t < index.length; t += 3) [index[t + 1], index[t + 2]] = [index[t + 2], index[t + 1]];
-  return { position, index };
 }
 
 /** Sheets as one mesh. */

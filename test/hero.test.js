@@ -168,14 +168,16 @@ for (const figure of HERO_FIGURES) {
     assert.deepEqual(pupils, new Set([-1, 1]));
     const map = suit.material.map;
     const { version } = map;
-    assert.equal(Object.keys(hero.features).length, 21);
-    assert.equal(hero.choices.hairStyle.length, 4);
+    assert.equal(Object.keys(hero.features).length, 44);
+    assert.equal(hero.choices.hairStyle.length, 13);
     assert.equal(hero.choices.pattern.length, 4);
     assert.equal(hero.choices.eyes.length, 3);
     assert.equal(visibleHair().length, 1);
     for (const hairStyle of hero.choices.hairStyle) {
       hero.customize({ hairStyle });
-      assert.equal(visibleHair().length, 1);
+      // (One mesh, or a scalp and what grows on it.)
+      assert.ok(visibleHair().length >= 1);
+      assert.equal(new Set(visibleHair().map((m) => m.name.replace(/ \/ scalp$/, ''))).size, 1);
       assert.equal(hero.design.hairStyle, hairStyle);
     }
     hero.customize({

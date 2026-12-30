@@ -223,6 +223,9 @@ export function tattooOf(spot, v) {
   return { of, size: clamp(size, 0.4, 2), turn, ...(of === 'text' ? { text: (text ?? SAYS[spot.slice(0, -1)]?.[spot.slice(-1)] ?? 'Madness').slice(0, 24) } : {}) };
 }
 
+/** Each drawing once it is made. */
+const DRAWINGS = new Map();
+
 /** Triangle `t` cut to triangle `s` (both flat, `s` counterclockwise): the corners of what is left. */
 function cutTo(t, s) {
   let poly = t;
@@ -241,12 +244,15 @@ function cutTo(t, s) {
 /**
  * The parts of tattoo `spec` at `spot`. `skins`: the skin it can go on, as it was modeled, by name (`body`, `hands`, and in clothes that show
  * them `bare arms` and `nape`); `at(bone)` where a joint is; `bone(name)` its index; `frame` the head's (face.js's headFrame).
+ *
+ * On a body that is not one of these (hero/tattoos.js), `given` lays it instead: `lay(drawing, skin, flat, period, on)`, as below; `arms`, all the skin
+ * an arm may show; and `necks`, how far under the eyes it is on the `neck`, `throat` and `nape`, and how `wide` there, of what it would be; `temple`, where on the head that is.
  */
-export function tattoo(spot, spec, skins, at, bone, frame) {
+export function tattoo(spot, spec, skins, at, bone, frame, given = null) {
   const S = /[LR]$/.test(spot) && spot !== 'nape' ? spot.slice(-1) : '', s = S === 'R' ? -1 : 1, where = S ? spot.slice(0, -1) : spot, k = at('hips')[1] / 0.925, size = spec.size;
   const made = new Map([INK, COLOR].map((n) => [n, { position: [], normal: [], index: [], skinIndex: [], skinWeight: [] }]));
   /** Lays a drawing on `skin` (the triangles `on` lets through): `flat(p, n)` is where a point of it is in the drawing (null if the drawing is not there), `period` how far round it comes back to itself. */
-  const lay = (drawing, skin, flat, period = 0, on = () => true) => {
+  const cut = (drawing, skin, flat, period = 0, on = () => true) => {
     const { position: P, normal: N, index: T, skinIndex: I, skinWeight: W } = skin, box = [Infinity, Infinity, -Infinity, -Infinity], sheets = [[COLOR, drawing.color, 0.00035], [INK, drawing.ink, 0.00065], ...(drawing.hollow ? [[COLOR, drawing.hollow, 0.00095]] : [])]
       .filter(([, tris]) => tris.length).map(([name, tris, lift]) => [name, lift * k, tris.map((t) => ({ t, x0: Math.min(t[0][0], t[1][0], t[2][0]), x1: Math.max(t[0][0], t[1][0], t[2][0]), y0: Math.min(t[0][1], t[1][1], t[2][1]), y1: Math.max(t[0][1], t[1][1], t[2][1]) }))]);
     for (const [, , tris] of sheets) for (const b of tris) { box[0] = Math.min(box[0], b.x0); box[1] = Math.min(box[1], b.y0); box[2] = Math.max(box[2], b.x1); box[3] = Math.max(box[3], b.y1); }
@@ -289,7 +295,8 @@ export function tattoo(spot, spec, skins, at, bone, frame) {
       }
     }
   };
-  const drawing = (of, text) => (of === 'text' ? lettered(text) : DRAWN[of]());
+  const lay = given?.lay ?? cut;
+  const drawing = (of, text) => { const key = of === 'text' ? `text ${text}` : of; if (!DRAWINGS.has(key)) DRAWINGS.set(key, of === 'text' ? lettered(text) : DRAWN[of]()); return DRAWINGS.get(key); };
   /** Turns a place in meters into one in a drawing `half` big, turned `turn` degrees. */
   const inDrawing = (half, turn) => { const c = Math.cos((-turn * Math.PI) / 180) / half, e = Math.sin((-turn * Math.PI) / 180) / half; return ([x, y]) => [x * c - y * e, x * e + y * c]; };
 
@@ -299,7 +306,7 @@ export function tattoo(spot, spec, skins, at, bone, frame) {
     const along = (p) => { const u = unit(minus(b, a)), w = unit(minus(c, b)), t = dot(minus(p, a), u); if (t <= l1) return [t, a.map((v, i) => v + u[i] * t), u]; const q = Math.max(0, dot(minus(p, b), w)); return [l1 + q, b.map((v, i) => v + w[i] * q), w]; };
     const own = new Set(['arm', 'fore', 'hand'].map((n) => bone(n + S))), bare = skins['bare arms'];
     // (His forearm is of his hands' skin, and under a T-shirt's sleeve of its own over that: on both, so it shows on whichever is outermost.)
-    const sources = (bare ? [[bare], [skins.hands]] : [[skins.body], [skins.hands]]).filter(([d]) => d);
+    const sources = (given ? given.arms.map((skin) => [skin]) : bare ? [[bare], [skins.hands]] : [[skins.body], [skins.hands]]).filter(([d]) => d);
     const mine = (skin) => (v) => { let w = 0; for (let j = 0; j < 4; j++) if (own.has(skin.skinIndex[v * 4 + j])) w += skin.skinWeight[v * 4 + j]; return w > 0.4; };
     const allowed = sources.map(([skin]) => [skin, mine(skin)]);
     /** How far his skin is from the middle of the arm, `t` down it. */
@@ -342,12 +349,12 @@ export function tattoo(spot, spec, skins, at, bone, frame) {
       });
     }
   } else if (['neck', 'throat', 'nape'].includes(where)) {
-    const y = frame.eye[1] - { neck: 0.098, throat: 0.140, nape: 0.084 }[where] * frame.k, skin = skins.nape ?? skins.body, from = { neck: [0.90 * s, 0, 0.44], throat: [0, 0, 1], nape: [0, 0, -1] }[where];
+    const y = frame.eye[1] - (given?.necks ?? { neck: 0.098, throat: 0.140, nape: 0.084 })[where] * frame.k, skin = skins.nape ?? skins.body, from = { neck: [0.90 * s, 0, 0.44], throat: [0, 0, 1], nape: [0, 0, -1] }[where];
     // (Its middle, and how thick it is, where it is a neck all round: under the jaw.)
-    const round = frame.eye[1] - 0.080 * frame.k;
+    const round = given ? y : frame.eye[1] - 0.080 * frame.k;
     const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
     for (let v = 0; v < skin.count; v++) if (Math.abs(skin.position[v * 3 + 1] - round) < 0.012 * k && Math.abs(skin.position[v * 3]) < 0.08 * k) [0, 2].forEach((q, i) => { lo[i] = Math.min(lo[i], skin.position[v * 3 + q]); hi[i] = Math.max(hi[i], skin.position[v * 3 + q]); });
-    const mid = [0, y, (lo[1] + hi[1]) / 2], R = (hi[0] - lo[0] + hi[1] - lo[1]) / 4, out = unit(from), right = cross([0, 1, 0], out), half = { neck: 0.0220, throat: 0.0165, nape: 0.0150 }[where] * k * size * (spec.of === 'text' ? 1.5 : 1), to = inDrawing(half, spec.turn);
+    const mid = [0, y, (lo[1] + hi[1]) / 2], R = (hi[0] - lo[0] + hi[1] - lo[1]) / 4, out = unit(from), right = cross([0, 1, 0], out), half = { neck: 0.0220, throat: 0.0165, nape: 0.0150 }[where] * (given?.necks.wide[where] ?? 1) * k * size * (spec.of === 'text' ? 1.5 : 1), to = inDrawing(half, spec.turn);
     lay(drawing(spec.of, spec.text), skin, (p, n) => {
       const q = minus(p, mid);
       q[1] = 0;
@@ -359,7 +366,7 @@ export function tattoo(spot, spec, skins, at, bone, frame) {
     });
   } else {
     // On his face: laid straight on, from before where it is.
-    const c = frame.out({ cheek: [0.0360 * s, spec.of === 'tear' ? -0.0300 : -0.0440, 0.05], temple: [0.0700 * s, 0.0020, 0.02] }[where]), out = unit(where === 'cheek' ? [0.55 * s, 0, 0.84] : [0.88 * s, 0, 0.48]), right = cross([0, 1, 0], out), half = (spec.of === 'tear' ? 0.0062 : 0.0110) * frame.k * size, to = inDrawing(half, spec.turn), head = bone('head');
+    const c = frame.out({ cheek: [0.0360 * s, spec.of === 'tear' ? -0.0300 : -0.0440, 0.05], temple: given?.temple ? [given.temple[0] * s, given.temple[1], given.temple[2]] : [0.0700 * s, 0.0020, 0.02] }[where]), out = unit(where === 'cheek' ? [0.55 * s, 0, 0.84] : [0.88 * s, 0, 0.48]), right = cross([0, 1, 0], out), half = (spec.of === 'tear' ? 0.0062 : 0.0110) * frame.k * size, to = inDrawing(half, spec.turn), head = bone('head');
     lay(drawing(spec.of, spec.text), skins.body, (p, n) => { const q = minus(p, c); return dot(n, out) < 0.35 || Math.hypot(...q) > 0.06 * k ? null : to([dot(q, right), q[1]]); }, 0, (v) => { for (let j = 0; j < 4; j++) if (skins.body.skinIndex[v * 4 + j] === head && skins.body.skinWeight[v * 4 + j] > 0.5) return true; return false; });
   }
   return [...made].filter(([, d]) => d.index.length).map(([material, d]) => ({
