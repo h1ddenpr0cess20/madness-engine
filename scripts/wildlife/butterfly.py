@@ -150,9 +150,9 @@ POSES = {
     # How far each wing is raised, and how far each is swung back (radians): the forewing, the hind wing.
     # ('flat' is for the engine, which turns the wings itself: src/wildlife/butterfly.js.)
     'flat': dict(up=(0.0, 0.0), back=(0.0, 0.0)),
-    'flying': dict(up=(0.30, 0.24), back=(0.0, 0.0)),
-    'open': dict(up=(0.10, 0.07), back=(0.18, 0.03)),
-    'closed': dict(up=(1.51, 1.525), back=(None, 0.05)),
+    'flying': dict(up=(0.48, 0.429), back=(0.235, 0.0)),
+    'open': dict(up=(0.10, 0.07), back=(0.18, 0.0)),
+    'closed': dict(up=(1.49, 1.46), back=(None, 0.0)),
 }
 
 
@@ -203,6 +203,8 @@ class Insect(Creature):
         i = 0 if which == 'fore' else 1
         up, back = POSES[self.pose]['up'][i], POSES[self.pose]['back'][i]
         back = self.b.folded if back is None else back
+        if self.pose != 'flat' and which == 'hind' and self.b is BUTTERFLIES['blue morpho']:
+            back = -0.20
         o = 0 if vector else self.root[which]
         p = P - o
         c, s = math.cos(back), math.sin(back)

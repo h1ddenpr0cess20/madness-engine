@@ -59,10 +59,9 @@ function saveFlags() {
 const host = $('host');
 const stage = await createStage(host, { room: paintRoom(), shadowSize: 2048, fixtures: 4, label: 'asset-viewer', lights: { key: { from: new GFX.Vector3(-0.4, 1, 0.8).normalize() } } });
 const { scene, camera, renderer, key, hemi, fill } = stage;
-Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 120 });
-key.shadow.camera.updateProjectionMatrix();
+const keyDistance = 40;
 const rest = {
-  key: key.intensity, keyColor: `#${key.color.getHexString()}`, keyFrom: stage.keyFrom.clone(),
+  normalBias: key.shadow.normalBias, key: key.intensity, keyColor: `#${key.color.getHexString()}`, keyFrom: stage.keyFrom.clone(),
   hemi: hemi.intensity, sky: `#${hemi.color.getHexString()}`, ground: `#${hemi.groundColor.getHexString()}`,
   fill: fill ? fill.intensity : 0, fillOffset: fill ? new GFX.Vector3(6, 3, -5) : null,
 };
@@ -130,6 +129,22 @@ function frame(azimuth, elevation, { fit = true, center = view.center, radius = 
   camera.up.set(0, 1, 0);
   camera.lookAt(center);
   controls.update();
+}
+
+/** Frame a model or a clip whose silhouette changes substantially, such as folded wings. */
+function frameItem(b) {
+  const built = view.built, clip = built.clipViews?.[view.clip];
+  view.center.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
+  view.radius = Math.max(built.closest ?? 0.2, Math.hypot(...b.size) / 2);
+  view.bounds = b;
+  floor.position.y = clip?.floorY ?? built.floorY ?? 0;
+  // Fit the shadow map to small objects: the studio's usual bias can be larger than a wing.
+  const span = built.closest ? 1.55 * view.radius : 4;
+  key.shadow.normalBias = built.closest ? 3 * span / key.shadow.mapSize.x : rest.normalBias;
+  Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span,
+    near: built.closest ? keyDistance - 2 * span : 1, far: built.closest ? keyDistance + 2 * span : 120 });
+  key.shadow.camera.updateProjectionMatrix();
+  frame(clip?.azimuth ?? built.frame?.azimuth ?? 0.7, clip?.elevation ?? built.elevation ?? 0.3);
 }
 
 function sizeCamera() {
@@ -213,23 +228,21 @@ async function show(item) {
     if (built.environment) scene.environment = built.environment;
     if (item.kind === 'sky') { stage.setSky(built.canvas); stage.setRoom(built.canvas); }
     if (item.kind === 'room') stage.setRoom(built.canvas);
-    // Models stand on y = 0; center the thing over the origin and look at its middle.
+    view.clock = 0;
+    view.clipStart = 0;
+    animGroup(built);
+    if (built.clipViews) poseNow();
     const b = built.frame ? { min: built.frame.center.map((c) => c - built.frame.radius), max: built.frame.center.map((c) => c + built.frame.radius), size: [2, 2, 2].map((v) => v * built.frame.radius) } : boundsOf(built.object);
     floor.visible = !built.noFloor && $('gridbtn').classList.contains('on');
-    view.center.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-    view.radius = Math.max(built.closest ?? 0.2, Math.hypot(...b.size) / 2);
-    view.bounds = b;
     if (built.footprint) {
       plate.scale.set(built.footprint[0], 1, built.footprint[1]);
       plate.position.set(0, 0.01, 0);
       plate.visible = true;
     }
     stats(item, built, b);
-    view.clock = 0;
-    view.clipStart = 0;
-    animGroup(built);
     colorGroup(item);
-    frame(built.frame?.azimuth ?? 0.7, built.elevation ?? 0.3);
+    frameItem(b);
+    if (built.beat && !built.clipViews) poseNow();
   } catch (err) {
     console.error(err);
     view.built = null;
@@ -485,6 +498,11 @@ function selectPreviewClip(value) {
   view.clipStart = view.clock;
   $('capsecs').value = loopSeconds(value).toFixed(1);
   poseNow();
+  if (view.built.clipViews) {
+    const b = boundsOf(view.built.object);
+    frameItem(b);
+    stats(view.item, view.built, b);
+  }
 }
 
 function animGroup(built) {
@@ -986,7 +1004,7 @@ function drawScene() {
   view.drawing?.update(performance.now() / 1000);
   sizeCamera();
   controls.update();
-  key.position.copy(controls.target).addScaledVector(stage.keyFrom, 40);
+  key.position.copy(controls.target).addScaledVector(stage.keyFrom, keyDistance);
   key.target.position.copy(controls.target);
   key.target.updateMatrixWorld();
   if (fill) {
@@ -997,6 +1015,13 @@ function drawScene() {
   render();
 }
 
+// Keep fast wings from strobing or freezing when the preview or GIF samples
+// the same point on successive beats. The engine still runs in real time.
+function previewStep(dt, speed = view.speed) {
+  const beat = view.clip === 'flying' && view.built.beat;
+  return (beat ? Math.min(dt, 0.2 / beat) : dt) * speed;
+}
+
 let last = null, capturing = false;
 renderer.setAnimationLoop((now) => {
   const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
@@ -1004,7 +1029,7 @@ renderer.setAnimationLoop((now) => {
   // (A capture sets the clock and the camera itself, a frame at a time.)
   if (capturing) return;
   if (view.built?.pose && !view.paused) {
-    view.clock += dt * view.speed;
+    view.clock += previewStep(dt);
     poseNow();
   }
   drawScene();
@@ -1217,10 +1242,11 @@ async function recordGif({ mode = $('capmode').value, width = Number($('capsize'
   $('gifbtn').disabled = $('shotbtn').disabled = true;
   try {
     const offset = was.pos.clone().sub(was.target);
+    const step = previewStep(seconds / frames, mode === 'animation' ? view.speed : 1);
     let gif = null;
     for (let i = 0; i < frames; i++) {
       const u = i / frames;
-      if (!view.paused || mode === 'animation') view.clock = was.clock + u * seconds * (mode === 'animation' ? view.speed : 1);
+      if (!view.paused || mode === 'animation') view.clock = was.clock + i * step;
       if (mode === 'turntable') {
         const a = u * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
         camera.position.set(was.target.x + offset.x * c + offset.z * s, was.pos.y, was.target.z - offset.x * s + offset.z * c);

@@ -41,11 +41,11 @@ They all face +z. They are life-size, so a scene measured in something other tha
 
 The wingbeats are typical figures, not measurements.
 
-Each is built feather by feather over a lofted body: thousands of contour feathers that follow the body and take their color from where they grow, and ten primaries, the secondaries and the tail feathers, each painted with its own markings, shaft and barbs. A perched bird holds on to a perch whose top is at y = 0 and which runs along x; `info.stand.round` is the radius its toes are curled round.
+Each is built feather by feather over a lofted body: thousands of contour feathers that follow the body and take their color from where they grow, and ten primaries, the secondaries and the tail feathers, each painted with its own markings, shaft and barbs. To place a branch in a perched bird’s feet, run a cylinder along x with radius `r = bird.info.stand.round` and center it at `(0, -r, 0)` in the bird’s group.
 
-- `update(seconds, { flap })` moves it on. A flying bird beats its wings; a perched one breathes and turns its head in quick glances.
+- `update(seconds, { flap })` advances the animation. Set `flap` between 0 (glide) and 1 (full stroke). In flight the wrists fold on the recovery stroke and the tail balances the body. The hummingbird sweeps its wings in a shallow figure eight. A perched bird breathes, blinks and glances around while keeping its grip.
 - `look(yaw, pitch)` has it look somewhere, in radians; `look()` lets it look where it likes.
-- `bones` are Object3Ds to pose: `body`, `head`, `tail`, and in flight `arm`, `forearm` and `hand`, `left` and `right`.
+- `bones` includes `body`, `head`, `tail`, `lid left` and `lid right`. Flying birds also have `arm`, `forearm` and `hand` bones on each side.
 
 The two poses are separate models: a wing does not fold from one to the other.
 
@@ -56,6 +56,8 @@ The two poses are separate models: a wing does not fold from one to the other.
 `createButterfly(GFX, { kind, pose })`, where `pose` is `'open'`, `'closed'` or `'flying'`; `setPose(pose)` changes it, and `setWings(open)` puts the wings anywhere from shut (0) to spread (1).
 
 Their wings are cut from photographs of museum specimens, above and below, and measured by the scale in each. The strip of each wing that the other covers in the photographs is filled in from beside it. The bodies are modeled to the specimens' and colored from them: compound eyes, palps, a coiled tongue, clubbed antennae, a furred thorax and a ringed abdomen. The brush-footed butterflies stand on four legs, with the first pair held to the chest, and the swallowtail family on six, as they do in life.
+
+At rest, `update(seconds)` makes the butterfly fan its wings occasionally. In flight the forewing leads the hindwing, the abdomen balances the stroke and the legs trail behind. Calling `setPose` resets the animation and all body parts to the start of the selected pose. For a fixed wing angle, call `setWings` after advancing the clock.
 
 `bones` are `body`, `head`, `abdomen`, `fore` and `hind` wings, and `leg 1` to `leg 3`, `left` and `right`.
 
@@ -76,9 +78,13 @@ All sixteen are by Didier Descouens, of specimens in the Muséum de Toulouse, fr
 
 They were cut out, the one from below was mirrored and laid over the one from above, their light was evened, and the wings were laid out in one picture. **The wings' pictures (`src/wildlife/data/*-pictures.js` of the butterflies, and `scripts/wildlife/specimens`) are adaptations, under the same license: keep this attribution with them, and share changes to them alike.** The birds use no photographs.
 
+## Watching a wingbeat
+
+The asset viewer reframes a butterfly when you change clips. The closed pose shows the underside of its wings in profile. At normal playback speed, the viewer and its animation GIFs slow fast strokes to show at least five frames per beat. This keeps the wings visible even when the frame rate matches the wingbeat frequency. In a game, `update(seconds)` always follows the elapsed time you pass in.
+
 ## What it costs
 
-A bird is 60 000 to 158 000 triangles and a butterfly 79 000 to 128 000, for looking at closely. That is far too many for a flock; use a few, or something simpler far away. Every part is rigid on one bone, so moving them costs next to nothing, and copies of a kind share geometry and pictures. Each species is a module of its own (2 to 10 MB), fetched when it is first asked for.
+A bird is 61 000 to 157 000 triangles and a butterfly 79 000 to 128 000, for looking at closely. That is far too many for a flock; use a few, or something simpler far away. Every part is rigid on one bone, so moving them costs next to nothing, and copies of a kind share geometry and pictures. Each species is a module of its own (2 to 10 MB), fetched when it is first asked for.
 
 ## Building them
 
