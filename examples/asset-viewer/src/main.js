@@ -170,7 +170,7 @@ async function show(item) {
   if (token !== view.token) return;
   clearStage();
   resetDress();
-  $('title').replaceChildren(el('b', {}, item.name), el('br'), el('span', {}, `${item.category} · ${item.source}`));
+  $('title').replaceChildren(el('b', {}, item.name), el('br'), el('span', {}, `${item.category} · ${item.source}`), ...(item.credit ? [el('br'), el('span', {}, item.credit)] : []));
   history.replaceState(null, '', `#${encodeURIComponent(item.id)}`);
   // The options are shared from one item to the next (a chair's kind "windsor" is not a table's): any value this item
   // does not offer goes back to its default before it is built, not only when its menu is drawn.
@@ -204,7 +204,7 @@ async function show(item) {
     const b = built.frame ? { min: built.frame.center.map((c) => c - built.frame.radius), max: built.frame.center.map((c) => c + built.frame.radius), size: [2, 2, 2].map((v) => v * built.frame.radius) } : boundsOf(built.object);
     floor.visible = !built.noFloor && $('gridbtn').classList.contains('on');
     view.center.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-    view.radius = Math.max(0.2, Math.hypot(...b.size) / 2);
+    view.radius = Math.max(built.closest ?? 0.2, Math.hypot(...b.size) / 2);
     view.bounds = b;
     if (built.footprint) {
       plate.scale.set(built.footprint[0], 1, built.footprint[1]);
@@ -216,7 +216,7 @@ async function show(item) {
     view.clipStart = 0;
     animGroup(built);
     colorGroup(item);
-    frame(built.frame?.azimuth ?? 0.7, 0.3);
+    frame(built.frame?.azimuth ?? 0.7, built.elevation ?? 0.3);
   } catch (err) {
     console.error(err);
     view.built = null;
@@ -436,7 +436,7 @@ function applyLights() {
 function stats(item, built, b) {
   const rows = { ...built.info };
   delete rows.warn;
-  rows.Size = `${b.size.map((v) => v.toFixed(2)).join(' × ')} tiles`;
+  rows.Size = `${b.size.map((v) => v.toFixed(built.closest ? 3 : 2)).join(' × ')} tiles`;
   const dl = $('stats');
   dl.replaceChildren();
   for (const [k, v] of Object.entries(rows)) dl.append(el('dt', {}, k), el('dd', { className: String(v).includes('OVER') ? 'warn' : '' }, String(v)));
