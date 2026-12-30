@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as GFX from 'madness-engine/gfx';
-import { cornersOf, isHandheld, isPerson, letGo, putTo, restOn, seatFit, standOn, usesOf } from 'madness-engine/diorama';
+import { cornersOf, handFit, isHandheld, isPerson, letGo, putTo, restOn, seatFit, standOn, usesOf } from 'madness-engine/diorama';
 import { createDrumKit, createMicrophone, createClaudecaster } from 'madness-engine/instruments';
 import { createHero, createHuman, createRobot } from 'madness-engine/people';
-import { createSeat, measureSeats, ownCorners, seatsOf, topAt } from 'madness-engine/people/seat';
+import { boxOf, createSeat, measureSeats, ownCorners, seatsOf, topAt } from 'madness-engine/people/seat';
 import { makePrintable, PLINTHS } from 'madness-engine/printable';
+import { createBook } from '../src/props/book.js';
+import { createBowlingBall } from '../src/props/bowling-ball.js';
 import { createParkBench } from '../src/props/park-bench.js';
 import { createWoodChair } from '../src/props/wood-chair.js';
 import { createMotorcycle, MOTORCYCLES } from '../src/vehicles/motorcycles.js';
@@ -172,4 +175,34 @@ test('somebody sat on a chair prints as one piece with it, on a plinth', async (
   const { report } = makePrintable(scene, { size: 60, step: 0.4, base: 'plinth' });
   assert.equal(report.pieces, 1);
   assert.equal(report.floating, 0);
+});
+
+test('a book is read open in both hands, or carried shut in one', async () => {
+  const person = await createHero(GFX, { figure: 'female' }), book = createBook(GFX, { pageCount: 40 });
+  const uses = usesOf(GFX, book, { person });
+  assert.deepEqual(uses.map((u) => [u.how, u.hand, u.open]), [['hold', 'R', true], ['hold', 'R', false], ['hold', 'L', false]]);
+  person.pose({ clip: 'idle', time: 0 });
+  putTo(GFX, person, book, uses[0]);
+  assert.equal(person.held('R'), book, 'open, it is in the right hand and the left');
+  letGo(GFX, person, book, uses[0]);
+  assert.equal(person.held('R'), null);
+  putTo(GFX, person, book, uses[2]);
+  assert.equal(person.held('L'), book, 'shut, in the left');
+  letGo(GFX, person, book, uses[2]);
+  assert.equal(person.held('L'), null);
+});
+
+test('what is shown big on its shelf is held at the size the viewer holds it, and what is real size as it is', () => {
+  const size = (thing) => { const g = new GFX.Group(); g.add(thing.group); const { lo, hi } = boxOf(cornersOf(g)); return hi.map((v, k) => v - lo[k]); };
+  const book = createBook(GFX, { pageCount: 40 }), long = (s, f) => Math.max(...s) * f;
+  const b = size(book);
+  assert.ok(Math.abs(long(b, handFit(book, b)) - 0.2) < 1e-6, 'a book 20 cm high');
+  const ball = createBowlingBall(GFX), s = size(ball);
+  assert.ok(Math.abs(long(s, handFit(ball, s)) - 0.216) < 1e-6, 'a bowling ball at its real size');
+  // (A coin, as the coins say they are held, at its shelf's size and at its own.)
+  const coin = { holdAs: 'pinch' };
+  assert.ok(Math.abs(long([0.6, 0.6, 0.05], handFit(coin, [0.6, 0.6, 0.05])) - 0.025) < 1e-6, 'a coin 25 mm across');
+  assert.equal(handFit(coin, [0.025, 0.025, 0.004]), 1, 'one already that size is left so');
+  assert.match(readFileSync(new URL('../src/props/coin.js', import.meta.url), 'utf8'), /holdAs: 'pinch'/);
+  assert.equal(handFit(createKatana(GFX), [0.05, 1, 0.03]), 1, 'a katana is made at its real size');
 });

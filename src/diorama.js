@@ -48,7 +48,8 @@ export function isHandheld(thing, { size = null, tall = 1.75 } = {}) {
 }
 
 /**
- * What `person` (or anybody, without one) can do with `thing`: a list of { how, label } and, for `hold`, the `hand` ('R' or 'L'), and
+ * What `person` (or anybody, without one) can do with `thing`: a list of { how, label } and, for `hold`, the `hand` ('R' or 'L') and, for
+ * a book, whether it is `open` (read in both hands) or shut, and
  * for `sit` which `seat` of its seats. `how` is one of USES. `corners` (what `cornersOf` gives for it) saves measuring it again.
  */
 export function usesOf(GFX, thing, { person = null, corners = null } = {}) {
@@ -61,7 +62,11 @@ export function usesOf(GFX, thing, { person = null, corners = null } = {}) {
   if (isInstrument(thing)) out.push({ how: 'play' });
   if (isMicrophone(thing)) out.push({ how: 'sing' });
   const all = corners ?? cornersOf(object), { lo, hi } = boxOf(all), size = hi.map((v, i) => v - lo[i]);
-  if (isHandheld(thing, { size, tall })) for (const hand of ['R', 'L']) out.push({ how: 'hold', hand, label: `${USES.hold} (${HANDS[hand]})` });
+  if (typeof thing.turnTo === 'function') {
+    // A book: open in both hands, to be read, or shut in one, carried by its top edge.
+    out.push({ how: 'hold', hand: 'R', open: true, label: 'Read it (open, in both hands)' });
+    for (const hand of ['R', 'L']) out.push({ how: 'hold', hand, open: false, label: `Hold it shut (${HANDS[hand]})` });
+  } else if (isHandheld(thing, { size, tall })) for (const hand of ['R', 'L']) out.push({ how: 'hold', hand, label: `${USES.hold} (${HANDS[hand]})` });
   // (What is made to be held, a sword or a ball, is not sat or stood on.)
   if (isHandheld(thing)) return out.map((u) => ({ label: USES[u.how], ...u }));
   if (!out.length || out.every((u) => u.how === 'hold')) {
@@ -83,7 +88,8 @@ export function putTo(GFX, person, thing, use) {
     case 'drums': person.sitAt(thing); break;
     case 'play': person.putOn(thing); break;
     case 'sing': person.singAt(thing); break;
-    case 'hold': person.hold(thing, { hand: use.hand ?? 'R' }); break;
+    // (`as`, if given, is how it is held, as `hold` has it: 'pinch' for a coin, say. A book open is in both hands, said to be the right's.)
+    case 'hold': person.hold(thing, { hand: use.open ? 'R' : use.hand ?? 'R', ...(use.as ? { how: use.as } : {}), ...(use.open !== undefined ? { open: use.open } : {}) }); break;
     case 'sit': {
       const seat = seatsOf(GFX, objectOf(thing))[use.seat ?? 0];
       if (!seat) throw new Error('There is no seat on it there');
@@ -103,10 +109,25 @@ export function letGo(GFX, person, thing, use) {
     case 'drive': case 'passenger': case 'drums': case 'sit': person.getUp(); break;
     case 'play': person.remove(thing); break;
     case 'sing': person.leaveMic(); break;
-    case 'hold': person.release(use.hand ?? 'R'); break;
+    case 'hold': person.release(use.open ? 'R' : use.hand ?? 'R'); break;
     default: break;
   }
   return person;
+}
+
+/**
+ * How much bigger or smaller `thing` is to be for a hand, as the people of the library hold such things: a book with its cover 20 cm
+ * high, a bowling ball 21.6 cm across, a coin 25 mm across and a ball or globe that spins on its own 9 cm. 1 for anything else, and for
+ * what is already about that size (a football, a puck, a weapon made at its real size). `size` is how big it is now: [x, y, z].
+ */
+export function handFit(thing, size) {
+  const long = Math.max(...size), to = (want, past) => (long > past ? want / long : 1);
+  if (!(long > 0) || !thing) return 1;
+  if (typeof thing.turnTo === 'function') return to(0.2, 0.3);
+  if (thing.holdAs === 'bowl') return to(0.216, 0.3);
+  if (thing.holdAs === 'pinch') return to(0.025, 0.1);
+  if (typeof thing.spinRate === 'number') return to(0.09, 0.3);
+  return 1;
 }
 
 /** How a seat of `thing`'s would fit `person`: how much bigger `thing` would have to be for its seat to be at their knees (1, it fits). */
