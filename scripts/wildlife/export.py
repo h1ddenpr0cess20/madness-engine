@@ -83,12 +83,12 @@ def described(model, **more):
 def modules(name):
     os.makedirs(OUT, exist_ok=True)
     if name in BIRDS:
-        color, normal = atlas(BIRDS[name].paint)
+        color, normal = atlas(BIRDS[name])
         write(f'{slug(name)}-pictures', COLOR=webp(color, 90), NORMAL=webp(normal, 82))
         for pose in ('perched', 'flying'):
             b = Bird(BIRDS[name], pose).build()
             stand = b.info['stand']
-            write(f'{slug(name)}-{pose}', INFO=described(b, stand=dict(at=[round(float(x), 6) for x in stand['at']], round=stand['round'])), PARTS=packed(b))
+            write(f'{slug(name)}-{pose}', INFO=described(b, lid=b.info['lid'], stand=dict(at=[round(float(x), 6) for x in stand['at']], round=stand['round'])), PARTS=packed(b))
     else:
         b = build(name, 'flat')
         # (Kept as fine as the photograph for the wings; the relief is softer than the picture, and is kept smaller.)

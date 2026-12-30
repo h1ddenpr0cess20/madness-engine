@@ -121,7 +121,7 @@ def camera(s, at, r, azimuth, height, lens=85, size=900, samples=40, wide=1.0):
 
 def bird_materials(spec):
     from plumage import atlas
-    color, normal = atlas(spec.paint)
+    color, normal = atlas(spec)
     c, n = image(f'{spec.name} feathers', color), image(f'{spec.name} feather normals', normal, True)
     gloss = getattr(spec, 'gloss', {})
     return dict(feathers=material(f'{spec.name} feathers', c, n, **{**dict(rough=0.62, sheen=0.04, spec=0.35, through=0.08, bump=0.6), **gloss}),

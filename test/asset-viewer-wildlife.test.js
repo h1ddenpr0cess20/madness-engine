@@ -20,7 +20,21 @@ test('every clip of a bird and of a butterfly plays', async () => {
   const builds = [['wildlife/cardinal', { pose: 'perched' }], ['wildlife/cardinal', { pose: 'flying' }], ['wildlife/monarch', {}]];
   for (const [id, options] of builds) {
     const built = await items.find((i) => i.id === id).build(options);
-    for (const clip of built.clips) for (const time of [0, 0.1, 0.2]) built.pose({ clip, time });
+    const snapshot = () => {
+      built.object.updateMatrixWorld(true);
+      const values = [];
+      built.object.traverse((o) => values.push(...o.matrixWorld.elements));
+      return values;
+    };
+    for (const clip of built.clips) {
+      built.pose({ clip, time: 0 });
+      built.pose({ clip, time: 0.13 });
+      const first = snapshot();
+      built.pose({ clip, time: 0.42 });
+      if (clip !== 'gliding') assert.notDeepEqual(snapshot(), first);
+      built.pose({ clip, time: 0.13 });
+      assert.ok(snapshot().every((v, i) => Math.abs(v - first[i]) < 1e-8), `${id} ${clip} did not rewind`);
+    }
     built.dispose();
   }
 });

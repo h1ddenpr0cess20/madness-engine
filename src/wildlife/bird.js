@@ -1,6 +1,6 @@
 /**
  * Birds, modeled feather by feather in Blender's Python (scripts/wildlife) at their own size, in meters. They face +z. A perched one
- * stands with its feet round a perch whose top is at y = 0 (`info.stand.round` is its radius); a flying one is about its own middle.
+ * stands with its feet round a perch along x whose top is at y = z = 0 (`info.stand.round` is its radius); a flying one is about its own middle.
  */
 import { assemble, oneOf, partsOf, picturesOf } from './creature.js';
 
@@ -32,9 +32,9 @@ const LOAD = {
 function materialsOf(GFX, kind, { map, normalMap }) {
   const make = (name, options) => Object.assign(new GFX.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, ...options }), { name: `${kind} ${name}` });
   // (A hummingbird's feathers shine: their color is in how they are built.)
-  const shiny = kind === 'hummingbird' ? { roughness: 0.4, metalness: 0.3 } : { roughness: 0.66, metalness: 0 };
-  const feathers = make('feathers', { ...shiny, map, normalMap, normalScale: 0.6, side: GFX.DoubleSide, alphaTest: map ? 0.45 : 0 });
-  return { feathers, bare: make('skin', { roughness: 0.55 }), bill: make('bill', { roughness: 0.42 }), eye: make('eye', { roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 }) };
+  const shiny = kind === 'hummingbird' ? { roughness: 0.38, metalness: 0.28, iridescence: 0.22, iridescenceThicknessRange: [100, 320] } : { roughness: 0.72, specularIntensity: 0.55 };
+  const feathers = make('feathers', { ...shiny, map, normalMap, normalScale: 0.8, sheen: 0.16, sheenColor: '#b1a697', sheenRoughness: 0.7, side: GFX.DoubleSide, alphaTest: map ? 0.45 : 0 });
+  return { feathers, bare: make('skin', { roughness: 0.55 }), bill: make('bill', { roughness: 0.42 }), eye: make('eye', { roughness: 0.12, specularIntensity: 0.35, clearcoat: 0.55, clearcoatRoughness: 0.055 }) };
 }
 
 /**
@@ -50,47 +50,87 @@ export async function createBird(GFX, { kind = 'cardinal', pose = 'perched' } = 
   const [model, pictures] = await Promise.all([partsOf(GFX, `${kind} ${pose}`, load[pose]), picturesOf(GFX, kind, load.pictures)]);
   const materials = materialsOf(GFX, kind, pictures), { group, bones } = assemble(GFX, `${kind} ${pose}`, model, materials);
   const { info } = model;
-  if (pose === 'perched') bones.body.position.y -= info.stand.at[1];
-  const rest = bones.body.position.clone();
-  let phase = 0, time = 0, glance = 0, wait = 1.5, chance = 1;
-  const roll = () => { chance = (Math.imul(chance, 1103515245) + 12345) >>> 0; return (chance >>> 8) / 0xffffff; };
-  let aim = [0, 0], held = false;
+  const { body, head, tail } = bones, flying = pose === 'flying';
+  if (!flying) {
+    body.position.y -= info.stand.at[1];
+    body.position.z -= info.stand.at[2];
+  }
+  const rest = body.position.clone();
+  // Smaller birds breathe more quickly. Vary the timing of blinks and glances
+  // with size too, keeping each pose repeatable when the clock is scrubbed.
+  const cadence = Math.min(1.8, (0.22 / (info.high[2] - info.low[2])) ** 0.32);
+  const sides = ['left', 'right'].map((side, i) => {
+    const m = i ? -1 : 1, [x, y, z] = info.lid;
+    return {
+      m, lid: bones[`lid ${side}`], axis: new GFX.Vector3(x, m * y, m * z),
+      arm: bones[`arm ${side}`], fore: bones[`forearm ${side}`], hand: bones[`hand ${side}`],
+    };
+  });
+  let time = 0, aim = null, turn = null;
+  const smooth = (x) => x * x * (3 - 2 * x);
+
+  function fly(flap) {
+    const phase = time * spec.beat * 2 * Math.PI;
+    const s = Math.sin(phase), c = Math.cos(phase);
+    // Fold on the recovery stroke, then extend the wrist before the power stroke.
+    const recovery = Math.max(0, Math.cos(phase + 0.12)) ** 2;
+    for (const { m, arm, fore, hand } of sides) {
+      if (spec.hovers) {
+        // Bring the wing out of the pitched body's plane, then sweep in a shallow
+        // figure eight. Twist about the span, so the tips turn over without jumping.
+        const twist = -0.49 + 1.02 * Math.tanh(1.8 * c);
+        arm.rotation.set(twist * flap, -m * spec.swing * s * flap, m * (0.12 + 0.14 * Math.sin(2 * phase)) * flap, 'YXZ');
+      } else {
+        const lift = spec.swing * flap;
+        arm.rotation.set(-0.13 * c * flap, m * 0.07 * s * flap, m * (0.76 * s + 0.07) * lift);
+        fore.rotation.set(0, -m * 0.15 * recovery * flap, m * (0.20 * Math.sin(phase - 0.55) - 0.17 * recovery) * lift);
+        hand.rotation.set(-0.15 * c * flap, m * 0.51 * recovery * flap, m * (0.32 * Math.sin(phase - 1.05) - 0.26 * recovery) * lift);
+      }
+    }
+    const pitch = spec.hovers ? 0 : 0.042 * c * flap;
+    body.rotation.x = pitch;
+    body.position.y = rest.y - (spec.hovers ? 0.003 : 0.027) * (info.high[2] - info.low[2]) * s * flap;
+    tail.rotation.x = 0.085 * Math.sin(phase - 0.65) * flap - pitch;
+    if (!aim) head.rotation.x = -pitch;
+  }
+
+  function perch() {
+    // Breathe about the contact point. The feet stay centered around the branch.
+    const cycle = time * 4.1 * cadence;
+    const breath = Math.sin(cycle) + 0.22 * Math.sin(cycle * 2);
+    body.scale.y = 1 + 0.006 * breath;
+    body.position.y = rest.y * body.scale.y;
+    tail.rotation.x = 0.024 * Math.sin(time * 2.1) - 0.014 * breath;
+
+    // Short, eased saccades between held directions, independent of frame rate.
+    const beat = time / (2.1 - 0.65 * cadence) + 0.12 * Math.sin(time * 1.61), i = Math.floor(beat);
+    const f = smooth(Math.max(0, (beat - i - 0.90) * 10));
+    const glance = (rate) => Math.sin(i * rate) * (1 - f) + Math.sin((i + 1) * rate) * f;
+    const yaw = aim?.yaw ?? 0.44 * glance(2.37);
+    const pitch = aim?.pitch ?? 0.12 * glance(3.81) + 0.018 * breath;
+    const roll = aim ? 0 : 0.07 * glance(1.67);
+    if (turn && time < turn.start + 0.14) {
+      const t = smooth(Math.max(0, (time - turn.start) / 0.14));
+      head.rotation.set(turn.pitch + t * (pitch - turn.pitch), turn.yaw + t * (yaw - turn.yaw), turn.roll + t * (roll - turn.roll), 'YXZ');
+    } else head.rotation.set(pitch, yaw, roll, 'YXZ');
+  }
+
   const bird = {
     group, bones, materials, info: { ...info, ...spec, kind, pose },
-    /** Moves it on by `seconds`: a flying bird beats its wings, `flap` of the way (0: it glides); a perched one breathes, and looks about in quick turns. */
+    /** Advance by seconds. A flying bird glides at flap = 0 and beats fully at 1. */
     update(seconds, { flap = 1 } = {}) {
-      time += seconds;
-      if (pose === 'flying') {
-        phase += seconds * spec.beat * 2 * Math.PI;
-        const s = Math.sin(phase), late = Math.sin(phase - 0.9), rising = Math.max(0, Math.cos(phase - 0.3));
-        for (const [side, m] of [['left', 1], ['right', -1]]) {
-          const arm = bones[`arm ${side}`].rotation, fore = bones[`forearm ${side}`].rotation, hand = bones[`hand ${side}`].rotation;
-          if (spec.hovers) {
-            // It sweeps its stiff wings forward and back, and turns them over at each end.
-            arm.set(0.5 * Math.cos(phase) * flap, -m * 0.95 * s * flap, m * 0.12 * flap);
-          } else {
-            arm.set(-0.10 * Math.cos(phase) * flap, 0, m * (spec.swing * 0.62 * s + 0.06) * flap);
-            // (The wing is drawn in and the hand trails as it comes up.)
-            fore.set(0, m * 0.16 * rising * flap, m * (spec.swing * 0.22 * late - 0.16 * rising) * flap);
-            hand.set(0, m * 0.34 * rising * flap, m * (spec.swing * 0.30 * late - 0.22 * rising) * flap);
-          }
-        }
-        const heave = spec.hovers ? 0 : -0.035 * (info.high[2] - info.low[2]) * s * flap;
-        bones.body.position.y = rest.y + heave;
-        bones.tail.rotation.x = 0.05 * Math.sin(phase - 0.6) * flap;
-      } else {
-        bones.body.scale.setScalar(1 + 0.004 * Math.sin(time * 5));
-        if (!held && (wait -= seconds) < 0) { aim = [(roll() - 0.5) * 1.1, (roll() - 0.5) * 0.35]; wait = 0.5 + 2.8 * roll(); }
-        glance = Math.min(1, seconds * 16);
-        bones.head.rotation.y += (aim[0] - bones.head.rotation.y) * glance;
-        bones.head.rotation.x += (aim[1] - bones.head.rotation.x) * glance;
-      }
+      time = Math.max(0, time + seconds);
+      if (flying) fly(Math.min(1, Math.max(0, flap)));
+      else perch();
+      const blink = Math.max(0, 1 - Math.abs((time % (4.5 - 0.7 * cadence)) - (3.25 - 0.45 * cadence)) / 0.085);
+      for (const { lid, axis } of sides) lid.setRotationFromAxisAngle(axis, -2.32 * smooth(blink));
       return bird;
     },
-    /** Has it look `yaw` to its left and `pitch` down, in radians, until told otherwise: `look()` lets it look where it likes. */
+    /** Look left by yaw and down by pitch in radians. look() releases the gaze. */
     look(yaw, pitch = 0) {
-      held = yaw !== undefined;
-      if (held) { aim = [yaw, pitch]; if (pose === 'flying') bones.head.rotation.set(pitch, yaw, 0); }
+      aim = yaw === undefined ? null : { yaw, pitch };
+      if (flying) head.rotation.set(aim?.pitch ?? -body.rotation.x, aim?.yaw ?? 0, 0, 'YXZ');
+      else turn = { start: time, pitch: head.rotation.x, yaw: head.rotation.y, roll: head.rotation.z };
       return bird;
     },
     /** Lets go of its materials. (Its geometry and pictures are shared by every bird of the kind, and kept.) */
