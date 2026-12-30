@@ -17,6 +17,10 @@
       [hidden] { display: none !important; }
       :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       #librarytoggle { display: none; }
+      .pages { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+      .pages a { flex: 1; padding: 6px 4px; border: 1px solid transparent; border-radius: 6px; color: var(--dim); text-align: center; text-decoration: none; }
+      .pages a:hover { border-color: var(--accent); color: var(--text); }
+      .pages a[aria-current=page] { background: #25304a; border-color: #34456a; color: var(--text); font-weight: 600; }
       .inspector-tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
       .inspector-tabs button { flex: 1; padding: 6px 4px; background: transparent; border-color: transparent; color: var(--dim); }
       .inspector-tabs button[aria-selected=true] { background: #25304a; border-color: #34456a; color: var(--text); font-weight: 600; }
@@ -96,9 +100,9 @@
   <body>
     <div id="app">
       <aside id="library" aria-label="Things to add">
+        <nav class="pages" aria-label="Pages"><a href="./index.html">Asset viewer</a><a href="./scene.html" aria-current="page">Scene builder</a></nav>
         <button id="librarytoggle" aria-controls="libraryfilters list" aria-expanded="false">Add things</button>
         <div class="tools" id="libraryfilters">
-          <div class="line" style="justify-content:space-between"><b>Add to the scene</b><a href="./index.html" style="color:var(--accent)">Asset viewer</a></div>
           <input id="search" aria-label="Search things to add" type="search" placeholder="Search…  ( / )" />
           <select id="category" aria-label="Category"></select>
           <div id="count" style="color:var(--dim)"></div>

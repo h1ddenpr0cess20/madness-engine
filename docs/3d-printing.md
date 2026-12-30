@@ -41,7 +41,7 @@ The pose printed is the pose it is in. Colors are not kept: it is one solid, to 
 
 ### A whole scene, in the scene builder
 
-The asset viewer has a second page for putting things together: **Scene builder**, at the top of its list (or `scene.html`).
+The asset viewer has a second page for putting things together: **Scene builder**. Switch between the two pages with the tabs at the top left of either one (or open `scene.html`).
 
 1. Pick things from the list on the left: each is put down near the middle. Click one to choose it, drag it to move it, Shift-drag (or <kbd>Q</kbd>/<kbd>E</kbd>) to turn it, and set its size, tip and lean on the right. What is put on something else comes to rest on its top: a book on a table, a person on a podium (**Rest on what is under it**).
 2. For a person, choose what they do under **Use**: sit on a chair, a bench, a stool or anything with a seat, ride a motorcycle, drive a truck or ride along in it, play the drums, a guitar or a bass, sing into a microphone, or stand on something; and what each hand holds (a sword, a ball, a book, a coin: anything small enough). If a seat is the wrong size for its sitter (the sculpted props are smaller than the people), **Make the seat fit** sizes it to them. Choose the **Pose** and the **Moment** of it to print.

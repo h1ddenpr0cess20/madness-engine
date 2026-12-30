@@ -17,6 +17,10 @@
       [hidden] { display: none !important; }
       :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       #librarytoggle { display: none; }
+      .pages { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+      .pages a { flex: 1; padding: 6px 4px; border: 1px solid transparent; border-radius: 6px; color: var(--dim); text-align: center; text-decoration: none; }
+      .pages a:hover { border-color: var(--accent); color: var(--text); }
+      .pages a[aria-current=page] { background: #25304a; border-color: #34456a; color: var(--text); font-weight: 600; }
       .inspector-tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
       .inspector-tabs button { flex: 1; padding: 6px 4px; background: transparent; border-color: transparent; color: var(--dim); }
       .inspector-tabs button[aria-selected=true] { background: #25304a; border-color: #34456a; color: var(--text); font-weight: 600; }
@@ -86,11 +90,12 @@
   <body>
     <div id="app">
       <aside id="library" aria-label="Asset library">
+        <nav class="pages" aria-label="Pages"><a href="./index.html" aria-current="page">Asset viewer</a><a href="./scene.html">Scene builder</a></nav>
         <button id="librarytoggle" aria-controls="libraryfilters list" aria-expanded="false">Browse assets</button>
         <div class="tools" id="libraryfilters">
           <input id="search" aria-label="Search assets" type="search" placeholder="Search assets…  ( / )" />
           <select id="category" aria-label="Asset category"></select>
-          <div class="line" style="white-space:nowrap;justify-content:space-between"><label><input id="onlyflagged" type="checkbox" /> flagged only</label><a href="./scene.html" style="color:var(--accent)" title="Put people and props together, and print them as one">Scene builder</a></div>
+          <div class="line" style="white-space:nowrap"><label><input id="onlyflagged" type="checkbox" /> flagged only</label> </div>
           <div id="count" style="color:var(--dim)"></div>
         </div>
         <div id="list"></div>
