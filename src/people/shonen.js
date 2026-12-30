@@ -1000,6 +1000,8 @@ export function createShonen(GFX, { outline = 1, look = {}, design = {}, hairsty
     }
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, held);
+    // The very last word on the bones, after what is sat on, ridden or played: a pose set by hand (diorama.js's `turnedBy`).
+    if (state.adjust) { state.adjust(skeleton); skeleton.compute(); }
     for (const S of ['L', 'R']) {
       const h = held[S];
       if (!h) continue;

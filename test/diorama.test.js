@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as GFX from 'madness-engine/gfx';
-import { cornersOf, handFit, isHandheld, isPerson, letGo, putTo, restOn, seatFit, standOn, usesOf } from 'madness-engine/diorama';
+import { cornersOf, handFit, isHandheld, isPerson, JOINTS, letGo, nearestJoint, putTo, restOn, seatFit, standOn, turnedBy, usesOf } from 'madness-engine/diorama';
 import { createDrumKit, createMicrophone, createClaudecaster } from 'madness-engine/instruments';
-import { createHero, createHuman, createRobot } from 'madness-engine/people';
+import { createHero, createHuman, createInkMan, createPaintGuy, createRobot, createShonen } from 'madness-engine/people';
 import { boxOf, createSeat, measureSeats, ownCorners, seatsOf, topAt } from 'madness-engine/people/seat';
 import { makePrintable, PLINTHS } from 'madness-engine/printable';
 import { createBook } from '../src/props/book.js';
@@ -205,4 +205,50 @@ test('what is shown big on its shelf is held at the size the viewer holds it, an
   assert.equal(handFit(coin, [0.025, 0.025, 0.004]), 1, 'one already that size is left so');
   assert.match(readFileSync(new URL('../src/props/coin.js', import.meta.url), 'utf8'), /holdAs: 'pinch'/);
   assert.equal(handFit(createKatana(GFX), [0.05, 1, 0.03]), 1, 'a katana is made at its real size');
+});
+
+test('a pose set by hand is degrees turned at each joint, and nothing when nothing is turned', () => {
+  assert.equal(turnedBy({}), null);
+  assert.equal(turnedBy({ head: [0, 0, 0] }), null);
+  const rot = { head: [0.1, 0, 0], armR: [0, 0, 0] }, skeleton = { index: new Map([['head', 0], ['armR', 1]]), bone: (name) => ({ rot: rot[name] }) };
+  turnedBy({ head: [90, 0, 0], armR: [0, -45, 30], wing: [10, 0, 0] })(skeleton);
+  assert.ok(Math.abs(rot.head[0] - (0.1 + Math.PI / 2)) < 1e-9, 'added to what the pose had');
+  assert.deepEqual(rot.armR.map((v) => +v.toFixed(6)), [0, +(-Math.PI / 4).toFixed(6), +(Math.PI / 6).toFixed(6)]);
+  for (const [name] of JOINTS) assert.ok(/^(head|neck|chest|spine|hips|(clavicle|arm|fore|hand|thigh|shin|foot)[LR])$/.test(name), name);
+});
+
+for (const [name, make] of [['hero', () => createHero(GFX, { figure: 'male' })], ['human', () => createHuman(GFX)], ['robot', () => createRobot(GFX)], ['ink man', () => createInkMan(GFX)], ['shonen', () => createShonen(GFX)], ['paint guy', () => createPaintGuy(GFX)]]) {
+  test(`${name}: a joint turned by hand turns standing, sat on a chair, and with a sword in that hand`, async () => {
+    const person = await make(), room = new GFX.Group(), chair = createWoodChair(GFX, { kind: 'dining' });
+    room.add(person.group, chair.group);
+    chair.group.position.set(2, 0, 0);
+    const hand = () => { const k = person.skeleton; person.group.updateWorldMatrix(true, false); return new GFX.Vector3(...k.point('handR', k.pivots[k.index.get('handR')])).applyMatrix4(person.group.matrixWorld); };
+    const raise = turnedBy({ armR: [0, 0, 80] });
+    person.pose({ clip: 'idle', time: 0.5 }); const stood = hand();
+    person.pose({ clip: 'idle', time: 0.5, adjust: raise }); const raised = hand();
+    assert.ok(stood.distanceTo(raised) > 0.3, `the right hand moved ${stood.distanceTo(raised).toFixed(2)} m standing`);
+    assert.ok(raised.y > stood.y + 0.2, 'the arm raised');
+    // (Picked by where it is: a click by the raised hand picks the hand.)
+    assert.equal(nearestJoint(GFX, person, raised.toArray()), 'handR');
+    putTo(GFX, person, chair, { how: 'sit', seat: 0 });
+    person.pose({ clip: 'sit', time: 0.5 }); const sat = hand();
+    person.pose({ clip: 'sit', time: 0.5, adjust: raise }); const satRaised = hand();
+    assert.ok(sat.distanceTo(satRaised) > 0.3, `the right hand moved ${sat.distanceTo(satRaised).toFixed(2)} m sitting`);
+    letGo(GFX, person, chair, { how: 'sit', seat: 0 });
+    if (typeof person.hold !== 'function') return;
+    const sword = createKatana(GFX);
+    person.hold(sword, { hand: 'R' });
+    const blade = () => boxOf(cornersOf(sword.group)).lo[1];
+    person.pose({ clip: 'idle', time: 0.5 }); const low = blade();
+    person.pose({ clip: 'idle', time: 0.5, adjust: raise }); const high = blade();
+    assert.ok(high > low + 0.2, `the sword went up with the hand (${low.toFixed(2)} → ${high.toFixed(2)})`);
+  });
+}
+
+test('the scene builder saves the pose set by hand and gives it to every figure it poses', () => {
+  const builder = readFileSync(new URL('../examples/asset-viewer/src/scene-builder.js', import.meta.url), 'utf8');
+  const catalog = readFileSync(new URL('../examples/asset-viewer/src/catalog.js', import.meta.url), 'utf8');
+  assert.match(builder, /adjust: turnedBy\(e\.turns\)/);
+  assert.match(builder, /turns: e\.person \? turnsOf\(e\.turns\)/);
+  assert.match(catalog, /loop: true, adjust \}/);
 });

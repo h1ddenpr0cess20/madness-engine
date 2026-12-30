@@ -1309,7 +1309,7 @@ function figureItem({ id, group, name, source }, make, carries = []) {
       const ui = [{ type: 'editor', mount: edit }];
       let previous, changed = false, start = -Infinity;
       hero.setStyle({ ...style });
-      function pose({ clip, t, time, speed, paused }) {
+      function pose({ clip, t, time, speed, paused, adjust }) {
         if (previous !== clip || changed) {
           // Snapshot before replacing a style, including interrupted blends.
           if (previous && !paused) {
@@ -1321,7 +1321,8 @@ function figureItem({ id, group, name, source }, make, carries = []) {
           previous = clip;
           changed = false;
         }
-        const state = { clip, t: t / loops[clip], time, speed, loop: true };
+        // (`adjust`: a pose set by hand, last of all: the scene builder's.)
+        const state = { clip, t: t / loops[clip], time, speed, loop: true, adjust };
         const u = (time - start) / 0.16;
         if (u >= 0 && u < 1) {
           state.from = 'frozen';

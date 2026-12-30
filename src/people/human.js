@@ -1866,6 +1866,9 @@ export function createHuman(GFX, options = {}) {
     }
     // What he wears on a strap, laid against him as he stands now, and his hands on it.
     if (!options.motionOnly) music.pose({ ...state, dance: state.dance ?? style.dance }, held);
+    // The very last word on the bones, after what is sat on, ridden or played: a pose set by hand (diorama.js's `turnedBy`).
+    // (Not a hero's guide, which only moves: the hero takes it on its own skeleton.)
+    if (state.adjust && !options.motionOnly) { state.adjust(skeleton); skeleton.compute(); }
     // Retargeting clients need the solved skeleton and held transforms only.
     if (options.motionOnly) {
       placeHeld();

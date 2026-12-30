@@ -133,7 +133,7 @@ jobs:
             });
             if (!printed.bytes) throw new Error(`Saving the chair to 3D print failed: ${printed.status}`);
             console.log(printed.status);
-            // The scene builder: a chair, a bench, Captain Claude sat on the chair with a katana and then reading a book, and the whole scene saved to print as one piece.
+            // The scene builder: a chair, a bench, Captain Claude sat on the chair with a katana, then reading a book with a leg and his head posed by hand, and the whole scene saved to print as one piece.
             await page.goto('http://127.0.0.1:4173/scene.html?empty', { waitUntil: 'commit', timeout: 60000 });
             await page.waitForFunction(() => window.sceneBuilder?.catalog?.length > 0, null, { timeout: 120000 });
             const scened = await page.evaluate(async () => {
@@ -157,6 +157,21 @@ jobs:
               if (hero.person.held('R') !== book.thing || typeof book.thing.turnTo !== 'function') throw new Error('Captain Claude is not holding the book open');
               if (hero.uses.L || hero.clip !== 'read') throw new Error(`Reading, the left hand is free of the katana and the pose is read, not ${hero.clip}`);
               if (Math.abs(book.object.scale.x - 0.457) > 0.02) throw new Error(`The book is held at ${book.object.scale.x} of its shelf size`);
+              // Posed by hand on top of that: the head turned with the controls, and a leg kicked out; both saved with the scene.
+              const at = (name) => { const k = hero.person.skeleton; hero.person.group.updateWorldMatrix(true, false); return new window.sceneBuilder.GFX.Vector3(...k.point(name, k.pivots[k.index.get(name)])).applyMatrix4(hero.person.group.matrixWorld); };
+              b.select(hero);
+              if (document.getElementById('posebox').hidden) throw new Error('No posing controls for Captain Claude');
+              const foot = at('footL');
+              document.getElementById('joint').value = 'thighL';
+              document.getElementById('joint').dispatchEvent(new Event('change'));
+              const slider = document.getElementById('turnx');
+              slider.value = '-50';
+              slider.dispatchEvent(new Event('input'));
+              slider.dispatchEvent(new Event('change'));
+              b.turnJoint(hero, 'head', [0, 35, 0]);
+              if (at('footL').distanceTo(foot) < 0.2) throw new Error(`The left leg did not move when its thigh was turned (${at('footL').distanceTo(foot).toFixed(2)} m)`);
+              const kept = b.specOf().things.find((t) => t.key === hero.key)?.turns;
+              if (kept?.thighL?.[0] !== -50 || kept?.head?.[1] !== 35) throw new Error(`The pose was not saved with the scene: ${JSON.stringify(kept)}`);
               b.frameAll();
               document.getElementById('printsize').value = '60';
               document.getElementById('printdetail').value = 'standard';

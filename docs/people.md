@@ -2187,6 +2187,21 @@ it, the back against its back, the feet on the floor in front and the hands on t
 can do with any thing (ride it, drive it, sit on it, play it, sing into it, hold it, stand on it) and puts them to it: it is what
 the asset viewer's scene builder is made of.
 
+### Posing by hand
+
+```js
+import { turnedBy, nearestJoint, JOINTS } from 'madness-engine/diorama';
+
+man.pose({ clip: 'sit', time, adjust: turnedBy({ head: [-15, 30, 0], armR: [0, 0, 70], thighL: [-40, 0, 0] }) });
+```
+
+Every figure's `pose` takes `adjust`, a function given the skeleton after everything else has posed it (the clip, a seat, a
+bike, an instrument, what is held); it is the last word on the bones before they are drawn, so what is held goes with the
+hand. `turnedBy(turns)` makes one from { joint: [x, y, z] }, degrees each joint of `JOINTS` (head, neck, chest, spine, hips,
+and each side's clavicle, arm, fore, hand, thigh, shin and foot) is turned about its own axes on top of that.
+`nearestJoint(GFX, person, point)` is which of them is nearest a point in the world. The scene builder's **Pose by hand** is
+made of these.
+
 ## Fighting
 
 ![Thirty-six poses: boxing, kung fu, karate, kendo, iaido and dance](i-know-kung-fu.png)
