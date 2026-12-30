@@ -14,8 +14,9 @@ import { createStage } from '../../../src/stage.js';
 import { texture } from '../../../src/textures/painters.js';
 import { paintRoom } from '../../../src/textures/rooms/softbox.js';
 import { GLASS_PLANET_NAMES } from '../../../src/props/glass-planets.js';
-import { ART, createArt, familyOf, inkFor, pagesOf } from './art.js';
-import { boundsOf, loadCatalog, METAL_CHOICES, modelDrawing } from './catalog.js';
+import { ART, createArt, familyOf, inkFor, isDrawing, pagesOf } from './art.js';
+import { boundsOf, drawingSky, loadCatalog, METAL_CHOICES } from './catalog.js';
+import { createDrawing } from '../../../src/drawings.js';
 import { randomBowlingBallPalette } from './bowling-ball-palettes.js';
 import { GifEncoder } from './gif.js';
 import { gather } from '../../../src/printable/gather.js';
@@ -110,7 +111,7 @@ scene.add(plate);
 
 // ———————————————————————————————————————————————— the viewer's state
 
-const view = { item: null, colors: {}, draft: {}, colorsFor: null, weaponMetals: {}, built: null, radius: 1, center: new GFX.Vector3(), clip: 'idle', speed: 1, paused: false, clock: 0, clipStart: 0, token: 0, drawing: null, drawingChoice: 'own' };
+const view = { item: null, colors: {}, draft: {}, colorsFor: null, weaponMetals: {}, built: null, radius: 1, center: new GFX.Vector3(), clip: 'idle', speed: 1, paused: false, clock: 0, clipStart: 0, token: 0, drawing: null };
 const options = { level: 1, variant: 0, construction: 0, detail: 1 };
 
 const VIEWS = [
@@ -186,17 +187,6 @@ async function show(item) {
     if (token !== view.token) { built.dispose?.(); return; }
     view.built = built;
     scene.add(built.object);
-    // Any model can be drawn as the shonen figures are (but those drawn already, or that choose their own drawing).
-    if (drawable(item, built)) {
-      const backdrop = (canvas) => setSky(canvas ?? built.sky ?? null);
-      const drawing = await modelDrawing(built.object, { stage, setSky: backdrop, choice: view.drawingChoice });
-      if (token !== view.token) { drawing.dispose(); return; }
-      view.drawing = drawing;
-      const own = built.ui ?? [];
-      built.ui = [...drawing.ui, ...own];
-      const was = drawing.ui[0].set;
-      drawing.ui[0].set = (v) => { was(v); view.drawingChoice = drawing.choice; };
-    }
     renderItemUi(built.ui ?? [], built.motionUi);
     // What an item can switch on and off (the glass globe's mist).
     $('togglegroup').style.display = built.mist ? '' : 'none';
@@ -213,6 +203,9 @@ async function show(item) {
     if (built.environment) scene.environment = built.environment;
     if (item.kind === 'sky') { stage.setSky(built.canvas); stage.setRoom(built.canvas); }
     if (item.kind === 'room') stage.setRoom(built.canvas);
+    // Drawn as the art style has it, if that is one of the drawings.
+    await drawArt();
+    if (token !== view.token) return;
     // Models stand on y = 0; center the thing over the origin and look at its middle.
     const b = built.frame ? { min: built.frame.center.map((c) => c - built.frame.radius), max: built.frame.center.map((c) => c + built.frame.radius), size: [2, 2, 2].map((v) => v * built.frame.radius) } : boundsOf(built.object);
     floor.visible = !built.noFloor && $('gridbtn').classList.contains('on');
@@ -245,12 +238,28 @@ async function show(item) {
 }
 
 
-/** Whether `built` (of `item`) can be drawn in the shonen figures' drawings: a model with materials of its own to draw, not one that chooses its own drawing. */
+/** Whether `built` (of `item`) can be drawn in the shonen figures' drawings: a model with materials of its own to draw. */
 function drawable(item, built) {
-  if (item.kind !== 'object' || (built.ui ?? []).some((sp) => sp.label === 'Drawing')) return false;
+  if (item.kind !== 'object') return false;
   let any = false;
   built.object.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && [o.material].flat().some((m) => m?.isMeshStandardMaterial)) any = true; });
   return any;
+}
+
+/**
+ * Draws what is shown in the art style's drawing (src/drawings.js), the page hung round the stage, when the style is one
+ * of the drawings; its own look and backdrop again when it is not. A shonen figure draws itself (`built.draw`).
+ */
+async function drawArt() {
+  const built = view.built, style = $('art').value, mode = isDrawing(style) ? style : null, page = $('page').value;
+  if (!built) return;
+  if (built.draw) { built.draw(mode, page); return; }
+  if (mode && !view.drawing && drawable(view.item, built)) view.drawing = createDrawing(GFX).draw(built.object);
+  if (!view.drawing) return;
+  view.drawing.setDrawing(mode, { pixelRatio: renderer.getPixelRatio?.() ?? 1 });
+  const sky = mode ? await drawingSky(mode, page) : null;
+  if (built !== view.built) return;
+  stage.setSky(sky ?? built.sky ?? solid($('bg').value));
 }
 
 // ———————————————————————————————————————————————— what an item offers
@@ -971,7 +980,7 @@ function poseNow() {
 
 const art = createArt(host);
 /** Whether the model is being printed. (A sky or a room is the stage's own light, so it is always shown in that.) */
-const printing = () => $('art').value !== 'studio' && view.built !== null && view.item?.kind === 'object';
+const printing = () => $('art').value !== 'studio' && !isDrawing($('art').value) && view.built !== null && view.item?.kind === 'object';
 /** Draws it as the art style has it, and gives the canvas it is on. */
 function render() {
   art.show(printing());
@@ -1344,10 +1353,18 @@ $('art').replaceChildren(...Object.entries(ART).map(([value, name]) => el('optio
 let pagesFor = null;
 function layPages() {
   const art = $('art').value, family = familyOf(art); if (art === 'studio' || family === pagesFor) return;
-  pagesFor = family; $('page').replaceChildren(...Object.entries(pagesOf(art)).map(([value, name]) => el('option', { value }, name))); $('ink').value = inkFor(art, $('page').value);
+  pagesFor = family; $('page').replaceChildren(...Object.entries(pagesOf(art)).map(([value, name]) => el('option', { value }, name))); $('ink').value = inkFor(art, $('page').value) ?? $('ink').value;
 }
-$('page').onchange = () => { if (pagesFor === 'engraved') $('ink').value = inkFor($('art').value, $('page').value); };
-$('art').onchange = () => { layPages(); for (const id of ['pagerow', 'inkrow']) $(id).hidden = $('art').value === 'studio'; $('bg').disabled = $('art').value !== 'studio'; };
+$('page').onchange = () => { if (pagesFor === 'engraved') $('ink').value = inkFor($('art').value, $('page').value); drawArt(); };
+$('art').onchange = () => {
+  layPages();
+  const art = $('art').value;
+  // (A drawing has a page only if it is manga's, and no second ink; cel is on the viewer's own backdrop.)
+  $('pagerow').hidden = art === 'studio' || !Object.keys(pagesOf(art)).length;
+  $('inkrow').hidden = art === 'studio' || isDrawing(art);
+  $('bg').disabled = art !== 'studio' && art !== 'cel';
+  drawArt();
+};
 $('bg').onchange = () => { if (view.item?.kind === 'object') stage.setSky(solid($('bg').value)); };
 
 const flash = (button, text) => { const was = button.dataset.was ?? button.textContent; button.dataset.was = was; button.textContent = text; setTimeout(() => { button.textContent = was; }, 1500); };
