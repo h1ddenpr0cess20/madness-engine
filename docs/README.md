@@ -23,6 +23,7 @@ The guides explain how the systems fit together. The reference pages describe th
 - [The semi](semi.md) — a highway tractor with its engine and interior, its trailers, their customization and how they drive.
 - [Boats and fishing](fishing.md) — fishing boats and their motors, rods, lures, fish, and the angler.
 - [Motorcycles](motorcycles.md) — a classic cruiser and a custom chopper, their parts and paint, and riding them.
+- [Birds and butterflies](wildlife.md) — sixteen species at their own size, how they move, and the attribution the butterflies' photographs require.
 
 ## Assets and materials
 

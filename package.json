@@ -15,6 +15,7 @@
     "./props": "./src/props/index.js",
     "./props/dice": "./src/dice.js",
     "./vehicles": "./src/vehicles/index.js",
+    "./wildlife": "./src/wildlife/index.js",
     "./fishing": "./src/fishing/index.js",
     "./*.js": "./src/*.js",
     "./*": "./src/*.js"

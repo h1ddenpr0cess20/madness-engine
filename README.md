@@ -31,6 +31,7 @@ The engine also collects reusable content created across the games. Assets are o
 | **Boats and fishing** | Eight fishing boats with a choice of motors, rods and reels, lures, freshwater fish, and an angler ([guide](docs/fishing.md)). |
 | **Tank** | A main battle tank with a turret, gun and tracks that move (`createTank` from `madness-engine/vehicles`). |
 | **Motorcycles** | A classic V-twin cruiser and a custom chopper, with their parts, paint and engines to choose, that every character can ride ([guide](docs/motorcycles.md)). |
+| **Birds and butterflies** | Eight species of each, life-size, perched and in flight ([guide](docs/wildlife.md)). |
 | **Flora** | Whole trees. |
 | **Textures and materials** | Surface painters, floors and walls, foliage, facades, roofing, roads, reflective rooms, and skies. |
 

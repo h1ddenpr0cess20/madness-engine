@@ -90,6 +90,14 @@ The semi, motorcycles and boats have [guides of their own](README.md).
 |---|---|---|
 | `vehicles/cars` | (engine) | Ordinary cars of today and a city bus, modeled in Blender's Python (`scripts/cars`): `await createCar(GFX, { kind: 'sedan' \| 'suv' \| 'pickup' \| 'bus', paint, finish, damage, seed })`. Panels with their gaps and turned edges, lamps with what is in them, a cabin behind the glass, wheels with their brakes. `damage` 0 to 1 dents the body, breaks glass and lets tires down, the same way for the same `seed`. `setPaint`, `setLamps({ head, high, fog, tail, left, right, reverse })`, `roll(meters)`, `steer(radians)`. |
 
+## wildlife
+
+Birds and butterflies have [a guide of their own](wildlife.md).
+
+| Path | Versions (games) | What it is |
+|---|---|---|
+| `wildlife` | (engine) | Life-size birds and butterflies of particular species, modeled in Blender's Python (`scripts/wildlife`): `await createBird(GFX, { kind, pose: 'perched' \| 'flying' })` (cardinal, blue jay, robin, kingfisher, hummingbird, macaw, barn owl, bald eagle) and `await createButterfly(GFX, { kind, pose: 'open' \| 'closed' \| 'flying' })` (monarch, peacock, blue morpho, scarce swallowtail, red admiral, apollo, glassy bluebottle, emerald cattleheart). `update(seconds)` moves them. The butterflies' photographs need attribution. |
+
 ## textures
 
 Painted on canvases at startup. `painters` is the toolkit, with floors to lay (concrete, planks, carpet, grass and more), and `pixel-kit` paints without a canvas; `lava` is a material; `rooms/` what shiny things reflect (each `paintRoom`) and `skies/` what is round the scene (each `paintSky`).
