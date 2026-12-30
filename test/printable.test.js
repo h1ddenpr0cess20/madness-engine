@@ -166,6 +166,58 @@ test('bits too small to print on their own are left out', () => {
   assert.equal(solid.crumbs, 1);
 });
 
+/** A flat card, `size` across, lying level, its texture's alpha `alpha(u, v)` (0 to 1) on a `n` texel square, cut at a half. */
+function card(alpha, n = 128) {
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = 4 * (y * n + x); data[o] = data[o + 1] = data[o + 2] = 200; data[o + 3] = 255 * alpha((x + 0.5) / n, (y + 0.5) / n); }
+  const map = new GFX.DataTexture(data, n, n), m = new GFX.Mesh(new GFX.PlaneGeometry(1, 1), new GFX.MeshStandardMaterial({ map, alphaTest: 0.5 }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.3;
+  return m;
+}
+
+test('a card cut out by its texture prints as its cutout, not its square', () => {
+  const disc = card((u, v) => (Math.hypot(u - 0.5, v - 0.5) < 0.4 ? 1 : 0));
+  const { cutouts } = gather(group(disc));
+  assert.ok(cutouts && cutouts.masks.length === 1 && [...cutouts.cut].every((k) => k === 0));
+  const solid = print(group(disc), { size: 40, base: 'none', wall: 0.8, foliage: { close: 0, open: 0 } }), c = closed(solid);
+  // A disc 80% of the card across, made 0.8 mm thick: π (16 + 0.4)² × 0.8, against 40.8² × 0.8 for the square.
+  near(c.size[0], 0.8 * 40 + 0.8, 0.6, 'its width, the disc\'s');
+  near(c.volume, Math.PI * 16.4 ** 2 * 0.8, 0.12 * Math.PI * 16.4 ** 2 * 0.8, 'its volume, a disc\'s');
+  // What the texture leaves see-through is nothing at all.
+  const none = card(() => 0);
+  assert.throws(() => print(group(none), { size: 40, base: 'none' }), /nothing solid/);
+});
+
+test('a spray of needles prints as the outline of the spray, gaps between them closed', () => {
+  // Needles 1% of the card wide, 3% apart: at 40 mm, 0.4 mm wide and 0.8 mm apart.
+  const comb = card((u, v) => (Math.abs(v - 0.5) < 0.35 && ((u * 100) % 3) < 1 ? 1 : 0), 512);
+  const [each, spray] = [{ close: 0, open: 0 }, { close: 1.2, open: 0 }].map((foliage) => print(group(comb), { size: 40, base: 'none', wall: 0.4, foliage, smoothing: 'off' }));
+  closed(spray);
+  assert.ok(checkSolid(each).pieces > 20, `each needle its own: ${checkSolid(each).pieces}`);
+  assert.equal(checkSolid(spray).pieces, 1, 'one spray');
+});
+
+test('what floats free near the rest is fastened on by a strut', () => {
+  // A cube on the plate and a little one floating 1.5 mm off its side (at 30 mm, 0.05 is 1.5 mm).
+  const parts = () => group(mesh(new GFX.BoxGeometry(1, 1, 1), [0, 0.5, 0]), mesh(new GFX.BoxGeometry(0.1, 0.1, 0.1), [0.6, 0.8, 0]));
+  const loose = print(parts(), { size: 30, step: 0.25, fasten: 0 }), held = print(parts(), { size: 30, step: 0.25 });
+  assert.deepEqual([loose.report.pieces, loose.report.floating], [2, 1]);
+  assert.deepEqual([held.report.pieces, held.report.floating], [1, 0]);
+  assert.equal(held.struts, 1);
+  assert.ok(held.report.notes.some((n) => /strut/.test(n)));
+  closed(held);
+  // Too far (the gap, less the wall it is filled out by, is 0.7 mm), it is left as it is.
+  assert.equal(print(parts(), { size: 30, step: 0.25, fasten: 0.25 }).report.pieces, 2);
+});
+
+test('a budget makes its triangles fewer', () => {
+  const ball = group(mesh(new GFX.SphereGeometry(0.5, 48, 32), [0, 0.5, 0]));
+  const all = print(ball, { size: 20, base: 'flat' }), few = print(ball, { size: 20, base: 'flat', budget: all.report.triangles / 3 });
+  closed(few);
+  assert.ok(few.report.triangles < all.report.triangles * 0.6, `${all.report.triangles} to ${few.report.triangles}`);
+});
+
 test('nothing solid is refused', () => {
   assert.throws(() => print(group()), /nothing solid/);
   assert.throws(() => solidify(new Float32Array(9)), /no size/);

@@ -21,6 +21,7 @@
 import { surface } from './surface.js';
 import { simplify } from './simplify.js';
 import { smooth, SMOOTHING } from './smooth.js';
+import { shapeCutouts } from './cutouts.js';
 
 /** The P1S's plate (and the X1 and A1's): 256 mm square, 256 high. */
 export const PLATE = Object.freeze({ width: 256, depth: 256, height: 256 });
@@ -48,9 +49,14 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
  *           corners round everything), 'round' (a disc) or 'hull' (the outline of it all from above, drawn tight round it)
  *   flat    how much of the bottom is cut away to make it flat (one step)
  *   at      where on the plate its middle goes ([128, 128])
+ *   cutouts which triangles are cut out by their texture, as gather gives them: only their solid parts are printed
+ *   foliage { close: 0.6, open: 0.3 }: how those parts are shaped first, in mm (cutouts.js): gaps narrower than `close` filled,
+ *           strands thinner than `open` taken off, so that a spray of leaves prints as its outline
  *   crumbs  pieces smaller than this many mm³ are left out (1): bits too small to print, that would only come loose
  *   smoothing  'off', 'low', 'medium' or 'high' ('medium'), or how many rounds: takes out the grid's steps along crisp edges,
  *           leaving the bottom and the stand as they are (smooth.js)
+ *   fasten  how far (mm) a piece that floats free of the rest may be from it to be joined on by a strut (8); 0 for none
+ *   budget  how many triangles it may have at most (a million): past that its triangles stray further, up to 0.2 mm
  *   tolerance  how far its triangles may stray from the grid's surface as they are made fewer (step / 8, 0.01 to 0.03); 0 keeps them all
  */
 export function solidify(corners, options = {}) {
@@ -74,6 +80,8 @@ export function solidify(corners, options = {}) {
   if (!(longest > 0)) throw new Error('It has no size to print');
   const scale = options.scale ?? (options.height ? options.height / extent[2] : (options.size ?? 100) / longest);
   for (let i = 0; i < P.length; i++) P[i] *= scale;
+  // Leaves and needles as the shapes of their sprays, at the size they print (cutouts.js).
+  const cutouts = shapeCutouts(options.cutouts, P, options.foliage);
   for (let i = 0; i < 3; i++) { lo[i] *= scale; hi[i] *= scale; }
   const mm = extent.map((e) => e * scale), big = Math.max(...mm);
 
@@ -99,7 +107,7 @@ export function solidify(corners, options = {}) {
   const rg = r / step;
 
   const votes = vote(P, n, [nx, ny, nz]);
-  const d2 = distances(P, n, [nx, ny, nz], band);
+  const d2 = distances(P, n, [nx, ny, nz], band, cutouts, step);
   const inside = settle(votes, d2, [nx, ny, nz], band);
 
   // The field: below 0 is solid. The distance, signed by inside, made at least `wall` thick round every surface.
@@ -153,6 +161,8 @@ export function solidify(corners, options = {}) {
     }
   }
   fill(field, [nx, ny, nz]);
+  // What floats free of it (a cluster of leaves off its twig) is fastened on by a strut, where it is near enough.
+  const struts = fasten(field, [nx, ny, nz], base === 'none' ? -Infinity : cut + 1, Math.max(0, options.fasten ?? 8) / step, Math.max(rg, 0.4 / step));
   // The grid's edge is all outside, and nothing exactly on the surface, so that the surface is closed and never touches itself.
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const i = x + nx * y + NXY * z;
@@ -161,6 +171,7 @@ export function solidify(corners, options = {}) {
   }
 
   const { positions, triangles } = surface(field, [nx, ny, nz]);
+  if (!triangles.length) throw new Error('There is nothing solid in it to print');
   const smoothing = options.smoothing ?? 'medium', rounds = typeof smoothing === 'number' ? smoothing : SMOOTHING[smoothing];
   if (rounds === undefined) throw new Error(`Smoothing is off, low, medium, high or a number of rounds, not ${smoothing}`);
   smooth(positions, triangles, { rounds, locked: (v) => positions[3 * v + 2] <= still });
@@ -171,9 +182,12 @@ export function solidify(corners, options = {}) {
   const shift = [at[0] - (top[0] + end[0]) / 2, at[1] - (top[1] + end[1]) / 2, -top[2]];
   for (let i = 0; i < positions.length; i += 3) for (let k = 0; k < 3; k++) vertices[i + k] = positions[i + k] * step + origin[k] + shift[k];
   const tolerance = options.tolerance ?? clamp(step / 8, 0.01, 0.03);
-  const done = tolerance > 0 ? simplify({ vertices, triangles }, { tolerance }) : { vertices, triangles };
+  let done = tolerance > 0 ? simplify({ vertices, triangles }, { tolerance }) : { vertices, triangles };
+  // Within the budget, so that a slicer opens it (a tree's leaves can come to millions): a little more error each time.
+  const budget = options.budget ?? 1e6;
+  for (let more = tolerance; tolerance > 0 && done.triangles.length / 3 > budget && more < 0.2;) { more *= 1.6; done = simplify(done, { tolerance: more }); }
   const kept = withoutCrumbs(done, options.crumbs ?? 1);
-  return { ...kept, step, base: kind, scale, wall, tolerance, smoothing };
+  return { ...kept, step, base: kind, scale, wall, tolerance, smoothing, struts };
 }
 
 /**
@@ -224,10 +238,17 @@ function vote(P, n, dims) {
   return votes;
 }
 
-/** How far each grid point within `band` of a surface is from the nearest (squared, in steps); Infinity for the rest. */
-function distances(P, n, [nx, ny, nz], band) {
+/**
+ * How far each grid point within `band` of a surface is from the nearest (squared, in steps); Infinity for the rest.
+ * A triangle cut out by its texture (`cutouts`, shaped by cutouts.js) is only there where its texture is solid: the distance
+ * from a grid point is to the nearest point of the card, and on from there to the shape's edge. So a leaf's card gives a leaf.
+ */
+function distances(P, n, [nx, ny, nz], band, cutouts = null, step = 1) {
   const NXY = nx * ny, d2 = new Float32Array(nx * ny * nz).fill(Infinity);
   for (let t = 0; t < n; t++) {
+    const mask = cutouts && cutouts.cut[t] >= 0 ? cutouts.masks[cutouts.cut[t]] : null;
+    const uv = cutouts?.uvs, ua = mask ? uv[6 * t] : 0, va_ = mask ? uv[6 * t + 1] : 0;
+    const uab = mask ? uv[6 * t + 2] - ua : 0, vab = mask ? uv[6 * t + 3] - va_ : 0, uac = mask ? uv[6 * t + 4] - ua : 0, vac = mask ? uv[6 * t + 5] - va_ : 0;
     const o = 9 * t;
     const ax = P[o], ay = P[o + 1], az = P[o + 2], bx = P[o + 3], by = P[o + 4], bz = P[o + 5], cx = P[o + 6], cy = P[o + 7], cz = P[o + 8];
     const abx = bx - ax, aby = by - ay, abz = bz - az, acx = cx - ax, acy = cy - ay, acz = cz - az;
@@ -243,36 +264,52 @@ function distances(P, n, [nx, ny, nz], band) {
       for (let x = x0; x <= x1; x++, i++) {
         const apx = x - ax, apy = y - ay, apz = z - az, plane = apx * nX + apy * nY + apz * nZ, best = d2[i];
         if (plane * plane >= best) continue;
-        d2[i] = Math.min(best, toTriangle(apx, apy, apz, abx, aby, abz, acx, acy, acz, x - bx, y - by, z - bz, x - cx, y - cy, z - cz));
+        const d = toTriangle(apx, apy, apz, abx, aby, abz, acx, acy, acz, x - bx, y - by, z - bz, x - cx, y - cy, z - cz);
+        if (d >= best) continue;
+        let e = 0;
+        if (mask) { e = outsideAt(mask, ua + bary[0] * uab + bary[1] * uac, va_ + bary[0] * vab + bary[1] * vac) / step; if (e >= band || d + e * e >= best) continue; }
+        d2[i] = d + e * e;
       }
     }
   }
   return d2;
 }
 
+/** Where on the triangle the nearest point is that toTriangle last found: a + bary[0] (b - a) + bary[1] (c - a). */
+const bary = new Float64Array(2);
+const at = (u, w, d) => { bary[0] = u; bary[1] = w; return d; };
 /** The squared distance from p to triangle abc, given p - a, b - a, c - a, p - b and p - c (Ericson, Real-Time Collision Detection 5.1.5). */
 function toTriangle(apx, apy, apz, abx, aby, abz, acx, acy, acz, bpx, bpy, bpz, cpx, cpy, cpz) {
   const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
-  if (d1 <= 0 && d2 <= 0) return apx * apx + apy * apy + apz * apz;
+  if (d1 <= 0 && d2 <= 0) return at(0, 0, apx * apx + apy * apy + apz * apz);
   const d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
-  if (d3 >= 0 && d4 <= d3) return bpx * bpx + bpy * bpy + bpz * bpz;
+  if (d3 >= 0 && d4 <= d3) return at(1, 0, bpx * bpx + bpy * bpy + bpz * bpz);
   const vc = d1 * d4 - d3 * d2;
   let u, w;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) { u = d1 / (d1 - d3); return sq(apx - u * abx, apy - u * aby, apz - u * abz); }
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { u = d1 / (d1 - d3); return at(u, 0, sq(apx - u * abx, apy - u * aby, apz - u * abz)); }
   const d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
-  if (d6 >= 0 && d5 <= d6) return cpx * cpx + cpy * cpy + cpz * cpz;
+  if (d6 >= 0 && d5 <= d6) return at(0, 1, cpx * cpx + cpy * cpy + cpz * cpz);
   const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) { w = d2 / (d2 - d6); return sq(apx - w * acx, apy - w * acy, apz - w * acz); }
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { w = d2 / (d2 - d6); return at(0, w, sq(apx - w * acx, apy - w * acy, apz - w * acz)); }
   const va = d3 * d6 - d5 * d4;
   if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
     w = (d4 - d3) / (d4 - d3 + (d5 - d6));
-    return sq(bpx - w * (acx - abx), bpy - w * (acy - aby), bpz - w * (acz - abz));
+    return at(1 - w, w, sq(bpx - w * (acx - abx), bpy - w * (acy - aby), bpz - w * (acz - abz)));
   }
   const k = 1 / (va + vb + vc);
   u = vb * k; w = vc * k;
-  return sq(apx - u * abx - w * acx, apy - u * aby - w * acy, apz - u * abz - w * acz);
+  return at(u, w, sq(apx - u * abx - w * acx, apy - u * aby - w * acy, apz - u * abz - w * acz));
 }
 const sq = (x, y, z) => x * x + y * y + z * z;
+
+/** How far outside a cutout's shape (u, v) is, in mm (0 within it), its texture's own transform and wrapping taken in. */
+function outsideAt({ width, height, outside, flip, wrap, transform: m }, u, v) {
+  let x = m[0] * u + m[1] * v + m[2], y = m[3] * u + m[4] * v + m[5];
+  x = wrap[0] ? x - Math.floor(x) : clamp(x, 0, 1);
+  y = wrap[1] ? y - Math.floor(y) : clamp(y, 0, 1);
+  if (flip) y = 1 - y;
+  return outside[Math.min(height - 1, Math.floor(y * height)) * width + Math.min(width - 1, Math.floor(x * width))];
+}
 
 /**
  * Which points are inside. Near a surface, by their own votes. Away from every surface nothing changes from one point to the
@@ -433,4 +470,63 @@ export function withoutCrumbs({ vertices, triangles }, least) {
     }
   }
   return { vertices: Float32Array.from(outV), triangles: Uint32Array.from(outT), crumbs: small.size };
+}
+
+/**
+ * Joins pieces that float free (in the field, solid below 0) to what stands on the plate (what reaches `ground`, or the
+ * biggest piece if nothing is grounded), each by a straight strut `radius` thick from its nearest point to the nearest point
+ * of the rest, where that is within `reach` (all in grid steps). How many it joined.
+ */
+function fasten(field, [nx, ny, nz], ground, reach, radius) {
+  if (!(reach > 0)) return 0;
+  const N = nx * ny * nz, NXY = nx * ny, label = new Int32Array(N).fill(-1), queue = new Int32Array(N);
+  const sizes = [];
+  let grounded = new Set();
+  for (let s = 0; s < N; s++) {
+    if (label[s] >= 0 || !(field[s] < 0)) continue;
+    const id = sizes.length;
+    let head = 0, tail = 0, low = false;
+    queue[tail++] = s; label[s] = id;
+    while (head < tail) {
+      const i = queue[head++], x = i % nx, y = ((i - x) / nx) % ny, z = (i - x - nx * y) / NXY;
+      if (z <= ground) low = true;
+      for (const j of [x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, y > 0 ? i - nx : -1, y < ny - 1 ? i + nx : -1, z > 0 ? i - NXY : -1, z < nz - 1 ? i + NXY : -1]) {
+        if (j >= 0 && label[j] < 0 && field[j] < 0) { label[j] = id; queue[tail++] = j; }
+      }
+    }
+    sizes.push(tail);
+    if (low) grounded.add(id);
+  }
+  if (sizes.length < 2) return 0;
+  if (!grounded.size) grounded = new Set([sizes.indexOf(Math.max(...sizes))]);
+  // Outward from all that is grounded, through everything else, as far as `reach`: the first point of each other piece
+  // reached is its nearest, and where it was reached from the nearest point to it.
+  const from = new Int32Array(N).fill(-1), far = new Uint16Array(N);
+  let head = 0, tail = 0;
+  for (let i = 0; i < N; i++) if (label[i] >= 0 && grounded.has(label[i])) { from[i] = i; queue[tail++] = i; }
+  const joined = new Map();
+  while (head < tail) {
+    const i = queue[head++];
+    // (Steps along the grid's axes go further than straight across: as far again as that, at most, for the same reach.)
+    if (far[i] >= reach * Math.SQRT2) continue;
+    const x = i % nx, y = ((i - x) / nx) % ny, z = (i - x - nx * y) / NXY;
+    for (const j of [x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, y > 0 ? i - nx : -1, y < ny - 1 ? i + nx : -1, z > 0 ? i - NXY : -1, z < nz - 1 ? i + NXY : -1]) {
+      if (j < 0 || from[j] >= 0) continue;
+      from[j] = from[i]; far[j] = far[i] + 1;
+      const id = label[j];
+      if (id >= 0 && !grounded.has(id)) { if (!joined.has(id)) joined.set(id, [j, from[i]]); continue; }
+      queue[tail++] = j;
+    }
+  }
+  const xyz = (i) => { const x = i % nx, y = ((i - x) / nx) % ny; return [x, y, (i - x - nx * y) / NXY]; };
+  for (const [p, q] of joined.values()) {
+    const a = xyz(p), b = xyz(q), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1;
+    const lo = [0, 1, 2].map((k) => Math.max(1, Math.floor(Math.min(a[k], b[k]) - radius - 1))), hi = [nx, ny, nz].map((n, k) => Math.min(n - 2, Math.ceil(Math.max(a[k], b[k]) + radius + 1)));
+    for (let z = lo[2]; z <= hi[2]; z++) for (let y = lo[1]; y <= hi[1]; y++) for (let x = lo[0]; x <= hi[0]; x++) {
+      const t = clamp(((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / l2, 0, 1);
+      const f = Math.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1], z - a[2] - t * d[2]) - radius, i = x + nx * y + NXY * z;
+      if (f < field[i]) field[i] = f;
+    }
+  }
+  return joined.size;
 }

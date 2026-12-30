@@ -14,11 +14,11 @@
  * It works from what is drawn, so it takes anything the engine draws with meshes, Madness Classics' models too.
  * See docs/3d-printing.md.
  */
-import { gather, SKIP, solidMaterial } from './gather.js';
+import { gather, SKIP, solidMaterial, cutoutOf } from './gather.js';
 import { solidify, PLATE, DETAIL, PLINTHS } from './solid.js';
 import { checkSolid } from './check.js';
 
-export { gather, SKIP, solidMaterial, solidify, PLATE, DETAIL, PLINTHS, checkSolid };
+export { gather, SKIP, solidMaterial, cutoutOf, solidify, PLATE, DETAIL, PLINTHS, checkSolid };
 export { surface } from './surface.js';
 export { simplify } from './simplify.js';
 export { smooth, SMOOTHING } from './smooth.js';
@@ -31,8 +31,8 @@ export { to3MF, toSTL, modelXML, zip, crc32 } from './files.js';
  * `report` is checkSolid's, and what it left out and anything to know before printing (`notes`).
  */
 export function makePrintable(object, options = {}) {
-  const { corners, meshes, skipped } = gather(object, options);
-  return finish(solidify(corners, options), { meshes, skipped });
+  const { corners, cutouts, meshes, skipped } = gather(object, options);
+  return finish(solidify(corners, { cutouts, ...options }), { meshes, skipped });
 }
 
 /** The report on a solid: checkSolid's, with plain notes on what to do about what it found. */
@@ -43,6 +43,7 @@ export function finish(solid, { meshes = [], skipped = [] } = {}) {
   if (check.floating) notes.push(`${check.floating} of its ${check.pieces} pieces float above the plate: turn on supports in the slicer.`);
   else if (check.pieces > 1) notes.push(`It is ${check.pieces} pieces, each standing on the plate.`);
   if (!check.watertight || !check.outward) notes.push('Its surface is not closed: the slicer may have to repair it.');
+  if (solid.struts) notes.push(`${solid.struts} pieces that floated free (leaves off their twigs) are joined on by thin struts.`);
   if (solid.base === 'stand') notes.push('It stands on a round stand, so that it does not fall over as it prints.');
   if (solid.base === 'plinth') notes.push(check.pieces === 1 ? 'It all stands on one plinth, so that it prints as one piece.' : 'It stands on a plinth; what touches neither the plinth nor anything on it is a piece of its own.');
   return { ...solid, report: { ...check, step: solid.step, wall: solid.wall, base: solid.base, smoothing: solid.smoothing, meshes, skipped, notes } };
