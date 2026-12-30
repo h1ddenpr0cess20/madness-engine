@@ -24,7 +24,8 @@ So the exporter fills the model in on a fine grid and draws one new surface roun
 | Cuts the bottom flat, and gives a round stand to what stands on a little of itself (`base: 'auto'`) | It stays on the plate |
 | Fills what is closed inside (an eye in its socket) | No hollows the slicer would have to guess at |
 | Leaves out what is hidden, glows, decals, see-through surfaces, and eyelashes | They are light or too fine to print |
-| Makes the triangles fewer where the surface is flat, while it moves less than 0.05 mm | Files that open fast; a person is about 180 000 triangles |
+| Smooths out the little steps the grid leaves along crisp edges (`smoothing`), and leaves the bottom and the stand as they are | Surfaces that print smooth, without rounding off the face |
+| Makes the triangles fewer where the surface is flat, while it moves less than 0.03 mm | Files that open fast; a person is about 300 000 triangles |
 
 The pose printed is the pose it is in. Colors are not kept: it is one solid, to print in one filament (see below to paint it in more).
 
@@ -34,7 +35,7 @@ The pose printed is the pose it is in. Colors are not kept: it is one solid, to 
 
 1. Start the viewer: `cd examples/asset-viewer && npm install && npm run dev`, and open the address it prints.
 2. Choose the model. For a person, pick a clip under **Preview** and **Pause** it at the pose you want.
-3. Open **View**, then **3D print**. Set the **Size** in millimeters (its longest side) and the **Base**.
+3. Open **View**, then **3D print**. Set the **Size** in millimeters (its longest side), the **Detail**, the **Smoothing** and the **Base**. For a sculpted model (a pumpkin, a Classics character), set **Model → Detail** to **Print (2×)** first, so it is meshed finely enough.
 4. Press **Save .3mf**. It takes some seconds; the line under the buttons says how big it came out and anything to know.
 
 ### From the command line
@@ -47,7 +48,7 @@ node scripts/print-model.mjs src/vehicles/index.js createCar --options '{"kind":
 node scripts/print-model.mjs ../madness-classics/src/characters/punk.js --clip walk --t 0.25
 ```
 
-It takes a module and the export to print (a definition, a function `(GFX, options)` that makes the thing, or a GFX object; `TABLE.name` for one of a table). Options: `--size` or `--height` (mm), `--base auto|stand|flat|none`, `--wall` (mm), `--step` (mm: the finest detail kept), `--clip` and `--t` (the pose), `--options` (JSON, for the function), `--stl`, `--out`.
+It takes a module and the export to print (a definition, a function `(GFX, options)` that makes the thing, or a GFX object; `TABLE.name` for one of a table). Options: `--size` or `--height` (mm), `--detail standard|fine|finest`, `--smoothing off|low|medium|high`, `--base auto|stand|flat|none`, `--wall` (mm), `--bake` (how finely a sculpted model is meshed first: 2), `--step` (mm, in place of `--detail`), `--clip` and `--t` (the pose), `--options` (JSON, for the function), `--stl`, `--out`.
 
 **Madness Classics:** its models are reached the same way, by their file. The script gives them this engine, so the Classics checkout needs nothing installed.
 
@@ -65,7 +66,23 @@ solid.report;   // { size: [x, y, z] mm, volume (mm³), triangles, pieces, float
 const file = await to3MF(solid, { name: 'hero' });   // Uint8Array
 ```
 
-`makePrintable(object, options)` takes `size`, `height` or `scale` (mm a unit), `step`, `wall`, `base` (`'auto'`, `'stand'`, `'flat'`, `'none'`), `stand` (`{ thickness: 3, margin: 4 }`), `flat` (how much of the bottom is cut away), `at` (where its middle goes on the plate), `tolerance` (how far the fewer triangles may stray; 0 keeps them all) and `skip(mesh)` (more to leave out). The parts are there on their own as well: `gather`, `solidify`, `simplify`, `checkSolid`, `toSTL`, `to3MF`.
+`makePrintable(object, options)` takes `size`, `height` or `scale` (mm a unit), `detail`, `smoothing`, `step`, `wall`, `base` (`'auto'`, `'stand'`, `'flat'`, `'none'`), `stand` (`{ thickness: 3, margin: 4 }`), `flat` (how much of the bottom is cut away), `at` (where its middle goes on the plate), `tolerance` (how far the fewer triangles may stray; 0 keeps them all), `crumbs` (pieces smaller than this many mm³ are left out: 1) and `skip(mesh)` (more to leave out). The parts are there on their own as well: `gather`, `solidify`, `smooth`, `simplify`, `checkSolid`, `toSTL`, `to3MF`.
+
+## Detail and smoothing
+
+The two settings that decide how it looks:
+
+| Detail | Grid step at 100 mm | A hero takes | Triangles |
+|---|---|---|---|
+| Standard | 0.33 mm | about 11 s | about 225 000 |
+| **Fine** (the default) | 0.22 mm | about 25 s | about 310 000 |
+| Finest | 0.17 mm | about 40 s | about 420 000 |
+
+A finer grid keeps more: the eyelids, the lips, the gaps between fingers. Past Finest a 0.4 mm nozzle shows no more, but a 0.2 mm one would.
+
+**Smoothing** takes out the steps, a grid step high, that the grid leaves where the model's surface is crisp: along a rim of armor, the edge of a cape, a car's panels. Each round of it reaches about a grid step, so it takes out the steps and leaves the model's own shapes, which are many steps across; the finer the grid, the less of the model it touches. *Low* is 3 rounds, *Medium* (the default) 6, *High* 12. *Off* leaves the grid's surface as it is. The flat bottom and the stand are never smoothed.
+
+Everything is also made half the `wall` fuller (0.4 mm at the default 0.8). That is what turns capes and hair into something printable and joins a suit to the body under it; a smaller wall keeps more of the finest detail, if your nozzle can print it.
 
 ## Printing it on the P1S, the first time
 
@@ -82,7 +99,9 @@ const file = await to3MF(solid, { name: 'hero' });   // Uint8Array
 
 ## Limits
 
-- Detail finer than the grid's step (the size / 300: a third of a millimeter for 100 mm) is softened, and every surface is made about half the wall fuller.
+- Detail finer than the grid's step (the size / 450 at Fine: a fifth of a millimeter for 100 mm) is softened, and every surface is made about half the wall fuller.
+- Detail that is only painted on (skin pores, the weave of cloth, from texture and normal maps) is not in the shape, so it does not print; at figure sizes it would be finer than the nozzle anyway.
 - A model whose parts are open sheets that leave big gaps (more than a couple of millimeters at the printed size) can come out hollow there. The report says if it is not one closed piece.
 - Hair and capes print as the shapes they are drawn as, thickened: a bob of hair cards becomes a helmet of hair.
-- It takes a few seconds for a prop and 10 to 20 for a person (in the viewer, off the page's thread).
+- It takes a few seconds for a prop and 10 to 40 for a person, by the detail (in the viewer, off the page's thread).
+- Bits smaller than 1 mm³ that would print on their own are left out: they would only come loose.

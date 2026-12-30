@@ -1266,7 +1266,7 @@ async function savePrintable(format = '3mf') {
     const answer = await new Promise((resolve) => {
       const heard = ({ data }) => { if (data.id === id) { solidifier.removeEventListener('message', heard); resolve(data); } };
       solidifier.addEventListener('message', heard);
-      solidifier.postMessage({ id, corners, options: { size, base: $('printbase').value }, format, name, meshes, skipped }, [corners.buffer]);
+      solidifier.postMessage({ id, corners, options: { size, base: $('printbase').value, detail: $('printdetail').value, smoothing: $('printsmooth').value }, format, name, meshes, skipped }, [corners.buffer]);
     });
     if (answer.error) throw new Error(answer.error);
     const blob = new Blob([answer.bytes], { type: format === 'stl' ? 'model/stl' : 'model/3mf' });
