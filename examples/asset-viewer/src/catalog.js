@@ -28,6 +28,7 @@ import { claudecasterItem, claudegearItem, drumKitItem, fold, heading, microphon
 import { motorcycleItems, rideUi } from './motorcycles.js';
 import { WEAPON_ASSETS, weaponShelf } from './weapon-assets.js';
 import { handlingInfo, HANDS, RANGE } from '../../../src/weapons/categories.js';
+import { wildlifeItems } from './wildlife.js';
 import { createFish, createLure, createRod, FISH, LURE_PATTERNS, LURES, ROD_ACTIONS, ROD_GRIPS, ROD_PALETTES, ROD_POWERS, ROD_TYPES } from '../../../src/fishing/index.js';
 import { BOAT_FINISHES, BOAT_PALETTES, BOAT_SCHEMES, BOATS, createBoat, MOTOR_MAKES, MOTOR_POWERS, PROP_BLADES } from '../../../src/vehicles/boats.js';
 import { createTank, TANK_DIMENSIONS } from '../../../src/vehicles/tank.js';
@@ -2117,7 +2118,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
-  items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
+  items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems(), ...wildlifeItems(countOf));
 
   // A painter re-exported from another file is listed once.
   const painted = new Set();
@@ -2139,7 +2140,7 @@ export async function loadCatalog(onProgress = () => {}) {
   }
 
   items.push(...extraItems());
-  const order = ['People', 'Props', 'Weapons', 'Instruments', 'Animated props', 'Vehicles', 'Heroes', 'Water', 'Effects', 'Textures', 'Skies', 'Rooms'];
+  const order = ['People', 'Props', 'Wildlife', 'Weapons', 'Instruments', 'Animated props', 'Vehicles', 'Heroes', 'Water', 'Effects', 'Textures', 'Skies', 'Rooms'];
   // By category, and within one by shelf, so that each shelf's things are together under its heading.
   return items.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0));
 }
