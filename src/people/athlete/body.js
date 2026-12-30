@@ -31,6 +31,20 @@ export function shareOf(body, p, i, set) {
   return s;
 }
 
+/** The upper arm's own surface (the left's), `from` so far down it `to` so far: how far its middle is off the bone, square to it, and how thick it is about that. */
+export function upperArm(body, from, to) {
+  const { joints: J, suit, arms, sets } = body, down = unit(sub(J.fore, J.arm)), off = [];
+  for (const p of [suit, arms]) {
+    for (let i = 0; i < p.pos.length / 3; i++) {
+      if (p.pos[3 * i] < 0) continue;
+      const d = sub([p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]], J.arm), a = dot(d, down);
+      if (a > from && a < to && shareOf(body, p, i, sets.arm) > 0.9) off.push(add(d, down, -a));
+    }
+  }
+  const middle = [0, 1, 2].map((c) => (Math.min(...off.map((v) => v[c])) + Math.max(...off.map((v) => v[c]))) / 2);
+  return { middle, thick: Math.max(...off.map((v) => Math.hypot(...sub(v, middle)))) };
+}
+
 /** How far up the neck, which leans forward, from its joint. */
 export const neckUp = ({ joints: J }, y, z) => y + 0.15 * (z - J.neck[2]) - J.neck[1];
 
@@ -237,22 +251,24 @@ export function legAt({ joints: J }, y) {
 /**
  * The skin-tight shirt under a uniform. `hem`: how far down the arm the jersey's sleeves come over it, so only what shows is
  * made: at the neck, down from inside the sleeves and, if `waist`, about the middle, where it shows when he bends. Null: there is no jersey over it, and all of it shows.
+ * `opening`: the jersey's hole for the neck (neckHole), past whose edge the shirt lies a little lower, to stay under it however he bends.
  */
-export function undershirt(body, hem, waist = false) {
+export function undershirt(body, hem, waist = false, opening = null) {
   const { joints: J, size: s, suit } = body, bare = hem === null;
   const shirt = cut(suit, (x, y, z, i, p) => {
     const arm = shareOf(body, p, i, body.sets.arm), down = armAlong(body, x, y, z), end = body.bare + 0.032 * s - down;
     if (arm > 0.5) return bare ? end : Math.min(end, down - hem + 0.035 * s);
     if (bare) return y - J.hips[1] - 0.02;
-    const throat = Math.min(y - J.arm[1] + 0.075 * s, (z > J.neck[2] ? 0.11 : 0.09) * s - Math.abs(x));
+    const throat = Math.min(y - J.arm[1] + 0.1 * s, 0.14 * s - Math.abs(x));
     return waist ? Math.max(throat, Math.min(y - J.hips[1] + 0.03 * s, J.hips[1] + 0.2 * s - y)) : throat;
   });
   // (The suit it is cut from ends in steps, a face at a time, where the arm's skin starts: the hem goes on over the skin in between.)
   const steps = cut(body.arms, (x, y, z) => { const down = armAlong(body, x, y, z), end = body.bare + 0.032 * s - down; return bare ? end : Math.min(end, down - hem + 0.035 * s); });
+  const under = !bare && opening ? (x, y, z, i, p) => 0.001 - 0.011 * smooth(-0.002, 0.012 * s, opening(x, y, z)) * (shareOf(body, p, i, body.sets.arm) < 0.5) * smooth(J.arm[1] - 0.095 * s, J.arm[1] - 0.075 * s, y) : 0.001;
   // Its collar covers where the neck's skin starts.
   const collar = cut(body.neck, (x, y, z) => { const up = neckUp(body, y, z); return Math.min(up - body.seam[0] + 0.03 * s, body.seam[1] + 0.006 * s - up); });
   return [
-    { name: 'undershirt', piece: swell(join(shirt, steps), 0.001), color: 'Undershirt', finish: 'stretch' },
+    { name: 'undershirt', piece: swell(join(shirt, steps), under), color: 'Undershirt', finish: 'stretch' },
     { name: 'undershirt collar', piece: swell(collar, 0.0032), color: 'Undershirt', finish: 'stretch' },
   ];
 }

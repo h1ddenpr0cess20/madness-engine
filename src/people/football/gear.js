@@ -1,7 +1,7 @@
 import { noise } from '../../models/sdf.js';
 import { emblem, EMBLEM_NAMES, lettering } from '../athlete/art.js';
-import { add, armAlong, barePads, block, capsule, cross, dot, legAt, lerp, mix, neckHole, padField, patch, range, rounded, shareOf, SIDES, sub, torsoField, undershirt, unit, within } from '../athlete/body.js';
-import { band, blown, both, clamp, cut, even, flip, grid, join, lining, melt, nets, shade, smooth, split, swell, tube } from '../athlete/cloth.js';
+import { add, armAlong, barePads, block, capsule, cross, dot, legAt, lerp, mix, neckHole, padField, patch, range, rounded, shareOf, SIDES, sub, torsoField, undershirt, unit, upperArm, within } from '../athlete/body.js';
+import { band, blown, both, clamp, cut, even, flip, grid, join, lining, melt, nets, rehung, shade, smooth, split, swell, tube } from '../athlete/cloth.js';
 import { ARMOR_GEAR, armorParts } from './armor.js';
 
 /**
@@ -267,7 +267,7 @@ const PADS = Object.freeze({
 const HEMS = Object.freeze({ Game: 0.15, Practice: 0.115 });
 
 function jersey(body, { gear, number, nameplate }) {
-  const { joints: J, size: s, hang, bones, skeleton } = body, P = PADS[gear.Pads], A = J.arm;
+  const { joints: J, size: s, hang, onArms, bones, skeleton } = body, P = PADS[gear.Pads], A = J.arm;
   if (gear.Jersey === 'None') return P ? barePads(body, P) : [];
   const torso = torsoField(body, { ease: 0.02 * s, chest: (P?.chest ?? 0) * s });
   // Over the slope from the neck to the shoulder, padded or not, clear of the muscle there.
@@ -282,6 +282,9 @@ function jersey(body, { gear, number, nameplate }) {
   const root = [A[0] + (P?.out ?? 0) * 0.55, A[1] + (P?.up ?? 0) * 0.3, A[2]], tip = add(root, down, hem + 0.06 * s);
   const wide = 0.082 * s;
   const along = (x, y, z) => dot(sub([Math.abs(x), y, z], A), down);
+  // (The pads hold the sleeve out from the arm: it is let out to go round all of that too, to a little past the hem.)
+  const { middle, thick } = upperArm(body, 0.06 * s, hem + 0.02 * s);
+  const round = [add(A, middle), add(add(A, middle), down, hem + 0.06 * s)];
   const wrinkled = (x, y, z) => 0.0045 * noise(x * 15, y * 24, z * 15 + 9) * smooth(A[1] + 0.01 * s, A[1] - 0.06 * s, y);
   /** The trunk, over the shoulders to where the arms go in. */
   const field = (x, y, z) => {
@@ -294,7 +297,7 @@ function jersey(body, { gear, number, nameplate }) {
   // (Inside the trunk it goes on up, to close the armpit when the arm is raised.)
   const cap = (x, y, z) => pads(x, y, z) + 0.08 * s * smooth(0, -0.03 * s, torso(x, y, z));
   const tubes = (x, y, z) => {
-    const a = along(x, y, z), sleeve = both(capsule(Math.abs(x), y, z, root, tip, wide, 0.074 * s, 1.08), a - hem - 0.014 * s, 0.004 * s);
+    const a = along(x, y, z), loose = melt(capsule(Math.abs(x), y, z, root, tip, wide, 0.074 * s, 1.08), capsule(Math.abs(x), y, z, ...round, thick + 0.017 * s, thick + 0.017 * s), 0.02 * s), sleeve = both(loose, a - hem - 0.014 * s, 0.004 * s);
     return melt(sleeve, cap(x, y, z), 0.05 * s) - wrinkled(x, y, z);
   };
   const belt = J.hips[1] + 0.0655 * s, span = A[0] + (P?.out ?? 0) + 0.13 * s;
@@ -321,6 +324,8 @@ function jersey(body, { gear, number, nameplate }) {
   };
   whole = even(hang(whole, 0.03), body, bones, 4, follow(false));
   sleeves = even(hang(sleeves, 0.03), body, bones, 2, follow(true));
+  // (It grows as the arm in it does, not as his side by it: from the shoulder down, more and more.)
+  sleeves = rehung(sleeves, onArms(sleeves, 0.03), (x, y, z) => smooth(0.01 * s, 0.09 * s, along(x, y, z)));
   whole = even(whole, body, bones, 4, P && ((w, x, y, z) => {
     const S = x > 0 ? 'L' : 'R', k = 0.5 * smooth(0.06 * s, -0.03 * s, along(x, y, z)) * smooth(A[1] - 0.09 * s, A[1], y);
     const give = w[id(`arm${S}`)] * k;
@@ -334,7 +339,9 @@ function jersey(body, { gear, number, nameplate }) {
   const zone = (name, color, inside, lift = 0) => {
     const [a, b] = split(rest, inside);
     rest = b;
-    put(name, lift ? swell(a, lift) : a, color);
+    // (What is lifted off the rest is turned down to it at its edges.)
+    const out = lift ? swell(a, lift) : a;
+    put(name, lift && a.idx.length ? join(out, lining(out, lift * 2).rim) : out, color);
   };
   zone('collar', 'Trim', (x, y, z) => 0.017 * s - hole(x, y, z), 0.0012);
   // The stripes on the sleeves are cut from the sleeves alone, those over the shoulders from all of it.
@@ -393,7 +400,7 @@ function jersey(body, { gear, number, nameplate }) {
 }
 
 /** The skin-tight shirt under it all: seen at the neck and up the sleeves, and all of it when nothing is over it. */
-const shirt = (body, { gear }) => undershirt(body, gear.Jersey === 'None' ? null : HEMS[gear.Jersey] * body.size);
+const shirt = (body, { gear }) => undershirt(body, gear.Jersey === 'None' ? null : HEMS[gear.Jersey] * body.size, false, neckHole(body, gear.Pads === 'None' ? 0.066 : 0.069, 0.008));
 
 // ———————————————————————————————————————————————— the arms
 
@@ -421,10 +428,11 @@ function arms(body, { gear }) {
     const S = m > 0 ? 'left' : 'right';
     const side = (p) => cut(p, (x) => x * m);
     if (sleeved(m)) {
-      const sleeve = cut(skin, (x, y, z) => Math.min(x * m, end - far(x, y, z)));
+      // (Up to just inside the undershirt's own hem, and close to him there, to go under it.)
+      const top = body.bare + 0.032 * s;
+      const sleeve = cut(skin, (x, y, z) => Math.min(x * m, end - far(x, y, z), far(x, y, z) - top + 0.014 * s));
       const [band, body_] = split(sleeve, (x, y, z) => far(x, y, z) - end + 0.012 * s);
-      // (Tapered up under the undershirt's own sleeve.)
-      put(`${S} sleeve`, swell(body_, 0.0016), 'Sleeves', 'spandex');
+      put(`${S} sleeve`, swell(body_, (x, y, z) => mix(-0.0012, 0.0016, smooth(top - 0.002 * s, top + 0.012 * s, far(x, y, z)))), 'Sleeves', 'spandex');
       put(`${S} sleeve band`, swell(band, 0.0026), 'Trim', 'spandex');
     }
     if (gear.Elbows !== 'None' && gear['Arm plate'] !== 'Full') {
@@ -676,7 +684,7 @@ export const PARTS = Object.freeze({
   helmet: { build: helmet, from: ['Helm', 'Helmet', 'Facemask', 'Visor', 'Helmet stripe', 'Decal', 'number'] },
   chinstrap: { build: chinstrap, from: ['Helm', 'Helmet', 'Chinstrap'] },
   jersey: { build: jersey, from: ['Jersey', 'Pads', 'Jersey stripes', 'number', 'nameplate'] },
-  undershirt: { build: shirt, from: ['Jersey'] },
+  undershirt: { build: shirt, from: ['Jersey', 'Pads'] },
   arms: { build: arms, from: ['Sleeves', 'Elbows', 'Wrists', 'Gloves', 'Arm plate'] },
   pants: { build: pants, from: ['Pants'] },
   towel: { build: towel, from: ['Towel', 'Cuirass'] },

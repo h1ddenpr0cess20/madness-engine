@@ -169,6 +169,8 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
         index: [...face.index, ...Array.from(suit.index, (i) => i + n)],
       }),
       hang: rack(still.position, [...listed('suit', 3), ...listed('boots', 2)]),
+      // (Of the arms alone, for what is round them and near his sides.)
+      onArms: rack(still.position, [...listed('suit', 2), ...listed('arms', 2)].filter((v) => { let arm = 0; for (let b = 0; b < 4; b++) if (/^(arm|fore)/.test(skeleton.names[skin.skinIndex[4 * v + b]])) arm += skin.skinWeight[4 * v + b]; return arm > 0.8; })),
       onFace: rack(still.position, listed('face', 2)),
     });
   }

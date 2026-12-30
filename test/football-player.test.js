@@ -234,3 +234,52 @@ for (const figure of FOOTBALL_FIGURES) {
     ball.dispose();
   });
 }
+
+test('his arms stay out of what he wears, whatever he does, holds and weighs', async () => {
+  const ball = createFootball(GFX), clips = ['run', 'swing', 'throw', 'catch', 'sweep-kick', 'side-kick', 'backfist', 'bunt', 'sit', 'chop'];
+  for (const [figure, position] of [['male', 'Lineman'], ['female', 'Receiver']]) {
+    const player = await createFootballPlayer(GFX, { figure });
+    player.setPosition(position);
+    for (const how of [null, ...FOOTBALL_HOLDS]) {
+      if (how) player.hold(ball, { how });
+      for (const clip of clips) for (const t of [0.1, 0.2, 0.4, 0.6, 0.8, 1]) {
+        player.pose({ clip, t });
+        assert.ok(player.armsIn() < 0.015, `${figure} ${position}, ${how ?? 'no ball'}, ${clip} ${t}: an arm is ${(player.armsIn() * 1000).toFixed(0)} mm in`);
+      }
+    }
+    // On his way from one thing to another too.
+    player.release();
+    player.pose({ clip: 'throw', t: 0.35 }).freeze();
+    for (const mix of [0.25, 0.5, 0.75]) {
+      player.pose({ clip: 'catch', t: 0.9, from: 'frozen', mix });
+      assert.ok(player.armsIn() < 0.015, `${figure}, throw to catch ${mix}: an arm is ${(player.armsIn() * 1000).toFixed(0)} mm in`);
+    }
+    player.dispose();
+  }
+  ball.dispose();
+});
+
+test('the sleeves of the jersey go round the arms', async () => {
+  for (const figure of FOOTBALL_FIGURES) {
+    const player = await createFootballPlayer(GFX, { figure }), { index, pivots } = player.skeleton;
+    for (const position of Object.keys(FOOTBALL_POSITIONS)) {
+      player.setPosition(position);
+      const [A, E] = ['armL', 'foreL'].map((n) => pivots[index.get(n)]), way = E.map((v, i) => v - A[i]), long = Math.hypot(...way), AROUND = 16;
+      /** How far from the bone, by the way round it, what is named is where the sleeve ends: `pick` of all there is. */
+      const about = (test, pick) => {
+        const far = Array(AROUND).fill(null);
+        for (const { name, userData: { surface } } of meshesOf(player)) if (test.test(name)) for (let i = 0; i < surface.position.length; i += 3) {
+          const d = [0, 1, 2].map((a) => surface.position[i + a] - A[a]), down = d.reduce((s, v, a) => s + v * way[a], 0) / long, r = d.map((v, a) => v - down * way[a] / long);
+          if (surface.position[i] < 0 || down < 0.115 || down > 0.15) continue;
+          const at = Math.floor((Math.atan2(r[2], r[0]) / Math.PI + 1) / 2 * AROUND) % AROUND, l = Math.hypot(...r);
+          far[at] = far[at] === null ? l : pick(far[at], l);
+        }
+        return far;
+      };
+      const sleeve = about(/^(cuffs|sleeve stripe)/, Math.min), arm = about(/^undershirt$/, Math.max);
+      assert.ok(sleeve.filter(Boolean).length === AROUND, 'there is a sleeve all round');
+      sleeve.forEach((r, i) => assert.ok(!arm[i] || arm[i] < r + 0.002, `${figure} ${position}: the arm is ${((arm[i] - r) * 1000).toFixed(0)} mm out through the sleeve`));
+    }
+    player.dispose();
+  }
+});
