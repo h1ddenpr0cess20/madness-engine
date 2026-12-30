@@ -219,7 +219,7 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * clamp(t));
 
 function shapeFish(spec, c) {
   const back = track(spec.body.back), belly = track(spec.body.belly), wide = track(spec.body.wide), end = spec.body.back.at(-1)[0], M = spec.mouth;
-  const skin = new Flesh(), mouth = new Flesh(), fins = new Flesh(), eyes = new Flesh();
+  const skin = new Flesh(), mouth = new Flesh(), fins = new Flesh(), eyes = new Flesh(), lips = new Flesh();
   const z = (u) => 0.5 - u;
   /** The point of its skin at `u` along and `r` round (0 its back, 1 its belly), on side `s`; its gill cover and brow stand out a little. */
   const shell = (u, r, s, off = 0) => {
@@ -275,12 +275,12 @@ function shapeFish(spec, c) {
     for (let i = from; i <= FRONT; i++) { const a = pick(top, i), b = pick(jaw, i), m = [0, 1, 2].map((k) => (a[k] + b[k]) / 2 * (k ? 1 : 0.93)), shade = mix(pink, throat, 0.25); web.push([{ p: a, c: shade, j: 0 }, { p: m, c: mix(shade, throat, 0.4), j: 0.5 }, { p: b, c: shade, j: 1 }]); }
     mouth.sheet(web);
   }
-  // Its lip plate: from the nose along the mouth to its corner, laid over the cheek.
+  // Its lip plate: from the nose along the mouth to its corner, laid over the cheek: a mesh of its own, in the skin's material.
   if (!spec.whiskers) for (const s of [1, -1]) {
     const rows = [];
     for (let i = 0; i <= 16; i++) { const t = i / 16, u = lerp(0.004, M * 1.04, t), cut = cutR(Math.min(u, M)), h = 0.030 * (0.25 + 0.75 * smooth(0, 0.85, t)) * (M / 0.15) * Math.sqrt(clamp((1 - t) * 9)); rows.push(Array.from({ length: 9 }, (_, j) => { const k = j / 8, r = cut + (0.10 - k) * h / Math.max(0.03, back(u) - belly(u)), p = shell(u, r, s, 0.0032 * Math.sin(Math.PI * k) + 0.0006); return { p, t: at(Math.max(u, 0.02), r), j: 0.16 * t }; })); }
-    skin.sheet(rows, { out: false });
-    const n = skin.idx.length - 16 * 8 * 6; if (s < 0) for (let i = n; i < skin.idx.length; i += 3) [skin.idx[i + 1], skin.idx[i + 2]] = [skin.idx[i + 2], skin.idx[i + 1]];
+    lips.sheet(rows, { out: false });
+    const n = lips.idx.length - 16 * 8 * 6; if (s < 0) for (let i = n; i < lips.idx.length; i += 3) [lips.idx[i + 1], lips.idx[i + 2]] = [lips.idx[i + 2], lips.idx[i + 1]];
   }
   // Eyes: a clear dome, its iris flecked round a pupil that comes to a point toward the nose.
   const [eu, ev, er] = spec.eye, gold = c(spec.colors.eye), rim = c(spec.colors.mark), jet = c('#080706');
@@ -328,7 +328,7 @@ function shapeFish(spec, c) {
     const list = spec.whiskers ? [[0.040, 0.004, 0.24, 1.0], [0.030, -0.030, 0.13, 0.5], [0.014, -0.032, 0.10, 0.4], [0.018, 0.030, 0.08, 0.6]] : [[0.020, -0.018, 0.045, 0.6], [0.012, -0.012, 0.028, 0.6]];
     for (const [x, y, long, out] of list) for (const s of [1, -1]) skin.tube(Array.from({ length: 18 }, (_, i) => { const t = i / 17; return [s * (x + 0.012 + long * 0.55 * out * Math.sin(t * 1.9)), y - long * 0.28 * t * t + 0.012 * Math.sin(t * 5) * t, z(0.020 + long * 0.85 * t ** 1.5), 0.0052 * (1 - 0.86 * t)]; }), [0.55, 0.55, 0.55], 10, y < 0 ? 0.7 : 0);
   }
-  return { parts: { skin, mouth, fins, eyes }, hinge: [0, cutY(M), z(M)] };
+  return { parts: { skin, mouth, fins, eyes, ...(lips.idx.length ? { lips } : {}) }, hinge: [0, cutY(M), z(M)] };
 }
 
 /** Builds a fish: see above. `colors` changes any of its kind's own. */
@@ -351,8 +351,10 @@ export function createFish(GFX, kind = 'largemouth', { length, colors = {} } = {
   body.scale.setScalar(long);
   group.add(body);
   const bends = Object.entries(parts).map(([name, flesh]) => {
-    const g = flesh.geometry(GFX), m = new GFX.Mesh(g, materials[name]);
+    const g = flesh.geometry(GFX), m = new GFX.Mesh(g, materials[name === 'lips' ? 'skin' : name]);
     m.name = `fish ${name}`; m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+    // (The lips and the inside of the mouth are sheets, open and close to the skin: they take no ink line when the fish is drawn.)
+    if (name === 'lips' || name === 'mouth') m.userData.fine = true;
     body.add(m);
     const { position: at, normal: way } = g.attributes;
     return { at, way, rest: Float32Array.from(at.array), was: Float32Array.from(way.array), jaw: flesh.jaw };
