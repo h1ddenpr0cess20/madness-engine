@@ -31,3 +31,17 @@ test('a shield comes in every shape, in wood and in every metal, and faces +z', 
   assert.throws(() => createShield(GFX, { shape: 'sock' }), RangeError);
   assert.throws(() => createShield(GFX, { material: 'cheese' }), RangeError);
 });
+
+test('straps made to measure hold an arm clear of the face, elbow and all', () => {
+  for (const shape of SHIELD_SHAPES) for (const material of ['wood', 'steel']) for (const side of ['L', 'R']) for (const girth of [0.05, 0.082]) {
+    const { group, strap } = createShield(GFX, { shape, material, fit: { side, girth } }), m = side === 'L' ? -1 : 1; box(group);
+    assert.ok(strap.grip[0] * m > 0.1 && strap.forearm[0] * m < strap.grip[0] * m, `${shape} ${side}`);
+    const elbow = strap.grip[0] - m * 0.38, ray = new GFX.Raycaster();
+    for (let i = 0; i <= 8; i++) for (const y of [-0.5, 0, 0.5]) {
+      const x = strap.grip[0] + (elbow - strap.grip[0]) * i / 8;
+      ray.set(new GFX.Vector3(x, y * girth, -1), new GFX.Vector3(0, 0, 1));
+      const face = ray.intersectObject(group, true).filter((h) => h.object.material.name !== 'strap').map((h) => h.point.z);
+      if (face.length) assert.ok(Math.min(...face) > strap.forearm[2] + girth * Math.sqrt(1 - y * y) - 0.004, `${shape} ${material} ${side}: the arm is in it at ${x.toFixed(2)}`);
+    }
+  }
+});
