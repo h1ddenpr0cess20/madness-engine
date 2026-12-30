@@ -120,7 +120,7 @@
               <details class="disclosure" id="modelsettings">
                 <summary>Model settings</summary>
                 <div class="disclosure-body control-list">
-                  <div class="field" id="detailrow"><label for="detail">Detail</label><select id="detail"><option value="1">Near (1×)</option><option value="0.5">Far (0.5×)</option><option value="1.5">Fine (1.5×)</option></select></div>
+                  <div class="field" id="detailrow"><label for="detail">Detail</label><select id="detail"><option value="1">Near (1×)</option><option value="0.5">Far (0.5×)</option><option value="1.5">Fine (1.5×)</option><option value="2" title="For 3D printing sculpted models">Print (2×)</option></select></div>
                   <div id="itemoptions" class="control-list"></div>
                   <button id="itemreset" title="Reset this model’s options, colors and controls (R)">Reset model</button>
                 </div>
@@ -169,9 +169,11 @@
             </div>
             <div class="group" id="printgroup"><h3>3D print</h3>
               <div class="field"><label for="printsize">Size (mm)</label><input id="printsize" type="number" min="10" max="250" step="5" value="100" title="How long its longest side is, in millimeters" /></div>
+              <div class="field"><label for="printdetail">Detail</label><select id="printdetail" title="How fine the detail it keeps is: finer takes longer and makes a bigger file"><option value="standard">Standard</option><option value="fine" selected>Fine</option><option value="finest">Finest</option></select></div>
+              <div class="field"><label for="printsmooth">Smoothing</label><select id="printsmooth" title="Takes out the little steps along crisp edges; the bottom and the stand stay as they are"><option value="off">Off</option><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></div>
               <div class="field"><label for="printbase">Base</label><select id="printbase"><option value="auto">A stand if it needs one</option><option value="stand">Always a stand</option><option value="flat">Flat bottom</option><option value="none">As it is</option></select></div>
               <div class="line"><button id="print3mf" title="Save it as one solid to print: 3MF, for Bambu Studio">Save .3mf</button><button id="printstl" title="The same, as STL, for any slicer">Save .stl</button></div>
-              <div style="color:var(--dim)" id="printstatus" role="status">It is printed in the pose shown: pause it where you want it.</div>
+              <div style="color:var(--dim)" id="printstatus" role="status">It is printed in the pose shown: pause it where you want it. For a sculpted model, set Model → Detail to Print (2×) first.</div>
             </div>
             <details class="disclosure"><summary>Keyboard shortcuts</summary><div class="disclosure-body" style="color:var(--dim)"><kbd>J</kbd>/<kbd>K</kbd> next / previous · <kbd>1</kbd>–<kbd>8</kbd> views · <kbd>Space</kbd> play / pause · <kbd>F</kbd> flag · <kbd>T</kbd> turntable · <kbd>C</kbd> all angles · <kbd>P</kbd> screenshot · <kbd>V</kbd> record a GIF · <kbd>M</kbd> mark areas · <kbd>R</kbd> reset the model · <kbd>/</kbd> search. Drag to orbit, wheel to zoom, right-drag to pan.</div></details>
           </section>

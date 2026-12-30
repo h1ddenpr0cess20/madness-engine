@@ -8,7 +8,8 @@
  *   region they are in, all together.
  * - Its distance to the nearest surface is measured, so the new surface is where the old one was, not in steps of the grid.
  * - Everything is made at least `wall` thick: each surface is given half of it on either side. A sheet becomes a plate,
- *   a hair a strand you can print; what was thick already is a little fuller.
+ *   a hair a strand you can print, and parts laid a hair apart (a suit over a body, a badge on a chest) print as one; what
+ *   was thick already is a little fuller.
  * - The bottom is cut flat, and a person or anything else that stands on little of itself gets a round stand to stand on.
  * - What is closed inside it (an eye in its socket, a room no one can get into) is filled.
  *
@@ -19,9 +20,12 @@
  */
 import { surface } from './surface.js';
 import { simplify } from './simplify.js';
+import { smooth, SMOOTHING } from './smooth.js';
 
 /** The P1S's plate (and the X1 and A1's): 256 mm square, 256 high. */
 export const PLATE = Object.freeze({ width: 256, depth: 256, height: 256 });
+/** How many steps of the grid its longest side is, by the detail asked for: 'fine' is a fifth of a millimeter at 100 mm. */
+export const DETAIL = Object.freeze({ standard: 300, fine: 450, finest: 600 });
 /** Most grid points it will spend: past this the grid is made coarser. About 400 MB of working memory at most. */
 const MOST = 48e6;
 
@@ -33,13 +37,18 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
  *
  * Options, all in mm:
  *   size    how long its longest side is (100). Or `height`, how tall, or `scale`, mm a unit of the model.
- *   step    the grid's, the finest detail it keeps (its size / 300, no finer than 0.2)
- *   wall    the thinnest anything is made (0.8: two lines of a 0.4 nozzle). 0 leaves sheets out altogether.
+ *   detail  'standard', 'fine' or 'finest' ('fine'): how fine the grid is, its longest side in 300, 450 or 600 steps
+ *   step    the grid's step itself, in place of `detail` (no finer than 0.12 unless given)
+ *   wall    the thinnest anything is made (0.8: two lines of a 0.4 nozzle), by giving every surface half of it on either side:
+ *           less keeps more detail, but what is thinner may not print. 0 leaves sheets out altogether.
  *   base    'auto' (a stand for what stands on a little of itself, like a person on their feet; else flat), 'stand', 'flat', 'none'
  *   stand   { thickness: 3, margin: 4 }: how thick the stand is, and how far it reaches past the feet
  *   flat    how much of the bottom is cut away to make it flat (one step)
  *   at      where on the plate its middle goes ([128, 128])
- *   tolerance  how far its triangles may stray from the grid's surface as they are made fewer (step / 8, 0.015 to 0.05); 0 keeps them all
+ *   crumbs  pieces smaller than this many mm³ are left out (1): bits too small to print, that would only come loose
+ *   smoothing  'off', 'low', 'medium' or 'high' ('medium'), or how many rounds: takes out the grid's steps along crisp edges,
+ *           leaving the bottom and the stand as they are (smooth.js)
+ *   tolerance  how far its triangles may stray from the grid's surface as they are made fewer (step / 8, 0.01 to 0.03); 0 keeps them all
  */
 export function solidify(corners, options = {}) {
   const { wall = 0.8, base = 'auto', at = [PLATE.width / 2, PLATE.depth / 2] } = options;
@@ -64,7 +73,9 @@ export function solidify(corners, options = {}) {
 
   // The grid: fine enough for the detail, no bigger than it can hold.
   const r = Math.max(0, wall / 2);
-  let step = options.step ?? Math.max(0.2, big / 300);
+  const per = DETAIL[options.detail ?? 'fine'];
+  if (!per) throw new Error(`Detail is ${Object.keys(DETAIL).join(', ')}, not ${options.detail}`);
+  let step = options.step ?? Math.max(0.12, big / per);
   const room = (h) => {
     const band = Math.max(r / h + 1.5, 2.5), pad = Math.ceil(band) + 2;
     const side = pad + Math.ceil((base === 'none' ? 0 : stand.margin + 1) / h), below = pad + Math.ceil((base === 'none' ? 1 : stand.thickness + 1) / h);
@@ -98,11 +109,14 @@ export function solidify(corners, options = {}) {
   const bottom = (lo[2] - origin[2]) / step, cut = half(bottom + Math.max(0, options.flat ?? step) / step);
   if (base !== 'none') for (let z = 0; z < nz; z++) { const f = cut - z; if (f <= -band) break; for (let i = z * NXY, e = i + NXY; i < e; i++) if (field[i] < f) field[i] = f; }
   let kind = base === 'none' ? 'none' : 'flat';
+  // What smoothing leaves alone: the flat bottom, and the stand once there is one.
+  let still = base === 'none' ? -Infinity : cut + 0.25;
   if (base === 'stand' || base === 'auto') {
     const s = standFor(field, [nx, ny, nz], cut, stand, step);
     if (s && (base === 'stand' || s.contact < 0.25 * s.footprint)) {
       kind = 'stand';
       const [cx, cy] = s.center, R = s.radius, z0 = half(cut - stand.thickness / step), z1 = half(cut + Math.max(0.6, step) / step);
+      still = z1 + 0.25;
       for (let z = Math.max(0, Math.floor(z0 - band)); z <= Math.min(nz - 1, Math.ceil(z1 + band)); z++) {
         const fz = Math.max(z0 - z, z - z1);
         for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
@@ -123,15 +137,19 @@ export function solidify(corners, options = {}) {
   }
 
   const { positions, triangles } = surface(field, [nx, ny, nz]);
+  const smoothing = options.smoothing ?? 'medium', rounds = typeof smoothing === 'number' ? smoothing : SMOOTHING[smoothing];
+  if (rounds === undefined) throw new Error(`Smoothing is off, low, medium, high or a number of rounds, not ${smoothing}`);
+  smooth(positions, triangles, { rounds, locked: (v) => positions[3 * v + 2] <= still });
   // Back to millimeters, its middle over the plate's and its bottom on it.
   const vertices = new Float32Array(positions.length);
   const top = [Infinity, Infinity, Infinity], end = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i += 3) for (let k = 0; k < 3; k++) { const v = positions[i + k] * step + origin[k]; if (v < top[k]) top[k] = v; if (v > end[k]) end[k] = v; }
   const shift = [at[0] - (top[0] + end[0]) / 2, at[1] - (top[1] + end[1]) / 2, -top[2]];
   for (let i = 0; i < positions.length; i += 3) for (let k = 0; k < 3; k++) vertices[i + k] = positions[i + k] * step + origin[k] + shift[k];
-  const tolerance = options.tolerance ?? clamp(step / 8, 0.015, 0.05);
+  const tolerance = options.tolerance ?? clamp(step / 8, 0.01, 0.03);
   const done = tolerance > 0 ? simplify({ vertices, triangles }, { tolerance }) : { vertices, triangles };
-  return { ...done, step, base: kind, scale, wall, tolerance };
+  const kept = withoutCrumbs(done, options.crumbs ?? 1);
+  return { ...kept, step, base: kind, scale, wall, tolerance, smoothing };
 }
 
 /**
@@ -300,4 +318,31 @@ function fill(field, [nx, ny, nz]) {
     if (z > 0) go(i - NXY); if (z < nz - 1) go(i + NXY);
   }
   for (let i = 0; i < N; i++) if (!out[i] && field[i] >= 0) field[i] = -0.5;
+}
+
+/** The mesh without its pieces of less than `least` mm³ (`crumbs`: how many went). */
+export function withoutCrumbs({ vertices, triangles }, least) {
+  const V = vertices.length / 3, T = triangles.length / 3, up = Int32Array.from({ length: V }, (_, i) => i);
+  const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let t = 0; t < T; t++) { const a = root(triangles[3 * t]); up[root(triangles[3 * t + 1])] = a; up[root(triangles[3 * t + 2])] = a; }
+  const volume = new Map();
+  for (let t = 0; t < T; t++) {
+    const [a, b, c] = [0, 1, 2].map((j) => 3 * triangles[3 * t + j]), v = vertices;
+    const six = v[a] * (v[b + 1] * v[c + 2] - v[b + 2] * v[c + 1]) - v[a + 1] * (v[b] * v[c + 2] - v[b + 2] * v[c]) + v[a + 2] * (v[b] * v[c + 1] - v[b + 1] * v[c]);
+    const r = root(triangles[3 * t]);
+    volume.set(r, (volume.get(r) ?? 0) + six / 6);
+  }
+  const small = new Set([...volume].filter(([, vol]) => vol < least).map(([r]) => r));
+  // (Never all of it: something too small to print is still what was asked for.)
+  if (!small.size || small.size === volume.size) return { vertices, triangles, crumbs: 0 };
+  const renumber = new Int32Array(V).fill(-1), outV = [], outT = [];
+  for (let t = 0; t < T; t++) {
+    if (small.has(root(triangles[3 * t]))) continue;
+    for (let j = 0; j < 3; j++) {
+      const v = triangles[3 * t + j];
+      if (renumber[v] < 0) { renumber[v] = outV.length / 3; outV.push(vertices[3 * v], vertices[3 * v + 1], vertices[3 * v + 2]); }
+      outT.push(renumber[v]);
+    }
+  }
+  return { vertices: Float32Array.from(outV), triangles: Uint32Array.from(outT), crumbs: small.size };
 }

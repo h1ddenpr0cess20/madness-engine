@@ -15,17 +15,19 @@
  * See docs/3d-printing.md.
  */
 import { gather, SKIP, solidMaterial } from './gather.js';
-import { solidify, PLATE } from './solid.js';
+import { solidify, PLATE, DETAIL } from './solid.js';
 import { checkSolid } from './check.js';
 
-export { gather, SKIP, solidMaterial, solidify, PLATE, checkSolid };
+export { gather, SKIP, solidMaterial, solidify, PLATE, DETAIL, checkSolid };
 export { surface } from './surface.js';
 export { simplify } from './simplify.js';
+export { smooth, SMOOTHING } from './smooth.js';
 export { to3MF, toSTL, modelXML, zip, crc32 } from './files.js';
 
 /**
  * `object` (a GFX object: a group, a mesh, a scene) as a solid to print: { vertices, triangles, step, base, scale, wall, report }.
- * Takes `skip(mesh)` (what else to leave out) and every option of `solidify`: size, height or scale, step, wall, base, stand, flat, at.
+ * Takes `skip(mesh)` (what else to leave out) and every option of `solidify`: size, height or scale, step, wall, base, stand, flat, at,
+ * detail, smoothing, tolerance.
  * `report` is checkSolid's, and what it left out and anything to know before printing (`notes`).
  */
 export function makePrintable(object, options = {}) {
@@ -42,5 +44,5 @@ export function finish(solid, { meshes = [], skipped = [] } = {}) {
   else if (check.pieces > 1) notes.push(`It is ${check.pieces} pieces, each standing on the plate.`);
   if (!check.watertight || !check.outward) notes.push('Its surface is not closed: the slicer may have to repair it.');
   if (solid.base === 'stand') notes.push('It stands on a round stand, so that it does not fall over as it prints.');
-  return { ...solid, report: { ...check, step: solid.step, wall: solid.wall, base: solid.base, meshes, skipped, notes } };
+  return { ...solid, report: { ...check, step: solid.step, wall: solid.wall, base: solid.base, smoothing: solid.smoothing, meshes, skipped, notes } };
 }
