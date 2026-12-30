@@ -35,7 +35,7 @@ The pose printed is the pose it is in. Colors are not kept: it is one solid, to 
 
 1. Start the viewer: `cd examples/asset-viewer && npm install && npm run dev`, and open the address it prints.
 2. Choose the model. For a person, pick a clip under **Preview** and **Pause** it at the pose you want.
-3. Open **View**, then **3D print**. Set the **Size** in millimeters (its longest side), the **Detail**, the **Smoothing** and the **Base**. For a sculpted model (a pumpkin, a Classics character), set **Model → Detail** to **Print (2×)** first, so it is meshed finely enough.
+3. Open **View**, then **3D print**. Set the **Size** in millimeters (its longest side), the **Detail**, the **Smoothing** and the **Base**. For a sculpted model (a chair, a Classics character), set **Model → Detail** to **Print (2×)** first, so it is meshed finely enough.
 4. Press **Save .3mf**. It takes some seconds; the line under the buttons says how big it came out and anything to know.
 
 ### From the command line
@@ -43,7 +43,8 @@ The pose printed is the pose it is in. Colors are not kept: it is one solid, to 
 ```sh
 node scripts/print-model.mjs hero                                   # the hero, 100 mm tall: hero.3mf
 node scripts/print-model.mjs heroine --clip stance --t 0.4 --size 150
-node scripts/print-model.mjs src/props/pumpkin.js jack --size 80
+node scripts/print-model.mjs src/props/chair.js --size 80
+node scripts/print-model.mjs ../madness-classics/src/props/pumpkin.js jack --size 80
 node scripts/print-model.mjs src/vehicles/index.js createCar --options '{"kind":"pickup"}' --size 120
 node scripts/print-model.mjs ../madness-classics/src/characters/punk.js --clip walk --t 0.25
 ```

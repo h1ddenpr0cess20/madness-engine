@@ -8,7 +8,8 @@
  *     node scripts/print-model.mjs hero                                    # the hero, 100 mm tall, as hero.3mf
  *     node scripts/print-model.mjs heroine --clip stance --t 0.4 --size 150
  *     node scripts/print-model.mjs src/vehicles/index.js createCar --options '{"kind":"coupe"}' --size 120
- *     node scripts/print-model.mjs src/props/pumpkin.js jack
+ *     node scripts/print-model.mjs src/props/chair.js
+ *     node scripts/print-model.mjs ../madness-classics/src/props/pumpkin.js jack
  *     node scripts/print-model.mjs ../madness-classics/src/characters/punk.js --clip walk --t 0.25
  *
  * The export (the module's default, or its only one, if not named; `TABLE.name` for one of a table of them) may be:
