@@ -11,6 +11,12 @@ import { isLash } from './marks.js';
 export const HERO_PIERCINGS = SHONEN_PIERCINGS;
 export { piercingOf };
 
+/** What a piercing is made of: `jewelry` (the metal), `bead`, `stone`, or `ink`, the dark of a hole. */
+export const jewelryMaterial = (GFX, name) => new GFX.MeshPhysicalMaterial({
+  jewelry: { name: 'Jewelry', metalness: 1, roughness: 0.17 }, bead: { name: 'Jewelry beads', metalness: 0.6, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.03 },
+  stone: { name: 'Jewelry stones', metalness: 0.35, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 0.5, flatShading: true }, ink: { name: 'Jewelry hollows', color: 0x120a08, roughness: 1 },
+}[name]);
+
 // A real ring is a good deal finer than a drawn one: a millimeter of theirs is this much here.
 const SCALE = 0.62;
 const EAR = /^(lobe|helix|industrial|tragus|conch)/;
@@ -125,13 +131,7 @@ export function createPiercings(GFX, { skins, brows, at, body }) {
     return { parts, holes: skins.map((_, f) => held(f, hole, EAR.test(site) ? (site.startsWith('industrial') ? 0.014 : 0.008) : 0.009)) };
   }
 
-  function material(name) {
-    looks[name] ??= new GFX.MeshPhysicalMaterial({
-      jewelry: { name: 'Jewelry', metalness: 1, roughness: 0.17 }, bead: { name: 'Jewelry beads', metalness: 0.6, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.03 },
-      stone: { name: 'Jewelry stones', metalness: 0.35, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 0.5, flatShading: true }, ink: { name: 'Jewelry hollows', color: 0x120a08, roughness: 1 },
-    }[name]);
-    return looks[name];
-  }
+  const material = (name) => (looks[name] ??= jewelryMaterial(GFX, name));
 
   /** All that is worn, in as few pieces as there are things it is made of. */
   function assemble() {
@@ -157,6 +157,8 @@ export function createPiercings(GFX, { skins, brows, at, body }) {
       l.mesh.name = `piercings ${name}`; l.mesh.castShadow = l.mesh.receiveShadow = true;
       // (For whatever bakes him: how it lies at rest, and the bones it goes with.)
       l.mesh.userData.surface = { position: l.position.slice(), normal: l.normal.slice(), index, skinIndex: new Uint8Array(4 * l.count), skinWeight: new Float32Array(4 * l.count), posed: geometry.attributes.position.array, version: 0 };
+      // (And by which point of his skin each piece goes, as one.)
+      l.mesh.userData.root = new Uint32Array(l.count);
       body.add(l.mesh);
     }
     version = -1;
@@ -183,9 +185,9 @@ export function createPiercings(GFX, { skins, brows, at, body }) {
     if (rest.version !== version) {
       version = rest.version;
       follow(rest.position, rest.normal, f, ({ mesh: { userData: { surface } } }) => [surface.position, surface.normal]);
-      for (const { mesh: { userData: { surface } }, runs } of layers.values()) {
+      for (const { mesh: { userData: { surface, root } }, runs } of layers.values()) {
         surface.version++;
-        for (const { site, from, count } of runs) { const { nearest } = made.get(site).holes[f]; for (let v = from; v < from + count; v++) for (let j = 0; j < 4; j++) { surface.skinIndex[4 * v + j] = rest.skinIndex[4 * nearest + j]; surface.skinWeight[4 * v + j] = rest.skinWeight[4 * nearest + j]; } }
+        for (const { site, from, count } of runs) { const { nearest } = made.get(site).holes[f]; root.fill(nearest, from, from + count); for (let v = from; v < from + count; v++) for (let j = 0; j < 4; j++) { surface.skinIndex[4 * v + j] = rest.skinIndex[4 * nearest + j]; surface.skinWeight[4 * v + j] = rest.skinWeight[4 * nearest + j]; } }
       }
     }
     follow(rest.posed, mesh.geometry.attributes.normal.array, f, ({ mesh: { geometry: { attributes: { position, normal } } } }) => { position.needsUpdate = normal.needsUpdate = true; return [position.array, normal.array]; });

@@ -470,6 +470,15 @@ function scalpTexture(GFX, { cover, scalp }, head, roots) {
   return { map: textureOf(GFX, data, width, height), grid, high: layers > 2 ? 2 : 1 };
 }
 
+/** What a cut is drawn with, in two passes as his hair is: `of` the 'scalp' (its own picture), or strands that lie 'sleek', or are 'matte'. */
+export function cutMaterials(GFX, map, of = 'scalp') {
+  const look = { name: 'Cut', side: GFX.DoubleSide, vertexColors: true, roughness: 0.5, specularIntensity: 0.25, sheen: 0.12, sheenRoughness: 0.5, map };
+  if (of === 'sleek') Object.assign(look, { side: GFX.FrontSide, strands: true }); else if (of === 'matte') Object.assign(look, { side: GFX.FrontSide, roughness: 0.85, specularIntensity: 0.1 });
+  return { solid: new GFX.MeshPhysicalMaterial({ ...look, alphaTest: 0.5 }), edges: new GFX.MeshPhysicalMaterial({ ...look, alphaTest: 0.03, transparent: true, depthWrite: false }) };
+}
+/** Whether a cut's strands take the light as coils do, whether it hangs, and whether it is too much to go under a helmet. */
+export const natureOf = (cut) => { const { matte = false, hangs = false, big = false } = CUTS[cut]; return { matte, hangs, big }; };
+
 /** `skin`: the surface of the body, moved by the sliders; `over()`: the surfaces of all that is worn, as they lie at rest;
  * `tucked()`: whether that shuts the hair in, and so what is big of it is tucked away, all but where it grows. */
 export function createCuts(GFX, { skin, skeleton, body, over = () => [], tucked = () => false }) {
@@ -477,8 +486,6 @@ export function createCuts(GFX, { skin, skeleton, body, over = () => [], tucked 
   const bones = ['head', 'neck', 'chest'].map((n) => skeleton.names.indexOf(n));
   const grown = new Map(), hue = new GFX.Color();
   let head = null, sleek = null, matte = null, worn = null;
-  const look = { name: 'Cut', side: GFX.DoubleSide, vertexColors: true, roughness: 0.5, specularIntensity: 0.25, sheen: 0.12, sheenRoughness: 0.5 };
-  const pair = (map, more) => ({ solid: new GFX.MeshPhysicalMaterial({ ...look, ...more, map, alphaTest: 0.5 }), edges: new GFX.MeshPhysicalMaterial({ ...look, ...more, map, alphaTest: 0.03, transparent: true, depthWrite: false }) });
 
   function meshOf(name, { position, normal, uv, shade, root, index, skinIndex, skinWeight }, materials) {
     const n = root.length, geometry = new GFX.BufferGeometry(), color = new Float32Array(3 * n);
@@ -498,6 +505,8 @@ export function createCuts(GFX, { skin, skeleton, body, over = () => [], tucked 
     mesh.add(soft);
     // (For whatever bakes them.)
     mesh.userData.surface = { ...rest, index: faces, posed: at.array, version: 0 };
+    // (And as it grew, before a slider moved it: from which of the skin's points, and where those were.)
+    mesh.userData.grown = { root: Uint32Array.from(root), position: base, skin: still };
     body.add(mesh);
     let version = -1;
     return {
@@ -543,7 +552,7 @@ export function createCuts(GFX, { skin, skeleton, body, over = () => [], tucked 
     const n = out.root.length;
     out.skinIndex = new Uint8Array(4 * n); out.skinWeight = new Float32Array(4 * n);
     out.root.forEach((r, i) => { for (let k = 0; k < 4; k++) { out.skinIndex[4 * i + k] = skin.skinIndex[4 * r + k]; out.skinWeight[4 * i + k] = skin.skinWeight[4 * r + k]; } });
-    const materials = pair(map, {});
+    const materials = cutMaterials(GFX, map);
     return { ...meshOf(`hair / ${name} / scalp`, out, materials), materials, map };
   }
 
@@ -573,7 +582,7 @@ export function createCuts(GFX, { skin, skeleton, body, over = () => [], tucked 
         out.position[3 * i + 1] = y + eye;
       }
       // (Light runs along a lock that lies smooth; tight coils only scatter it.)
-      const sheet = () => pair(strandTexture(GFX), cut.matte ? { side: GFX.FrontSide, roughness: 0.85, specularIntensity: 0.1 } : { side: GFX.FrontSide, strands: true });
+      const sheet = () => cutMaterials(GFX, strandTexture(GFX), cut.matte ? 'matte' : 'sleek');
       pieces.push(meshOf(`hair / ${name}`, out, cut.matte ? (matte ??= sheet()) : (sleek ??= sheet())));
     }
     return pieces;

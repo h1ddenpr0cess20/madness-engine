@@ -17,6 +17,11 @@ export function tattooOf(spot, v) {
   return { of };
 }
 
+/** Ink in the skin, drawn by the picture `map`. */
+export const tattooMaterial = (GFX, more) => new GFX.MeshPhysicalMaterial({
+  name: 'Tattoo', transparent: true, depthWrite: false, side: GFX.DoubleSide, roughness: 0.5, specularIntensity: 0.6, subsurface: 0.4, subsurfaceColor: new GFX.Color().setRGB(0.42, 0.16, 0.09), ...more,
+});
+
 const FINE = 3;
 /** Fills `tris` into a mask `w` × `h`, FINE points to a texel each way, `at` taking a point of the drawing to one of the mask's. */
 function fill(mask, w, h, tris, at) {
@@ -78,9 +83,7 @@ export function createTattoos(GFX, { skins, skeleton, at }) {
     const key = drawings.get(drawing) ?? new Map();
     drawings.set(drawing, key);
     if (!key.has(most)) {
-      const p = pictures(GFX, drawing, period, most), look = (map, name, opacity) => new GFX.MeshPhysicalMaterial({
-        name, map, opacity, transparent: true, depthWrite: false, side: GFX.DoubleSide, roughness: 0.5, specularIntensity: 0.6, subsurface: 0.4, subsurfaceColor: new GFX.Color().setRGB(0.42, 0.16, 0.09),
-      });
+      const p = pictures(GFX, drawing, period, most), look = (map, name, opacity) => tattooMaterial(GFX, { map, name, opacity });
       // (Healed ink lies under the skin: a little of its tone is over it.)
       key.set(most, { box: p.box, worn: 0, ink: look(p.ink, 'Tattoo', 0.9), color: p.color && look(p.color, 'Tattoo fill', 0.8) });
     }
@@ -121,9 +124,11 @@ export function createTattoos(GFX, { skins, skeleton, at }) {
       geometry.setAttribute('uv', new GFX.BufferAttribute(Float32Array.from(uv), 2));
       geometry.setIndex(new GFX.BufferAttribute(n > 65535 ? Uint32Array.from(index) : Uint16Array.from(index), 1));
       geometry.boundingSphere = skin.geometry.boundingSphere;
-      const own = [picture.color, picture.ink].filter(Boolean).map((material, i, both) => { const mesh = new GFX.Mesh(geometry, material); mesh.name = `tattoo ${spot}`; mesh.receiveShadow = true; mesh.renderOrder = i === both.length - 1 ? -2 : -3; skin.add(mesh); return mesh; });
+      // (Which of the skin's points each of its own is, for whatever bakes him.)
+      const lies = Uint32Array.from(from);
+      const own = [picture.color, picture.ink].filter(Boolean).map((material, i, both) => { const mesh = new GFX.Mesh(geometry, material); mesh.name = `tattoo ${spot}`; mesh.receiveShadow = true; mesh.userData.from = lies; mesh.renderOrder = i === both.length - 1 ? -2 : -3; skin.add(mesh); return mesh; });
       picture.worn++;
-      meshes.push({ skin, geometry, from: Uint32Array.from(from), own, picture });
+      meshes.push({ skin, geometry, from: lies, own, picture });
     }
     return meshes;
   }

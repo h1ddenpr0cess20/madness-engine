@@ -31,6 +31,7 @@ import { createFish, createLure, createRod, FISH, LURE_PATTERNS, LURES, ROD_ACTI
 import { BOAT_FINISHES, BOAT_PALETTES, BOAT_SCHEMES, BOATS, createBoat, MOTOR_MAKES, MOTOR_POWERS, PROP_BLADES } from '../../../src/vehicles/boats.js';
 import { createTank, TANK_DIMENSIONS } from '../../../src/vehicles/tank.js';
 import { semiItems } from './semi.js';
+import { townItems } from './town.js';
 
 const sculpted = import.meta.glob('../../../src/props/**/*.js');
 const proceduralProps = import.meta.glob(['../../../src/props/*.js', '../../../src/props/**/*.js']);
@@ -2116,7 +2117,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
-  items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...boatItems(), ...fishingItems());
+  items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...townItems(countOf), ...boatItems(), ...fishingItems());
 
   // A painter re-exported from another file is listed once.
   const painted = new Set();

@@ -259,6 +259,12 @@ function paint(face, marks, bare, kept, color, height) {
 /** The liner drawn on past the corner of the eye: less than 1 inside it. */
 function winged(ax, y) { const t = (ax - 45) / 10; if (t < -0.15 || t > 1) return 9; return Math.abs(y - (0.6 + 5.2 * t + 1.2 * t * t)) / (1.25 * (1 - t) + 0.12); }
 
+/** What they are drawn with, out of their two pictures: their colors, and how far each lifts the skin (128 is level). */
+export const markMaterial = (GFX, map, bumpMap) => new GFX.MeshPhysicalMaterial({
+  name: 'Marks', map, bumpMap, bumpScale: 0.0026, transparent: true, depthWrite: false, side: GFX.DoubleSide, roughness: 0.46, specularIntensity: 0.6,
+  subsurface: 0.5, subsurfaceColor: new GFX.Color().setRGB(0.42, 0.16, 0.09),
+});
+
 const WORN = ['scar', 'mole'];
 /** Whether there is anything on the face at all. */
 export const marked = ({ features, colors, ...design }) => colors.Lips !== null || design.tattoos.face || WORN.some((k) => design[k] !== 'none') || Object.keys(MARK_LIMITS).some((k) => features[k] > 0);
@@ -283,10 +289,7 @@ export function createMarks(GFX, { skins, brows, eyes, at }) {
   function make() {
     color = new Uint8Array(4 * SIZE * SIZE); height = new Uint8Array(4 * SIZE * SIZE);
     map = picture(color, true); bump = picture(height, false);
-    material = new GFX.MeshPhysicalMaterial({
-      name: 'Marks', map, bumpMap: bump, bumpScale: 0.0026, transparent: true, depthWrite: false, side: GFX.DoubleSide, roughness: 0.46, specularIntensity: 0.6,
-      subsurface: 0.5, subsurfaceColor: new GFX.Color().setRGB(0.42, 0.16, 0.09),
-    });
+    material = markMaterial(GFX, map, bump);
     for (const skin of still) {
       const all = chart(skin, lashes, at);
       if (!all) continue;
@@ -321,7 +324,7 @@ export function createMarks(GFX, { skins, brows, eyes, at }) {
       if (!irises.has(key)) {
         for (const t of irises.values()) t.dispose();
         irises.clear();
-        irises.set(key, dyedIris(GFX, picture, rgb(Eyes)));
+        irises.set(key, dyedIris(GFX, picture, Eyes));
       }
       return irises.get(key);
     },
@@ -355,9 +358,10 @@ function dyeBrows(GFX, brows, places, hex) {
   material.color.set('#ffffff');
 }
 
-/** An iris in another color, with the threads and the ring of the one it is made from. */
-function dyedIris(GFX, image, [r, g, b]) {
+/** An iris (`image`, a picture of one) in another color, with the threads and the ring of the one it is made from. */
+export function dyedIris(GFX, image, hex) {
   if (typeof document === 'undefined') return null;
+  const [r, g, b] = rgb(hex);
   const canvas = document.createElement('canvas'), n = canvas.width = canvas.height = image.width, ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0);
   const all = ctx.getImageData(0, 0, n, n), { data } = all, light = (i) => Math.max(data[i], data[i + 1], data[i + 2]), far = (i) => Math.hypot((i / 4) % n - n / 2 + 0.5, Math.floor(i / 4 / n) - n / 2 + 0.5) / n;
