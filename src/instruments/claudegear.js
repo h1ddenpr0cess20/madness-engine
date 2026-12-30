@@ -100,7 +100,7 @@ export function createClaudegear(GFX, options = {}) {
     dark: material('recesses', { color: '#0a0a0b', roughness: 0.8 }), pickup: material('pickup covers', plastic),
     wound: material('strings', { color: '#c6c2b6', metalness: 1, roughness: 0.4, envMapIntensity: 1 }),
   };
-  const decalInk = material('headstock decal', { transparent: true, alphaTest: 0.02, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const decalInk = material('headstock decal', { transparent: true, depthWrite: false, alphaTest: 0.02, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   function mesh(name, solid, mat, { at, parent = group, casts = true } = {}) {
     const m = new GFX.Mesh(solid.finish(GFX, at ? [0, 0, 0] : ORIGIN), mat);

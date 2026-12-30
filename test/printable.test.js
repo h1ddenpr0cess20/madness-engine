@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 import * as GFX from 'madness-engine/gfx';
 import { checkSolid, crc32, DETAIL, gather, makePrintable, modelXML, PLATE, simplify, smooth, SMOOTHING, solidify, surface, to3MF, toSTL } from 'madness-engine/printable';
+import { createClaudecaster, createClaudegear } from 'madness-engine/instruments';
 import { createHero } from 'madness-engine/people';
 import { jack } from '../src/props/pumpkin.js';
 import { parse, thingOf } from '../scripts/print-model.mjs';
@@ -64,6 +65,20 @@ test('what is hidden, a glow, or writes no depth is left out', () => {
   const { corners, meshes } = gather(group(mesh(new GFX.BoxGeometry(1, 1, 1)), hidden, glow, decal, lashes));
   assert.equal(corners.length, 12 * 9);
   assert.equal(meshes.length, 1);
+});
+
+test('the names and numbers printed on instruments are left out, not the sheets they are drawn on', () => {
+  for (const [make, printed] of [[createClaudecaster, 7], [createClaudegear, 1]]) {
+    const { group: made } = make(GFX), inks = [];
+    // (They are shown only where there is a canvas to draw them on: here, as if there were.)
+    made.traverse((o) => { if (o.isMesh && o.material.polygonOffset) { o.material.visible = true; inks.push(o.name); } });
+    assert.equal(inks.length, printed, inks.join(', '));
+    const { meshes, skipped } = gather(made);
+    for (const name of inks) {
+      assert.ok(!meshes.includes(name), `${name} is not printed`);
+      assert.ok(skipped.some((s) => s.name === name), `${name} is left out`);
+    }
+  }
 });
 
 test('the copies of an instanced mesh are each printed', () => {
