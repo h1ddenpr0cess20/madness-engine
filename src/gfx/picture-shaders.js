@@ -152,6 +152,8 @@ uniform vec2 size;
 uniform vec4 let_; // how much light is let in, how much of it spills, the contrast, the color
 uniform vec4 white; // the light's balance; and which frame this is, for the grain
 uniform vec3 last; // the corners, the grain, the curve
+uniform vec4 shadows; // what the dark is tinted with; and how far the lens parts the colors
+uniform vec4 highlights; // what the bright is tinted with; and how much crisper it is made
 vec3 agx( vec3 c ) {
   c = ${glslMat(AGX_IN)} * ( ${glslMat(TO_2020)} * c );
   vec3 x = clamp( ( log2( max( c, vec3( 1e-10 ) ) ) + 12.47393 ) / 16.499999, 0.0, 1.0 ), x2 = x * x, x4 = x2 * x2;
@@ -166,9 +168,24 @@ vec3 neutral( vec3 c ) {
   return mix( c * top / peak, vec3( top ), 1.0 - 1.0 / ( 0.15 * ( peak - top ) + 1.0 ) );
 }
 float chance( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+// A lens bends red least and blue most: nothing in the middle, a hair at the corners.
+vec3 look( vec2 uv ) {
+  vec3 c = safe( textureLod( source, uv, 0.0 ).rgb );
+  if ( shadows.w > 0.0 ) {
+    vec2 o = ( uv - 0.5 ) * dot( uv - 0.5, uv - 0.5 ) * shadows.w * 0.024;
+    c.r = safe( textureLod( source, uv - o, 0.0 ).rgb ).r; c.b = safe( textureLod( source, uv + o, 0.0 ).rgb ).b;
+  }
+  return c;
+}
 void main() {
-  vec4 from = texture( source, vUv );
-  vec3 c = safe( from.rgb );
+  vec4 from = textureLod( source, vUv, 0.0 );
+  vec3 c = look( vUv );
+  if ( highlights.w > 0.0 ) {
+    // Lighter where it is lighter than what is round it, darker where darker: by its share, so that no edge gets a rim.
+    vec2 px = 1.0 / size;
+    float here = lum( c ), round_ = 0.25 * ( lum( look( vUv + vec2( px.x, 0.0 ) ) ) + lum( look( vUv - vec2( px.x, 0.0 ) ) ) + lum( look( vUv + vec2( 0.0, px.y ) ) ) + lum( look( vUv - vec2( 0.0, px.y ) ) ) );
+    c *= 1.0 + highlights.w * clamp( ( here - round_ ) / ( here + round_ + 1e-3 ) * 1.6, - 0.3, 0.3 );
+  }
   if ( let_.y > 0.0 ) c = mix( c, texture( spill, vUv ).rgb, let_.y );
   c *= let_.x * exp2( texelFetch( eye, ivec2( 0 ), 0 ).r ) * white.rgb;
   vec2 o = ( vUv - 0.5 ) * vec2( min( size.x / size.y, 1.8 ), 1.0 );
@@ -176,6 +193,8 @@ void main() {
   if ( let_.z != 1.0 ) c = 0.18 * pow( c / 0.18 + 1e-6, vec3( let_.z ) );
   c = max( mix( vec3( lum( c ) ), c, let_.w ), vec3( 0.0 ) );
   c = clamp( last.z < 0.5 ? agx( c ) : last.z < 1.5 ? aces( c ) : last.z < 2.5 ? neutral( c ) : c, 0.0, 1.0 );
+  float tone = sqrt( lum( c ) );
+  c = clamp( c * mix( shadows.rgb, vec3( 1.0 ), smoothstep( 0.0, 0.6, tone ) ) * mix( vec3( 1.0 ), highlights.rgb, smoothstep( 0.4, 1.0, tone ) ), 0.0, 1.0 );
   c = mix( c * 12.92, 1.055 * pow( max( c, vec3( 1e-6 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c ) );
   // Grain, most of it in the middle tones; and less than a step of the screen's own, so that a sky does not go in bands.
   vec2 p = gl_FragCoord.xy + fract( white.w * vec2( 0.7548777, 0.5698403 ) ) * 311.0;
@@ -188,7 +207,7 @@ void main() {
 
 // ------------------------------------------------------------ WebGPU (the same, in rows from the bottom, turned upright at the last)
 
-const COMMON_WGSL = `struct Out { @builtin(position) position: vec4f, @location(0) uv: vec2f }
+export const COMMON_WGSL = `struct Out { @builtin(position) position: vec4f, @location(0) uv: vec2f }
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> Out {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
@@ -306,7 +325,7 @@ fn soften(in: Out) -> @location(0) vec4f {
 `;
 
 export const PICTURE_WGSL = `${COMMON_WGSL}
-struct Last { size: vec2f, texel: vec2f, eye: vec4f, let_: vec4f, white: vec4f, last: vec4f }
+struct Last { size: vec2f, texel: vec2f, eye: vec4f, let_: vec4f, white: vec4f, last: vec4f, shadows: vec4f, highlights: vec4f }
 @group(0) @binding(0) var<uniform> u: Last;
 @group(0) @binding(1) var s_linear: sampler;
 @group(0) @binding(2) var t_source: texture_2d<f32>;
@@ -369,11 +388,26 @@ fn neutral(c0: vec3f) -> vec3f {
   return mix(c * top / peak, vec3f(top), 1.0 - 1.0 / (0.15 * (peak - top) + 1.0));
 }
 fn chance(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn look(uv: vec2f) -> vec3f {
+  var c = at(uv);
+  if (u.shadows.w > 0.0) {
+    let o = (uv - 0.5) * dot(uv - 0.5, uv - 0.5) * u.shadows.w * 0.024;
+    c.r = at(uv - o).r;
+    c.b = at(uv + o).b;
+  }
+  return c;
+}
 @fragment
 fn finish(in: Out) -> @location(0) vec4f {
   let uv = vec2f(in.uv.x, 1.0 - in.uv.y);
   let from_ = textureSampleLevel(t_source, s_linear, uv, 0.0);
-  var c = safe(from_.rgb);
+  var c = look(uv);
+  if (u.highlights.w > 0.0) {
+    let px = 1.0 / u.size;
+    let here = lum(c);
+    let round_ = 0.25 * (lum(look(uv + vec2f(px.x, 0.0))) + lum(look(uv - vec2f(px.x, 0.0))) + lum(look(uv + vec2f(0.0, px.y))) + lum(look(uv - vec2f(0.0, px.y))));
+    c *= 1.0 + u.highlights.w * clamp((here - round_) / (here + round_ + 1e-3) * 1.6, -0.3, 0.3);
+  }
   if (u.let_.y > 0.0) { c = mix(c, textureSampleLevel(t_level, s_linear, uv, 0.0).rgb, u.let_.y); }
   c *= u.let_.x * exp2(textureLoad(t_eye, vec2i(0), 0).r) * u.white.rgb;
   let o = (uv - 0.5) * vec2f(min(u.size.x / u.size.y, 1.8), 1.0);
@@ -382,6 +416,8 @@ fn finish(in: Out) -> @location(0) vec4f {
   c = max(mix(vec3f(lum(c)), c, u.let_.w), vec3f(0.0));
   if (u.last.z < 0.5) { c = agx(c); } else if (u.last.z < 1.5) { c = aces(c); } else if (u.last.z < 2.5) { c = neutral(c); }
   c = clamp(c, vec3f(0.0), vec3f(1.0));
+  let tone = sqrt(lum(c));
+  c = clamp(c * mix(u.shadows.rgb, vec3f(1.0), smoothstep(0.0, 0.6, tone)) * mix(vec3f(1.0), u.highlights.rgb, smoothstep(0.4, 1.0, tone)), vec3f(0.0), vec3f(1.0));
   c = select(1.055 * pow(max(c, vec3f(1e-6)), vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308));
   let p = vec2f(in.position.x, u.size.y - in.position.y) + fract(u.white.w * vec2f(0.7548777, 0.5698403)) * 311.0;
   let g = chance(p) + chance(p + 71.7) - 1.0;

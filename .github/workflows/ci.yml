@@ -77,7 +77,7 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
-      - name: Render a jack-o'-lantern and the semi in the asset viewer
+      - name: Render a jack-o'-lantern and the semi in the asset viewer, and save the jack to 3D print
         run: |
           mkdir -p artifacts
           npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/asset-viewer.log 2>&1 &
@@ -120,6 +120,19 @@ jobs:
             await page.screenshot({ path: 'artifacts/semi.png', fullPage: true });
             if (errors.length) throw new Error(errors.join('\\n'));
             console.log('Rendered the semi in the asset viewer:', await page.locator('#title b').textContent());
+            // Save the jack-o'-lantern to 3D print, as its button does.
+            await page.evaluate(async () => {
+              const jack = window.assetViewer.catalog.find((item) => item.id === 'props/pumpkin.js#jack');
+              await window.assetViewer.show(jack);
+            });
+            await page.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 });
+            const printed = await page.evaluate(async () => {
+              document.getElementById('printsize').value = '40';
+              const blob = await window.assetViewer.savePrintable('3mf');
+              return { bytes: blob?.size ?? 0, status: document.getElementById('printstatus').textContent };
+            });
+            if (!printed.bytes) throw new Error(`Saving the jack to 3D print failed: ${printed.status}`);
+            console.log(printed.status);
           } finally {
             await browser.close();
           }

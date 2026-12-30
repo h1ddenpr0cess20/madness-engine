@@ -199,6 +199,15 @@ fn getLightsRadiance(viewDir: vec3f, normal: vec3f, roughness: f32) -> vec3f {
   return radiance * RECIPROCAL_PI;
 }
 #include <fog>
+#ifdef USE_LAMP_SHADOWS
+#include <lamp_shadow>
+#endif
+#ifdef USE_WATER
+#include <water>
+#endif
+#ifdef USE_MIRROR
+#include <mirror>
+#endif
 #if NUM_POINT_LIGHTS > 0
 fn getDistanceAttenuation(lightDistance: f32, cutoffDistance: f32, decayExponent: f32) -> f32 {
   var distanceFalloff = 1.0 / max(pow(lightDistance, decayExponent), 0.01);
@@ -319,6 +328,50 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   #endif
   #endif
   let clearcoatNormal = nonPerturbedNormal;
+  #ifdef USE_WATER
+  {
+    let wet = vec4f(u_draw.toonShade, u_draw.toonThreshold);
+    let time = u_frame.lampShadowShape.z;
+    let ground = (u_frame.cameraPosition + (vec4f(-in.viewPosition, 0.0) * u_frame.viewMatrix).xyz).xz;
+    let up = (u_frame.viewMatrix * vec4f(0.0, 1.0, 0.0, 0.0)).xyz;
+    let level = smoothstep(0.9, 0.985, dot(nonPerturbedNormal, up));
+    var low = 0.5;
+    var damp = wet.x;
+    var still = 0.0; // how far its surface is water's own, still and level
+    #ifdef USE_BUMPMAP
+    #ifdef USE_ANTITILE
+    low = untiled(t_bump, s_bump, in.bumpMapUv, dpdx(in.bumpMapUv), dpdy(in.bumpMapUv)).x;
+    #else
+    low = textureSample(t_bump, s_bump, in.bumpMapUv).x;
+    #endif
+    #endif
+    let dx = dpdx(ground);
+    let dy = dpdy(ground);
+    let pixel = sqrt(max(dot(dx, dx), dot(dy, dy)));
+    if (wet.y > 0.0) {
+      let deep = waterLie(ground / wet.w) + (0.5 - low) * 0.12;
+      let brim = mix(0.95, 0.05, wet.y);
+      still = level * smoothstep(brim, brim + 0.07, deep);
+      // It is wetter toward the water's edge.
+      damp = max(damp, level * smoothstep(brim - 0.22, brim, deep));
+    }
+    // Water fills the pores and takes the light in: darker, and of a deeper color.
+    let soaked = damp * (1.0 - metalnessFactor);
+    diffuseColor = vec4f(mix(diffuseColor.rgb, pow(max(diffuseColor.rgb, vec3f(0.0)), vec3f(1.12)) * 0.52, soaked) * mix(1.0, 0.8, still), diffuseColor.a);
+    roughnessFactor = mix(mix(roughnessFactor, min(roughnessFactor, 0.3), damp), 0.03, still);
+    normal = normalize(mix(normal, nonPerturbedNormal, max(damp * 0.45, still)));
+    var slope = (vec2f(waterNoise(ground * 1.7 + time * 0.35), waterNoise(ground * 1.7 + vec2f(41.0, 13.0) - time * 0.3)) - 0.5) * 0.012 * still;
+    if (wet.z > 0.0 && level > 0.0) {
+      let seen = level * max(still, damp * 0.35) * (1.0 - smoothstep(0.008, 0.05, pixel));
+      if (seen > 0.0) { slope += (waterRings(ground, 0.31, wet.z, 0.0) + waterRings(ground + 7.77, 0.19, wet.z, 53.0) * 0.7 + waterRings(ground + 3.1, 0.47, wet.z, 91.0)) * 0.2 * seen; }
+    }
+    normal = normalize(normal + (u_frame.viewMatrix * vec4f(slope.x, 0.0, slope.y, 0.0)).xyz);
+    // Grain finer than a pixel is a rougher shine, not a glitter (Kaplanyan's filter).
+    let nx = dpdx(normal);
+    let ny = dpdy(normal);
+    roughnessFactor = sqrt(sqrt(pow4(roughnessFactor) + min((dot(nx, nx) + dot(ny, ny)) * 0.5, 0.12)));
+  }
+  #endif
   #ifdef USE_STRANDS
   // Which way the strand runs here (the texture's v), from how the place and the UV change across the pixel.
   let sq0 = dpdx(-in.viewPosition);
@@ -411,10 +464,17 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
     let lVector = u_frame.pointLightPosition[i].xyz - geometryPosition;
     let lightDirection = normalize(lVector);
     let lightDistance = length(lVector);
+    if (u_frame.pointLightPosition[i].w > 0.0 && lightDistance >= u_frame.pointLightPosition[i].w) { continue; }
     var lightColor = u_frame.pointLightColor[i].xyz;
     lightColor *= getDistanceAttenuation(lightDistance, u_frame.pointLightPosition[i].w, u_frame.pointLightColor[i].w);
     #if NUM_SPOT_LIGHTS > 0
     if (i < NUM_SPOT_LIGHTS) { lightColor *= smoothstep(u_frame.spotLightCone[i].w, u_frame.spotLightWhole[i].x, dot(lightDirection, u_frame.spotLightCone[i].xyz)); }
+    #ifdef USE_LAMP_SHADOWS
+    if (i < NUM_SPOT_LIGHTS && u_draw.receiveShadow > 0.5 && dot(lightColor, lightColor) > 0.0) {
+      let whole = u_frame.spotLightWhole[i];
+      lightColor *= lampShadow(vec4f(whole.y - 1.0, whole.z, whole.w, u_frame.lampShadowNear[u32(max(whole.y - 1.0, 0.0))]), geometryPosition, nonPerturbedNormal, lightDistance);
+    }
+    #endif
     #endif
     #ifdef USE_TOON
     toonDirect(lightDirection, lightColor, 1.0, geometryNormal, material.diffuseContribution);
@@ -494,6 +554,16 @@ fn fs(in: Varyings, @builtin(front_facing) frontFacing: bool) -> @location(0) ve
   #endif
   iblIrradiance += irradiance;
   irradiance = vec3f(0.0);
+  #ifdef USE_MIRROR
+  // What is there to be seen in it, over what the light all round would be. (A clear coat has it, where there is one.)
+  #ifdef USE_CLEARCOAT
+  let seenIn = mirrored(geometryPosition, geometryClearcoatNormal, geometryViewDir, material.clearcoatRoughness, in.position.xy);
+  clearcoatRadiance = mix(clearcoatRadiance, seenIn.rgb, seenIn.a);
+  #else
+  let seenIn = mirrored(geometryPosition, geometryNormal, geometryViewDir, material.roughness, in.position.xy);
+  radiance = mix(radiance, seenIn.rgb, seenIn.a);
+  #endif
+  #endif
   #endif
 
   RE_IndirectDiffuse_Physical(irradiance, indirectNormal, geometryViewDir, material);

@@ -9,7 +9,7 @@ in vec3 position;
   out vec2 vMapUv;
 #endif
 #ifdef USE_COLOR
-  in vec3 color;
+  in vec4 color; // (three numbers, or four: what is not given is 1)
 #endif
 #if defined( USE_COLOR ) || defined( USE_INSTANCING )
   out vec4 vColor;
@@ -23,7 +23,7 @@ void main() {
     vColor = vec4( 1.0 );
   #endif
   #ifdef USE_COLOR
-    vColor.rgb *= color;
+    vColor *= color;
   #endif
   vec3 transformed = position;
   #ifdef USE_INSTANCING

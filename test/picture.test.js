@@ -80,7 +80,7 @@ test('a shadow does not swim: a camera that moves moves the map by whole texels,
 
 function recorder(more = {}) {
   const log = [], put = (name) => (...a) => { log.push([name, ...a]); return { name }; };
-  const backend = { setSize() {}, beginFrame() {}, endFrame() {}, syncGeometry() {}, syncAttribute() {}, keepFrame() {}, beginPass: put('pass'), beginShadowPass: put('shadow'), beginDepthPass: put('depth'), shadowTile: put('tile'), drawDepth: put('drawDepth'), draw: put('draw'), endPass: put('end'), occlude: put('occlude'), ...more };
+  const backend = { setSize() {}, beginFrame() {}, endFrame() {}, syncGeometry() {}, syncAttribute() {}, keepFrame() {}, beginPass: put('pass'), beginShadowPass: put('shadow'), beginDepthPass: put('depth'), shadowTile: put('tile'), drawDepth: put('drawDepth'), draw: put('draw'), endPass: put('end'), occlude: put('occlude'), beginMirrors: put('mirrors'), ...more };
   const renderer = new Renderer(backend, { width: 800, height: 500, style: {} });
   const scene = new GFX.Scene(), mesh = new GFX.Mesh(new GFX.BoxGeometry(1, 1, 1), new GFX.MeshStandardMaterial());
   mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
