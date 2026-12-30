@@ -2161,6 +2161,26 @@ man.remove(guitar);
 The robot, the shonen figures and the heroes have the same `putOn`, `remove` and `instrument`. It hangs on its strap over whatever he has on, his left hand fretting chords and his
 right strumming with a pick; a `createClaudegear` bass goes on the same way, and `man.sitAt(kit)` and `man.getUp()` are for a `createDrumKit` drum kit or a [truck](semi.md#who-drives-it), `man.singAt(mic)` and `man.leaveMic()` for a `createMicrophone` microphone. See [Instruments](instruments.md#worn-and-played).
 
+### Sitting on furniture
+
+```js
+import { seatsOf } from 'madness-engine/people/seat';
+
+const [left, right] = seatsOf(GFX, bench.group);   // createParkBench: room for two
+man.sitAt(left);
+man.pose({ clip: 'sit', time });                  // any clip; what the hands hold stays in them
+man.getUp();                                       // stood up in front of it
+```
+
+`seatsOf(GFX, object)` finds where anything can be sat on: a chair, a stool, a bench, a barrel, a haybale, a table. It measures
+the top over the middle of it, a back if something stands up behind that (and how far that leans), and, for something much wider
+than it is deep, a seat for each that fits side by side. A prop can say instead, in `userData.seats`: a list of { at: [x, top, z],
+turn, back: { y, z, lean } or null, out: [x, 0, z] } in its own frame. Everybody's `sitAt` takes such a seat: the hips go down on
+it, the back against its back, the feet on the floor in front and the hands on the knees, as a truck's passenger sits
+(`people/driver.js`); whoever sits on a seat that is taken puts the one on it off. `madness-engine/diorama` says what somebody
+can do with any thing (ride it, drive it, sit on it, play it, sing into it, hold it, stand on it) and puts them to it: it is what
+the asset viewer's scene builder is made of.
+
 ## Fighting
 
 ![Thirty-six poses: boxing, kung fu, karate, kendo, iaido and dance](i-know-kung-fu.png)
@@ -2323,6 +2343,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/sling.js`, `people/sling/` | An instrument worn on a strap: where it hangs, the hands on it, the strap. |
 | `people/drummer.js`, `people/singer.js`, `people/music.js` | Sitting at a drum kit and playing it; singing into a microphone; whichever of these somebody has. |
 | `people/rider.js`, `people/sitting.js` | Riding a motorcycle ([Motorcycles](motorcycles.md)); what a rider and a drummer share. |
+| `people/seat.js`, `diorama.js` | Seats on furniture, measured or said; what somebody can do with each thing in a scene, and putting them to it. |
 | `people/human/curve.js` | Keyed motion played as one smooth curve through the keys. |
 | `people/human/kit.js` | The modeling kit: grids, normals, assembly. |
 | `people/athlete.js` | What the players and the referee share: the design and what changes it, on the heroes' bodies. |

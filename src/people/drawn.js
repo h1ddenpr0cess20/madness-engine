@@ -453,7 +453,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     get instrument() { return music.thing; },
     /** Sits him down at a drum kit, a stick in each hand (what they held put down), or in a truck (vehicles/semi.js) or one of its `seats`, until he gets up. */
     sitAt(kit) {
-      check(isSeat(kit), 'sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
+      check(isSeat(kit), 'sitAt takes a drum kit (from madness-engine/instruments), a truck with a cabin (from madness-engine/vehicles) or a seat (madness-engine/people/seat)');
       api.remove(music.thing).getUp().leaveMic();
       SIDES.forEach(letGo);
       music.sit(kit, () => pose(last));

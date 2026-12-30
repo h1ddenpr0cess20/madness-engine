@@ -364,7 +364,7 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     },
     /** Sits him down at a drum kit (from instruments/), a stick in each hand, or in a truck (vehicles/semi.js) or one of its `seats`, until `getUp`. */
     sitAt(kit) {
-      if (!isSeat(kit)) throw new Error('ink man: sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
+      if (!isSeat(kit)) throw new Error('ink man: sitAt takes a drum kit (from madness-engine/instruments), a truck with a cabin (from madness-engine/vehicles) or a seat (madness-engine/people/seat)');
       music.sit(kit, () => pose(last));
       pose(last);
       return api;

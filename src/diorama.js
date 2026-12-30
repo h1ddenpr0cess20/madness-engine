@@ -1,0 +1,150 @@
+/**
+ * A scene of many things posed together, for a picture or a print: what a person can do with each thing in it (ride it, drive it,
+ * sit on it, play it, hold it, stand on it), putting them to it and taking them off it, and standing things on what is under them.
+ * The asset viewer's scene builder is made of it (examples/asset-viewer/scene.html).
+ *
+ *     import { usesOf, putTo, letGo, restOn } from 'madness-engine/diorama';
+ *
+ *     usesOf(GFX, bench, { person: man });     // [{ how: 'sit', seat: 0, label: 'Sit on it (seat 1 of 2)' }, …, { how: 'stand', … }]
+ *     putTo(GFX, man, bench, use);             // sat on its first seat
+ *     letGo(GFX, man, bench, use);             // stood up in front of it
+ *
+ * Everybody in the library has the same calls for it (people/music.js, people/seat.js and `hold`), so any of them can do any of it.
+ */
+import { isDrumKit, isInstrument, isMicrophone, isMotorcycle } from './people/music.js';
+import { boxOf, seatsOf, topAt } from './people/seat.js';
+import { hasStraps } from './people/shield.js';
+import { gather } from './printable/gather.js';
+
+/** What can be done with a thing, and what each is called. */
+export const USES = Object.freeze({
+  ride: 'Ride it', drive: 'Drive it', passenger: 'Ride along', drums: 'Play the drums', play: 'Play it', sing: 'Sing into it',
+  hold: 'Hold it', sit: 'Sit on it', stand: 'Stand on it',
+});
+const HANDS = Object.freeze({ R: 'right hand', L: 'left hand' });
+
+/** Whether `x` is one of the library's people: somebody who can be posed, hold things and sit down. */
+export const isPerson = (x) => Boolean(x && typeof x === 'object' && typeof x.pose === 'function' && typeof x.hold === 'function' && typeof x.sitAt === 'function' && x.skeleton);
+
+/** The object a thing is drawn as. */
+export const objectOf = (thing) => thing?.group?.isObject3D ? thing.group : thing;
+
+/** What of `object` is drawn, in the world's frame: its triangles (9 numbers each). */
+export const cornersOf = (object) => gather(object).corners;
+
+/** How tall `person` stands, in the world's units. */
+export function heightOf(GFX, person) {
+  const own = person.height ?? person.dimensions?.height ?? person.info?.height ?? 1.75, s = new GFX.Vector3();
+  person.group.updateWorldMatrix(true, false);
+  person.group.matrixWorld.decompose(new GFX.Vector3(), new GFX.Quaternion(), s);
+  return own * s.y;
+}
+
+/** Whether `thing` can be held in a hand: something made to be (a weapon, a ball, a book, a shield, a sign), or small enough for `tall`. */
+export function isHandheld(thing, { size = null, tall = 1.75 } = {}) {
+  if (!thing || isMotorcycle(thing) || isDrumKit(thing) || isMicrophone(thing) || isInstrument(thing) || thing.seats?.driver) return false;
+  if (thing.handling || thing.gripBounds || thing.holdAs || typeof thing.turnTo === 'function' || hasStraps(thing) || thing.raised) return true;
+  return Boolean(size) && Math.max(...size) <= 0.45 * tall;
+}
+
+/**
+ * What `person` (or anybody, without one) can do with `thing`: a list of { how, label } and, for `hold`, the `hand` ('R' or 'L'), and
+ * for `sit` which `seat` of its seats. `how` is one of USES. `corners` (what `cornersOf` gives for it) saves measuring it again.
+ */
+export function usesOf(GFX, thing, { person = null, corners = null } = {}) {
+  if (!thing || thing === person) return [];
+  const object = objectOf(thing), out = [], tall = person ? heightOf(GFX, person) : 1.75;
+  if (isPerson(thing)) return [];
+  if (isMotorcycle(thing)) out.push({ how: 'ride' });
+  if (thing.seats?.driver) out.push({ how: 'drive' }, ...(thing.seats.passenger ? [{ how: 'passenger' }] : []));
+  if (isDrumKit(thing)) out.push({ how: 'drums' });
+  if (isInstrument(thing)) out.push({ how: 'play' });
+  if (isMicrophone(thing)) out.push({ how: 'sing' });
+  const all = corners ?? cornersOf(object), { lo, hi } = boxOf(all), size = hi.map((v, i) => v - lo[i]);
+  if (isHandheld(thing, { size, tall })) for (const hand of ['R', 'L']) out.push({ how: 'hold', hand, label: `${USES.hold} (${HANDS[hand]})` });
+  // (What is made to be held, a sword or a ball, is not sat or stood on.)
+  if (isHandheld(thing)) return out.map((u) => ({ label: USES[u.how], ...u }));
+  if (!out.length || out.every((u) => u.how === 'hold')) {
+    const seats = seatsOf(GFX, object);
+    seats.forEach((_, seat) => out.push({ how: 'sit', seat, label: seats.length > 1 ? `${USES.sit} (seat ${seat + 1} of ${seats.length})` : USES.sit }));
+  }
+  // Anything with a top over its middle wide enough to stand on.
+  const special = out.some((u) => u.how !== 'hold' && u.how !== 'sit');
+  if (!special && Math.min(size[0], size[2]) >= 0.18 * tall && (standOn(thing, { corners: all })?.[1] ?? -Infinity) > lo[1] + 0.02 * tall) out.push({ how: 'stand' });
+  return out.map((u) => ({ label: USES[u.how], ...u }));
+}
+
+/** Puts `person` to `use` (one of `usesOf`'s) with `thing`. Standing on it is where they are put, so it is `standOn`'s. */
+export function putTo(GFX, person, thing, use) {
+  switch (use.how) {
+    case 'ride': person.ride(thing); break;
+    case 'drive': person.sitAt(thing.seats.driver); break;
+    case 'passenger': person.sitAt(thing.seats.passenger); break;
+    case 'drums': person.sitAt(thing); break;
+    case 'play': person.putOn(thing); break;
+    case 'sing': person.singAt(thing); break;
+    case 'hold': person.hold(thing, { hand: use.hand ?? 'R' }); break;
+    case 'sit': {
+      const seat = seatsOf(GFX, objectOf(thing))[use.seat ?? 0];
+      if (!seat) throw new Error('There is no seat on it there');
+      person.sitAt(seat);
+      break;
+    }
+    case 'stand': break;
+    default: throw new Error(`There is no use "${use.how}": ${Object.keys(USES).join(', ')}`);
+  }
+  return person;
+}
+
+/** Takes `person` off `use` with `thing`: off the bike, up from the seat, the instrument taken off, the hand let go. */
+export function letGo(GFX, person, thing, use) {
+  switch (use.how) {
+    case 'ride': person.getOff(); break;
+    case 'drive': case 'passenger': case 'drums': case 'sit': person.getUp(); break;
+    case 'play': person.remove(thing); break;
+    case 'sing': person.leaveMic(); break;
+    case 'hold': person.release(use.hand ?? 'R'); break;
+    default: break;
+  }
+  return person;
+}
+
+/** How a seat of `thing`'s would fit `person`: how much bigger `thing` would have to be for its seat to be at their knees (1, it fits). */
+export function seatFit(GFX, person, thing, use) {
+  const seat = seatsOf(GFX, objectOf(thing))[use.seat ?? 0];
+  if (!seat) return 1;
+  const s = new GFX.Vector3();
+  seat.group.updateWorldMatrix(true, false);
+  seat.group.matrixWorld.decompose(new GFX.Vector3(), new GFX.Quaternion(), s);
+  const top = seat.top * s.y, knees = 0.27 * heightOf(GFX, person);
+  return top > 0 ? knees / top : 1;
+}
+
+/**
+ * Where `object` comes to rest on what is under it, of `others` (each a list of triangles in the world's frame, as `cornersOf` gives):
+ * the height of the highest top under the middle of its footprint and a little way in from its edges, or `floor` if nothing is.
+ * `below`, if given, is as high as what it rests on may be (so that it does not jump up onto what is over it).
+ */
+export function restOn(object, others, options = {}) {
+  return restingOn(object, others, options).height;
+}
+
+/** What `restOn` finds, and which of `others` it is on: { height, on (its index, or -1 for the floor) }. `box` ({ lo, hi }) may be given in place of `corners`. */
+export function restingOn(object, others, { floor = 0, below = Infinity, corners = null, box = null } = {}) {
+  const { lo, hi } = box ?? boxOf(corners ?? cornersOf(object)), cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2, rx = (hi[0] - lo[0]) * 0.3, rz = (hi[2] - lo[2]) * 0.3;
+  let height = floor, on = -1;
+  others.forEach((list, i) => {
+    for (const [x, z] of [[cx, cz], [cx - rx, cz], [cx + rx, cz], [cx, cz - rz], [cx, cz + rz]]) { const y = topAt(list, x, z, below); if (y > height) { height = y; on = i; } }
+  });
+  return { height, on };
+}
+
+/** Where to stand on `thing`: the middle of its top, in the world's frame ([x, y, z]), or null if it has none. */
+export function standOn(thing, { corners = null } = {}) {
+  const all = corners ?? cornersOf(objectOf(thing)), { lo, hi } = boxOf(all), x = (lo[0] + hi[0]) / 2, z = (lo[2] + hi[2]) / 2, tops = [];
+  // (Round the middle, as a ray there may go down between a bench's slats.)
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const y = topAt(all, x + 0.05 * a * (hi[0] - lo[0]), z + 0.05 * b * (hi[2] - lo[2])); if (y > -Infinity) tops.push(y); }
+  if (tops.length < 5) return null;
+  tops.sort((p, q) => p - q);
+  return [x, tops[Math.floor(tops.length / 2)], z];
+}

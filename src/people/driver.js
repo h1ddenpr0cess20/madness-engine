@@ -4,7 +4,7 @@ import { ARM, LEG, reachLimb } from './sling/reach.js';
 import { createSitting } from './sitting.js';
 
 /**
- * Somebody in a truck's cab: what `man.sitAt(semi)` does (vehicles/semi.js). Like the drummer, it works from a figure's skeleton and the
+ * Somebody in a truck's cab, or on a chair, a bench or anything else with a seat (seat.js): what `man.sitAt(semi)` and `man.sitAt(seat)` do (vehicles/semi.js). Like the drummer, it works from a figure's skeleton and the
  * surfaces of its skin and clothes alone. The seat is slid and set to the length of the legs; the driver's hands go with the wheel, one
  * letting go to take it again higher up as it is turned on, the right foot is on the throttle or the brake, and the head looks where the
  * truck is going. A passenger's hands lie on the knees. With people in it who are drawn in one style, the truck is drawn in it too. Any clip can be played; a wave takes its hand off the wheel.
@@ -210,5 +210,5 @@ export function createDriver(GFX, { skeleton, root, parent, surfaces, art = () =
   };
 }
 
-/** The seat that `thing` is, or its driver's if it is a truck (vehicles/semi.js), or null. */
-export const cabSeat = (thing) => (thing?.kind === 'truck seat' ? thing : thing?.seats?.driver?.kind === 'truck seat' ? thing.seats.driver : null);
+/** The seat that `thing` is (a truck's, or one on furniture: seat.js), or its driver's if it is a truck (vehicles/semi.js), or null. */
+export const cabSeat = (thing) => (thing?.kind === 'truck seat' || thing?.kind === 'seat' ? thing : thing?.seats?.driver?.kind === 'truck seat' ? thing.seats.driver : null);

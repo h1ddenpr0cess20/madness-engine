@@ -22,6 +22,7 @@ So the exporter fills the model in on a fine grid and draws one new surface roun
 | Scales it to `size` mm, its longest side (100) | Real-world size |
 | Turns it z up, its front to the printer's front, its middle over the plate's | It lands where it should |
 | Cuts the bottom flat, and gives a round stand to what stands on a little of itself (`base: 'auto'`) | It stays on the plate |
+| Or puts one plinth under all of it (`base: 'plinth'`) | A scene of many things prints as one piece |
 | Fills what is closed inside (an eye in its socket) | No hollows the slicer would have to guess at |
 | Leaves out what is hidden, glows, decals, see-through surfaces, and eyelashes | They are light or too fine to print |
 | Smooths out the little steps the grid leaves along crisp edges (`smoothing`), and leaves the bottom and the stand as they are | Surfaces that print smooth, without rounding off the face |
@@ -37,6 +38,17 @@ The pose printed is the pose it is in. Colors are not kept: it is one solid, to 
 2. Choose the model. For a person, pick a clip under **Preview** and **Pause** it at the pose you want.
 3. Open **View**, then **3D print**. Set the **Size** in millimeters (its longest side), the **Detail**, the **Smoothing** and the **Base**. For a sculpted model (a pumpkin, a Classics character), set **Model → Detail** to **Print (2×)** first, so it is meshed finely enough.
 4. Press **Save .3mf**. It takes some seconds; the line under the buttons says how big it came out and anything to know.
+
+### A whole scene, in the scene builder
+
+The asset viewer has a second page for putting things together: **Scene builder**, at the top of its list (or `scene.html`).
+
+1. Pick things from the list on the left: each is put down near the middle. Click one to choose it, drag it to move it, Shift-drag (or <kbd>Q</kbd>/<kbd>E</kbd>) to turn it, and set its size, tip and lean on the right. What is put on something else comes to rest on its top: a pumpkin on a table, a person on a podium (**Rest on what is under it**).
+2. For a person, choose what they do under **Use**: sit on a chair, a bench, a stool or anything with a seat, ride a motorcycle, drive a truck or ride along in it, play the drums, a guitar or a bass, sing into a microphone, or stand on something; and what each hand holds (a sword, a ball, a book, a pumpkin: anything small enough). If a seat is the wrong size for its sitter (the sculpted props are smaller than the people), **Make the seat fit** sizes it to them. Choose the **Pose** and the **Moment** of it to print.
+3. For the sculpted props, set **Sculpted detail** to **Print (2×)**.
+4. Under **3D print**, set the size of the whole scene and keep **Base** at **One plinth under it all**: every person and thing is joined to one slab (a rounded rectangle, a disc, or the outline of the scene from above), so it all prints, and comes off the plate, as one piece. The line under the buttons says how many pieces it came out as: anything that touches neither the plinth nor anything on it (a thing put in the air) is a piece of its own.
+
+The scene is kept in the browser as you go; **Save scene** and **Open scene** keep it as a file.
 
 ### From the command line
 
@@ -66,7 +78,7 @@ solid.report;   // { size: [x, y, z] mm, volume (mm³), triangles, pieces, float
 const file = await to3MF(solid, { name: 'hero' });   // Uint8Array
 ```
 
-`makePrintable(object, options)` takes `size`, `height` or `scale` (mm a unit), `detail`, `smoothing`, `step`, `wall`, `base` (`'auto'`, `'stand'`, `'flat'`, `'none'`), `stand` (`{ thickness: 3, margin: 4 }`), `flat` (how much of the bottom is cut away), `at` (where its middle goes on the plate), `tolerance` (how far the fewer triangles may stray; 0 keeps them all), `crumbs` (pieces smaller than this many mm³ are left out: 1) and `skip(mesh)` (more to leave out). The parts are there on their own as well: `gather`, `solidify`, `smooth`, `simplify`, `checkSolid`, `toSTL`, `to3MF`.
+`makePrintable(object, options)` takes `size`, `height` or `scale` (mm a unit), `detail`, `smoothing`, `step`, `wall`, `base` (`'auto'`, `'stand'`, `'flat'`, `'plinth'`, `'none'`), `stand` (`{ thickness: 3, margin: 4 }`), `plinth` (`{ thickness: 3, margin: 4, shape: 'rect' }`, or `'round'` or `'hull'`: one slab under everything, for a scene), `flat` (how much of the bottom is cut away), `at` (where its middle goes on the plate), `tolerance` (how far the fewer triangles may stray; 0 keeps them all), `crumbs` (pieces smaller than this many mm³ are left out: 1) and `skip(mesh)` (more to leave out). The parts are there on their own as well: `gather`, `solidify`, `smooth`, `simplify`, `checkSolid`, `toSTL`, `to3MF`.
 
 ## Detail and smoothing
 
