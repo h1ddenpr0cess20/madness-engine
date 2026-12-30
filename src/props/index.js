@@ -1,23 +1,13 @@
 import chair from './chair.js';
 import podium from './podium.js';
-import { bones, cauldron, coffin, cross, deadtree, haybale, mushrooms, obelisk, scarecrow, tombstone } from './halloween.js';
-import { barrel, cornshock, gourd, haystack, table, whitepumpkin } from './harvest.js';
 import { CAFE } from './cafe.js';
 import { GROCERIES } from './groceries.js';
-import { bigpumpkin, jack, pumpkin, pumpkinpile } from './pumpkin.js';
-import { candycane, candycorn, caramelapple, gumdrop, lollipop, peppermint, sweet } from './sweets.js';
-import { crystals, pine, snowball, snowheap, snowlantern, snowrock } from './winter.js';
 
 /**
- * Every sculpted prop in the library, by name: the default version of each. (The rolling games' own, their pickups and treasure, are in `madness-classics/props`.)
+ * Every sculpted prop in the library, by name: the default version of each. (The rolling games' own, their pickups and treasure, and Blubber's pumpkins, sweets, graveyard and winter, are in `madness-classics/props`.)
  */
 export const PROPS = {
   chair, podium,
-  // Blubber's: the pumpkins, the harvest, the sweets, the graveyard and the winter.
-  pumpkin, jack, bigpumpkin, pumpkinpile, whitepumpkin, gourd, cornshock, barrel, haystack, table,
-  sweet, candycorn, lollipop, caramelapple, peppermint, gumdrop, candycane,
-  haybale, deadtree, scarecrow, tombstone, cross, obelisk, coffin, bones, mushrooms, cauldron,
-  snowheap, snowlantern, snowball, pine, snowrock, crystals,
   // Bodega's: the corner store's stock, and the carton it comes in.
   ...GROCERIES,
   // Venture Cafe's: the dining chair, the pedestal table, the counter stool and the booth.

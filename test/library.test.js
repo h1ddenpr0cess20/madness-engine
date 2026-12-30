@@ -41,12 +41,14 @@ const bakes = (name, def) => {
 test('the catalog lists every sculpted prop by name, and they bake', async () => {
   const { PROPS } = await import('../src/props/index.js');
   assert.ok(Object.keys(PROPS).length >= 40, `${Object.keys(PROPS).length} props`);
-  for (const name of ['chair', 'podium', 'jack', 'barrel']) assert.ok(PROPS[name], name);
+  for (const name of ['chair', 'podium', 'cafebooth']) assert.ok(PROPS[name], name);
   for (const name of spread(Object.keys(PROPS), 4)) bakes(name, PROPS[name]);
 });
 
 test('the rolling games\' assets are the classics\', and nothing here reaches for them', () => {
   for (const gone of ['characters', 'moods', 'venue', 'scenery', 'music', 'buildings']) assert.ok(!existsSync(join(src, gone)), gone);
+  // Blubber's are the classics' too: its pumpkins, harvest, sweets, graveyard and winter, the berry and its surfaces and bog.
+  for (const gone of ['props/halloween', 'props/harvest', 'props/pumpkin', 'props/sweets', 'props/winter', 'heroes/blubber', 'textures/blubber', 'textures/bog']) assert.ok(!existsSync(join(src, `${gone}.js`)), gone);
   for (const f of walk(src).filter((f) => f.endsWith('.js'))) {
     const text = readFileSync(f, 'utf8');
     assert.doesNotMatch(text, /from '[^']*madness-classics/, relative(src, f));
@@ -94,7 +96,7 @@ test('two definitions under one name are baked apart', async () => {
 test('skipping the shapes too far off to matter leaves the field as it was, everywhere near the surface', async () => {
   const { Sculpt } = await import('../src/models/sdf.js');
   const { PROPS } = await import('../src/props/index.js');
-  for (const name of ['scarecrow', 'jack']) {
+  for (const name of ['chair', 'podium']) {
     const def = PROPS[name];
     const s = new Sculpt();
     def.sculpt(s);

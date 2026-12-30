@@ -77,7 +77,7 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
-      - name: Render a jack-o'-lantern and the semi in the asset viewer, and save the jack to 3D print
+      - name: Render the chair and the semi in the asset viewer, and save the chair to 3D print
         run: |
           mkdir -p artifacts
           npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/asset-viewer.log 2>&1 &
@@ -93,18 +93,18 @@ jobs:
             const errors = [];
             page.on('pageerror', (error) => errors.push(error.message));
             const response = await page.goto(
-              'http://127.0.0.1:4173/#props%2Fpumpkin.js%23jack',
+              'http://127.0.0.1:4173/#props%2Fchair.js%23chair',
               { waitUntil: 'commit', timeout: 60000 },
             );
             if (!response?.ok()) throw new Error(`Asset viewer returned HTTP ${response?.status()}`);
             await page.waitForFunction(
-              () => document.querySelector('#title b')?.textContent?.toLowerCase().includes('jack')
+              () => document.querySelector('#title b')?.textContent?.toLowerCase().includes('chair')
                 && document.querySelector('#busy')?.style.display === 'none',
               null,
               { timeout: 120000 },
             );
             await page.waitForTimeout(1500);
-            await page.screenshot({ path: 'artifacts/jack.png', fullPage: true });
+            await page.screenshot({ path: 'artifacts/chair.png', fullPage: true });
             await page.evaluate(async () => {
               const semi = window.assetViewer?.catalog?.find((item) => item.id === 'vehicles/semi/tractor');
               if (!semi) throw new Error('The semi is missing from the asset viewer catalog');
@@ -120,10 +120,10 @@ jobs:
             await page.screenshot({ path: 'artifacts/semi.png', fullPage: true });
             if (errors.length) throw new Error(errors.join('\\n'));
             console.log('Rendered the semi in the asset viewer:', await page.locator('#title b').textContent());
-            // Save the jack-o'-lantern to 3D print, as its button does.
+            // Save the chair to 3D print, as its button does.
             await page.evaluate(async () => {
-              const jack = window.assetViewer.catalog.find((item) => item.id === 'props/pumpkin.js#jack');
-              await window.assetViewer.show(jack);
+              const chair = window.assetViewer.catalog.find((item) => item.id === 'props/chair.js#chair');
+              await window.assetViewer.show(chair);
             });
             await page.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 });
             const printed = await page.evaluate(async () => {
@@ -131,7 +131,7 @@ jobs:
               const blob = await window.assetViewer.savePrintable('3mf');
               return { bytes: blob?.size ?? 0, status: document.getElementById('printstatus').textContent };
             });
-            if (!printed.bytes) throw new Error(`Saving the jack to 3D print failed: ${printed.status}`);
+            if (!printed.bytes) throw new Error(`Saving the chair to 3D print failed: ${printed.status}`);
             console.log(printed.status);
           } finally {
             await browser.close();
