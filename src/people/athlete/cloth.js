@@ -97,6 +97,13 @@ export function cut(p, field) {
   return unit(out);
 }
 
+/** `p` hung on what `q`, the same piece, hangs on, by as much as `by(x, y, z)` says (0..1): it moves with its bones as before. */
+export function rehung(p, q, by) {
+  const out = { ...p, src: [], share: [] }, two = { src: [...p.src, ...q.src], share: [...p.share, ...q.share] }, n = p.pos.length / 3;
+  for (let i = 0; i < n; i++) hangOn(out, two, i, i + n, by(p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]));
+  return out;
+}
+
 /** The points a new point part way (`t`) from `i` to `j` hangs on: theirs, the heaviest of them. */
 function hangOn(out, p, i, j, t) {
   const by = new Map();

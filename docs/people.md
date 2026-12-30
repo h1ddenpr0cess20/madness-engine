@@ -1956,7 +1956,8 @@ where the hand cannot have the grip without coming through him, it comes off
 the grip a little, not through him. `man.armDepth()` says how far each arm is
 in (0 when clear).
 
-The athletes (football, hockey, referee, soldier) measure their pads and clothes instead (`people/athlete/room.js`). With
+The athletes (football, hockey, referee, soldier) measure their pads and clothes instead, all the way round from the thighs to the collar (`people/athlete/room.js`). Where
+an arm with a football in it would be in him, the ball goes further out, and the hands with it. With
 both hands on one thing, the thing goes out from the body with both hands still on it (`people/athlete/both.js`); neither
 hand is moved off the grip. `player.armsIn()` says how far an arm is in, in meters, and `player.clearArms()` does it again after
 a game has turned bones itself.

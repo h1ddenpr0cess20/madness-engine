@@ -55,7 +55,7 @@ const PLACES = Object.freeze({
 const THICK = [0.05, 0.036, 0.034];
 
 export function createBallHandling(GFX, { skeleton: k, body, girth, worn, grips = () => false }) {
-  const limbs = createLimbs(k), { letter, id, pivot, hands, worldTurn, through, limb, curl, eased, stand } = limbs, room = createRoom(limbs, k, THICK);
+  const limbs = createLimbs(k), { letter, id, pivot, hands, worldTurn, through, limb, curl, eased, stand } = limbs, room = createRoom(limbs, k, THICK, { measured: true });
   limbs.keepOut(room);
   const both = createBoth(k, room);
   let ball = null, how = 'tuck', hand = -1, frozen = null, shown = null, inHands = false;
@@ -139,7 +139,8 @@ export function createBallHandling(GFX, { skeleton: k, body, girth, worn, grips 
     const A = shoulder(m), s = A[1] / 1.524, P = PLACES.ready, y = A[1] + P.up * s;
     return onChest({ at: [m * P.out, y, girth(y).front + P.ahead * s], turn: aimed(mirrored(P.nose, m), mirrored(P.laces, m)) });
   }
-  const poles = Object.fromEntries([['tuck', PLACES.tuck, 'pole'], ['ready', PLACES.ready, 'pole'], ['other', PLACES.ready, 'other'], ['catch', PLACES.catch, 'pole']].map(([name, P, key]) => [name, (m) => mirrored(P[key], m)]));
+  // (The elbows' ways are the chest's: they go round with it.)
+  const poles = Object.fromEntries([['tuck', PLACES.tuck, 'pole'], ['ready', PLACES.ready, 'pole'], ['other', PLACES.ready, 'other'], ['catch', PLACES.catch, 'pole']].map(([name, P, key]) => [name, (m) => turn(worldTurn(id('chest')), mirrored(P[key], m))]));
 
   function holding(m) {
     if (how === 'grip') {
@@ -148,9 +149,16 @@ export function createBallHandling(GFX, { skeleton: k, body, girth, worn, grips 
       const H = id(`hand${S}`), R = times(worldTurn(H), [0, 1, 2].map((i) => inBall.map((axis) => axis[i])));
       return { at: add(through(H, hands[m].at), turn(R, spot), -1), turn: R };
     }
-    const place = take(how === 'tuck' ? kept(tucked(m), [['tuck', m]]) : kept(readied(m), [['pass', m], ['support', -m]]), how === 'tuck' ? 'tuck' : 'pass', m, poles[how](m));
-    if (how === 'ready') take(place, 'support', -m, poles.other(-m));
-    return place;
+    let place = how === 'tuck' ? kept(tucked(m), [['tuck', m]]) : kept(readied(m), [['pass', m], ['support', -m]]);
+    // (Where the rest of an arm is still in him, bent over it as he may be, the ball goes further out, and is taken there.)
+    for (let n = 0; ; n++) {
+      const got = take(place, how === 'tuck' ? 'tuck' : 'pass', m, poles[how](m));
+      if (how === 'ready') take(got, 'support', -m, poles.other(-m));
+      k.compute();
+      const o = (how === 'ready' ? [m, -m] : [m]).map(room.worst).reduce((p, q) => ((q?.deep ?? 0) > (p?.deep ?? 0) ? q : p));
+      if (n >= 8 || !(o?.deep > 0.003)) return got;
+      place = { at: add(place.at, o.way, o.deep * 0.8), turn: place.turn };
+    }
   }
 
   // ———————————————————————————————————————————————— the plays
@@ -249,16 +257,21 @@ export function createBallHandling(GFX, { skeleton: k, body, girth, worn, grips 
     let place;
     inHands = true;
     // (The hands on the ball stay on it; what is free is kept clear.)
+    if (!play && how === 'grip') { for (const [name, e] of Object.entries(fingersOn('pass', hand))) k.pose[id(name)].rot.splice(0, 3, ...e); k.compute(); }
     if (!play) room.clear(how === 'ready' ? [] : how === 'tuck' ? [-hand] : [1, -1]);
     if (play) ({ place, held: inHands } = play === 'throw' ? throwing(hand, t) : catching(hand, t));
     else place = holding(hand);
-    if (play === 'throw' && t > 0.2) room.clear(inHands ? [-hand] : [1, -1]);
-    if (play === 'catch') room.clear(inHands ? (t > 0.8 ? [-hand] : []) : [1, -1]);
+    k.compute();
+    // (The hand that comes and goes is kept clear on its way; on the ball, it is clear already.)
+    if (play === 'throw' || (play && (!inHands || t > 0.58))) room.clear(inHands ? [-hand] : [1, -1]);
     if (blend < 1 && frozen) {
       k.pose.forEach((p, i) => {
         [p.rot[0], p.rot[1], p.rot[2]] = euler(part(ofEuler(frozen.rots[i]), ofEuler(p.rot), blend));
         for (let a = 0; a < 3; a++) p.move[a] = mix(frozen.moves[i][a], p.move[a], blend);
       });
+      // (Halfway from one pose to another an arm may go through him: one that has nothing goes round.)
+      k.compute();
+      room.clear([1, -1].filter((m) => !(ball && inHands && (m === hand || how === 'ready' || (play && !(play === 'throw' ? t > 0.08 && t < 0.92 : t > 0.58))))));
       if (frozen.place && frozen.held && inHands) place = { at: lerp(frozen.place.at, place.at, blend), turn: part(frozen.place.turn, place.turn, blend) };
     }
     shown = place;
