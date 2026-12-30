@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Scene Builder</title>
+    <style>
+      :root { --bg: #0d0f14; --panel: #151922; --line: #262c3a; --text: #e8e6e1; --dim: #8b92a3; --accent: #7aa7ff; --flag: #ff6a5c; --ok: #6fd08c; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+      button, select, input, textarea { font: inherit; color: inherit; background: #1d2230; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+      button { cursor: pointer; } button:hover { border-color: var(--accent); }
+      button.on { background: var(--accent); color: #0b1020; border-color: var(--accent); }
+      #app { display: grid; grid-template-columns: clamp(185px, 20vw, 280px) minmax(0, 1fr) 310px; height: 100%; }
+      aside { background: var(--panel); display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+      aside.right { border-right: 0; border-left: 1px solid var(--line); min-width: 0; }
+      [hidden] { display: none !important; }
+      :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      #librarytoggle { display: none; }
+      .inspector-tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+      .inspector-tabs button { flex: 1; padding: 6px 4px; background: transparent; border-color: transparent; color: var(--dim); }
+      .inspector-tabs button[aria-selected=true] { background: #25304a; border-color: #34456a; color: var(--text); font-weight: 600; }
+      .inspector-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+      .inspector-panel { padding: 12px; display: grid; align-content: start; gap: 14px; }
+      #animgroup { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); }
+      #animgroup select { width: 100%; }
+      #animgroup label { color: var(--dim); }
+      .disclosure { border: 1px solid var(--line); border-radius: 7px; }
+      .disclosure summary { cursor: pointer; padding: 8px 10px; color: var(--text); font-weight: 550; }
+      .disclosure[open] > summary { border-bottom: 1px solid var(--line); }
+      .disclosure-body { display: grid; gap: 7px; padding: 9px 10px; }
+      .tools { padding: 10px; display: grid; gap: 6px; border-bottom: 1px solid var(--line); }
+      .tools input, .tools select { width: 100%; }
+      #list { overflow-y: auto; flex: 1; }
+      #list h4 { margin: 0; padding: 8px 10px 4px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; position: sticky; top: 0; background: var(--panel); }
+      #list .row { padding: 4px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+      #list .row:hover { background: #1d2230; } #list .row.sel { background: #25304a; }
+      .row .flagmark { color: var(--flag); }
+      main { position: relative; min-width: 0; }
+      #host { position: absolute; inset: 0; } #host canvas { width: 100%; height: 100%; display: block; } #host .print { position: absolute; inset: 0; pointer-events: none; } #host .print[hidden], .field[hidden] { display: none; }
+      #title { position: absolute; left: 14px; top: 10px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+      #title b { font-size: 18px; } #title span { color: var(--dim); }
+      #views { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); }
+      #views button { background: #151922cc; backdrop-filter: blur(4px); }
+      #busy { position: absolute; inset: 0; display: none; place-items: center; background: #0d0f14aa; font-size: 16px; }
+      #sheet { position: absolute; inset: 0; display: none; background: #0d0f14f2; padding: 16px; overflow: auto; }
+      #sheet .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+      #sheet figure { margin: 0; cursor: pointer; } #sheet canvas { width: 100%; border-radius: 8px; border: 1px solid var(--line); display: block; }
+      #sheet figcaption { color: var(--dim); text-align: center; padding: 3px; }
+      .group { display: grid; gap: 6px; } .group > h3 { margin: 0; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+      .line { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .line label { color: var(--dim); }
+      .stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; } .stats dt { color: var(--dim); } .stats dd { margin: 0; text-align: right; word-break: break-all; }
+      .warn { color: #ffb454; }
+      .chips { display: flex; flex-wrap: wrap; gap: 4px; } .chips button { padding: 3px 8px; border-radius: 99px; }
+      .chips button.on { background: var(--flag); border-color: var(--flag); color: #1a0a08; }
+      #flagbtn { width: 100%; padding: 9px; font-weight: 600; } #flagbtn.on { background: var(--flag); border-color: var(--flag); color: #1a0a08; }
+      textarea { width: 100%; min-height: 70px; resize: vertical; }
+      #err { color: var(--flag); white-space: pre-wrap; }
+      #weaponmetalrows .weapon-metal-select { min-width: 140px; }
+      #colorrows .swatchrow { display: grid; grid-template-columns: 1fr 34px 22px; gap: 6px; align-items: center; }
+      #colorrows .swatchrow label { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #colorrows input[type=color] { padding: 0; width: 34px; height: 22px; }
+      #colorrows .swatchrow button { padding: 0; width: 22px; height: 22px; visibility: hidden; }
+      #colorrows .swatchrow.changed button { visibility: visible; }
+      .control-list { display: grid; gap: 6px; }
+      .field { display: grid; grid-template-columns: minmax(76px, .8fr) minmax(0, 1.6fr); align-items: center; gap: 8px; }
+      .field > label { color: var(--dim); }
+      .field > select { width: 100%; }
+      .field > input:not([type=checkbox]) { min-width: 0; }
+      .field > input[type=checkbox] { justify-self: start; }
+      .field > .slider-control { display: flex; align-items: center; gap: 5px; min-width: 0; }
+      .slider-control input { flex: 1; min-width: 0; width: 100%; padding: 0; }
+      .control-list .heading { margin: 6px 0 0; color: var(--dim); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+      .control-list textarea { min-height: 84px; }
+      kbd { background: #1d2230; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; }
+      @media (max-width: 760px) {
+        #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(145px, 40dvh); }
+        aside { border: 0; }
+        aside.right { border-left: 0; border-top: 1px solid var(--line); }
+        #librarytoggle { display: block; margin: 5px 8px; text-align: left; }
+        #library:not(.expanded) :is(.tools, #list) { display: none; }
+        #library.expanded #list { max-height: 18dvh; }
+      }
+    </style>
+    <style>
+      #scenelist .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+      #scenelist .row:hover { background: #1d2230; } #scenelist .row.sel { background: #25304a; }
+      #scenelist .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #scenelist .row small { color: var(--dim); }
+      #scenelist .row button { padding: 0 7px; }
+      #list .row .add { color: var(--accent); }
+      #hint { position: absolute; left: 14px; bottom: 12px; color: var(--dim); pointer-events: none; text-shadow: 0 1px 3px #000; max-width: 60%; }
+      .note { color: var(--dim); }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="library" aria-label="Things to add">
+        <button id="librarytoggle" aria-controls="libraryfilters list" aria-expanded="false">Add things</button>
+        <div class="tools" id="libraryfilters">
+          <div class="line" style="justify-content:space-between"><b>Add to the scene</b><a href="./index.html" style="color:var(--accent)">Asset viewer</a></div>
+          <input id="search" aria-label="Search things to add" type="search" placeholder="Search…  ( / )" />
+          <select id="category" aria-label="Category"></select>
+          <div id="count" style="color:var(--dim)"></div>
+        </div>
+        <div id="list"></div>
+      </aside>
+      <main>
+        <div id="host"></div>
+        <div id="title"><b>Scene builder</b><br /><span>Add people and props from the list, then put them together.</span></div>
+        <div id="views"></div>
+        <div id="hint">Click a thing to choose it · drag it to move it · Shift-drag to turn it · <kbd>Q</kbd>/<kbd>E</kbd> turn · <kbd>Delete</kbd> remove · drag empty space to look round</div>
+        <div id="busy">Adding…</div>
+      </main>
+      <aside class="right" aria-label="Scene">
+        <div id="err" role="alert"></div>
+        <div class="inspector-scroll">
+          <section class="inspector-panel">
+            <div class="group"><h3>In the scene</h3>
+              <div id="scenelist" style="display:grid;gap:2px"></div>
+              <div class="note" id="emptynote">Nothing yet: pick something on the left.</div>
+            </div>
+            <div class="group" id="selgroup" hidden><h3 id="selname">Chosen</h3>
+              <div class="control-list">
+                <div class="field" id="userow"><label for="use">Use</label><select id="use"></select></div>
+                <div class="note" id="usenote" hidden></div>
+                <div class="line" id="fitrow" hidden><button id="fitbtn">Make the seat fit</button></div>
+                <div class="field" id="cliprow"><label for="clip">Pose</label><select id="clip"></select></div>
+                <div class="field" id="timerow"><label for="cliptime">Moment</label><div class="slider-control"><input id="cliptime" type="range" min="0" max="1" step="0.01" value="0.3" /><output id="cliptimeout">0.30</output></div></div>
+                <div class="field"><label for="px">Across</label><input id="px" type="number" step="0.05" /></div>
+                <div class="field"><label for="pz">Ahead</label><input id="pz" type="number" step="0.05" /></div>
+                <div class="field"><label for="lift">Raise</label><input id="lift" type="number" step="0.01" title="How far above what it rests on (meters)" /></div>
+                <div class="field"><label for="turnby">Turn</label><div class="slider-control"><input id="turnby" type="range" min="-180" max="180" step="1" /><output id="turnout"></output></div></div>
+                <div class="field"><label for="tip">Tip</label><div class="slider-control"><input id="tip" type="range" min="-90" max="90" step="1" /><output id="tipout"></output></div></div>
+                <div class="field"><label for="roll">Lean</label><div class="slider-control"><input id="roll" type="range" min="-90" max="90" step="1" /><output id="rollout"></output></div></div>
+                <div class="field"><label for="scale">Size</label><div class="slider-control"><input id="scale" type="range" min="-2" max="2" step="0.01" title="Smaller or bigger, to the left or the right" /><output id="scaleout"></output></div></div>
+                <div class="line"><label><input id="rest" type="checkbox" checked /> Rest on what is under it</label></div>
+                <div class="line"><button id="dupbtn">Duplicate</button><button id="delbtn">Remove</button></div>
+              </div>
+              <details class="disclosure" id="ownsettings"><summary>Its own settings</summary><div class="disclosure-body control-list" id="ownrows"></div></details>
+            </div>
+            <div class="group"><h3>Scene</h3>
+              <div class="line"><button id="framebtn">Frame all</button><button id="gridbtn" class="on">Grid</button><button id="playbtn" title="Play the poses, or hold them still to print">Play</button></div>
+              <div class="field"><label for="sculptdetail">Sculpted detail</label><select id="sculptdetail" title="How finely the sculpted props are meshed: Print (2×) before saving to print"><option value="1">Screen (1×)</option><option value="2">Print (2×)</option></select></div>
+              <div class="line"><button id="savescene">Save scene</button><button id="loadscene">Open scene</button><button id="clearscene">Clear</button></div>
+              <input id="scenefile" type="file" accept="application/json,.json" hidden />
+            </div>
+            <div class="group" id="printgroup"><h3>3D print</h3>
+              <div class="field"><label for="printsize">Size (mm)</label><input id="printsize" type="number" min="10" max="250" step="5" value="150" title="How long the scene's longest side is, in millimeters, before the plinth" /></div>
+              <div class="field"><label for="printdetail">Detail</label><select id="printdetail"><option value="standard">Standard</option><option value="fine" selected>Fine</option><option value="finest">Finest</option></select></div>
+              <div class="field"><label for="printsmooth">Smoothing</label><select id="printsmooth"><option value="off">Off</option><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></div>
+              <div class="field"><label for="printbase">Base</label><select id="printbase"><option value="plinth" selected>One plinth under it all</option><option value="auto">A stand if it needs one</option><option value="flat">Flat bottom</option><option value="none">As it is</option></select></div>
+              <div class="field" id="plinthrow"><label for="plinthshape">Plinth</label><select id="plinthshape"><option value="rect">Rounded rectangle</option><option value="round">Disc</option><option value="hull">Its outline</option></select></div>
+              <div class="line"><button id="print3mf" title="Save the whole scene as one solid to print: 3MF, for Bambu Studio">Save .3mf</button><button id="printstl" title="The same, as STL, for any slicer">Save .stl</button></div>
+              <div style="color:var(--dim)" id="printstatus" role="status">The whole scene is printed as it stands, on one plinth, so that it comes off the plate in one piece.</div>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+    <script type="module" src="/src/scene-builder.js"></script>
+  </body>
+</html>

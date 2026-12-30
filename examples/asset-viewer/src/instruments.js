@@ -141,7 +141,7 @@ export function claudecasterItem() {
       const guitar = createClaudecaster(GFX), info = () => guitar.info;
       const set = (key) => ({ get: () => info().controls[key], set: (v) => guitar.setControls({ [key]: v }) });
       return {
-        object: guitar.group,
+        object: guitar.group, thing: guitar,
         environment: studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         ui: fold([
           ...guitarControls(() => guitar, () => guitar),
@@ -173,7 +173,7 @@ export function claudegearItem() {
       const bass = createClaudegear(GFX), info = () => bass.info;
       const set = (key) => ({ get: () => info().controls[key], set: (v) => bass.setControls({ [key]: v }) });
       return {
-        object: bass.group,
+        object: bass.group, thing: bass,
         environment: studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         ui: fold([
           ...bassControls(() => bass, () => bass),
@@ -202,7 +202,7 @@ export function drumKitItem() {
     async build() {
       const kit = createDrumKit(GFX);
       return {
-        object: kit.group,
+        object: kit.group, thing: kit,
         environment: studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         clips: ['idle', 'play'], loops: { idle: 4, play: 8 },
         pose: ({ clip, time }) => kit.pose({ clip, time }),
@@ -229,7 +229,7 @@ export function microphoneItem() {
     async build() {
       const mic = createMicrophone(GFX, { stand: 'straight' });
       return {
-        object: mic.group,
+        object: mic.group, thing: mic,
         environment: studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         ui: [
           { type: 'select', label: 'Stand', options: choices(MICROPHONE_STANDS), get: () => mic.info.stand, set: (v) => { mic.setStand(v); } },
@@ -247,7 +247,8 @@ export function microphoneItem() {
 const stages = new WeakMap();
 /** A place to stand for `person` (any of the people) that a drum kit can be put in with them. */
 export function stageOf(person) {
-  if (!stages.has(person)) { const stage = new GFX.Group(); stage.name = 'stage'; stage.add(person.group); stages.set(person, stage); }
+  // (It says whose it is, for the scene builder.)
+  if (!stages.has(person)) { const stage = new GFX.Group(); stage.name = 'stage'; stage.userData.person = person; stage.add(person.group); stages.set(person, stage); }
   return stages.get(person);
 }
 /** Controls that give `person` an instrument to play (each made when it is first wanted) and change it there. */

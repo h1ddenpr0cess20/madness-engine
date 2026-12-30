@@ -427,7 +427,7 @@ function diceItems() {
     build({ colors = {} } = {}) {
       const made = createDieProp(GFX, id, colors);
       return {
-        object: made.group,
+        object: made.group, thing: made,
         info: { Source: 'props/dice', Shape: label, Faces: faceCount, Values: range, Material: 'resin' },
       };
     },
@@ -454,7 +454,7 @@ function bowlingBallItems() {
     build({ colors = {} } = {}) {
       const made = createBowlingBall(GFX, { colors: colors, design: colors.design ?? 'marble' });
       return {
-        object: made.group,
+        object: made.group, thing: made,
         info: { Source: 'props/bowling-ball', Design: made.design, ...countOf(made.group) },
       };
     },
@@ -537,7 +537,7 @@ function bouncyBallItems() {
       anim.still();
       // Framed for the whole hop: from the floor to the top of the drop, and across the hop along.
       return {
-        object: made.group, pose: anim.pose, clips: anim.clips, loops: anim.loops,
+        object: made.group, thing: made, pose: anim.pose, clips: anim.clips, loops: anim.loops,
         frame: { center: [0, 0.95, 0], radius: 1.15 },
         info: { Source: 'props/bouncy-ball', Design: made.design, Material: 'rubber', Bounce: `RUBBER (${RUBBER.bounce})`, ...countOf(made.group) },
       };
@@ -565,7 +565,7 @@ function bowlingPinItems() {
     build({ colors = {} } = {}) {
       const made = createBowlingPin(GFX, { colors: colors, design: colors.design ?? 'classic' });
       return {
-        object: made.group,
+        object: made.group, thing: made,
         info: { Source: 'props/bowling-pin', Design: made.design, ...countOf(made.group) },
       };
     },
@@ -616,7 +616,7 @@ function weaponItems() {
           ...(thread ? { threadColor: colors.threadColor ?? thread } : {}),
         });
       return {
-        object: made.group,
+        object: made.group, thing: made,
         environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         mist: made.bladeMist ? {
           get: () => made.bladeMist.visible,
@@ -1840,7 +1840,7 @@ async function buildStaff(wood, { topper = 'orb', vine = 'roots', wrap = 'on', c
   const made = createStaff(GFX, { ...wood, topper, planetMaps, vine: vine === 'roots', wrap: wrap === 'on',
     gripColor: colors.gripColor ?? '#3a2418', threadColor: colors.threadColor ?? '#e2b857' });
   return {
-    object: made.group,
+    object: made.group, thing: made,
     environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
     info: { Source: 'weapons/staff#createStaff', Set: 'Staff Set', ...made.info, ...countOf(made.group) },
   };
@@ -1895,7 +1895,7 @@ function baseballItem() {
         pattern: pattern === 'palette' ? p.pattern : pattern, style: seam === 'palette' ? p.style : seam,
       });
       return {
-        object: made.group,
+        object: made.group, thing: made,
         info: { Source: 'props/baseball#createBaseball', Set: 'Baseball', ...made.info, ...countOf(made.group) },
       };
     },
@@ -1926,7 +1926,7 @@ function footballItem() {
         stripes: stripes === 'palette' ? FOOTBALL_PALETTES[look].stripeLayout : stripes,
       });
       return {
-        object: made.group,
+        object: made.group, thing: made,
         info: { Source: 'props/football#createFootball', Set: 'Football', ...made.info, ...countOf(made.group) },
       };
     },
@@ -1941,7 +1941,7 @@ function hockeyStickItem() {
     async build({ look = 'carbon', shoots = 'right', curve = 'mid', tape = 'full' } = {}) {
       const { createHockeyStick } = await import('../../../src/props/hockey.js');
       const made = createHockeyStick(GFX, { palette: look, shoots, curve, tape });
-      return { object: made.group, info: { Source: 'props/hockey#createHockeyStick', ...made.info, ...countOf(made.group) } };
+      return { object: made.group, thing: made, info: { Source: 'props/hockey#createHockeyStick', ...made.info, ...countOf(made.group) } };
     },
   };
 }
@@ -1952,7 +1952,7 @@ function goalieStickItem() {
     async build({ look = 'carbon', catches = 'left', tape = 'full' } = {}) {
       const { createGoalieStick } = await import('../../../src/props/hockey.js');
       const made = createGoalieStick(GFX, { palette: look, shoots: catches, tape });
-      return { object: made.group, info: { Source: 'props/hockey#createGoalieStick', ...made.info, ...countOf(made.group) } };
+      return { object: made.group, thing: made, info: { Source: 'props/hockey#createGoalieStick', ...made.info, ...countOf(made.group) } };
     },
   };
 }
@@ -1963,7 +1963,7 @@ function puckItem() {
     async build({ look = 'game' } = {}) {
       const { createPuck } = await import('../../../src/props/hockey.js');
       const made = createPuck(GFX, { palette: look });
-      return { object: made.group, info: { Source: 'props/hockey#createPuck', ...made.info, ...countOf(made.group) } };
+      return { object: made.group, thing: made, info: { Source: 'props/hockey#createPuck', ...made.info, ...countOf(made.group) } };
     },
   };
 }
@@ -1993,7 +1993,7 @@ function batItem() {
         stain: colors.stain ?? null, gripColor: colors.gripColor ?? '#141414', ...(colors.threadColor ? { threadColor: colors.threadColor } : {}),
       });
       return {
-        object: made.group,
+        object: made.group, thing: made,
         environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         info: { Source: 'weapons/bat#createBaseballBat', Set: 'Baseball', ...made.info, ...countOf(made.group) },
       };
@@ -2014,7 +2014,7 @@ function metalBatItem() {
     async build({ alloy = 'maraging' } = {}) {
       const [{ createMetalBat }, metals] = await Promise.all([import('../../../src/weapons/metal-bat.js'), import('../../../src/props/metalglobe.js')]);
       const made = createMetalBat(GFX, { alloy });
-      return { object: made.group, environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null), info: { Source: 'weapons/metal-bat#createMetalBat', Set: 'Baseball', ...made.info, ...countOf(made.group) } };
+      return { object: made.group, thing: made, environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null), info: { Source: 'weapons/metal-bat#createMetalBat', Set: 'Baseball', ...made.info, ...countOf(made.group) } };
     },
   };
 }
@@ -2028,7 +2028,7 @@ function rifleItem() {
       const { createRifle, RIFLE_SPEC } = await import('../../../src/weapons/rifle.js');
       const made = createRifle(GFX, { furniture: { black: '#2b2c2a', olive: '#5a5c43', tan: '#94805a', gray: '#50565d' }[furniture] ?? '#2b2c2a' });
       made.setBolt(bolt === 'open' ? 1 : 0);
-      return { object: made.group, info: { Source: 'weapons/rifle', ...handlingInfo(made.handling), Length: `${RIFLE_SPEC.overallLength} m`, ...countOf(made.group) } };
+      return { object: made.group, thing: made, info: { Source: 'weapons/rifle', ...handlingInfo(made.handling), Length: `${RIFLE_SPEC.overallLength} m`, ...countOf(made.group) } };
     },
   };
 }
@@ -2058,7 +2058,7 @@ function katanaItem() {
         gripColor: colors.gripColor ?? '#17181c', ...(colors.threadColor ? { threadColor: colors.threadColor } : {}),
       });
       return {
-        object: made.group,
+        object: made.group, thing: made,
         environment: metals.studioEnvironment(GFX, globalThis.assetViewer?.renderer ?? null),
         info: { Source: 'weapons/katana#createKatana', Set: 'Katana', ...made.info, ...countOf(made.group) },
       };

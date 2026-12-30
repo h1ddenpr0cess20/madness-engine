@@ -77,7 +77,7 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
-      - name: Render the chair and the semi in the asset viewer, and save the chair to 3D print
+      - name: Render the chair and the semi in the asset viewer, save the chair to 3D print, and build and print a scene
         run: |
           mkdir -p artifacts
           npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/asset-viewer.log 2>&1 &
@@ -133,6 +133,32 @@ jobs:
             });
             if (!printed.bytes) throw new Error(`Saving the chair to 3D print failed: ${printed.status}`);
             console.log(printed.status);
+            // The scene builder: a chair, a bench, Captain Claude sat on the chair with a katana, and the whole scene saved to print as one piece.
+            await page.goto('http://127.0.0.1:4173/scene.html?empty', { waitUntil: 'commit', timeout: 60000 });
+            await page.waitForFunction(() => window.sceneBuilder?.catalog?.length > 0, null, { timeout: 120000 });
+            const scened = await page.evaluate(async () => {
+              const b = window.sceneBuilder, find = (id) => b.catalog.find((item) => item.id === id);
+              for (const id of ['props/wood-chair', 'props/park-bench', 'weapons/katana', 'people/hero']) if (!find(id)) throw new Error(`${id} is missing from the scene builder`);
+              const chair = await b.add(find('props/wood-chair')), bench = await b.add(find('props/park-bench'));
+              const katana = await b.add(find('weapons/katana')), hero = await b.add(find('people/hero'));
+              if (!chair || !bench || !katana || !hero) throw new Error(document.getElementById('err').textContent);
+              const sit = b.usesOf(hero).map(([v]) => v && JSON.parse(v)).find((u) => u?.how === 'sit' && u.key === chair.key);
+              if (!sit) throw new Error('Captain Claude was offered no seat on the chair');
+              b.setUse(hero, 'body', sit);
+              if (!hero.person.kit) throw new Error(`Captain Claude did not sit down: ${document.getElementById('err').textContent}`);
+              b.setUse(hero, 'R', { key: katana.key, how: 'hold', hand: 'R', label: 'Holds' });
+              if (hero.person.held('R') !== katana.thing) throw new Error('Captain Claude did not take the katana');
+              b.frameAll();
+              document.getElementById('printsize').value = '60';
+              document.getElementById('printdetail').value = 'standard';
+              const blob = await b.savePrintable('3mf');
+              return { bytes: blob?.size ?? 0, status: document.getElementById('printstatus').textContent };
+            });
+            await page.waitForTimeout(1000);
+            await page.screenshot({ path: 'artifacts/scene.png', fullPage: true });
+            if (!scened.bytes) throw new Error(`Saving the scene to 3D print failed: ${scened.status}`);
+            console.log(scened.status);
+            if (errors.length) throw new Error(errors.join('\\n'));
           } finally {
             await browser.close();
           }

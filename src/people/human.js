@@ -2295,7 +2295,7 @@ export function createHuman(GFX, options = {}) {
     get kit() { return music.kit; },
     /** Sits him down at a drum kit (from instruments/): on its throne, a stick in each hand, or in a truck (vehicles/semi.js) or one of its `seats`. He stays on it, wherever it is moved, until he gets up. */
     sitAt(kit) {
-      if (!isSeat(kit)) throw new Error('human: sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
+      if (!isSeat(kit)) throw new Error('human: sitAt takes a drum kit (from madness-engine/instruments), a truck with a cabin (from madness-engine/vehicles) or a seat (madness-engine/people/seat)');
       music.sit(kit, () => { if (last) pose(last); });
       if (last) pose(last);
       return api;

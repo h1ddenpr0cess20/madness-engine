@@ -37,4 +37,6 @@ export default defineConfig({
   server: { fs: { allow: ['../..'] } },
   // The bake worker loads each model's file when it is asked for, so it is split into chunks: that needs ES modules.
   worker: { format: 'es' },
+  // Two pages: the viewer, and the scene builder beside it.
+  build: { rollupOptions: { input: { main: fileURLToPath(new globalThis.URL('./index.html', import.meta.url)), scene: fileURLToPath(new globalThis.URL('./scene.html', import.meta.url)) } } },
 });

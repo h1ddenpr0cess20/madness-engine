@@ -15,10 +15,10 @@
  * See docs/3d-printing.md.
  */
 import { gather, SKIP, solidMaterial } from './gather.js';
-import { solidify, PLATE, DETAIL } from './solid.js';
+import { solidify, PLATE, DETAIL, PLINTHS } from './solid.js';
 import { checkSolid } from './check.js';
 
-export { gather, SKIP, solidMaterial, solidify, PLATE, DETAIL, checkSolid };
+export { gather, SKIP, solidMaterial, solidify, PLATE, DETAIL, PLINTHS, checkSolid };
 export { surface } from './surface.js';
 export { simplify } from './simplify.js';
 export { smooth, SMOOTHING } from './smooth.js';
@@ -44,5 +44,6 @@ export function finish(solid, { meshes = [], skipped = [] } = {}) {
   else if (check.pieces > 1) notes.push(`It is ${check.pieces} pieces, each standing on the plate.`);
   if (!check.watertight || !check.outward) notes.push('Its surface is not closed: the slicer may have to repair it.');
   if (solid.base === 'stand') notes.push('It stands on a round stand, so that it does not fall over as it prints.');
+  if (solid.base === 'plinth') notes.push(check.pieces === 1 ? 'It all stands on one plinth, so that it prints as one piece.' : 'It stands on a plinth; what touches neither the plinth nor anything on it is a piece of its own.');
   return { ...solid, report: { ...check, step: solid.step, wall: solid.wall, base: solid.base, smoothing: solid.smoothing, meshes, skipped, notes } };
 }

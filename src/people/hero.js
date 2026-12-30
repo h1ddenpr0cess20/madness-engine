@@ -388,7 +388,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
     },
     /** Sits down at a drum kit (from instruments/), a stick in each hand, or in a truck (vehicles/semi.js) or one of its `seats`, until `getUp`. */
     sitAt(kit) {
-      if (!isSeat(kit)) throw new TypeError('Hero: sitAt takes a drum kit (from madness-engine/instruments) or a truck with a cabin (from madness-engine/vehicles)');
+      if (!isSeat(kit)) throw new TypeError('Hero: sitAt takes a drum kit (from madness-engine/instruments), a truck with a cabin (from madness-engine/vehicles) or a seat (madness-engine/people/seat)');
       music.sit(kit, () => hero.repose());
       return hero.repose();
     },

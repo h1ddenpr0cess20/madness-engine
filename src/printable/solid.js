@@ -41,8 +41,11 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
  *   step    the grid's step itself, in place of `detail` (no finer than 0.12 unless given)
  *   wall    the thinnest anything is made (0.8: two lines of a 0.4 nozzle), by giving every surface half of it on either side:
  *           less keeps more detail, but what is thinner may not print. 0 leaves sheets out altogether.
- *   base    'auto' (a stand for what stands on a little of itself, like a person on their feet; else flat), 'stand', 'flat', 'none'
+ *   base    'auto' (a stand for what stands on a little of itself, like a person on their feet; else flat), 'stand', 'flat',
+ *           'plinth' (one slab under all of it, so that a scene of many things prints as one piece), 'none'
  *   stand   { thickness: 3, margin: 4 }: how thick the stand is, and how far it reaches past the feet
+ *   plinth  { thickness: 3, margin: 4, shape: 'rect' }: the same of the plinth, and its shape: 'rect' (a rectangle with rounded
+ *           corners round everything), 'round' (a disc) or 'hull' (the outline of it all from above, drawn tight round it)
  *   flat    how much of the bottom is cut away to make it flat (one step)
  *   at      where on the plate its middle goes ([128, 128])
  *   crumbs  pieces smaller than this many mm³ are left out (1): bits too small to print, that would only come loose
@@ -52,7 +55,10 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
  */
 export function solidify(corners, options = {}) {
   const { wall = 0.8, base = 'auto', at = [PLATE.width / 2, PLATE.depth / 2] } = options;
-  const stand = { thickness: 3, margin: 4, ...options.stand };
+  const stand = { thickness: 3, margin: 4, ...options.stand }, plinth = { thickness: 3, margin: 4, shape: 'rect', ...options.plinth };
+  if (!['auto', 'stand', 'flat', 'plinth', 'none'].includes(base)) throw new Error(`Base is auto, stand, flat, plinth or none, not ${base}`);
+  if (base === 'plinth' && !PLINTHS.includes(plinth.shape)) throw new Error(`A plinth is ${PLINTHS.join(', ')}, not ${plinth.shape}`);
+  const under = base === 'plinth' ? plinth : stand;
   if (!(corners.length >= 9)) throw new Error('There is nothing solid in it to print');
   // Into the printer's frame: x stays, the engine's z is -y, its y is z.
   const n = corners.length / 3, P = new Float64Array(corners.length);
@@ -78,7 +84,9 @@ export function solidify(corners, options = {}) {
   let step = options.step ?? Math.max(0.12, big / per);
   const room = (h) => {
     const band = Math.max(r / h + 1.5, 2.5), pad = Math.ceil(band) + 2;
-    const side = pad + Math.ceil((base === 'none' ? 0 : stand.margin + 1) / h), below = pad + Math.ceil((base === 'none' ? 1 : stand.thickness + 1) / h);
+    // (A round plinth reaches past the corners of what it is under.)
+    const round = base === 'plinth' && plinth.shape === 'round' ? Math.hypot(mm[0], mm[1]) / 2 - Math.min(mm[0], mm[1]) / 2 : 0;
+    const side = pad + Math.ceil((base === 'none' ? 0 : under.margin + round + 1) / h), below = pad + Math.ceil((base === 'none' ? 1 : under.thickness + 1) / h);
     const dims = [Math.ceil(mm[0] / h) + 2 * side + 1, Math.ceil(mm[1] / h) + 2 * side + 1, Math.ceil(mm[2] / h) + below + pad + 1];
     return { band, side, below, dims, count: dims[0] * dims[1] * dims[2] };
   };
@@ -123,6 +131,22 @@ export function solidify(corners, options = {}) {
           // A disc, its top edge broken by a chamfer of a third of its thickness.
           const out = Math.hypot(x - cx, y - cy) - R, chamfer = (out + (z - (z1 - stand.thickness / step / 3))) * Math.SQRT1_2;
           const f = Math.max(out, fz, chamfer), i = x + nx * y + NXY * z;
+          if (f < field[i]) field[i] = f;
+        }
+      }
+    }
+  }
+  if (base === 'plinth') {
+    const slab = plinthFor(field, [nx, ny, nz], cut, plinth, step);
+    if (slab) {
+      kind = 'plinth';
+      const z0 = half(cut - plinth.thickness / step), z1 = half(cut + Math.max(0.6, step) / step), bevel = plinth.thickness / step / 3;
+      still = z1 + 0.25;
+      for (let z = Math.max(0, Math.floor(z0 - band)); z <= Math.min(nz - 1, Math.ceil(z1 + band)); z++) {
+        const fz = Math.max(z0 - z, z - z1);
+        for (let c = 0; c < NXY; c++) {
+          // Its top edge broken by a chamfer, as the stand's is.
+          const out = slab[c], f = Math.max(out, fz, (out + (z - (z1 - bevel))) * Math.SQRT1_2), i = c + NXY * z;
           if (f < field[i]) field[i] = f;
         }
       }
@@ -298,6 +322,70 @@ function standFor(field, [nx, ny, nz], cut, { margin }, step) {
   // Round the feet and a little past, and at least half as far as it reaches out above (so that it does not tip), within the grid.
   const room = Math.min(center[0], center[1], nx - 1 - center[0], ny - 1 - center[1]) - 2;
   return { center, radius: clamp(Math.max(feet + margin / step, reach / 2), 2, room), contact, footprint };
+}
+
+/** The shapes a plinth can be. */
+export const PLINTHS = Object.freeze(['rect', 'round', 'hull']);
+
+/**
+ * The plinth under everything above the cut: for each column of the grid, how far it is outside the plinth's outline (in steps, below 0
+ * inside), its outline `margin` mm past all that it is under. Null if there is nothing over the cut.
+ */
+function plinthFor(field, [nx, ny, nz], cut, { margin, shape }, step) {
+  const NXY = nx * ny, covered = new Uint8Array(NXY), z0 = Math.max(0, Math.floor(cut));
+  for (let z = z0; z < nz; z++) for (let c = 0; c < NXY; c++) if (field[c + NXY * z] < 0) covered[c] = 1;
+  const points = [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let c = 0; c < NXY; c++) {
+    if (!covered[c]) continue;
+    const x = c % nx, y = (c - x) / nx;
+    points.push([x, y]);
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (!points.length) return null;
+  const m = margin / step, out = new Float32Array(NXY), room = Math.min(...[x0, y0, nx - 1 - x1, ny - 1 - y1]) - 1;
+  const grow = Math.max(0.5, Math.min(m, room));
+  if (shape === 'round') {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let R = 0;
+    for (const [x, y] of points) R = Math.max(R, Math.hypot(x - cx, y - cy));
+    // (Within the grid, whatever the margin.)
+    R = Math.min(R + m, cx - 1, cy - 1, nx - 2 - cx, ny - 2 - cy);
+    for (let c = 0; c < NXY; c++) out[c] = Math.hypot((c % nx) - cx, Math.floor(c / nx) - cy) - R;
+  } else if (shape === 'hull') {
+    const hull = hullOf(points);
+    for (let c = 0; c < NXY; c++) out[c] = toPolygon(hull, c % nx, Math.floor(c / nx)) - grow;
+  } else {
+    // A rectangle round it all, its corners rounded by the margin.
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hx = (x1 - x0) / 2 + grow, hy = (y1 - y0) / 2 + grow, r = Math.min(grow, hx, hy);
+    for (let c = 0; c < NXY; c++) {
+      const qx = Math.abs((c % nx) - cx) - hx + r, qy = Math.abs(Math.floor(c / nx) - cy) - hy + r;
+      out[c] = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+    }
+  }
+  return out;
+}
+
+/** The convex hull of `points` ([x, y] each), counterclockwise (Andrew's monotone chain). */
+function hullOf(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && turn(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && turn(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+/** How far (x, y) is from the convex polygon `poly`: below 0 inside it. */
+function toPolygon(poly, x, y) {
+  if (poly.length === 1) return Math.hypot(x - poly[0][0], y - poly[0][1]);
+  let near = Infinity, inside = poly.length > 2;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length], ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2)) : 0;
+    near = Math.min(near, Math.hypot(x - ax - t * ex, y - ay - t * ey));
+    if (ex * (y - ay) - ey * (x - ax) < 0) inside = false;
+  }
+  return inside ? -near : near;
 }
 
 /** Fills what is closed inside: every point outside that cannot be reached from the grid's edge is made solid. */
