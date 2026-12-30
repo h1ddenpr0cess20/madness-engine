@@ -588,18 +588,32 @@ class Bird(Creature):
         a, b = np.meshgrid(np.linspace(1.16, 3.48, 13), np.linspace(-1.18, 1.18, 17), indexing='ij')
         gaze = np.cos(a)[..., None] * look + np.sin(a)[..., None] * np.cross(axis, look)
         cap = gaze * np.cos(b)[..., None] + axis * np.sin(b)[..., None]
+        # Lay the oval rim on the eyeball. A planar ellipse sinks through
+        # the cornea at the top and bottom, leaving two detached crescents.
+        fw = unit(h['fwd'] - (h['fwd'] @ look) * look)
+        a = np.linspace(0, 2 * np.pi, 40, endpoint=False)[:, None]
+        arc = 0.86 * (np.cos(a) * fw + sp.eye[6] * np.sin(a) * np.cross(look, fw))
+        radial = arc + np.sqrt(1 - (arc * arc).sum(-1, keepdims=True)) * look
+        across = unit(np.cross(radial, np.roll(radial, -1, axis=0) - np.roll(radial, 1, axis=0)))
+        b = np.linspace(0, 2 * np.pi, 8, endpoint=False)[:, None]
+        n = np.cos(b) * radial[:, None] + np.sin(b) * across[:, None]
+        ring = at + R * (0.99 * radial[:, None] + sp.lid_wide * n)
+        faces = grid_faces(len(a) + 1, len(b), True) % (len(a) * len(b))
+        # Continue the skin back into the socket, over the edge of the moving
+        # lid. Only the cornea inside the rim should catch a highlight.
+        opening = np.arcsin(np.linalg.norm(arc, axis=1))[:, None]
+        angle = opening + (1.78 - opening) * np.linspace(0, 1, 5)
+        skin = np.cos(angle)[..., None] * look + np.sin(angle)[..., None] * unit(arc)[:, None]
+        socket = at + R * 1.045 * skin
+        sides = grid_faces(len(a) + 1, skin.shape[1]) % (len(a) * skin.shape[1])
         for side, name in ((1, 'left'), (-1, 'right')):
             m = np.array([side, 1, 1])
             bone = f'lid {name}'
             self.bones.append((bone, 'head', at * m))
             self.add('bare', (at + cap * R * 1.015) * m, grid_faces(*cap.shape[:2]), cap * m, None, sp.lid, bone)
             self.ball('eye', at * m, R * 1.0, n=30, bone='head', axis=look * m, paint=paint)
-            # The lids: a ring of bare skin.
-            fw = unit(h['fwd'] - (h['fwd'] @ look) * look); u = np.cross(look, fw)
-            a = np.linspace(0, 2 * np.pi, 41)
-            open_ = sp.eye[6]
-            ring = at + look * R * 0.52 + R * 0.86 * (np.cos(a)[:, None] * fw + open_ * np.sin(a)[:, None] * u)
-            self.tube('bare', ring * m, R * sp.lid_wide, sp.lid, 8, 'head', up=look * m, cap=False)
+            self.add('bare', ring * m, faces, n * m, None, sp.lid, 'head')
+            self.add('bare', socket * m, sides, skin * m, None, np.asarray(sp.lid) * 0.65, 'head')
 
     def bill(self):
         """The bill, from the curves of its ridge, its edge and its keel, each (forward, up) in bill lengths from its base."""

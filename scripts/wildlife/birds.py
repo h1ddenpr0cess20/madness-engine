@@ -569,7 +569,7 @@ class BarnOwl(Songbird):
     disc = 2.3
     speckles = ((0.81, 0.048), (0.86, 0.035))
     iris = staticmethod(lambda x: np.asarray(x)[..., None] * 0 + np.array([0.010, 0.006, 0.004]))
-    lid, lid_wide = (0.12, 0.060, 0.045), 0.11
+    lid, lid_wide = (0.067, 0.034, 0.026), 0.085
     coat = (0.10, 10.3)
     feather = [(0, 0.055), (1, 0.085), (2, 0.080), (3, 0.085), (4, 0.12), (5, 0.15), (6, 0.18), (7, 0.20), (8, 0.21), (9, 0.20), (10, 0.17)]
     lift = [(0, 0.01), (1.8, 0.015), (2.4, 0.13), (3, 0.05), (10, 0.03)]
@@ -615,7 +615,7 @@ class BarnOwl(Songbird):
         bird.dish = dict(at=C + fwd * 0.130 * u, fwd=fwd, up=up, r=0.200 * u)
         bird.eye = self.dished(bird, np.array(self.EYE[0]), np.array(self.EYE[1])) + fwd * 0.006 * u
         bird.head.update(fwd=fwd, up=up, r=0.200 * u, look=unit(np.array([0.42, 0, 0]) + fwd))
-        bird.snout = float((self.dished(bird, np.array(0.0), np.array(-0.22)) - L.frame(0.0)[0]) @ fwd) - 0.018 * u
+        bird.snout = float((self.dished(bird, np.array(0.0), np.array(-0.22)) - L.frame(0.0)[0]) @ fwd) - 0.005 * u
 
     def dished(self, bird, x, y, out=0.0):
         """The face's surface, at places across and up it."""
