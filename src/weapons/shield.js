@@ -8,7 +8,8 @@ import { createPile, random } from './sheets.js';
 /**
  * Shields, in wood or in any of the engine's METALS. A shield faces +z with its top toward +y, and the forearm lies behind it across the
  * origin, along x: `strap` says where, for a game to hang it there, and where the middle of each strap is that a hand can close on (`loops`).
- * All in meters.
+ * All in meters. With `fit` the straps are made to measure for one arm: the shield is centered on the forearm, stands off from it by as much as
+ * the elbow needs where the face is bent back, and has a grip of rolled leather for the fist.
  *
  *     const first = createShield(GFX, { shape: 'round', material: 'wood', emblem: 'Bolt', paint: '#14284f' });
  *     const later = createShield(GFX, { shape: 'heater', material: 'steel', trim: 'brass', emblem: 'Bolt' });
@@ -27,7 +28,7 @@ const SHAPES = Object.freeze({
   tower: { w: 0.325, bend: 1.25, span: () => [-0.56, 0.5] },
 });
 
-export function createShield(GFX, { shape = 'round', material = 'wood', species = 'pine', trim = material === 'wood' ? 'iron' : 'brass', emblem: badge = null, number = null, paint = null, accent = '#f2efe6', wear = 0.4, seed = 1 } = {}) {
+export function createShield(GFX, { shape = 'round', material = 'wood', species = 'pine', trim = material === 'wood' ? 'iron' : 'brass', emblem: badge = null, number = null, paint = null, accent = '#f2efe6', wear = 0.4, seed = 1, fit = null } = {}) {
   if (!SHIELD_SHAPES.includes(shape)) throw new RangeError(`shield: no shape ${shape}; choose ${SHIELD_SHAPES.join(', ')}`);
   const wooden = material === 'wood';
   if (!wooden && !Object.hasOwn(METALS, material)) throw new RangeError(`shield: no material ${material}; choose wood or ${Object.keys(METALS).join(', ')}`);
@@ -112,14 +113,34 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
   }
 
   // The straps: one for the forearm, one for the hand to close on.
-  for (const [x, w, h] of [[-0.075, 0.02, 0.062], [0.105, 0.012, 0.05]]) {
-    pile.sheet('leather', 14, 3, (u, v) => { const a = Math.PI * u; return [x + (v - 0.5) * 2 * w, Math.cos(a) * h, face(x, 0) - T / 2 - 0.004 - Math.sin(a) * 0.088]; });
-    pile.sheet('leather', 14, 3, (u, v) => { const a = Math.PI * u; return [x - (v - 0.5) * 2 * w, Math.cos(a) * (h - 0.003), face(x, 0) - T / 2 - 0.004 - Math.sin(a) * 0.085]; });
-  }
+  let worn = { loops: [0.105, -0.075].map((x) => [x, 0, face(x, 0) - T / 2 - 0.004 - 0.082]) };
+  if (fit) {
+    const { side = 'L', forearm = 0.3, girth = 0.055, palm = 0.035 } = fit, m = side === 'L' ? -1 : 1, grip = m * Math.min((forearm + 0.08) / 2, W - 0.075), elbow = grip - m * (forearm + 0.08), arm = grip - m * (0.08 + forearm * 0.5);
+    // How far back the arm lies, for no part of it to be in the face or in a batten.
+    let axis = Infinity;
+    for (let i = 0; i <= 20; i++) axis = Math.min(axis, face(clamp(grip + (elbow - m * girth * 0.5 - grip) * i / 20, -W, W), 0));
+    axis -= T / 2 + girth + (wooden && shape === 'tower' ? 0.022 : 0);
+    const back = axis - palm, wall = (x, y) => face(x, y) - T / 2 - 0.004, h = 0.058, r = girth * 0.86 + 0.007;
+    pile.bar('leather', [...Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI / 2; return [grip, h + 0.022 * Math.cos(a), back + 0.022 - 0.022 * Math.sin(a)]; }), ...Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI / 2; return [grip, -h - 0.022 * Math.sin(a), back + 0.022 - 0.022 * Math.cos(a)]; })].reduce((l, q, i, all) => { if (!i) l.push([grip, q[1], wall(grip, q[1])]); l.push(q); if (i === all.length - 1) l.push([grip, q[1], wall(grip, q[1])]); return l; }, []), 0.0125, { sides: 12 });
+    // Straight back from the face, and round behind the arm.
+    const round = (u, rr) => { const deep = wall(arm, 0) - axis, long = 2 * deep + Math.PI * rr, s = u * long; if (s < deep) return [rr, wall(arm, 0) - s]; if (s > long - deep) return [-rr, wall(arm, 0) - (long - s)]; const a = (s - deep) / rr; return [Math.cos(a) * rr, axis - Math.sin(a) * rr]; };
+    for (const [q, d] of [[1, r + 0.0035], [-1, r]]) pile.sheet('leather', 26, 3, (u, v) => { const [y, z] = round(u, d); return [arm + q * (v - 0.5) * 0.046, y, z]; });
+    for (const q of [1, -1]) pile.sheet('leather', 26, 1, (u, v) => { const [y, z] = round(u, q > 0 ? r + 0.0035 * v : r + 0.0035 * (1 - v)); return [arm + q * 0.023, y, z]; });
+    for (const [x, y, w] of [[arm, r, 0.046], [grip, h + 0.022, 0.03]]) for (const q of [1, -1]) {
+      pile.sheet('leather', 1, 1, (u, v) => at(x + (v - 0.5) * w, q * (y + 0.012) + (u - 0.5) * 0.034, -T / 2 - 0.0045), { tint: [0.8, 0.8, 0.8] });
+      pile.dome(wooden ? 'iron' : 'trim', at(x, q * (y + 0.02), -T / 2 - 0.0045), [0, 0, -1], 0.0055);
+    }
+    worn = { side, loops: [[grip, 0, back], [grip, 0, back]], grip: [grip, 0, back], forearm: [arm, 0, axis] };
+  } else {
+    for (const [x, w, h] of [[-0.075, 0.02, 0.062], [0.105, 0.012, 0.05]]) {
+      pile.sheet('leather', 14, 3, (u, v) => { const a = Math.PI * u; return [x + (v - 0.5) * 2 * w, Math.cos(a) * h, face(x, 0) - T / 2 - 0.004 - Math.sin(a) * 0.088]; });
+      pile.sheet('leather', 14, 3, (u, v) => { const a = Math.PI * u; return [x - (v - 0.5) * 2 * w, Math.cos(a) * (h - 0.003), face(x, 0) - T / 2 - 0.004 - Math.sin(a) * 0.085]; });
+    }
 
-  for (const [x, h] of [[-0.075, 0.062], [0.105, 0.05]]) for (const s of [1, -1]) {
-    pile.sheet('leather', 1, 1, (u, v) => at(x + (v - 0.5) * 0.034, s * h + (u - 0.5) * 0.026 + s * 0.008, -T / 2 - 0.0045), { tint: [0.8, 0.8, 0.8] });
-    pile.dome(wooden ? 'iron' : 'trim', at(x, s * (h + 0.008), -T / 2 - 0.0045), [0, 0, -1], 0.0055);
+    for (const [x, h] of [[-0.075, 0.062], [0.105, 0.05]]) for (const s of [1, -1]) {
+      pile.sheet('leather', 1, 1, (u, v) => at(x + (v - 0.5) * 0.034, s * h + (u - 0.5) * 0.026 + s * 0.008, -T / 2 - 0.0045), { tint: [0.8, 0.8, 0.8] });
+      pile.dome(wooden ? 'iron' : 'trim', at(x, s * (h + 0.008), -T / 2 - 0.0045), [0, 0, -1], 0.0055);
+    }
   }
 
   const materials = {
@@ -160,7 +181,7 @@ export function createShield(GFX, { shape = 'round', material = 'wood', species 
     group.add(picture);
   }
   return {
-    name: 'shield', group, shape, material, materials, picture, strap: Object.freeze({ at: [0, 0, 0], along: [1, 0, 0], out: [0, 0, 1], loops: [0.105, -0.075].map((x) => [x, 0, face(x, 0) - T / 2 - 0.004 - 0.082]) }),
+    name: 'shield', group, shape, material, materials, picture, strap: Object.freeze({ at: [0, 0, 0], along: [1, 0, 0], out: [0, 0, 1], ...worn }),
     dimensions: Object.freeze({ width: 2 * W, height: span(0)[1] - span(0)[0], thickness: T, unit: 'm' }),
     get info() { return { Shape: shape, Material: wooden ? species : material, Width: `${(2 * W).toFixed(2)} m`, Height: `${(span(0)[1] - span(0)[0]).toFixed(2)} m` }; },
   };

@@ -666,6 +666,11 @@ strap and the fist closed on the other. `strap.loops` is where the fist goes, fo
 | `emblem`, `number` | What is painted on it: a football team's emblem, a number, or neither |
 | `paint`, `accent` | The color of its face, and of what is painted on that |
 | `wear` | 0 to 1: how split, gouged and weathered it is |
+| `fit` | Straps made to measure for one arm: `{ side, forearm, girth, palm }`, or null for straps that do for either |
+
+With `fit`, the shield is centered on the forearm and stands off from it far enough that an elbow clears a face that is bent back. `side` is `'L'` or `'R'`,
+`forearm` how long it is from wrist to elbow (0.3), `girth` how thick the arm is at its thickest, half through, with what is on it (0.055), and `palm` how far
+the middle of the fist is from the line of the arm (0.035). `strap.grip` is then the middle of the grip, and `strap.forearm` where the forearm is in the other strap.
 
 In wood it is boards on battens, nailed through; in metal, one dished sheet over a rolled edge.
 
