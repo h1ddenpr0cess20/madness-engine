@@ -47,7 +47,7 @@ export function createMicrophone(GFX, options = {}) {
     metal: material('collar', bright), mesh: material('grille', { ...bright, map: woven.map, bumpMap: woven.bump, bumpScale: 0.5, alphaTest: woven.map ? 0.5 : 0, side: GFX.DoubleSide }),
     foam: material('foam', { color: '#1d1d1f', roughness: 1 }), windscreen: material('windscreen', { roughness: 1 }),
     dark: material('fittings', { color: '#131315', roughness: 0.55 }), lamp: material('lamp', { color: '#0b2a14', emissive: '#4dff8a', emissiveIntensity: 1.4, roughness: 0.4 }),
-    ink: material('name', { transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    ink: material('name', { transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     tube: material('tubes', bright), rubber: material('rubber', { color: '#0c0c0d', roughness: 0.9 }), cable: material('cable', { color: '#101012', roughness: 0.62 }),
   };
   function mesh(name, solid, mat, parent, casts = true) {

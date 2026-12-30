@@ -105,7 +105,8 @@ export function createClaudecaster(GFX, options = {}) {
     plain: material('plain strings', { color: '#d9d9d6', metalness: 1, roughness: 0.2, envMapIntensity: 1.6 }),
     wound: material('wound strings', { color: '#b9b4a6', metalness: 1, roughness: 0.42, envMapIntensity: 1.5 }),
   };
-  const ink = (name) => material(name, { transparent: true, alphaTest: 0.02, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  // (Ink writes no depth, which is how a 3D print knows to leave out the sheet it is on: the headstock's is wider than the headstock.)
+  const ink = (name) => material(name, { transparent: true, depthWrite: false, alphaTest: 0.02, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const inks = { decal: ink('headstock decal'), numbers: ink('knob numbers'), volume: ink('volume label'), tone: ink('tone label') };
 
   function mesh(name, solid, mat, { at, parent = group, casts = true } = {}) {
