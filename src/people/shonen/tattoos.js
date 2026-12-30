@@ -246,7 +246,7 @@ function cutTo(t, s) {
  * them `bare arms` and `nape`); `at(bone)` where a joint is; `bone(name)` its index; `frame` the head's (face.js's headFrame).
  *
  * On a body that is not one of these (hero/tattoos.js), `given` lays it instead: `lay(drawing, skin, flat, period, on)`, as below; `arms`, all the skin
- * an arm may show; and `necks`, how far under the eyes it is on the `neck`, `throat` and `nape`, and how `wide` there, of what it would be.
+ * an arm may show; and `necks`, how far under the eyes it is on the `neck`, `throat` and `nape`, and how `wide` there, of what it would be; `temple`, where on the head that is.
  */
 export function tattoo(spot, spec, skins, at, bone, frame, given = null) {
   const S = /[LR]$/.test(spot) && spot !== 'nape' ? spot.slice(-1) : '', s = S === 'R' ? -1 : 1, where = S ? spot.slice(0, -1) : spot, k = at('hips')[1] / 0.925, size = spec.size;
@@ -366,7 +366,7 @@ export function tattoo(spot, spec, skins, at, bone, frame, given = null) {
     });
   } else {
     // On his face: laid straight on, from before where it is.
-    const c = frame.out({ cheek: [0.0360 * s, spec.of === 'tear' ? -0.0300 : -0.0440, 0.05], temple: [0.0700 * s, 0.0020, 0.02] }[where]), out = unit(where === 'cheek' ? [0.55 * s, 0, 0.84] : [0.88 * s, 0, 0.48]), right = cross([0, 1, 0], out), half = (spec.of === 'tear' ? 0.0062 : 0.0110) * frame.k * size, to = inDrawing(half, spec.turn), head = bone('head');
+    const c = frame.out({ cheek: [0.0360 * s, spec.of === 'tear' ? -0.0300 : -0.0440, 0.05], temple: given?.temple ? [given.temple[0] * s, given.temple[1], given.temple[2]] : [0.0700 * s, 0.0020, 0.02] }[where]), out = unit(where === 'cheek' ? [0.55 * s, 0, 0.84] : [0.88 * s, 0, 0.48]), right = cross([0, 1, 0], out), half = (spec.of === 'tear' ? 0.0062 : 0.0110) * frame.k * size, to = inDrawing(half, spec.turn), head = bone('head');
     lay(drawing(spec.of, spec.text), skins.body, (p, n) => { const q = minus(p, c); return dot(n, out) < 0.35 || Math.hypot(...q) > 0.06 * k ? null : to([dot(q, right), q[1]]); }, 0, (v) => { for (let j = 0; j < 4; j++) if (skins.body.skinIndex[v * 4 + j] === head && skins.body.skinWeight[v * 4 + j] > 0.5) return true; return false; });
   }
   return [...made].filter(([, d]) => d.index.length).map(([material, d]) => ({

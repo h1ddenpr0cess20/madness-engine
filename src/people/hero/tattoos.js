@@ -110,7 +110,7 @@ export function createTattoos(GFX, { skins, skeleton, at }) {
         });
       }
     }
-    const all = on.map(({ rest }) => rest), draw = (rest, body) => tattoo(spot, spec, { body: rest, hands: rest }, joint, bone, frame, { lay, arms: body, necks });
+    const all = on.map(({ rest }) => rest), draw = (rest, body) => tattoo(spot, spec, { body: rest, hands: rest }, joint, bone, frame, { lay, arms: body, necks, temple: [0.0585, 0.007, 0.043] });
     if (/^(sleeve|upper|forearm|inner|band|wrist)/.test(spot)) draw(null, all); else for (const rest of all) draw(rest, all);
     const meshes = [];
     for (const [rest, list] of laid) for (const [picture, { from, uv, index }] of list) {
