@@ -240,6 +240,8 @@ export function createInkMan(GFX, { look = {}, outline = 1 } = {}) {
     carrier.pose(state, held);
     // What he plays, laid against him as he stands now, and his hands on it.
     music.pose({ ...state, dance: state.dance ?? style.dance }, { L: held.L ?? (carries('L') ? held.R : null), R: held.R });
+    // The very last word on the bones, after what is sat on, ridden or played: a pose set by hand (diorama.js's `turnedBy`).
+    if (state.adjust) { state.adjust(skeleton); skeleton.compute(); }
     carrier.place(state, held);
     for (const S of ['L', 'R']) {
       const h = placed(S);

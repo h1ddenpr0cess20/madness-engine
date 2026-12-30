@@ -14,7 +14,8 @@ import { texture } from '../../../src/textures/painters.js';
 import { paintRoom } from '../../../src/textures/rooms/softbox.js';
 import { gather } from '../../../src/printable/gather.js';
 import { boxOf, ownCorners } from '../../../src/people/seat.js';
-import { handFit, isPerson, letGo, putTo, restingOn, seatFit, standOn, usesOf } from '../../../src/diorama.js';
+import { handFit, isPerson, JOINTS, letGo, nearestJoint, putTo, restingOn, seatFit, standOn, turnedBy, usesOf } from '../../../src/diorama.js';
+import { HAND_POSES } from '../../../src/people/human.js';
 import { loadCatalog } from './catalog.js';
 
 const $ = (id) => document.getElementById(id);
@@ -74,11 +75,17 @@ const entryOf = (k) => entries.find((e) => e.key === k) ?? null;
 const nameOf = (e) => (entries.filter((o) => o.item.id === e.item.id).length > 1 ? `${e.item.name} ${entries.filter((o) => o.item.id === e.item.id).indexOf(e) + 1}` : e.item.name);
 const options = { level: 1, variant: 0, construction: 0, detail: 1 };
 const defaults = () => ({ x: 0, z: 0, lift: 0, turn: 0, tip: 0, roll: 0, size: 0, rest: true });
+/** A pose set by hand, copied: { joint: [x, y, z] degrees }, only the joints turned. */
+const turnsOf = (turns) => Object.fromEntries(Object.entries(turns ?? {}).filter(([name, v]) => JOINTS.some(([j]) => j === name) && Array.isArray(v) && v.some((d) => d)).map(([name, v]) => [name, [0, 1, 2].map((i) => Number(v[i]) || 0)]));
+/** The hand shapes chosen for an empty hand, copied: { R, L }, only those that are not as they come. */
+const shapesOf = (shapes) => Object.fromEntries(['R', 'L'].filter((h) => shapes?.[h] && shapes[h] !== 'relaxed' && HAND_POSES[shapes[h]]).map((h) => [h, shapes[h]]));
+/** Which joint the posing controls turn. */
+let joint = 'head';
 
 /** What the scene is, to save: what each thing is and where, and what each person does and how they are posed. */
 const specOf = () => ({
   version: 1, detail: options.detail,
-  things: entries.map((e) => ({ key: e.key, id: e.item.id, opts: { ...e.opts }, place: { ...e.place }, clip: e.clip, t: e.t, uses: e.person ? Object.fromEntries(Object.entries(e.uses).map(([k, u]) => [k, u && { ...u }])) : undefined })),
+  things: entries.map((e) => ({ key: e.key, id: e.item.id, opts: { ...e.opts }, place: { ...e.place }, clip: e.clip, t: e.t, uses: e.person ? Object.fromEntries(Object.entries(e.uses).map(([k, u]) => [k, u && { ...u }])) : undefined, turns: e.person ? turnsOf(e.turns) : undefined, shapes: e.person ? shapesOf(e.shapes) : undefined })),
 });
 const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(specOf())); } catch { /* (A full or closed store keeps nothing.) */ } };
 
@@ -115,10 +122,13 @@ async function add(item, place = null, extra = {}) {
       home: { position: object.position.clone(), quaternion: object.quaternion.clone(), scale: object.scale.clone() },
       place: { ...defaults(), ...(place ?? spot()) }, clip: extra.clip ?? (person ? 'idle' : null), t: extra.t ?? 0.3,
       uses: { body: null, R: null, L: null }, on: null, corners: null, box: null,
+      // How they are posed by hand, on top of all that: joints turned, and the shape of an empty hand.
+      turns: turnsOf(extra.turns), shapes: shapesOf(extra.shapes),
       // (Where the person stands in it: a seat or a bike moves them, and they are put back here when they get up.)
       stands: person ? { position: person.group.position.clone(), quaternion: person.group.quaternion.clone() } : null,
     };
     if (person && !built.clips?.includes(e.clip)) e.clip = built.clips?.[0] ?? 'idle';
+    if (person) shapeHands(e);
     entries.push(e);
     poseAll();
     place3(e);
@@ -299,9 +309,9 @@ function remove(e) {
 async function rebuild(e) {
   const used = entries.flatMap((p) => (p.person && p !== e ? ['body', 'R', 'L'].filter((slot) => p.uses[slot]?.key === e.key).map((slot) => [p, slot, { ...p.uses[slot] }]) : []));
   const own = e.person ? Object.entries(e.uses).filter(([, u]) => u).map(([slot, u]) => [slot, { ...u }]) : [];
-  const { item, key, opts, place, clip, t } = e, at = entries.indexOf(e);
+  const { item, key, opts, place, clip, t, turns, shapes } = e, at = entries.indexOf(e);
   remove(e);
-  const next = await add(item, place, { key, clip, t, opts, quiet: true });
+  const next = await add(item, place, { key, clip, t, opts, turns, shapes, quiet: true });
   if (!next) return;
   // (In its turn among the rest.)
   entries.splice(entries.indexOf(next), 1);
@@ -321,11 +331,25 @@ function poseOne(e) {
   try {
     if (e.person) {
       const loop = built.loops?.[e.clip] ?? 1.6, t = playing ? clock % loop : e.t * loop;
-      built.pose({ clip: e.clip, t, time: playing ? clock : t, seed: 1, speed: 1, paused: !playing });
+      built.pose({ clip: e.clip, t, time: playing ? clock : t, seed: 1, speed: 1, paused: !playing, adjust: turnedBy(e.turns) });
       e.box = null;
     } else built.pose({ clip: built.clips?.[0], t: 0, time: playing ? clock : 0, paused: !playing });
   } catch (err) { console.warn(`${nameOf(e)}: ${err.message}`); }
   e.corners = null;
+}
+/** Gives person `e`'s empty hands the shapes chosen for them (where the figure has hand shapes: a hand that holds something takes its shape). */
+function shapeHands(e) {
+  if (typeof e.person?.hands !== 'function') return;
+  for (const h of ['R', 'L']) { try { e.person.hands(e.shapes[h] ?? 'relaxed', { hand: h }); } catch (err) { console.warn(err); } }
+}
+/** Turns person `e`'s `name` joint to `degrees` ([x, y, z]), on top of their pose, and poses them so. */
+function turnJoint(e, name, degrees) {
+  if (!e?.person) return;
+  const v = degrees.map((d) => Math.max(-180, Math.min(180, Math.round(Number(d) || 0))));
+  if (v.some((d) => d)) e.turns[name] = v; else delete e.turns[name];
+  poseOne(e);
+  e.box = null;
+  changed(e);
 }
 /** Poses everybody and everything that moves: what is ridden or sat in first, then who is on it. */
 function poseAll() {
@@ -491,13 +515,82 @@ function renderSelected(onlyPlace = false) {
         $('fitbtn').onclick = () => { t.place.size = Math.round((t.place.size + Math.log2(fits)) * 100) / 100; place3(t); setUse(e, 'body', body); afterUse(); };
       }
     }
-  } else if (held) {
+  }
+  renderPose(e);
+  if (!e.person && held) {
     $('usenote').hidden = false;
     $('usenote').textContent = `In ${nameOf(held)}'s hand: its size is kept, and where it is is the hand's.`;
   }
   renderOwn(e);
 }
 const afterUse = () => { renderSelected(); renderList(); showRing(); };
+
+/** The controls that pose person `e` by hand: the joint, how far it is turned each way, and the shape of each empty hand. */
+function renderPose(e) {
+  $('posebox').hidden = !e?.person;
+  if (!e?.person) return;
+  const has = (name) => e.person.skeleton.index.has(name), turned = (name) => Boolean(e.turns[name]);
+  if (!has(joint)) joint = 'head';
+  $('joint').replaceChildren(...JOINTS.filter(([name]) => has(name)).map(([name, label]) => el('option', { value: name }, turned(name) ? `${label} (turned)` : label)));
+  $('joint').value = joint;
+  const v = e.turns[joint] ?? [0, 0, 0];
+  ['x', 'y', 'z'].forEach((a, i) => { $(`turn${a}`).value = v[i]; $(`turn${a}out`).value = `${v[i]}°`; });
+  $('resetjoint').disabled = !turned(joint);
+  $('resetpose').disabled = !Object.keys(e.turns).length && !Object.keys(e.shapes).length;
+  const shaped = typeof e.person.hands === 'function', names = Object.keys(HAND_POSES);
+  for (const h of ['R', 'L']) {
+    $(`shape${h}row`).hidden = !shaped;
+    if (!shaped) continue;
+    const busy = Boolean(e.uses[h] || (h === 'L' && e.uses.R?.open));
+    $(`shape${h}`).replaceChildren(...(busy ? [el('option', { value: '' }, 'As it holds what is in it')] : names.map((n) => el('option', { value: n }, n[0].toUpperCase() + n.slice(1)))));
+    $(`shape${h}`).value = busy ? '' : e.shapes[h] ?? 'relaxed';
+    $(`shape${h}`).disabled = busy;
+  }
+}
+$('joint').onchange = () => { joint = $('joint').value; renderPose(selected); };
+for (const [i, a] of ['x', 'y', 'z'].entries()) {
+  $(`turn${a}`).oninput = () => {
+    if (!selected?.person) return;
+    const v = [...(selected.turns[joint] ?? [0, 0, 0])];
+    v[i] = Number($(`turn${a}`).value);
+    $(`turn${a}out`).value = `${v[i]}°`;
+    turnJoint(selected, joint, v);
+  };
+  $(`turn${a}`).onchange = () => { if (!selected?.person) return; place3(selected); renderPose(selected); keep(); };
+}
+for (const h of ['R', 'L']) {
+  $(`shape${h}`).onchange = () => {
+    if (!selected?.person || !$(`shape${h}`).value) return;
+    selected.shapes = shapesOf({ ...selected.shapes, [h]: $(`shape${h}`).value });
+    shapeHands(selected);
+    poseOne(selected);
+    changed(selected);
+    renderPose(selected);
+    keep();
+  };
+}
+$('resetjoint').onclick = () => { if (!selected?.person) return; turnJoint(selected, joint, [0, 0, 0]); place3(selected); renderPose(selected); keep(); };
+$('resetpose').onclick = () => {
+  if (!selected?.person) return;
+  selected.turns = {};
+  selected.shapes = {};
+  shapeHands(selected);
+  poseOne(selected);
+  changed(selected);
+  place3(selected);
+  renderPose(selected);
+  keep();
+};
+// A double-click on a person picks the joint nearest it, to pose.
+renderer.domElement.addEventListener('dblclick', (event) => {
+  const got = pick(event);
+  if (!got?.e.person) return;
+  if (selected !== got.e) select(got.e);
+  joint = nearestJoint(GFX, got.e.person, got.point) ?? joint;
+  $('posebox').open = true;
+  renderPose(got.e);
+});
+
 
 /** The thing's own controls, as the viewer has them: the simple ones, and a character's editor. */
 function renderOwn(e) {
@@ -554,7 +647,7 @@ $('cliptime').onchange = () => { if (selected) { place3(selected); keep(); } };
 $('delbtn').onclick = () => selected && remove(selected);
 $('dupbtn').onclick = async () => {
   if (!selected) return;
-  const from = selected, e = await add(from.item, { ...from.place, x: from.place.x + 0.6 }, { clip: from.clip, t: from.t, opts: from.opts });
+  const from = selected, e = await add(from.item, { ...from.place, x: from.place.x + 0.6 }, { clip: from.clip, t: from.t, opts: from.opts, turns: from.turns, shapes: from.shapes });
   if (e) { place3(e); select(e); }
 };
 
@@ -567,7 +660,7 @@ async function openScene(spec) {
   for (const t of spec.things ?? []) {
     const item = catalog.find((i) => i.id === t.id);
     if (!item) { console.warn(`${t.id} is no longer in the catalog`); continue; }
-    const e = await add(item, t.place, { clip: t.clip, t: t.t, opts: t.opts, quiet: true });
+    const e = await add(item, t.place, { clip: t.clip, t: t.t, opts: t.opts, turns: t.turns, shapes: t.shapes, quiet: true });
     if (e) keyFor.set(t.key, e);
   }
   // (Things rest on one another in the order they are, and what people do once everything is there.)
@@ -730,7 +823,7 @@ $('category').onchange = applyFilter;
 $('librarytoggle').onclick = () => { const open_ = !$('library').classList.contains('expanded'); $('library').classList.toggle('expanded', open_); $('librarytoggle').setAttribute('aria-expanded', String(open_)); };
 applyFilter();
 
-window.sceneBuilder = { catalog, entries, add, remove, setUse, select, place3, move, poseAll, open: openScene, specOf, savePrintable, frameAll, usesOf: (e) => choicesFor(e, 'body'), choices: choicesFor, renderer, scene, camera, controls, world };
+window.sceneBuilder = { GFX, catalog, entries, add, remove, setUse, turnJoint, select, place3, move, poseAll, open: openScene, specOf, savePrintable, frameAll, usesOf: (e) => choicesFor(e, 'body'), choices: choicesFor, renderer, scene, camera, controls, world };
 
 // The scene as it was left.
 try {

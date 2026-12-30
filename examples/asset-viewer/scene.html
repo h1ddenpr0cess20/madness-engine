@@ -141,6 +141,18 @@
                 <div class="line"><label><input id="rest" type="checkbox" checked /> Rest on what is under it</label></div>
                 <div class="line"><button id="dupbtn">Duplicate</button><button id="delbtn">Remove</button></div>
               </div>
+              <details class="disclosure" id="posebox" open hidden><summary>Pose by hand</summary>
+                <div class="disclosure-body control-list">
+                  <div class="note">Turns each joint on top of the pose and what they are doing. Double-click a joint on the figure to pick it.</div>
+                  <div class="field"><label for="joint">Joint</label><select id="joint"></select></div>
+                  <div class="field"><label for="turnx">Forward / back</label><div class="slider-control"><input id="turnx" type="range" min="-180" max="180" step="1" value="0" /><output id="turnxout">0°</output></div></div>
+                  <div class="field"><label for="turny">Twist</label><div class="slider-control"><input id="turny" type="range" min="-180" max="180" step="1" value="0" /><output id="turnyout">0°</output></div></div>
+                  <div class="field"><label for="turnz">Side to side</label><div class="slider-control"><input id="turnz" type="range" min="-180" max="180" step="1" value="0" /><output id="turnzout">0°</output></div></div>
+                  <div class="field" id="shapeRrow"><label for="shapeR">Right hand shape</label><select id="shapeR"></select></div>
+                  <div class="field" id="shapeLrow"><label for="shapeL">Left hand shape</label><select id="shapeL"></select></div>
+                  <div class="line"><button id="resetjoint">Reset this joint</button><button id="resetpose">Reset the whole pose</button></div>
+                </div>
+              </details>
               <details class="disclosure" id="ownsettings"><summary>Its own settings</summary><div class="disclosure-body control-list" id="ownrows"></div></details>
             </div>
             <div class="group"><h3>Scene</h3>

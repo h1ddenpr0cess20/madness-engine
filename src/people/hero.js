@@ -315,6 +315,8 @@ export async function createFigure(GFX, options = {}, dress = null) {
   for (const p of parts) if (p.mesh.name.endsWith('Mantle')) p.hangOver(parts.find((q) => /^cape\s+\/\s+Armor/.test(q.mesh.name)).surface, () => under.map((q) => q.surface), () => under.reduce((n, q) => n + q.surface.version, p.surface.version));
   function deform() {
     if (music.active) music.pose(posed, { L: hero.held('L'), R: hero.held('R') });
+    // The very last word on the bones, after what is sat on, ridden or played: a pose set by hand (diorama.js's `turnedBy`).
+    if (posed.adjust) { posed.adjust(skeleton); skeleton.compute(); }
     // (On a motorcycle the cape has the wind of that, and the machine under it.)
     const blown = music.air ? { ...air, ...music.air } : air;
     for (const part of parts) if (part.mesh.visible) part.deform(skeleton, blown);

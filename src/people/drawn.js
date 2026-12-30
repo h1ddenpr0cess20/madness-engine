@@ -314,6 +314,8 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     // What he plays, laid against him as he stands now, and his hands on it.
     const full = { L: held.L ?? carrying.thing('L'), R: held.R ?? carrying.thing('R') };
     music.pose({ ...state, dance: state.dance ?? style.dance }, full);
+    // The very last word on the bones, after what is sat on, ridden or played: a pose set by hand (diorama.js's `turnedBy`).
+    if (state.adjust) { state.adjust(skeleton); skeleton.compute(); }
     for (const S of SIDES) {
       if (!held[S]) continue;
       held[S].object.matrix.set(...heldMatrix(S), 0, 0, 0, 1);

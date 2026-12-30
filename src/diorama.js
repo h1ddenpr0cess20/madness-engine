@@ -130,6 +130,33 @@ export function handFit(thing, size) {
   return 1;
 }
 
+/** The joints a person can be posed by, by hand: every figure of the library has them, by these names. */
+export const JOINTS = Object.freeze([
+  ['head', 'Head'], ['neck', 'Neck'], ['chest', 'Chest'], ['spine', 'Waist'], ['hips', 'Hips'],
+  ...[['L', 'Left'], ['R', 'Right']].flatMap(([S, side]) => [
+    [`clavicle${S}`, `${side} shoulder`], [`arm${S}`, `${side} upper arm`], [`fore${S}`, `${side} forearm`], [`hand${S}`, `${side} hand`],
+    [`thigh${S}`, `${side} thigh`], [`shin${S}`, `${side} shin`], [`foot${S}`, `${side} foot`],
+  ]),
+]);
+
+/**
+ * A pose set by hand, as a person's `pose` takes it in `adjust`: `turns` is { joint: [x, y, z] }, degrees each joint is turned about its
+ * own axes on top of whatever the clip, a seat, a bike or what is held did with it. Every figure applies it last, before it is drawn.
+ *
+ *     man.pose({ clip: 'sit', time, adjust: turnedBy({ head: [-20, 30, 0], armR: [0, 0, 70] }) });
+ */
+export function turnedBy(turns) {
+  const list = Object.entries(turns ?? {}).filter(([, v]) => Array.isArray(v) && v.some((d) => d));
+  if (!list.length) return null;
+  return (skeleton) => {
+    for (const [name, [x = 0, y = 0, z = 0]] of list) {
+      if (!skeleton.index.has(name)) continue;
+      const r = skeleton.bone(name).rot;
+      r[0] += x * (Math.PI / 180); r[1] += y * (Math.PI / 180); r[2] += z * (Math.PI / 180);
+    }
+  };
+}
+
 /** How a seat of `thing`'s would fit `person`: how much bigger `thing` would have to be for its seat to be at their knees (1, it fits). */
 export function seatFit(GFX, person, thing, use) {
   const seat = seatsOf(GFX, objectOf(thing))[use.seat ?? 0];
@@ -168,4 +195,18 @@ export function standOn(thing, { corners = null } = {}) {
   if (tops.length < 5) return null;
   tops.sort((p, q) => p - q);
   return [x, tops[Math.floor(tops.length / 2)], z];
+}
+
+/** Which of `JOINTS` of `person` (as posed now) is nearest `point` ([x, y, z] or a vector, in the world): what a click on them picks. */
+export function nearestJoint(GFX, person, point) {
+  const k = person.skeleton, at = new GFX.Vector3(), to = Array.isArray(point) ? new GFX.Vector3(...point) : point;
+  person.group.updateWorldMatrix(true, false);
+  let best = null, far = Infinity;
+  for (const [name] of JOINTS) {
+    if (!k.index.has(name)) continue;
+    at.set(...k.point(name, k.pivots[k.index.get(name)])).applyMatrix4(person.group.matrixWorld);
+    const d = at.distanceTo(to);
+    if (d < far) { far = d; best = name; }
+  }
+  return best;
 }
