@@ -1321,14 +1321,16 @@ async function savePrintable(format = '3mf') {
   status.textContent = 'Making it into one solid…';
   try {
     poseNow();
-    const { corners, meshes, skipped } = gather(view.built.object);
+    const { corners, cutouts, meshes, skipped } = gather(view.built.object);
     solidifier ??= new Worker(new URL('./print.worker.js', import.meta.url), { type: 'module' });
     const size = Math.min(250, Math.max(10, Number($('printsize').value) || 100)), name = fileStem();
     const id = Math.random();
     const answer = await new Promise((resolve) => {
       const heard = ({ data }) => { if (data.id === id) { solidifier.removeEventListener('message', heard); resolve(data); } };
       solidifier.addEventListener('message', heard);
-      solidifier.postMessage({ id, corners, options: { size, base: $('printbase').value, detail: $('printdetail').value, smoothing: $('printsmooth').value }, format, name, meshes, skipped }, [corners.buffer]);
+      // (The leaves' cutout masks are copied, not handed over: they are kept for the next time.)
+      const moved = [corners.buffer, ...(cutouts ? [cutouts.cut.buffer, cutouts.uvs.buffer] : [])];
+      solidifier.postMessage({ id, corners, options: { size, base: $('printbase').value, detail: $('printdetail').value, smoothing: $('printsmooth').value, cutouts }, format, name, meshes, skipped }, moved);
     });
     if (answer.error) throw new Error(answer.error);
     const blob = new Blob([answer.bytes], { type: format === 'stl' ? 'model/stl' : 'model/3mf' });

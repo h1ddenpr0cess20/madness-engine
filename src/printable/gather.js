@@ -19,10 +19,18 @@ export function solidMaterial(m) {
   return true;
 }
 
-/** Every printable triangle of `object`: { corners (Float32Array, 9 a triangle), meshes (names of what was taken), skipped (and why) }. */
+/**
+ * Every printable triangle of `object`: { corners (Float32Array, 9 a triangle), cutouts, meshes (names of what was taken),
+ * skipped (and why) }.
+ *
+ * Some surfaces are cut out by their texture: a leaf, a fern, a fringe of hair is a flat card with a picture of it, and
+ * only where the picture is solid (its alpha past the material's `alphaTest`) is anything there. `cutouts` says so, for
+ * solidify to print only those parts: { cut (Int32Array, a triangle: which of `masks` cuts it, or -1), uvs (Float32Array,
+ * 6 a triangle), masks ([{ width, height, solid (Uint8Array, 1 a texel), flip, wrap: [u, v], transform: [6] }]) }.
+ */
 export function gather(object, { skip = SKIP } = {}) {
   object.updateMatrixWorld?.(true);
-  const out = [], meshes = [], skipped = [];
+  const out = [], meshes = [], skipped = [], cut = [], uvs = [], masks = [], maskOf = new Map();
   object.traverse((o) => {
     if (!o.isMesh || o.isSprite) return;
     if (!shown(o)) return;
@@ -42,7 +50,9 @@ export function gather(object, { skip = SKIP } = {}) {
     for (const { start, count, materialIndex } of groups) {
       const material = materials ? materials[materialIndex] : o.material;
       if (!solidMaterial(material)) { skipped.push({ name: o.name, why: 'not solid' }); continue; }
-      const end = Math.min(n, start + count);
+      const end = Math.min(n, start + count), UV = g.attributes.uv;
+      let mask = UV ? cutoutOf(material) : null;
+      if (mask) { if (!maskOf.has(mask)) { maskOf.set(mask, masks.length); masks.push(mask); } mask = maskOf.get(mask); } else mask = -1;
       for (const [px, py, pz, yaw, s] of copies) {
         const c = Math.cos(yaw), sn = Math.sin(yaw);
         for (let t = start; t + 2 < end; t += 3) {
@@ -51,12 +61,65 @@ export function gather(object, { skip = SKIP } = {}) {
             let x = A[v], y = A[v + 1], z = A[v + 2];
             if (o.isInstancedMesh) { const tx = x * c + z * sn, tz = z * c - x * sn; x = tx * s + px; y = y * s + py; z = tz * s + pz; }
             out.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+            if (mask >= 0) { const w = I ? I[t + j] : t + j; uvs.push(UV.getX(w), UV.getY(w)); } else uvs.push(0, 0);
           }
+          cut.push(mask);
           taken++;
         }
       }
     }
     if (taken) meshes.push(o.name || o.type);
   });
-  return { corners: Float32Array.from(out), meshes, skipped };
+  const cutouts = masks.length ? { cut: Int32Array.from(cut), uvs: Float32Array.from(uvs), masks } : null;
+  return { corners: Float32Array.from(out), cutouts, meshes, skipped };
+}
+
+const masksMade = new WeakMap();
+/**
+ * Where a material's texture is solid, if it is cut out by one: its `map`'s alpha (and its `alphaMap`'s green, as three.js
+ * reads it) past `alphaTest`, or past a half where it is only see-through. Null if it is not cut out, or its pixels cannot be
+ * read (a picture on a page with no canvas to read it in).
+ */
+export function cutoutOf(material) {
+  const map = material.map ?? null, alpha = material.alphaMap ?? null, texture = map ?? alpha;
+  const cutoff = material.alphaTest > 0 ? material.alphaTest : material.transparent ? 0.5 : 0;
+  if (!texture || !(cutoff > 0)) return null;
+  let byCutoff = masksMade.get(texture);
+  if (!byCutoff) masksMade.set(texture, (byCutoff = new Map()));
+  const key = `${cutoff} ${alpha?.uuid ?? alpha?.id ?? ''}`;
+  if (byCutoff.has(key)) return byCutoff.get(key);
+  const a = pixelsOf(texture), b = map && alpha ? pixelsOf(alpha) : null;
+  let mask = null;
+  if (a) {
+    const { width, height, data } = a, solid = new Uint8Array(width * height), level = cutoff * 255;
+    const same = b && b.width === width && b.height === height;
+    for (let i = 0; i < width * height; i++) {
+      const value = map ? data[4 * i + 3] * (same ? b.data[4 * i + 1] / 255 : 1) : data[4 * i + 1];
+      solid[i] = value >= level ? 1 : 0;
+    }
+    texture.updateMatrix?.();
+    const m = texture.matrix?.elements ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const REPEAT = 1000;
+    mask = { width, height, solid, flip: texture.flipY !== false, wrap: [texture.wrapS === REPEAT, texture.wrapT === REPEAT], transform: [m[0], m[3], m[6], m[1], m[4], m[7]] };
+  }
+  byCutoff.set(key, mask);
+  return mask;
+}
+
+/** A texture's RGBA8 pixels, rows as stored, or null where they cannot be read. */
+function pixelsOf(texture) {
+  const image = texture.image;
+  if (!image) return null;
+  if (image.data && image.width && image.height) return image.data.length === image.width * image.height * 4 ? image : null;
+  const width = image.width, height = image.height;
+  if (!(width > 0 && height > 0)) return null;
+  try {
+    const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(width, height) : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width, height }) : null;
+    const g = canvas?.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(image, 0, 0);
+    return { width, height, data: g.getImageData(0, 0, width, height).data };
+  } catch {
+    return null;
+  }
 }

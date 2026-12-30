@@ -25,6 +25,8 @@ So the exporter fills the model in on a fine grid and draws one new surface roun
 | Or puts one plinth under all of it (`base: 'plinth'`) | A scene of many things prints as one piece |
 | Fills what is closed inside (an eye in its socket) | No hollows the slicer would have to guess at |
 | Leaves out what is hidden, glows, decals, see-through surfaces, and eyelashes | They are light or too fine to print |
+| Prints a cut-out card (a tree's leaves, a pine's needles) as its picture's shape, not its square, its leaves closed into the outline of their spray | Trees that look like trees |
+| Joins a piece that floats free (a cluster of leaves off its twig) to the rest by a thin strut, when it is within 8 mm | Nothing comes loose on the plate |
 | Smooths out the little steps the grid leaves along crisp edges (`smoothing`), and leaves the bottom and the stand as they are | Surfaces that print smooth, without rounding off the face |
 | Makes the triangles fewer where the surface is flat, while it moves less than 0.03 mm | Files that open fast; a person is about 300 000 triangles |
 
@@ -79,7 +81,7 @@ solid.report;   // { size: [x, y, z] mm, volume (mm³), triangles, pieces, float
 const file = await to3MF(solid, { name: 'hero' });   // Uint8Array
 ```
 
-`makePrintable(object, options)` takes `size`, `height` or `scale` (mm a unit), `detail`, `smoothing`, `step`, `wall`, `base` (`'auto'`, `'stand'`, `'flat'`, `'plinth'`, `'none'`), `stand` (`{ thickness: 3, margin: 4 }`), `plinth` (`{ thickness: 3, margin: 4, shape: 'rect' }`, or `'round'` or `'hull'`: one slab under everything, for a scene), `flat` (how much of the bottom is cut away), `at` (where its middle goes on the plate), `tolerance` (how far the fewer triangles may stray; 0 keeps them all), `crumbs` (pieces smaller than this many mm³ are left out: 1) and `skip(mesh)` (more to leave out). The parts are there on their own as well: `gather`, `solidify`, `smooth`, `simplify`, `checkSolid`, `toSTL`, `to3MF`.
+`makePrintable(object, options)` takes `size`, `height` or `scale` (mm a unit), `detail`, `smoothing`, `step`, `wall`, `base` (`'auto'`, `'stand'`, `'flat'`, `'plinth'`, `'none'`), `stand` (`{ thickness: 3, margin: 4 }`), `plinth` (`{ thickness: 3, margin: 4, shape: 'rect' }`, or `'round'` or `'hull'`: one slab under everything, for a scene), `flat` (how much of the bottom is cut away), `at` (where its middle goes on the plate), `tolerance` (how far the fewer triangles may stray; 0 keeps them all), `crumbs` (pieces smaller than this many mm³ are left out: 1), `foliage` (`{ close: 0.6, open: 0.3 }`, below), `fasten` (how far in mm a floating piece may be to get a strut: 8, or 0 for none), `budget` (most triangles: a million) and `skip(mesh)` (more to leave out). The parts are there on their own as well: `gather`, `solidify`, `smooth`, `simplify`, `checkSolid`, `toSTL`, `to3MF`.
 
 ## Detail and smoothing
 
@@ -110,6 +112,14 @@ Everything is also made half the `wall` fuller (0.4 mm at the default 0.8). That
 
 **More than one color.** With an AMS, use Bambu Studio's paint tool (*Color painting*, the brush on the left) to paint the solid in up to four filaments before slicing.
 
+## Trees and other cut-out cards
+
+A game draws a tree's leaves as flat cards, each a picture of a spray of leaves or a brush of needles whose clear parts are not drawn. The exporter reads each card's picture and prints only its solid parts, with their edges where the picture has them.
+
+A leaf shrunk with its tree to sit on a desk is a few hundredths of a millimeter across, too small to print alone. So each card's picture is first made printable at the size it will print (`foliage`): gaps between its leaves narrower than `close` (0.6 mm) are filled, and strands thinner than `open` (0.3 mm) are taken off. A pine prints as its pads of needles, a fukugi as its leaves, a spruce as its feathered boughs. Clusters left floating clear of their twig get a strut to the nearest branch.
+
+A tree is a lot of surface: expect a minute or two to make one, and up to the budget of a million triangles. Turn on tree supports in Bambu Studio: the crown hangs over air.
+
 ## Limits
 
 - Detail finer than the grid's step (the size / 450 at Fine: a fifth of a millimeter for 100 mm) is softened, and every surface is made about half the wall fuller.
@@ -118,3 +128,4 @@ Everything is also made half the `wall` fuller (0.4 mm at the default 0.8). That
 - Hair and capes print as the shapes they are drawn as, thickened: a bob of hair cards becomes a helmet of hair.
 - It takes a few seconds for a prop and 10 to 40 for a person, by the detail (in the viewer, off the page's thread).
 - Bits smaller than 1 mm³ that would print on their own are left out: they would only come loose.
+- A cut-out card's picture is read where the page can read it: always for the engine's own trees, and for a picture drawn on a canvas in the browser. One it cannot read prints as its whole card.
