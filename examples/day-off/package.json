@@ -8,6 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "madness-classics": "github:h1ddenpr0cess20/madness-classics",
     "madness-engine": "file:../.."
   },
   "devDependencies": {

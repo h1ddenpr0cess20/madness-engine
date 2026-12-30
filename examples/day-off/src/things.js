@@ -1,6 +1,6 @@
 /** What there is to do about the house, each thing by itself in the middle of nothing. In meters; they are put where they go by captain.js. */
 import * as GFX from 'madness-engine/gfx';
-import { CAT_DEFS as cats } from 'madness-engine/characters/cat';
+import { CAT_DEFS as cats } from 'madness-classics/characters/cat';
 import { createModel } from 'madness-engine/models/model';
 import { landMask } from 'madness-engine/textures/earth/map';
 import { KIND } from 'madness-engine/print';
