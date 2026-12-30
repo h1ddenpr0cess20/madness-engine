@@ -1,22 +1,31 @@
 import { createCrosshatch, finely, PENCILS } from '../../../src/crosshatch.js';
 import { createEngraver, drawLathe, NOTES } from '../../../src/engrave.js';
 import { createPress, inkOf, INKS, PAGES } from '../../../src/print.js';
+import { DRAWINGS } from '../../../src/drawings.js';
 
-/** The art styles the viewer can show a model in: the stage's own light, one of the press's, or pencils. */
+/**
+ * The art styles the viewer can show a model in: the stage's own light; the shonen figures' drawings, live on the stage
+ * (src/drawings.js); one of the press's; or pencils.
+ */
 export const ART = {
-  studio: 'Studio (3D)', print: 'Screen print', boil: 'Screen print, hand-drawn', engraved: 'Banknote engraving', engravedBoil: 'Banknote engraving, hand-drawn',
+  studio: 'Studio (3D)',
+  cel: 'Anime cel (inked)', pencil: 'Anime pencil sketch', 'pencil-mono': 'Anime pencil, black and white', manga: 'Manga', noir: 'Anime noir, low light',
+  print: 'Screen print', boil: 'Screen print, hand-drawn', engraved: 'Banknote engraving', engravedBoil: 'Banknote engraving, hand-drawn',
   crosshatch: 'Colored pencil, crosshatched', crosshatchBoil: 'Colored pencil, crosshatched, hand-drawn',
 };
-/** Which family a style is of: those in one have the same pages. */
-export const familyOf = (art) => (art.startsWith('engraved') ? 'engraved' : art.startsWith('crosshatch') ? 'crosshatch' : 'print');
+/** Whether a style is one of the drawings, drawn live on the stage and not printed. */
+export const isDrawing = (art) => DRAWINGS.includes(art);
+/** Which family a style is of: those in one have the same pages. (Each drawing is a family of its own.) */
+export const familyOf = (art) => (isDrawing(art) ? art : art.startsWith('engraved') ? 'engraved' : art.startsWith('crosshatch') ? 'crosshatch' : 'print');
 const PAGE_NAMES = {
   print: { night: 'Midnight', blue: 'Blue', violet: 'Violet', berry: 'Berry', teal: 'Teal', gold: 'Gold' },
   engraved: { note: 'Banknote', vault: 'Vault', alarm: 'Red alert', sepia: 'Sepia', royal: 'Royal blue' },
   crosshatch: { gray: 'Gray paper', woven: 'Gray paper, woven', cream: 'Cream paper', kraft: 'Kraft paper', slate: 'Slate paper' },
+  manga: { black: 'Black page', white: 'White page' },
 };
-/** The pages a style can be on, { name: what it is called }. */
-export const pagesOf = (art) => PAGE_NAMES[familyOf(art)];
-/** The color its other ink (or its bright pencil) has there, to start with. */
+/** The pages a style can be on, { name: what it is called } (none for a drawing that brings its own, or is on the backdrop). */
+export const pagesOf = (art) => PAGE_NAMES[familyOf(art)] ?? {};
+/** The color its other ink (or its bright pencil) has there, to start with (none for a drawing). */
 export const inkFor = (art, page) => ({ print: INKS.clay, engraved: NOTES[page]?.second, crosshatch: PENCILS.orange })[familyOf(art)];
 
 /**

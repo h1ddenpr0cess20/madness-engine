@@ -520,9 +520,11 @@ look.setInk(0.5); // 0 for no lines
 
 What is drawn by a shader of its own (a sky, a figure that is drawn already) and what is instanced (leaves, a
 motorcycle's chain) keep their own look. In manga, a surface is black, screened or white by how light its color is,
-so a dark model on the black page reads mostly by its white lines: the white page suits it better. The asset viewer
-offers **Drawing** and **Ink line** on every model that has materials of its own to draw, and keeps the chosen
-drawing from one model to the next.
+so a dark model on the black page reads mostly by its white lines: the white page suits it better. In the asset
+viewer they are art styles (**View** > **Art style**), beside the screen print, the engraving and the colored pencils:
+**Anime cel (inked)**, **Anime pencil sketch**, **Anime pencil, black and white**, **Manga** (on a black page or a
+white one) and **Anime noir, low light**. Every model is drawn in the one chosen, the shonen figures too, and the style
+stays as one model gives way to the next.
 
 ### The heroine
 

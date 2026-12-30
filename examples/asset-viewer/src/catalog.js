@@ -1471,41 +1471,22 @@ function pageSky(color) {
   return c;
 }
 
-/** The shonen figures' drawings, as any other model can be drawn (src/drawings.js): its own look until one is chosen. */
-const MODEL_DRAWINGS = [['own', 'Own look'], ['cel', 'Cel (inked)'], ['pencil', 'Pencil sketch'], ['pencil-mono', 'Pencil, black and white'], ['manga', 'Manga, black page'], ['manga-white', 'Manga, white page'], ['noir', 'Noir, low light']];
-
 /**
- * Draws `object` (any model the viewer shows) in one of the shonen figures' drawings, the page hung round the stage while it
- * is, as for the figures: `ui` is its controls, `update(time)` is called each frame, `dispose()` gives it its own look again.
- * `choice` is the drawing it starts in (one of MODEL_DRAWINGS), `setSky` hangs a page (null for the item's own backdrop).
+ * The page a model drawn in one of the shonen figures' drawings (src/drawings.js) is shown on, the sky's canvas: a manga
+ * panel's black or white, the pencil's paper, the noir's night; null for the viewer's own backdrop (cel).
  */
-export async function modelDrawing(object, { stage = null, setSky = () => {}, choice = 'own' } = {}) {
-  const [{ createDrawing }, { PAPER }, { NOIR_PAPER }] = await Promise.all([
-    import('../../../src/drawings.js'),
-    import('../../../src/people/shonen/pencil.js'),
-    import('../../../src/people/shonen/noir.js'),
-  ]);
-  const look = createDrawing(GFX).draw(object), pages = {};
-  let drawing = 'own';
-  const drawAs = (next) => {
-    drawing = MODEL_DRAWINGS.some(([k]) => k === next) ? next : 'own';
-    look.setDrawing(drawing === 'own' ? null : drawing === 'manga-white' ? 'manga' : drawing, { pixelRatio: stage?.renderer?.getPixelRatio?.() ?? 1 });
-    if (drawing === 'own' || drawing === 'cel') setSky(null);
-    else if (drawing === 'manga') setSky(pages.black ??= pageSky('#000'));
-    else if (drawing === 'manga-white') setSky(pages.white ??= pageSky('#f3f3f3'));
-    else if (drawing === 'noir') setSky(pages.night ??= pageSky(`#${new GFX.Color(...NOIR_PAPER).getHexString()}`));
-    else setSky(pages.paper ??= paperSky(PAPER));
-  };
-  if (choice !== 'own') drawAs(choice);
-  return {
-    get choice() { return drawing; },
-    ui: [
-      { type: 'select', label: 'Drawing', options: MODEL_DRAWINGS, get: () => drawing, set: drawAs },
-      { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => look.ink, set: (v) => look.setInk(v) },
-    ],
-    update: (time) => look.update(time),
-    dispose: () => look.dispose(),
-  };
+const drawnPages = {};
+export async function drawingSky(drawing, page = null) {
+  if (drawing === 'manga') return (drawnPages[page === 'white' ? 'white' : 'black'] ??= pageSky(page === 'white' ? '#f3f3f3' : '#000'));
+  if (drawing === 'noir') {
+    const { NOIR_PAPER } = await import('../../../src/people/shonen/noir.js');
+    return (drawnPages.night ??= pageSky(`#${new GFX.Color(...NOIR_PAPER).getHexString()}`));
+  }
+  if (drawing === 'pencil' || drawing === 'pencil-mono') {
+    const { PAPER } = await import('../../../src/people/shonen/pencil.js');
+    return (drawnPages.paper ??= paperSky(PAPER));
+  }
+  return null;
 }
 
 /** The controls for a shonen figure's design: face, hair, body, clothes, colors, manga tones, and the whole as text. */
@@ -1702,9 +1683,12 @@ function shonenItem(who = 'hero') {
         { type: 'range', label: 'Ink line', min: 0, max: 2, step: 0.05, get: () => hero.ink, set: (v) => hero.setInk(v) },
         ...shonenDesignUi(hero, who, { SHONEN_PIERCINGS, SHONEN_SHAPE, SHONEN_TATTOOS, SHONEN_TONES }),
       ];
+      const own = drawing;
       return {
         object: stageOf(hero),
         pose: (s) => hero.pose(s),
+        // (Drawn as the viewer's art style has it, when that is one of the drawings; its own drawing again when it is not.)
+        draw: (mode, page) => drawAs(!mode ? own : mode === 'manga' && page === 'white' ? 'manga-white' : mode),
         clips,
         ui,
         motionUi,
