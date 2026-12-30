@@ -600,7 +600,7 @@ class BarnOwl(Songbird):
     thigh, thigh_long = 0.075, 0.10
     GOLD, ASH = rgb('#c08a45'), rgb('#77757a')
     # The outline of its face, a heart: down its left half from the notch over the bill to the chin, in half widths of the head.
-    HEART = [(0.0, 0.52), (0.20, 0.74), (0.50, 0.83), (0.78, 0.62), (0.90, 0.20), (0.80, -0.28), (0.54, -0.66), (0.24, -0.93), (0.0, -1.02)]
+    HEART = [(0.0, 0.55), (0.20, 0.73), (0.48, 0.80), (0.76, 0.61), (0.90, 0.20), (0.80, -0.28), (0.54, -0.66), (0.24, -0.93), (0.0, -1.02)]
     EYE = (0.40, 0.13)
 
     def seat(self, bird):
@@ -619,10 +619,26 @@ class BarnOwl(Songbird):
         """The face's surface, at places across and up it."""
         d = bird.dish
         x, y = np.asarray(x, float), np.asarray(y, float)
-        z = (-0.42 * np.abs(x / 0.88) ** 2.4 - 0.42 * np.minimum(y + 0.25, 0) ** 2 - 0.30 * np.maximum(y - 0.35, 0) ** 2
+        z = (-0.42 * np.abs(x / 0.88) ** 2.4 - 0.42 * np.minimum(y + 0.25, 0) ** 2 - 0.75 * np.maximum(y - 0.35, 0) ** 2
              + 0.10 * np.clip(np.hypot(x, y), 0, 1.1) ** 5 - 0.10 * np.exp(-((np.abs(x) - 0.40) ** 2 + (y - 0.10) ** 2) / 0.05)
              + 0.17 * np.exp(-(x / 0.12) ** 2) * ease(0.62, 0.30, y) * ease(-0.45, -0.15, y))
         return d['at'] + (x * d['r'])[..., None] * [1.0, 0, 0] + (y * d['r'])[..., None] * d['up'] + ((z + out) * d['r'])[..., None] * d['fwd']
+
+    def brow(self, bird, a, t, out=0.0):
+        """Its forehead: from the upper edge of the face (`a` as in `heart`, but less than 0 on the right) at `t` 0, up between the heart's lobes and back to the crown at 1."""
+        d, L = bird.dish, bird.loft
+        a, t = np.broadcast_arrays(np.asarray(a, float), np.asarray(t, float))
+        p = self.heart(np.abs(a).ravel())[0].reshape(a.shape + (2,)) * 1.02
+        side = np.where(a < 0, -1.0, 1.0)
+        start = self.dished(bird, p[..., 0] * side, p[..., 1], -0.05)
+        q = side * np.interp(np.abs(a), [0, 0.12, 0.25, 0.375, 0.5, 0.625, 0.75], [0, 0.22, 0.55, 0.95, 1.4, 1.85, 2.2])
+        end, near = (L.at(np.full(a.shape, L.s_of(k)), q, g * bird.unit) for k, g in ((3.35, 0.004), (2.55, 0.022)))
+        height = np.sum((end - start) * d['up'], -1, keepdims=True)
+        rise = start + d['up'] * np.maximum(height, 0) * 0.75 - d['fwd'] * 0.03 * d['r']
+        t = t[..., None]
+        v = start * (1 - t) ** 3 + rise * 3 * t * (1 - t) ** 2 + near * 3 * t ** 2 * (1 - t) + end * t ** 3
+        way = unit(v - d['at'] + d['fwd'] * 0.9 * d['r'])
+        return v + way * (np.asarray(out) * d['r'])[..., None], way
 
     def heart(self, a):
         """The outline at `a`, from 0 at the notch by 1 at the chin and round to 2; and which way is out from it."""
@@ -644,7 +660,9 @@ class BarnOwl(Songbird):
     def keep(self, bird, k, q):
         L, d = bird.loft, bird.dish
         p = L.at(L.s_of(k), q) - d['at']
-        return ~((k < 4.2) & (p @ d['fwd'] > -0.75 * d['r']) & (self.within(p[:, 0] / d['r'], p @ d['up'] / d['r']) < 1.02))
+        face = (k < 4.2) & (p @ d['fwd'] > -0.75 * d['r']) & (self.within(p[:, 0] / d['r'], p @ d['up'] / d['r']) < 1.02)
+        # (Nor are there any under the feathers of its forehead.)
+        return ~(face | ((k < 2.9) & (np.abs((np.asarray(q) + np.pi) % (2 * np.pi) - np.pi) < 1.9)))
 
     def back(self, one, f, w, seed=0.0):
         """Its back: gold, clouded with fine gray, and a black and white spot at each feather's end."""
@@ -699,7 +717,7 @@ class BarnOwl(Songbird):
         v = self.dished(bird, p[..., 0], p[..., 1], np.where(g > 1, -0.30, -0.015))
         bird.add('bare', v, grid_faces(97, 27), np.broadcast_to(front, v.shape), None, (tint(p[..., 0], p[..., 1]) * 0.9).reshape(-1, 3), 'head')
         # The dish's feathers.
-        m = 2600
+        m = 2400
         x, y = r.uniform(0, 0.95, m), r.uniform(-1.05, 0.88, m)
         rim, off = self.within(x, y), np.hypot(x - self.EYE[0], y - self.EYE[1])
         ok = (rim < 0.97) & (off > 0.17)
@@ -732,6 +750,16 @@ class BarnOwl(Songbird):
             if dark:
                 c = mix(mix(rgb('#c98f4a'), rgb('#4a2814'), dark * r.uniform(0.6, 1.0, m)), white, (0.0 if row == 2 else 0.35) * ease(-0.2, -0.9, p[:, 1]))
             bird.tufts(path[:, 0], unit(path[:, -1] - path[:, 0]), face[:, 0], l * d['r'], c, bone='head', wide=0.62, path=path, face=face, tip=rgb('#3d2010') if row == 2 else None)
+        # Its forehead, which fills the space between the heart's lobes and goes back over the crown.
+        a, g = np.meshgrid(np.linspace(-0.75, 0.75, 61), np.linspace(0, 1, 14), indexing='ij')
+        v, way = self.brow(bird, a, g, np.full(a.shape, -0.01))
+        bird.add('bare', v, grid_faces(61, 14), way, None, np.broadcast_to(self.GOLD * 0.8, v.shape).reshape(-1, 3), 'head')
+        m = 1000
+        a, g = r.uniform(-0.74, 0.74, m), r.uniform(-0.02, 0.92, m)
+        path, face = self.brow(bird, a[:, None] * np.ones(5), np.clip(g[:, None] + 0.20 * t, 0, 1.1), 0.004 + (0.05 * t[None] + r.uniform(0, 0.012, m)[:, None]) * ease(1.1, 0.6, g)[:, None])
+        c = mix(mix(rgb('#b9783a'), self.GOLD, ease(0.0, 0.35, g) * ease(0.6, 0.3, np.abs(a))), self.ASH, 0.75 * ease(0.35, 0.8, g) * ease(0.55, 0.35, np.abs(a)) * (r.random(m) < 0.45))
+        c = mix(c, rgb('#e6dac6'), ease(0.60, 0.74, np.abs(a)))
+        bird.tufts(path[:, 0], unit(path[:, -1] - path[:, 0]), face[:, 0], np.full(m, 0.17 * d['r']), c, bone='head', wide=0.62, path=path, face=face)
         # The small dark spots on its breast and flanks.
         m = 120
         L = bird.loft
