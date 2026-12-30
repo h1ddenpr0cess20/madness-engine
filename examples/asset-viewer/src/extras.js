@@ -1,8 +1,7 @@
 /**
  * The assets that are made by code rather than listed in a file of their own:
- * the sea and the rivers, weather and the things that fly, and the lava and
- * the bog. Each is an item
- * as in catalog.js; the ones that move give `pose({ time })`, and the ones that
+ * the sea and the rivers, weather and the things that fly, and the lava. Each
+ * is an item as in catalog.js; the ones that move give `pose({ time })`, and the ones that
  * want a dark room say so with `dark` (the viewer dims the sun for them).
  *
  * A build may also say `frame: { center, radius }` where its bounds would be
@@ -13,7 +12,6 @@ import { createOcean, SEAS, SKIES } from '../../../src/ocean.js';
 import { createRiver, RIVERS, riverOf } from '../../../src/river.js';
 import { createEffects, CONFETTI, WEATHER, shardGeometry } from '../../../src/effects.js';
 import { createLavaPit } from '../../../src/textures/lavapit.js';
-import { createBogMaterial } from '../../../src/textures/bog.js';
 
 /** The seconds since the last call, from a clock that may be reset to 0. */
 const ticker = () => {
@@ -126,17 +124,4 @@ const lavaItem = () => ({
   },
 });
 
-const bogItem = () => ({
-  id: 'textures/bog', category: 'Textures', group: 'shaders', name: 'Bog (shader)', source: 'textures/bog.js', kind: 'object',
-  build() {
-    const material = createBogMaterial(GFX);
-    const pool = new GFX.Mesh(new GFX.PlaneGeometry(3, 3, 1, 1), material);
-    pool.rotation.x = -Math.PI / 2;
-    pool.frustumCulled = false;
-    const pose = ({ time }) => { if (material.uniforms?.uTime) material.uniforms.uTime.value = time; };
-    pose({ time: 0 });
-    return { object: pool, pose, dark: true, info: { Source: 'textures/bog.js' } };
-  },
-});
-
-export const extraItems = () => [...waterItems(), ...effectItems(), lavaItem(), bogItem()];
+export const extraItems = () => [...waterItems(), ...effectItems(), lavaItem()];

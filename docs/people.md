@@ -2172,7 +2172,7 @@ man.pose({ clip: 'sit', time });                  // any clip; what the hands ho
 man.getUp();                                       // stood up in front of it
 ```
 
-`seatsOf(GFX, object)` finds where anything can be sat on: a chair, a stool, a bench, a barrel, a haybale, a table. It measures
+`seatsOf(GFX, object)` finds where anything can be sat on: a chair, a stool, a bench, a podium, a table. It measures
 the top over the middle of it, a back if something stands up behind that (and how far that leans), and, for something much wider
 than it is deep, a seat for each that fits side by side. A prop can say instead, in `userData.seats`: a list of { at: [x, top, z],
 turn, back: { y, z, lean } or null, out: [x, 0, z] } in its own frame. Everybody's `sitAt` takes such a seat: the hips go down on

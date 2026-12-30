@@ -149,7 +149,7 @@ export function createSeat(GFX, parent, { at, turn = 0, back = null, out = null,
 
 const made = new WeakMap();
 /**
- * The seats of `object` (a chair, a bench, a haybale: anything with a flat top over its middle), made once and kept: what its
+ * The seats of `object` (a chair, a bench, a podium: anything with a flat top over its middle), made once and kept: what its
  * `userData.seats` says, or what is measured of it. [] if there is nowhere on it to sit.
  */
 export function seatsOf(GFX, object) {

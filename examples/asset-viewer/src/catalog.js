@@ -234,12 +234,6 @@ const HEROES = [
   ['metal slimey', ({ metal = 'steel' } = {}) => avatar('../../../src/heroes/slimey/index.js', 'createMetalSlimeOrb', { metal }), null, { metal: METAL_CHOICES }],
   ['molten glass slimey', () => avatar('../../../src/heroes/slimey/index.js', 'createMoltenSlimeOrb')],
   ['lava slimey', () => avatar('../../../src/heroes/slimey/index.js', 'createLavaSlimeOrb')],
-  // Floating at its own height, framed on the berry rather than on its halos, which spread far wider.
-  ['blubber', () => import('../../../src/heroes/blubber.js').then((m) => {
-    const b = m.createBlubber(GFX, { size: 1 });
-    b.group.position.y = 0.75;
-    return Object.assign(b, { frame: { center: [0, 0.75, 0], radius: 0.62 } });
-  })],
 ];
 
 /** The avatar apps' models, made on a stand-in for their stage (heroes/standin.js). */
@@ -370,7 +364,7 @@ function heroItem([name, make, palette = null, options = null]) {
       made?.pose?.(1.2);
       const object = objectOf(made);
       if (!object?.isObject3D) throw new Error(`${name} did not give an object to draw`);
-      // Those moved on by the game loop with nothing but the time (Blubber) are moved on by the viewer's.
+      // Those moved on by the game loop with nothing but the time are moved on by the viewer's.
       let last = 0;
       const pose = typeof made?.update === 'function' && made.update.length === 1 ? ({ time }) => { made.update(Math.max(0, time - last)); last = time; } : undefined;
       pose?.({ time: 0.016 });
@@ -2114,7 +2108,7 @@ export async function loadCatalog(onProgress = () => {}) {
         seen.add(def);
         const direct = value === def;
         // Its own name: the file's, for a file of one thing (or its default); the export's, for one of several
-        // things in a file (halloween.js has a haybale, a scarecrow, a coffin...), with the file's name only where
+        // things in a file (cafe.js has a chair, a table, a stool and a booth), with the file's name only where
         // the export's is no name of its own.
         const own = (name) => (name === def.name || file === name ? name : `${file} · ${name}`);
         const label = direct && key === 'default' ? file : own(direct ? key : k);

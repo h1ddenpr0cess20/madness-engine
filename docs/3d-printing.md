@@ -36,15 +36,15 @@ The pose printed is the pose it is in. Colors are not kept: it is one solid, to 
 
 1. Start the viewer: `cd examples/asset-viewer && npm install && npm run dev`, and open the address it prints.
 2. Choose the model. For a person, pick a clip under **Preview** and **Pause** it at the pose you want.
-3. Open **View**, then **3D print**. Set the **Size** in millimeters (its longest side), the **Detail**, the **Smoothing** and the **Base**. For a sculpted model (a pumpkin, a Classics character), set **Model → Detail** to **Print (2×)** first, so it is meshed finely enough.
+3. Open **View**, then **3D print**. Set the **Size** in millimeters (its longest side), the **Detail**, the **Smoothing** and the **Base**. For a sculpted model (a chair, a Classics character), set **Model → Detail** to **Print (2×)** first, so it is meshed finely enough.
 4. Press **Save .3mf**. It takes some seconds; the line under the buttons says how big it came out and anything to know.
 
 ### A whole scene, in the scene builder
 
 The asset viewer has a second page for putting things together: **Scene builder**, at the top of its list (or `scene.html`).
 
-1. Pick things from the list on the left: each is put down near the middle. Click one to choose it, drag it to move it, Shift-drag (or <kbd>Q</kbd>/<kbd>E</kbd>) to turn it, and set its size, tip and lean on the right. What is put on something else comes to rest on its top: a pumpkin on a table, a person on a podium (**Rest on what is under it**).
-2. For a person, choose what they do under **Use**: sit on a chair, a bench, a stool or anything with a seat, ride a motorcycle, drive a truck or ride along in it, play the drums, a guitar or a bass, sing into a microphone, or stand on something; and what each hand holds (a sword, a ball, a book, a pumpkin: anything small enough). If a seat is the wrong size for its sitter (the sculpted props are smaller than the people), **Make the seat fit** sizes it to them. Choose the **Pose** and the **Moment** of it to print.
+1. Pick things from the list on the left: each is put down near the middle. Click one to choose it, drag it to move it, Shift-drag (or <kbd>Q</kbd>/<kbd>E</kbd>) to turn it, and set its size, tip and lean on the right. What is put on something else comes to rest on its top: a book on a table, a person on a podium (**Rest on what is under it**).
+2. For a person, choose what they do under **Use**: sit on a chair, a bench, a stool or anything with a seat, ride a motorcycle, drive a truck or ride along in it, play the drums, a guitar or a bass, sing into a microphone, or stand on something; and what each hand holds (a sword, a ball, a book, a coin: anything small enough). If a seat is the wrong size for its sitter (the sculpted props are smaller than the people), **Make the seat fit** sizes it to them. Choose the **Pose** and the **Moment** of it to print.
 3. For the sculpted props, set **Sculpted detail** to **Print (2×)**.
 4. Under **3D print**, set the size of the whole scene and keep **Base** at **One plinth under it all**: every person and thing is joined to one slab (a rounded rectangle, a disc, or the outline of the scene from above), so it all prints, and comes off the plate, as one piece. The line under the buttons says how many pieces it came out as: anything that touches neither the plinth nor anything on it (a thing put in the air) is a piece of its own.
 
@@ -55,7 +55,8 @@ The scene is kept in the browser as you go; **Save scene** and **Open scene** ke
 ```sh
 node scripts/print-model.mjs hero                                   # the hero, 100 mm tall: hero.3mf
 node scripts/print-model.mjs heroine --clip stance --t 0.4 --size 150
-node scripts/print-model.mjs src/props/pumpkin.js jack --size 80
+node scripts/print-model.mjs src/props/chair.js --size 80
+node scripts/print-model.mjs ../madness-classics/src/props/pumpkin.js jack --size 80
 node scripts/print-model.mjs src/vehicles/index.js createCar --options '{"kind":"pickup"}' --size 120
 node scripts/print-model.mjs ../madness-classics/src/characters/punk.js --clip walk --t 0.25
 ```

@@ -2,7 +2,7 @@
  * The scene builder: as many of the asset viewer's people and props as you like, on one floor, put together. People sit on chairs,
  * benches and anything else with a seat, ride motorcycles, drive trucks or ride along, play the drums, a guitar or a bass, sing into a
  * microphone, hold whatever can be held in either hand, and stand on what has a top; props come to rest on what is under them (a
- * pumpkin on a table). The whole of it is saved to 3D print as one solid on one plinth (src/printable), so that it prints as one piece.
+ * book on a table). The whole of it is saved to 3D print as one solid on one plinth (src/printable), so that it prints as one piece.
  *
  * What a person can do with each thing is madness-engine/diorama's; sitting on furniture is people/seat.js. Scenes are kept in the
  * browser as they change, and saved and opened as JSON.

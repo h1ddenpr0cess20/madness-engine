@@ -73,7 +73,7 @@ Any model can be printed: a hero in the pose you choose, a prop, a vehicle, a Ma
 
 - **In the asset viewer:** pick the model (pause a person at the pose you want), open **View → 3D print**, set the size in millimeters (and the detail and smoothing, if you like), press **Save .3mf**.
 - **A whole scene:** the asset viewer's **Scene builder** puts as many people and props together as you like (sat on chairs and benches, riding motorcycles, at the wheel of a truck, holding swords) and saves all of it as one piece on a plinth.
-- **From the command line:** `node scripts/print-model.mjs hero --size 120`, or any model's file and export, such as `node scripts/print-model.mjs src/props/pumpkin.js jack`.
+- **From the command line:** `node scripts/print-model.mjs hero --size 120`, or any model's file and export, such as `node scripts/print-model.mjs src/props/chair.js`.
 
 Then open the file in Bambu Studio, turn on tree supports, slice, and print. The [3D printing guide](docs/3d-printing.md) goes through it step by step for a first print on a Bambu Lab P1S.
 

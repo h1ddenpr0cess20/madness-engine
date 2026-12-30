@@ -5,7 +5,7 @@ import * as GFX from 'madness-engine/gfx';
 import { checkSolid, crc32, DETAIL, gather, makePrintable, modelXML, PLATE, simplify, smooth, SMOOTHING, solidify, surface, to3MF, toSTL } from 'madness-engine/printable';
 import { createClaudecaster, createClaudegear } from 'madness-engine/instruments';
 import { createHero } from 'madness-engine/people';
-import { jack } from '../src/props/pumpkin.js';
+import { chair } from '../src/props/chair.js';
 import { parse, thingOf } from '../scripts/print-model.mjs';
 
 /** (Most tests need no finer grid than standard, and it is quicker.) */
@@ -228,10 +228,10 @@ test('the hero, posed, prints as one closed figure on a stand, without lashes', 
 });
 
 test('the command line takes a sculpted definition and its options', async () => {
-  const object = await thingOf(jack, { bake: 0.5 });
+  const object = await thingOf(chair, { bake: 0.5 });
   assert.ok(object.isObject3D);
-  const args = parse(['src/props/pumpkin.js', 'jack', '--size', '80', '--base', 'flat', '--stl', '--detail', 'finest', '--smoothing', 'low', '--bake', '1.5']);
-  assert.deepEqual(args.positional, ['src/props/pumpkin.js', 'jack']);
+  const args = parse(['src/props/chair.js', 'chair', '--size', '80', '--base', 'flat', '--stl', '--detail', 'finest', '--smoothing', 'low', '--bake', '1.5']);
+  assert.deepEqual(args.positional, ['src/props/chair.js', 'chair']);
   assert.equal(args.size, 80);
   assert.equal(args.stl, true);
   assert.deepEqual([args.detail, args.smoothing, args.bake], ['finest', 'low', 1.5]);
