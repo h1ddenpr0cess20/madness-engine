@@ -512,11 +512,16 @@ drawing is chosen, and `setDrawing(null)` gives the model its own materials back
 import { createDrawing, DRAWINGS } from 'madness-engine/drawings';
 
 const look = createDrawing(GFX, { drawing: 'manga' }).draw([car.group, driver.group]);
-// each frame, after posing: the lines boil and follow what moved
-look.update(time);
+// each frame, after posing: drawn for the frame, the lines boiling and following what moved
+look.render(time, () => stage.render());
 look.setDrawing('pencil', { pixelRatio: renderer.getPixelRatio() });
 look.setInk(0.5); // 0 for no lines
 ```
+
+The drawing's materials and lines are on the model only while `render` draws the frame. Between frames every mesh
+has its own material again, so whatever changes a model through its meshes' materials (a hero's skin tone or eye
+color from `customize`, a car's paint) changes the model itself, and the next frame draws it so. (`update(time)`
+puts the drawing on and leaves it there, and `lift()` takes it off, for a game that renders some other way.)
 
 What is drawn by a shader of its own (a sky, a figure that is drawn already) and what is instanced (leaves, a
 motorcycle's chain) keep their own look. In manga, a surface is black, screened or white by how light its color is,

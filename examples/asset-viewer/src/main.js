@@ -1009,8 +1009,6 @@ function render() {
 
 /** Moves the camera and lights as they follow what is looked at, and draws. */
 function drawScene() {
-  // (A model in a drawing: its lines drawn again a few times a second, and laid round it as it is posed.)
-  view.drawing?.update(performance.now() / 1000);
   sizeCamera();
   controls.update();
   key.position.copy(controls.target).addScaledVector(stage.keyFrom, keyDistance);
@@ -1021,7 +1019,13 @@ function drawScene() {
     fill.target.position.copy(controls.target);
     fill.target.updateMatrixWorld();
   }
-  render();
+  // (A model in a drawing is drawn in it for the frame alone, its lines boiling and laid round it as it is posed, and has its
+  // own materials again after: what the creator or a color changes between frames is its own.)
+  framed();
+}
+/** Draws it, as render does, in the art style's drawing when it is in one. */
+function framed() {
+  return view.drawing?.drawing ? view.drawing.render(performance.now() / 1000, render) : render();
 }
 
 // Keep fast wings from strobing or freezing when the preview or GIF samples
@@ -1185,7 +1189,7 @@ function contactSheet() {
   for (const [name, az, el_] of VIEWS) {
     frame(az, el_);
     controls.update();
-    const src = render();
+    const src = framed();
     // Read the picture in the same task it was drawn in.
     const tile = el('canvas');
     tile.width = tile.height = 512;
@@ -1216,7 +1220,7 @@ const save = (blob, name) => {
 
 /** The picture on screen, as a canvas `width` wide (the canvas's own size if not said), read in the task it was drawn in. */
 function grab(width = 0) {
-  const src = render();
+  const src = framed();
   const w = width || src.width, h = Math.max(2, Math.round((w * src.height) / src.width));
   const c = el('canvas');
   c.width = w;

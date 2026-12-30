@@ -215,12 +215,25 @@ export function createDresser(GFX) {
       d.line.userData.inkLine = true;
       mesh.add(d.line);
     }
+    // (Taken off with the drawing's materials while they were lifted: put back.)
+    if (d.line.parent !== mesh) mesh.add(d.line);
     shell.lay(ink);
     d.line.geometry = shell.geometry;
     d.line.material = look.heldLine(one);
     d.line.visible = true;
   }
   return {
+    /**
+     * Gives back, until the next `draw`, each mesh its own material, and takes its line off: so that what changes a model
+     * by its meshes' materials (a recolor, a new map) between frames changes its own, which the drawing follows when it is
+     * drawn again.
+     */
+    lift() {
+      for (const [mesh, d] of dressed) {
+        if (mesh.material === d.shown) mesh.material = d.own;
+        d.line?.parent?.remove(d.line);
+      }
+    },
     draw(objects, look, ink) {
       lap++;
       const found = [];
