@@ -10,7 +10,9 @@ import { createMouth, partLips } from './hero/mouth.js';
 import { prepareHair } from './hero/hair.js';
 import { createMarks, MARK_LIMITS } from './hero/marks.js';
 import { createTrappings } from './hero/mask.js';
+import { createPiercings } from './hero/piercings.js';
 import { landmarks, SHAPE_LIMITS, shaped, SIZES } from './hero/shape.js';
+import { createTattoos } from './hero/tattoos.js';
 import { bytes, createAtlas, picture } from './hero/maps.js';
 import { FIGURES } from './human/skeleton.js';
 import { skinFace } from './human/muscles.js';
@@ -92,9 +94,11 @@ export function skinMaterial(GFX, name, map, textures, more = {}) {
   });
 }
 
-function part(GFX, data, atlases, textures, marks) {
+function part(GFX, data, atlases, textures, marks, bones) {
   const geometry = new GFX.BufferGeometry();
   const { rest, uv, index } = surfaceOf(data.under ? { ...data, index: data.under } : data);
+  // (Before anything is made of them: the lips of a face, whichever of his skins it is on.)
+  const seam = data.shapes['Lip volume'] && data.swatch === 'Skin' ? partLips({ ...rest, index }, bones) : null;
   const position = new GFX.BufferAttribute(rest.position.slice(), 3);
   const normal = new GFX.BufferAttribute(rest.normal.slice(), 3);
   geometry.setAttribute('position', position);
@@ -131,17 +135,17 @@ function part(GFX, data, atlases, textures, marks) {
   const surface = { ...rest, index: geometry.index.array, posed: position.array, version: 0 };
   mesh.userData.surface = surface;
   return {
-    surface, mesh, uv, grown, deform, hangOver(clasps, body, version) { hang = drape(rest, index, clasps, body, version); }, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
+    surface, seam, mesh, uv, grown, deform, hangOver(clasps, body, version) { hang = drape(rest, index, clasps, body, version); }, visibility: data.visibility, shade: data.shade, slot: data.slot, swatch: data.swatch, edges, soft,
     cut: data.cut, iris: data.material.startsWith('Iris'),
     keys: Object.keys(data.shapes), sculpt(...shape) { sculpt(...shape); surface.version++; },
   };
 }
 
 /** How much of each point of a face is a lip's, 0 to 1. */
-function lipsOf({ position }, [ids, moves]) {
-  const at = new Uint16Array(bytes(ids).buffer), by = new Int16Array(bytes(moves).buffer), out = new Float32Array(position.length / 3);
+function lipsOf({ position }, [ids, moves], seam) {
+  const at = new Uint16Array(bytes(ids).buffer), by = new Int16Array(bytes(moves).buffer), out = seam?.slice() ?? new Float32Array(position.length / 3);
   // (They are moved less and less toward the corners, and are lips there as much.)
-  at.forEach((v, i) => { const wide = Math.min(1, Math.abs(position[3 * v]) / 0.026), k = 1 - 0.8 * wide * wide; out[v] = Math.min(1, Math.max(0, (Math.hypot(by[3 * i], by[3 * i + 1], by[3 * i + 2]) - 9 * k) / (9 * k))); });
+  at.forEach((v, i) => { const wide = Math.min(1, Math.abs(position[3 * v]) / 0.026), k = 1 - 0.8 * wide * wide; out[v] = Math.min(1, Math.max(out[v], (Math.hypot(by[3 * i], by[3 * i + 1], by[3 * i + 2]) - 9 * k) / (9 * k))); });
   return out;
 }
 
@@ -274,8 +278,7 @@ export async function createFigure(GFX, options = {}, dress = null) {
     textures[key] = await picture(GFX, encoded, { hair: hairMaps.has(key), color: !/-(normal|orm)$/.test(key), most: textureSize });
   }));
   const atlases = outfit ? {} : Object.fromEntries(Object.entries(data.atlases).map(([key, atlas]) => [key, createAtlas(GFX, atlas, textureSize)]));
-  const places = landmarks(data.rig), parts = data.groups.map((p) => part(GFX, p, atlases, textures, places));
-  for (const p of parts) if (/^body\s+\/\s+Skin/.test(p.mesh.name)) partLips(p.surface, skeleton);
+  const places = landmarks(data.rig), parts = data.groups.map((p) => part(GFX, p, atlases, textures, places, skeleton));
   const lidded = parts.find((p) => /^body\s+\/\s+Skin/.test(p.mesh.name));
   if (lidded) skeleton.lids = meetLids(lidded.surface, parts.filter((p) => /^body\s+\/\s+Brows/.test(p.mesh.name)).map((p) => p.surface), skeleton);
   for (const p of parts) body.add(p.mesh);
@@ -291,9 +294,15 @@ export async function createFigure(GFX, options = {}, dress = null) {
   const cuts = createCuts(GFX, { skin: surface(/^body\s+\/\s+Skin/), skeleton, body, tucked: () => !!outfit?.tucks, over: () => (outfit ? outfit.surfaces() : parts.filter((p) => p.mesh.visible && !p.cut && !/^body\s+\/\s+(Skin|Iris|Brows)/.test(p.mesh.name)).map((p) => p.surface)) });
   // His skin, and whatever of it other clothes show: the lips of each are what the shape that fills them out moves.
   const marks = createMarks(GFX, {
-    skins: parts.flatMap((p, i) => (p.swatch === 'Skin' && data.groups[i].shapes['Lip volume'] ? [{ mesh: p.mesh, rest: p.surface, uv: p.uv, index: p.surface.index, lips: lipsOf(p.surface, data.groups[i].shapes['Lip volume']) }] : [])),
+    skins: parts.flatMap((p, i) => (p.swatch === 'Skin' && data.groups[i].shapes['Lip volume'] ? [{ mesh: p.mesh, rest: p.surface, uv: p.uv, index: p.surface.index, lips: lipsOf(p.surface, data.groups[i].shapes['Lip volume'], p.seam) }] : [])),
     brows: (({ mesh, surface }) => ({ mesh, rest: surface }))(parts.find((p) => /^body\s+\/\s+Brows/.test(p.mesh.name))), eyes: (name) => textures[name + '_eye.png'], at: places,
   });
+  const faces = parts.filter((p, i) => p.swatch === 'Skin' && data.groups[i].shapes['Lip volume']).map((p) => ({ mesh: p.mesh, rest: p.surface }));
+  const piercings = createPiercings(GFX, { skins: faces, brows: parts.find((p) => /^body\s+\/\s+Brows/.test(p.mesh.name)).surface, at: places, body });
+  // (As it was modeled, whatever the sliders say: that is what is drawn on.)
+  const bare = parts.filter((p) => p.swatch === 'Skin').map(({ mesh, surface }) => ({ mesh, rest: { ...surface, position: surface.position.slice(), normal: surface.normal.slice(), count: surface.position.length / 3 } }));
+  const tattoos = createTattoos(GFX, { skins: () => [...bare, ...outfit?.skins() ?? []], skeleton, at: places });
+  const art = { iris: (design) => marks.iris(design), show(design) { marks.show(design); tattoos.show(design); piercings.show(design, !!outfit?.covered); } };
   const mouth = createMouth(GFX, { skeleton, body });
 
   const music = createMusic(GFX, {
@@ -313,6 +322,8 @@ export async function createFigure(GFX, options = {}, dress = null) {
     worn?.deform();
     beards?.deform();
     cuts.deform();
+    tattoos.deform();
+    piercings.deform();
     mouth.deform();
     music.lay();
   }
@@ -352,11 +363,13 @@ export async function createFigure(GFX, options = {}, dress = null) {
     beards?.dispose();
     cuts.dispose();
     marks.dispose();
+    tattoos.dispose();
+    piercings.dispose();
     mouth.dispose();
   }
 
   const animation = motion(skeleton, data.clips, data.height / FIGURES[data.sex].height, skin);
-  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); }, worn, beards, cuts, marks);
+  const hero = creator(data, parts, group, body, skeleton, textures, atlases, () => { if (music.active) deform(); }, worn, beards, cuts, art);
   hero.customize({ ...settings, parts: { cape, crest, hair, ...settings.parts } });
   await hero.painted();
   animation.pose();

@@ -2,7 +2,9 @@ import { HERO_BEARDS } from './beard.js';
 import { HERO_CUTS } from './cuts.js';
 import { MARK_COLORS, MARKS } from './marks.js';
 import { EMBLEM_CHOICES, EYES, MASKS } from './mask.js';
+import { HERO_PIERCINGS, piercingOf } from './piercings.js';
 import { SHAPES } from './shape.js';
+import { HERO_TATTOOS, tattooOf } from './tattoos.js';
 
 /** Blend sparse Blender deltas, and those of the fields (`more`, from shape.js), into the rest surface before skeletal deformation. */
 export function sculptor(rest, shapes, decode, more = null) {
@@ -50,6 +52,18 @@ function checked(base, updates, valid) {
   return { ...base, ...updates };
 }
 
+/** What is in or on his skin: where it can be, each with what it can be there, and how one is kept. */
+export const BODY_ART = Object.freeze({ piercings: [HERO_PIERCINGS, piercingOf], tattoos: [HERO_TATTOOS, tattooOf] });
+/** A design with none of it: every place there is, null. */
+export const unmarked = () => Object.fromEntries(Object.entries(BODY_ART).map(([k, [places]]) => [k, Object.fromEntries(Object.keys(places).map((p) => [p, null]))]));
+/** `base`, all he has of `kind`, with what `patch` says of some places put in; checked. */
+export function marked(kind, base, patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new TypeError(`Expected an object of ${kind}`);
+  const [, kept] = BODY_ART[kind], out = { ...base };
+  for (const [place, v] of Object.entries(patch)) try { out[place] = kept(place, v); } catch (e) { throw new RangeError(e.message.replace(/^shonen: /, ''), { cause: e }); }
+  return out;
+}
+
 /** A design is plain data. Validate a whole preset before changing anything on screen. */
 export function creator(data, parts, group, body, skeleton, textures, atlases, changed = () => {}, worn = null, beards = null, cuts = null, marks = null) {
   const { height, offset } = data;
@@ -58,7 +72,7 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     ...data.wardrobe?.choices,
     hairStyle: [...new Set(parts.filter((p) => p.cut).map((p) => p.cut)), ...(cuts ? HERO_CUTS : [])],
     eyes: ['brown', 'lightblue', 'bluegreen'],
-    ...MARKS,
+    ...MARKS, piercings: HERO_PIERCINGS, tattoos: HERO_TATTOOS,
     pattern: atlases.suit?.patterns ?? [],
     ...(beards && { beard: [...HERO_BEARDS] }),
     ...(worn && { mask: [...MASKS], lens: [...EYES], emblem: [...EMBLEM_CHOICES] }),
@@ -77,12 +91,12 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     colors: { ...Object.fromEntries(Object.entries(data.swatches).map(([k, hex]) => [k, '#' + hex])), ...MARK_COLORS },
     parts: { cape: true, crest: true, hair: true, collar: true, bracers: true, belt: true, cuffs: true },
     hairStyle: data.cut, eyes: data.eyes, pattern: 'classic',
-    ...Object.fromEntries(Object.entries(MARKS).map(([k, all]) => [k, all[0]])),
+    ...Object.fromEntries(Object.entries(MARKS).map(([k, all]) => [k, all[0]])), ...unmarked(),
     ...(beards && { beard: 'none' }),
     ...(worn && { mask: 'none', lens: 'open', emblem: 'crest' }),
   };
   let current = { ...initial, features: neutral };
-  const clone = (design) => ({ ...design, colors: { ...design.colors }, parts: { ...design.parts }, features: { ...design.features } });
+  const clone = (design) => ({ ...design, colors: { ...design.colors }, parts: { ...design.parts }, features: { ...design.features }, piercings: { ...design.piercings }, tattoos: { ...design.tattoos } });
 
   function visible(part, state) {
     if (worn) {
@@ -92,6 +106,8 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
       if (state.mask === 'cowl' && part.cut) return false;
       if (state.emblem !== 'crest' && part.slot === 'crest') return false;
     }
+    // (What he has had put in his lobes is worn there, and not the wardrobe's.)
+    if ((state.piercings.lobeL || state.piercings.lobeR) && part.mesh.name.startsWith('Earrings')) return false;
     if (part.visibility) {
       const rule = part.visibility;
       return rule.values.includes(rule.axes.map((key) => state[key]).join('|'));
@@ -110,9 +126,11 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     const next = checked(current, patch, (v, key) => {
       if (key === 'figure') return v === initial.figure;
       if (key === 'callsign') return typeof v === 'string' && v.trim().length && v.length <= 48;
+      if (Object.hasOwn(BODY_ART, key)) return true;
       if (Object.hasOwn(choices, key)) return choices[key].includes(v);
       return true;
     });
+    for (const kind of Object.keys(BODY_ART)) if (kind in patch) next[kind] = marked(kind, current[kind], patch[kind]);
     if ('parts' in patch) next.parts = checked(current.parts, patch.parts, (v) => typeof v === 'boolean');
     if ('features' in patch) next.features = checked(current.features, patch.features, (v, key) => {
       const [min, max] = limits[key];
@@ -167,12 +185,16 @@ export function creator(data, parts, group, body, skeleton, textures, atlases, c
     get colors() { return { ...current.colors }; },
     get parts() { return { ...current.parts }; },
     get features() { return { ...current.features }; },
+    get piercings() { return { ...current.piercings }; },
+    get tattoos() { return { ...current.tattoos }; },
     get height() { return current.features.Height; },
     limits, choices, customize, looks: data.wardrobe?.presets,
     /** Resolves once the colors and the pattern last asked for are on the figure: a pattern's pictures are decoded when first worn. */
     painted: () => Promise.all(Object.values(atlases).map((atlas) => atlas.ready)),
     setColors: (colors) => customize({ colors }),
     setFeatures: (features) => customize({ features }),
+    setPiercings: (piercings) => customize({ piercings }),
+    setTattoos: (tattoos) => customize({ tattoos }),
     setPart: (slot, on) => customize({ parts: { [slot]: on } }),
     setCape: (on) => customize({ parts: { cape: on } }),
     reset: () => customize(initial),

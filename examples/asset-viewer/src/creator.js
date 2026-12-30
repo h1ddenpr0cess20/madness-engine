@@ -24,6 +24,18 @@ const SLIDERS = {
   Skin: { Marks: ['Age', 'Freckles'] },
   Makeup: { Eyes: ['Eyeshadow', 'Eyeliner'], Cheeks: ['Blush'] },
 };
+/** Where he can be pierced and tattooed, group by group: what each is called, and its place on a design, or his left and his right one. */
+const both = (name) => [`${name}L`, `${name}R`];
+const HOLES = {
+  Face: [['Brow', both('brow')], ['Bridge', ['bridge']], ['Nostril', both('nostril')], ['Septum', ['septum']], ['Cheek', both('cheek')]],
+  Mouth: [['Over the lip', ['medusa']], ['Beside that', both('monroe')], ['Lower lip', both('lip')], ['Under the lip', ['labret']]],
+  Ears: [['Lobe', both('lobe')], ['Lobe, second', both('lobe2')], ['Lobe, third', both('lobe3')], ['Helix, upper', both('helix')], ['Helix, lower', both('helix2')], ['Industrial', both('industrial')], ['Tragus', both('tragus')], ['Conch', both('conch')]],
+};
+const INKED = {
+  'Head and neck': [['Whole face', ['face']], ['Temple', both('temple')], ['Cheek', both('cheek')], ['Neck', both('neck')], ['Throat', ['throat']], ['Nape', ['nape']]],
+  Arms: [['Sleeve', both('sleeve')], ['Upper arm', both('upper')], ['Arm band', both('band')], ['Forearm', both('forearm')], ['Inner forearm', both('inner')], ['Wrist band', both('wrist')]],
+  Hands: [['Back of hand', both('hand')], ['Knuckles', both('knuckles')]],
+};
 const BUILDS = {
   Average: {}, Lean: { Muscle: -0.3, Mass: -0.13, 'V taper': 0.1, Waist: -0.24, Hips: -0.12, Belly: -0.3 }, Athletic: { Muscle: 0.15, Mass: 0.05, 'V taper': 0.29, Waist: -0.14, Chest: 0.2 },
   Power: { Muscle: 0.23, Mass: 0.23, 'V taper': 0.26, Waist: 0.19, Hips: 0.15, 'Neck size': 0.5, 'Arm size': 0.4, 'Leg size': 0.3 }, Heavy: { Muscle: -0.1, Mass: 0.32, Waist: 0.4, Hips: 0.3, Belly: 0.85, Chest: 0.3, Cheeks: 0.6, 'Neck size': 0.5, 'Arm size': 0.4, 'Leg size': 0.4 },
@@ -35,10 +47,10 @@ const IRISES = ['#5a3818', '#7a5a1c', '#8a7a3a', '#4e7a3a', '#3f8a7a', '#4a7fb0'
 const LIPS = ['#b5685a', '#a34a48', '#a3142a', '#7a1f3a', '#d0607a', '#e07a5a', '#5a2430', '#2a1a22'];
 const INKS = ['#17242c', '#120e10', '#5a1a1a', '#1a3a6a', '#1f5a3a', '#e8e4da'];
 const SHADOWS = ['#5b3b52', '#6a4a34', '#2f6f8f', '#3a6a4a', '#8a5a9a', '#b08a4a', '#22242a', '#a03a4a'];
-const SWATCHES = { Skin: TONES, Hair: DYES, Brows: DYES.slice(0, 10), Beard: DYES.slice(0, 10), Eyes: IRISES, Lips: LIPS, Blush: ['#c4504e', '#d0708a', '#c87a50', '#8a3a4a'], Eyeshadow: SHADOWS, Eyeliner: ['#120e10', '#3a2a22', '#1a3a6a', '#1f5a3a', '#5a2a6a', '#e8e4da'], Tattoo: INKS };
+const SWATCHES = { Skin: TONES, Hair: DYES, Brows: DYES.slice(0, 10), Beard: DYES.slice(0, 10), Eyes: IRISES, Lips: LIPS, Blush: ['#c4504e', '#d0708a', '#c87a50', '#8a3a4a'], Eyeshadow: SHADOWS, Eyeliner: ['#120e10', '#3a2a22', '#1a3a6a', '#1f5a3a', '#5a2a6a', '#e8e4da'], Tattoo: INKS, 'Tattoo fill': ['#8a2f2c', '#2f6f8f', '#3a6a4a', '#b8883a', '#6a3fa0', '#e8e4da'], Jewelry: ['#d3d6d8', '#d8b060', '#d59a7c', '#2a2b2e'], Beads: ['#8fb4c8', '#a01818', '#1f8a5a', '#e8e4da', '#15161a', '#7a4ab0'] };
 /** What a color is when it has none of its own. */
 const NATURAL = { Eyes: 'As the iris', Lips: 'Bare', Beard: 'As the hair' };
-const LABELS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green', cuffs: 'Boot cuffs', Height: 'Height (m)', Wind: 'Cape wind', scar: 'Scar', mole: 'Mole', tattoo: 'Face tattoo' };
+const LABELS = { brown: 'Brown', lightblue: 'Ice blue', bluegreen: 'Sea green', cuffs: 'Boot cuffs', Height: 'Height (m)', Wind: 'Cape wind', scar: 'Scar', mole: 'Mole', captive: 'Bead ring', horseshoe: 'Horseshoe', text: 'Lettering' };
 const PALETTES = {
   Captain: ['#c96442', '#d97757', '#262523', '#f0eee6', '#ffd9c4', '#faf9f5'], Lovelace: ['#0f3f45', '#1d7a78', '#15191d', '#d99a6c', '#b6fff0', '#0c2a35'],
   Harbor: ['#12263f', '#c8452f', '#14171c', '#dfe5ea', '#ffd98a', '#c8452f'], Meadow: ['#2c5a3a', '#d8b24a', '#1c211c', '#efe6cc', '#fff2b0', '#2c5a3a'],
@@ -117,21 +129,61 @@ export function editCharacter(who, root, { el, focus }, { sport = null, teams = 
   const palette = (name, values, onclick) => { const b = button(name, onclick); b.prepend(...values.map((v) => { const i = el('i', {}); i.style.background = v; return i; })); return b; };
   const sliders = (page) => Object.entries(SLIDERS[page]).flatMap(([group, keys]) => { const have = keys.filter((k) => k in who.limits); return have.length ? [heading(group), ...have.map(range)] : []; });
 
+  /** A piercing's or a tattoo's place, or his left and his right one side by side, and under it what else can be said of what is there. */
+  function place(kind, title, places) {
+    const now = who.design[kind], worn = places.filter((p) => now[p]), type = kind === 'piercings' ? 'type' : 'of', name = (p) => (places.length > 1 ? `${title}, ${p.endsWith('L') ? 'left' : 'right'}` : title);
+    const menus = places.map((p) => {
+      const menu = el('select', { ariaLabel: name(p), title: name(p), className: now[p] ? 'on' : '' }, el('option', { value: '' }, places.length > 1 ? (p.endsWith('L') ? 'Left' : 'Right') : 'None'), ...choices[kind][p].map((v) => el('option', { value: v }, label(v))));
+      menu.value = now[p]?.[type] ?? '';
+      menu.onchange = () => set({ [kind]: { [p]: menu.value ? { ...(now[p] && { size: now[p].size, turn: now[p].turn }), [type]: menu.value } : null } });
+      return menu;
+    });
+    const out = [el('div', { className: 'creator-place' }, el('span', {}, title), ...menus)];
+    const more = (text, key, min, max, step) => {
+      const input = el('input', { type: 'range', min, max, step, value: now[worn[0]][key], ariaLabel: `${title}, ${text.toLowerCase()}` });
+      input.onchange = () => set({ [kind]: Object.fromEntries(worn.map((p) => [p, { ...now[p], [key]: Number(input.value) }])) }, false);
+      return el('label', { className: 'creator-more' }, el('span', {}, text), input);
+    };
+    if (worn.length && places[0] !== 'face') out.push(...(kind === 'piercings' ? [more('Size', 'size', 0.5, 2.5, 0.05)] : [more('Size', 'size', 0.4, 2, 0.05), ...(/^(sleeve|band|wrist)/.test(places[0]) ? [] : [more('Turn', 'turn', -180, 180, 5)])]));
+    for (const p of worn) if (now[p].text !== undefined) {
+      const words = el('input', { type: 'text', value: now[p].text, maxLength: p.startsWith('knuckles') ? 4 : 24, ariaLabel: `${name(p)}, what it says` });
+      words.onchange = () => set({ [kind]: { [p]: { ...now[p], text: words.value || ' ' } } }, false);
+      out.push(el('label', { className: 'creator-more' }, el('span', {}, places.length > 1 ? (p.endsWith('L') ? 'Left says' : 'Right says') : 'Says'), words));
+    }
+    return out;
+  }
+  const placed = (kind, groups) => Object.entries(groups).flatMap(([group, list]) => [heading(group), ...list.flatMap(([title, places]) => place(kind, title, places))]);
+  const every = (kind, v = null) => Object.fromEntries(Object.keys(choices[kind]).map((p) => [p, v]));
+
   // ——— chance
   /** Features of somebody there might be: none of the expressions, and nothing past what a person has. */
   const chance = {
     Body: () => ({ features: Object.fromEntries(Object.values(SLIDERS.Body).flat().filter((k) => k in who.limits).map((k) => [k, some(who.limits[k], k === 'Height' ? 0.45 : 0.6)])), colors: { Skin: pick(TONES) } }),
     Face: () => ({ features: Object.fromEntries(Object.values(SLIDERS.Face).flat().filter((k) => k in who.limits && !['Blink', 'Smile', 'Half smile', 'Ear point'].includes(k)).map((k) => [k, some(who.limits[k])])), eyes: pick(choices.eyes), colors: { Eyes: Math.random() < 0.5 ? null : pick(IRISES.slice(0, 7)) } }),
     Hair() { const dye = pick(DYES.slice(0, 10)); return { hairStyle: pick(choices.hairStyle), ...(choices.beard && { beard: Math.random() < 0.5 ? 'none' : pick(choices.beard) }), colors: { Hair: dye, Beard: null, Brows: DYES.indexOf(dye) > 6 ? pick(['#6d4a2c', '#8d6a44']) : dye } }; },
-    Skin: () => ({ features: { Age: Math.random() < 0.6 ? 0 : some([0, 1, 0.4]), Freckles: Math.random() < 0.7 ? 0 : some([0, 1, 0.4]) }, scar: Math.random() < 0.8 ? 'none' : pick(choices.scar), mole: Math.random() < 0.75 ? 'none' : pick(choices.mole), tattoo: Math.random() < 0.92 ? 'none' : pick(choices.tattoo) }),
+    Skin: () => ({ features: { Age: Math.random() < 0.6 ? 0 : some([0, 1, 0.4]), Freckles: Math.random() < 0.7 ? 0 : some([0, 1, 0.4]) }, scar: Math.random() < 0.8 ? 'none' : pick(choices.scar), mole: Math.random() < 0.75 ? 'none' : pick(choices.mole) }),
     Makeup() { const on = Math.random() < 0.6; return { features: { Eyeshadow: on ? some([0, 1, 0.45]) : 0, Eyeliner: on ? some([0, 1, 0.45]) : 0, Blush: on ? some([0, 1, 0.35]) : 0 }, colors: { Lips: on ? pick(LIPS.slice(0, 6)) : null, Eyeshadow: pick(SHADOWS) } }; },
   };
+  /** A few of what there can be, the same on both sides as often as not. */
+  function few(kind, most, odds) {
+    const all = every(kind);
+    for (const [, places] of Object.values(kind === 'piercings' ? HOLES : INKED).flat()) {
+      if (Object.values(all).filter(Boolean).length >= most || Math.random() > (typeof odds === 'function' ? odds(places[0]) : odds)) continue;
+      const v = pick(choices[kind][places[0]]), pair = Math.random() < 0.5 ? places : [pick(places)];
+      for (const p of pair) all[p] = v;
+    }
+    return { [kind]: all };
+  }
+  Object.assign(chance, {
+    Piercings: () => ({ ...few('piercings', 7, (p) => (p.startsWith('lobe') ? 0.4 : /^(cheek|bridge|monroe|medusa)/.test(p) ? 0.06 : 0.16)), colors: { Jewelry: pick(SWATCHES.Jewelry), Beads: pick(SWATCHES.Beads) } }),
+    Tattoos: () => ({ ...few('tattoos', 6, (p) => (/^(face|cheek|temple|throat)/.test(p) ? 0.07 : 0.22)), colors: { 'Tattoo fill': pick(SWATCHES['Tattoo fill']) } }),
+  });
   function together(...patches) { const all = {}; for (const p of patches) for (const [k, v] of Object.entries(p)) all[k] = v && typeof v === 'object' ? { ...all[k], ...v } : v; return all; }
-  const anyone = () => together(chance.Body(), chance.Face(), chance.Hair(), chance.Skin(), { features: { Eyeshadow: 0, Eyeliner: 0, Blush: 0 }, colors: { Lips: null } });
+  const anyone = () => together(chance.Body(), chance.Face(), chance.Hair(), chance.Skin(), Math.random() < 0.35 ? chance.Piercings() : { piercings: every('piercings') }, Math.random() < 0.3 ? chance.Tattoos() : { tattoos: every('tattoos') }, { features: { Eyeshadow: 0, Eyeliner: 0, Blush: 0 }, colors: { Lips: null } });
   /** What a page has, as it came. */
   function fresh(page) {
     const d = who.defaults, features = Object.values(SLIDERS[page] ?? {}).flat().filter((k) => k in who.limits), only = (from, keys) => Object.fromEntries(keys.filter((k) => k in from).map((k) => [k, from[k]]));
-    const more = { Body: [[], ['Skin']], Face: [['eyes'], ['Eyes']], Hair: [['hairStyle', 'beard'], ['Hair', 'Brows', 'Beard']], Skin: [['scar', 'mole', 'tattoo'], ['Tattoo']], Makeup: [[], ['Lips', 'Blush', 'Eyeshadow', 'Eyeliner']] }[page];
+    const more = { Body: [[], ['Skin']], Face: [['eyes'], ['Eyes']], Hair: [['hairStyle', 'beard'], ['Hair', 'Brows', 'Beard']], Skin: [['scar', 'mole'], []], Piercings: [['piercings'], ['Jewelry', 'Beads']], Tattoos: [['tattoos'], ['Tattoo', 'Tattoo fill']], Makeup: [[], ['Lips', 'Blush', 'Eyeshadow', 'Eyeliner']] }[page];
     return { features: only(d.features, features), ...only(d, more[0]), colors: only(d.colors, more[1]) };
   }
   const own = (page) => line(button(`Shuffle ${page.toLowerCase()}`, () => set(chance[page]())), button(`Reset ${page.toLowerCase()}`, () => set(fresh(page))));
@@ -149,7 +201,9 @@ export function editCharacter(who, root, { el, focus }, { sport = null, teams = 
       ...covered(), ...(who.parts ? [toggle('hair')] : []), choose('hairStyle', 'Cut'), color('Hair', 'Hair color'), heading('Brows'), color('Brows', 'Brow color'), range('Brow thickness'),
       ...(choices.beard ? [heading('Beard'), choose('beard', 'Beard'), color('Beard', 'Beard color')] : []), own('Hair'),
     ],
-    Skin: () => [...covered(), ...sliders('Skin'), ...['mole', 'scar'].map((k) => choose(k)), heading('Ink'), choose('tattoo'), color('Tattoo', 'Ink'), own('Skin')],
+    Skin: () => [...covered(), ...sliders('Skin'), ...['mole', 'scar'].map((k) => choose(k)), own('Skin')],
+    Piercings: () => [...covered(), color('Jewelry', 'Metal'), color('Beads', 'Beads and stones'), ...placed('piercings', HOLES), own('Piercings')],
+    Tattoos: () => [color('Tattoo', 'Ink'), color('Tattoo fill', 'Fill'), el('p', { className: 'creator-note' }, 'Clothes and gloves cover what is under them.'), ...placed('tattoos', INKED), own('Tattoos')],
     Makeup: () => [...covered(), heading('Lips'), color('Lips', 'Lip color'), heading('Eyes'), range('Eyeshadow'), color('Eyeshadow', 'Shadow color'), range('Eyeliner'), color('Eyeliner', 'Liner color'), heading('Cheeks'), range('Blush'), color('Blush', 'Blush color'), own('Makeup')],
   };
   if (sport) {
@@ -182,8 +236,8 @@ export function editCharacter(who, root, { el, focus }, { sport = null, teams = 
     };
   }
 
-  const CLOSE = ['Face', 'Hair', 'Skin', 'Makeup', 'Mask', 'Headgear'];
-  let current = sport ? Object.keys(pages)[5] : 'Body';
+  const CLOSE = ['Face', 'Hair', 'Skin', 'Makeup', 'Piercings', 'Mask', 'Headgear'];
+  let current = sport ? Object.keys(pages)[7] : 'Body';
   const order = sport ? [current, ...Object.keys(pages).filter((p) => p !== current)] : Object.keys(pages);
   function render() {
     fields.replaceChildren(...pages[current]());

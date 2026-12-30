@@ -10,12 +10,11 @@ import { rgb } from './maps.js';
 export const MARKS = Object.freeze({
   scar: Object.freeze(['none', 'cheek', 'brow', 'eye', 'lip', 'chin', 'claw']),
   mole: Object.freeze(['none', 'cheek', 'lip', 'chin', 'eye']),
-  tattoo: Object.freeze(['none', 'tear', 'tribal', 'bars', 'dots', 'chin lines', 'star']),
 });
 /** How much there is of each, 0 to 1. */
 export const MARK_LIMITS = Object.freeze({ Age: [0, 1, 0], Freckles: [0, 1, 0], Blush: [0, 1, 0], Eyeshadow: [0, 1, 0], Eyeliner: [0, 1, 0] });
 /** Their colors. Null is his own: of his eyes and his lips as they are, of his beard that of his hair. */
-export const MARK_COLORS = Object.freeze({ Eyes: null, Brows: '#27191a', Beard: null, Lips: null, Blush: '#c4504e', Eyeshadow: '#5b3b52', Eyeliner: '#120e10', Tattoo: '#17242c' });
+export const MARK_COLORS = Object.freeze({ Eyes: null, Brows: '#27191a', Beard: null, Lips: null, Blush: '#c4504e', Eyeshadow: '#5b3b52', Eyeliner: '#120e10', Tattoo: '#17242c', 'Tattoo fill': '#8a2f2c', Jewelry: '#d3d6d8', Beads: '#8fb4c8' });
 
 const SIZE = 1024, ROUND = 78;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -55,7 +54,6 @@ const SCARS = {
 const MOLES = { cheek: [35, -44, 1.3], lip: [20, -61, 1.1], chin: [9, -97, 1.2], eye: [46, -13, 1.1] };
 /** A tattoo's shapes: `line`s that taper (`taper`) or not, and closed `area`s; `both`, on both sides of the face. */
 const TATTOOS = {
-  tear: [{ area: curve([[43, -13], [40, -20], [40.5, -23.5], [43, -25], [45.5, -23.5], [46, -20], [43, -13]]) }],
   tribal: [
     { line: curve([[30, 22], [44, 19], [54, 6], [52, -8], [42, -16]]), wide: 2.1, taper: true }, { line: curve([[50, 24], [60, 8], [58, -14], [46, -30], [36, -33]]), wide: 2.7, taper: true },
     { line: curve([[60, -14], [60, -34], [50, -50], [38, -56]]), wide: 2.4, taper: true }, { line: curve([[55, 2], [48, 4], [45, 10]]), wide: 1.4, taper: true }, { line: curve([[57, -20], [48, -20], [43, -25]]), wide: 1.5, taper: true },
@@ -63,8 +61,9 @@ const TATTOOS = {
   bars: [{ line: [[24, -29], [58, -23]], wide: 1.9, both: true }, { line: [[26, -37], [58, -31]], wide: 1.9, both: true }],
   dots: [0, 1, 2, 3, 4].map((i) => ({ dot: [23 + 6.2 * i, -20 - 2.6 * Math.sin(i / 4 * Math.PI)], wide: 1.25 - 0.09 * i, both: true })),
   'chin lines': [-9, -4.5, 0, 4.5, 9].map((x) => ({ line: [[x, -89], [x * 0.9, -112]], wide: Math.abs(x) === 4.5 ? 0.6 : 0.95 })),
-  star: [{ area: Array.from({ length: 11 }, (_, i) => { const r = i % 2 ? 2.3 : 5.4, a = i * Math.PI / 5; return [45 + r * Math.sin(a), -22 + r * Math.cos(a)]; }) }],
 };
+/** What a tattoo over the whole face can be of. (Those in one place on it are tattoos.js's.) */
+export const FACE_TATTOOS = Object.freeze(Object.keys(TATTOOS));
 /** The lines age draws, each side of a face: where, how wide, how deep. */
 const LINES = [
   { line: curve([[0, 42], [16, 43.5], [32, 40]]), wide: 1.1, deep: 0.8 }, { line: curve([[0, 51], [18, 52.5], [36, 48]]), wide: 1.2, deep: 0.9 }, { line: curve([[3, 60], [17, 61], [31, 57]]), wide: 1.1, deep: 0.6 },
@@ -77,7 +76,7 @@ const LINES = [
 function inside(points, x, y) { let is = false; for (let i = 0, j = points.length - 1; i < points.length; j = i++) { const [ax, ay] = points[i], [bx, by] = points[j]; if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) is = !is; } return is; }
 
 /** Whether a hair at (x, y) is one of the lashes, and not of the brow over them, whose tail comes down as low as they reach up. */
-const isLash = (x, y, { eye, s }) => y - eye[1] < 0.0095 * s * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - eye[0]) / (0.0235 * s)) ** 2));
+export const isLash = (x, y, { eye, s }) => y - eye[1] < 0.0095 * s * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - eye[0]) / (0.0235 * s)) ** 2));
 
 /** Every texel of the front of the face: which it is, where it is on the face (mm), how much of it is a lip's, and how far it is from the lashes. */
 function chart({ rest, uv, index, lips }, lashes, places) {
@@ -222,7 +221,8 @@ function wornBy({ features: F, colors, ...design }, spots) {
   if (F.Eyeliner > 0) put(`liner ${F.Eyeliner}`, () => lined(F.Eyeliner), of('Eyeliner'));
   if (colors.Lips !== null) put('lips', () => (all, x, y, lip) => { all[0] = 0.88 * lip; }, of('Lips'));
   if (design.mole !== 'none') put(`mole ${design.mole}`, () => spotted(MOLES[design.mole]), shade(0.28, 1, 0.75, 0.62));
-  if (design.tattoo !== 'none') put(`tattoo ${design.tattoo}`, () => inked(TATTOOS[design.tattoo]), of('Tattoo'));
+  const ink = design.tattoos.face?.of;
+  if (ink) put(`tattoo ${ink}`, () => inked(TATTOOS[ink]), of('Tattoo'));
   if (design.scar !== 'none') {
     put(`scar edge ${design.scar}`, () => scarred(SCARS[design.scar], true), shade(0.55, 1, 0.66, 0.62));
     put(`scar ${design.scar}`, () => scarred(SCARS[design.scar], false), tone.map((v, c) => (v * [0.92, 0.74, 0.72][c] + [22, 14, 14][c]) * [0.86, 0.74, 0.66][c]));
@@ -259,10 +259,10 @@ function paint(face, marks, bare, kept, color, height) {
 /** The liner drawn on past the corner of the eye: less than 1 inside it. */
 function winged(ax, y) { const t = (ax - 45) / 10; if (t < -0.15 || t > 1) return 9; return Math.abs(y - (0.6 + 5.2 * t + 1.2 * t * t)) / (1.25 * (1 - t) + 0.12); }
 
-const WORN = ['scar', 'mole', 'tattoo'];
+const WORN = ['scar', 'mole'];
 /** Whether there is anything on the face at all. */
-export const marked = ({ features, colors, ...design }) => colors.Lips !== null || WORN.some((k) => design[k] !== 'none') || Object.keys(MARK_LIMITS).some((k) => features[k] > 0);
-const said = ({ features, colors, ...design }) => JSON.stringify([Object.keys(MARK_LIMITS).map((k) => features[k]), ['Skin', 'Lips', 'Blush', 'Eyeshadow', 'Eyeliner', 'Tattoo'].map((k) => colors[k]), WORN.map((k) => design[k])]);
+export const marked = ({ features, colors, ...design }) => colors.Lips !== null || design.tattoos.face || WORN.some((k) => design[k] !== 'none') || Object.keys(MARK_LIMITS).some((k) => features[k] > 0);
+const said = ({ features, colors, ...design }) => JSON.stringify([Object.keys(MARK_LIMITS).map((k) => features[k]), ['Skin', 'Lips', 'Blush', 'Eyeshadow', 'Eyeliner', 'Tattoo'].map((k) => colors[k]), WORN.map((k) => design[k]), design.tattoos.face]);
 
 /**
  * `skins`: each surface of his skin, { mesh, surface: rest and index, uv, lips }, `lips` how much of each point is a lip's; `brows`, the mesh of his brows and lashes, and its points at rest;

@@ -133,7 +133,8 @@ export async function createFigureSkater(GFX, options = {}) {
     blades() { body.updateWorldMatrix(true, false); const of = (m) => poser.steel(m).map((p) => new GFX.Vector3(...p).applyMatrix4(body.matrixWorld)); return { left: of(1), right: of(-1) }; },
     /** Puts her in a program's colors. */
     setLook: (key) => player.setTeam(key),
-    setStyle: (key) => player.setPosition(key),
+    // (A name is one of hers; { stance, attack, ... } is how anybody fights, as on every other figure.)
+    setStyle: (style) => (typeof style === 'string' ? player.setPosition(style) : hero.setStyle(style)),
   });
   /** Where what she is hitting with is now, in the world, or null. */
   Object.defineProperty(player, 'strike', { get() { if (!striking) return null; body.updateWorldMatrix(true, false); return new GFX.Vector3(...striking).applyMatrix4(body.matrixWorld); }, enumerable: true });

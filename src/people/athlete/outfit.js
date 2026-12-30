@@ -219,7 +219,7 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     // (For whatever bakes him: how it lies at rest, and the bones it goes with.)
     mesh.userData.surface = surface;
     return {
-      mesh, art, surface, worn: (!art || finish === 'striped') && bone === null,
+      mesh, art, surface, skin: finish === 'skin' ? { mesh, rest: { ...rest, position: p.pos, normal: p.nor, index, count: n } } : null, worn: (!art || finish === 'striped') && bone === null,
       fit() {
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < 3; c++) {
@@ -298,6 +298,8 @@ export function createOutfit(GFX, data, { arms, parts, lift = 0 }) {
     },
     deform() { for (const piece of pieces()) piece.deform(); },
     surfaces: () => pieces().filter((p) => p.worn).map((p) => ({ ...p.surface })),
+    /** What of his own skin is among it: his arms, as they were modeled. */
+    skins: () => pieces().flatMap((p) => p.skin ?? []),
     /** How far out and how far ahead what he wears comes at `y`, at rest, his arms left out. */
     girth(y) {
       const out = { side: 0, front: 0 }, { sets } = body;

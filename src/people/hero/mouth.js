@@ -46,11 +46,16 @@ function sides({ position: P, normal: N, index }, lip, wide) {
  * The lips of the skin `rest` let go of one another. As they were bound, each went some of the way with the other, and the
  * lower with the skull, so that a mouth opened like dough: between the corners the lower lip is the jaw's now and the
  * upper the head's, and at the corners they are as they were, one skin. Which lip a point is of is asked of the skin, and
- * not of how it was bound: whether it is a shorter way over it to the chin or to under the nose.
+ * not of how it was bound: whether it is a shorter way over it to the chin or to under the nose. Returns how near each point
+ * is to where they meet, 0 to 1.
  */
-export function partLips({ position, normal, index, skinIndex, skinWeight }, { names, pivots }) {
+export function partLips(rest, bones) {
+  const isLower = letGo(rest, bones);
+  return isLower && meet(rest, bones, isLower);
+}
+function letGo({ position, normal, index, skinIndex, skinWeight }, { names, pivots }) {
   const bone = (n) => names.indexOf(n), [head, jaw, upper, lower] = ['head', 'jaw', 'lipUpper', 'lipLower'].map(bone), lip = pivots[upper], corner = pivots[bone('lipCornerL')];
-  if (!lip || !corner) return;
+  if (!lip || !corner) return null;
   const wide = corner[0] - lip[0], smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const isLower = sides({ position, normal, index }, lip, wide);
   for (let v = 0; v < position.length / 3; v++) {
@@ -67,6 +72,48 @@ export function partLips({ position, normal, index, skinIndex, skinWeight }, { n
       if (j >= 0) { skinWeight[j] += part; skinWeight[i] -= part; } else if (much > 0.5) skinIndex[i] = to;
     }
   }
+  return isLower;
+}
+
+/** How far every clip of theirs moves the bone of each lip toward the other (m): their mouths are shut so, not as they were sculpted. */
+const SHUT = { lipUpper: -0.00109, lipLower: 0.00119 };
+/**
+ * Lips that meet. They were sculpted a millimeter apart, and what brings them together hardly moves them near the corners, so there was a
+ * gap there, with the lining of the mouth showing in it. Each is drawn the rest of the way to the other, by how far apart the two are in every column across the mouth.
+ */
+function meet({ position: P, skinIndex, skinWeight }, { names, pivots }, isLower) {
+  const lip = pivots[names.indexOf('lipUpper')], wide = pivots[names.indexOf('lipCornerL')][0] - lip[0], pulls = Object.entries(SHUT).map(([n, y]) => [names.indexOf(n), y]);
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const STEP = 0.0005, N = Math.ceil(1.35 * wide / STEP), near = [];
+  for (let v = 0; v < P.length / 3; v++) {
+    const x = P[3 * v] - lip[0], y = P[3 * v + 1] - lip[1], z = P[3 * v + 2] - lip[2];
+    if (Math.abs(x) > 1.35 * wide || Math.abs(y) > 0.55 * wide || z < -wide) continue;
+    let shut = y;
+    for (const [bone, by] of pulls) for (let k = 0; k < 4; k++) if (skinIndex[4 * v + k] === bone) shut += by * skinWeight[4 * v + k];
+    near.push({ v, x, y: shut, z, below: isLower(v) });
+  }
+  // The edge of each lip, column by column: [the upper one's lowest, the lower one's highest].
+  const edges = Array.from({ length: 2 * N + 1 }, (_, i) => {
+    const x = (i - N) * STEP;
+    let up = Infinity, low = -Infinity;
+    const here = near.filter((p) => Math.abs(p.x - x) < 0.0014), front = [false, true].map((below) => here.reduce((z, p) => (p.below === below && Math.abs(p.y) < 0.16 * wide ? Math.max(z, p.z) : z), -Infinity));
+    // (Not the lining, which goes on up and down behind them.)
+    for (const p of here) if (p.z > front[+p.below] - 0.17 * wide) { if (p.below) low = Math.max(low, p.y); else up = Math.min(up, p.y); }
+    return Number.isFinite(up) && Number.isFinite(low) ? [up, low] : null;
+  });
+  const known = (i) => { for (let d = 0; d <= 2 * N; d++) { const e = edges[i - d] ?? edges[i + d]; if (e) return e; } return [0, 0]; };
+  const even = Array.from({ length: 2 * N + 1 }, (_, i) => { const sum = [0, 0]; let all = 0; for (let d = -6; d <= 6; d++) if (i + d >= 0 && i + d <= 2 * N) { const w = Math.exp(-((d / 3) ** 2)), e = known(i + d); sum[0] += w * e[0]; sum[1] += w * e[1]; all += w; } return sum.map((s) => s / all); });
+  const seam = new Float32Array(P.length / 3);
+  for (const { v, x, y, below } of near) {
+    const at = Math.min(2 * N - 1e-6, Math.max(0, x / STEP + N)), i = Math.floor(at), t = at - i, [up, low] = [0, 1].map((k) => even[i][k] * (1 - t) + even[i + 1][k] * t);
+    // (A hair past meeting, and more where they turn inward to the corners, so that no light is between them.)
+    const past = (0.0005 + 0.0009 * smooth(0.6 * wide, 0.92 * wide, Math.abs(x))) * (1 - smooth(1.06 * wide, 1.2 * wide, Math.abs(x)));
+    const apart = Math.max(0, up - low + past) * (1 - smooth(1.14 * wide, 1.3 * wide, Math.abs(x)));
+    const off = Math.abs(y - (below ? low : up));
+    P[3 * v + 1] += (below ? 1 : -1) * 0.5 * apart * (1 - smooth(0, 0.26 * wide, off));
+    seam[v] = (1 - smooth(0.05 * wide, 0.15 * wide, off)) * (1 - smooth(1.02 * wide, 1.14 * wide, Math.abs(x)));
+  }
+  return seam;
 }
 
 /** The mouth of a head with these bones ({ names, pivots }), at rest: { position, normal, color, skinIndex, skinWeight, index }, and `parts`, whose faces are whose. */

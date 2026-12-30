@@ -28,3 +28,10 @@
 .creator-parts label { display: flex; align-items: center; gap: 4px; }
 .creator-status { color: var(--accent); overflow-wrap: anywhere; }
 .creator-status:empty { display: none; }
+.creator-place { display: grid; grid-template-columns: 92px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; align-items: center; }
+.creator-place > span, .creator-more > span { color: var(--dim); }
+.creator-place select { min-width: 0; width: 100%; }
+.creator-place select.on { border-color: var(--accent); }
+.creator-more { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 5px; align-items: center; padding-left: 18px; }
+.creator-more input { min-width: 0; width: 100%; }
+.creator-note { margin: 0; color: var(--dim); }

@@ -69,6 +69,10 @@ def bake(fig, size=1536):
 
     P = fine.at(both.P) * 1000
     N = fine.at(both.N)
+    # Where two skins nearly touch (lip on lip, an ear on the head) a ray can find the other one, and its normal with it. The
+    # relief is a fifth of a millimeter: nothing of it turns the skin this far, so there it is as it was sculpted.
+    own = smooth(0.80, 0.90, np.sum(unit(n[fine.on]) * unit(N), axis=1))[:, None]
+    n[fine.on] = unit(unit(n[fine.on]) * own + unit(N) * (1 - own))
     face = (here[fine.on] == 0)
     # The lips: where he is red, about the mouth.
     red = photo[..., 0] - 0.55 * (photo[..., 1] + photo[..., 2])

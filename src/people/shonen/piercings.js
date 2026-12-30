@@ -2,8 +2,7 @@
  * Piercings for any shonen figure (shonen.js's `setPiercings`): where one can go, what can be worn there, and the jewelry itself, fitted
  * to the figure's own brow, nose, lips and ears as they were modeled, so it stays on them whatever is done to the face.
  */
-import { ball, faceBefore, maker } from './gear.js';
-import { sheet } from './tracksuit.js';
+import { ball, faceBefore, maker, sheet } from './solids.js';
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -101,14 +100,17 @@ const WIRE = 0.00105, BEAD = 0.0025;
 /**
  * What is worn at `site`, `{ type, size }`: its parts, on bone `head`. `body` is the skin as it was modeled, `frame` the head's (face.js's
  * headFrame), `lip` the middle of the line the lips meet in, in it, and `brow` how low and how high the brow is over the outer corner of the eye. In that frame a figure's face is the fighter's size, whoever it is.
+ *
+ * On a body that is not one of these (hero/piercings.js), `given` says where things are: `lay(x, y)`, as faceBefore's; `ear(s)`, as earOf's; `at`, the
+ * points of each place on the face; `septum`, { edge, deep }; how `fine` the jewelry is made; and `held(p)`, told the point it goes in by.
  */
-export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0245, 0.0296]) {
-  const m = maker(head), k = frame.k, s = site.endsWith('R') ? -1 : 1, name = /^(.*?)[LR]$/.exec(site)?.[1] ?? site;
+export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0245, 0.0296], given = null) {
+  const fine = given?.fine ?? 1, m = maker(head), k = frame.k, s = site.endsWith('R') ? -1 : 1, name = /^(.*?)[LR]$/.exec(site)?.[1] ?? site;
   const out = (path) => path.map(frame.out), own = `pierced ${site}`;
-  const wire = (path, r = WIRE, options = {}) => m.tube(own, 'jewelry', 'jewelry', out(path), typeof r === 'function' ? (t) => r(t) * k : r * k, { around: 10, ...options });
-  const bead = (c, r, material = 'jewelry') => m.add(own, material === 'jewelry' ? 'jewelry' : 'bead', material, ball(frame.out(c), r * k));
+  const wire = (path, r = WIRE, options = {}) => m.tube(own, 'jewelry', 'jewelry', out(path), typeof r === 'function' ? (t) => r(t) * k : r * k, { around: 10 * fine, ...options });
+  const bead = (c, r, material = 'jewelry') => m.add(own, material === 'jewelry' ? 'jewelry' : 'bead', material, ball(frame.out(c), r * k, 8 * fine, 14 * fine));
   /** A shape turned about the way `n` from `c`: how far along and out each of its rings is. */
-  const turned = (c, n, rows, material = 'jewelry', around = 18, part = material) => {
+  const turned = (c, n, rows, material = 'jewelry', around = 18 * fine, part = material) => {
     const u = unit(cross(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], n)), w = cross(n, u);
     m.add(own, part, material, sheet(rows.length, around, (i, j) => { const g = (j / around) * TAU, [t, r] = rows[i]; return frame.out(plus(plus(plus(c, n, t), u, Math.cos(g) * r), w, Math.sin(g) * r)); }, true,
       (_, i, j) => { const g = (j / around) * TAU, a = rows[Math.max(0, i - 1)], b = rows[Math.min(rows.length - 1, i + 1)], dt = b[0] - a[0], dr = b[1] - a[1]; return plus(plus(n.map((v) => -v * dr), u, Math.cos(g) * dt), w, Math.sin(g) * dt); }));
@@ -120,7 +122,7 @@ export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0
     if (type === 'gem') {
       // (A cut stone, eight-sided, in a rim.)
       turned(p, n, [[-0.0004, 0], [-0.0004, 0.0030 * size], [0.0011 * size, 0.0030 * size], [0.0013 * size, 0.0026 * size], [0.0009 * size, 0.0024 * size]]);
-      turned(p, n, [[0.0008 * size, 0.0025 * size], [0.0016 * size, 0.0024 * size], [0.0023 * size, 0.0014 * size], [0.0023 * size, 0]], 'bead', 8);
+      turned(p, n, [[0.0008 * size, 0.0025 * size], [0.0016 * size, 0.0024 * size], [0.0023 * size, 0.0014 * size], [0.0023 * size, 0]], given ? 'stone' : 'bead', 8);
       return null;
     }
     return bead(plus(p, n, BEAD * 0.45 * size), BEAD * size);
@@ -130,11 +132,11 @@ export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0
     const on = (g, by = r) => plus(plus(c, o, Math.cos(g) * by), e, Math.sin(g) * by), thick = WIRE * mix(1, size, 0.35);
     if (type === 'horseshoe') {
       const gap = Math.min(1.1, (BEAD * 1.55) / r) * 0.95;
-      wire(Array.from({ length: 41 }, (_, i) => on(mix(gap, TAU - gap, i / 40))), thick);
+      wire(Array.from({ length: 40 * fine + 1 }, (_, i) => on(mix(gap, TAU - gap, i / (40 * fine)))), thick);
       for (const g of [gap, TAU - gap]) bead(on(g), BEAD * 0.92 * mix(1, size, 0.5));
       return;
     }
-    wire(Array.from({ length: 48 }, (_, i) => on((i / 48) * TAU)), thick, { loop: true });
+    wire(Array.from({ length: 48 * fine }, (_, i) => on((i / (48 * fine)) * TAU)), thick, { loop: true });
     if (type === 'captive') bead(on(0), BEAD * 0.98 * mix(1, size, 0.5), 'bead');
     if (type === 'clicker') {
       wire(Array.from({ length: 21 }, (_, i) => on(mix(-1.15, 1.15, i / 20))), (t) => thick * (1 + 0.75 * Math.sin(Math.PI * t)));
@@ -151,13 +153,14 @@ export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0
 
   const spots = { lobe: 1, lobe2: 1, lobe3: 1, helix: 1, helix2: 1, industrial: 1, tragus: 1, conch: 1 };
   if (spots[name]) {
-    const ear = earOf(body, frame, s);
+    const ear = given ? given.ear(s) : earOf(body, frame, s);
     if (!ear) return [];
     const way = (angle) => [Math.cos(angle * RAD), Math.sin(angle * RAD)], hole = (angle, inset) => { const r = Math.max(0.004, ear.edge(angle) - inset), [c, e] = way(angle); return [c * r, e * r]; };
     const faces = ([u, v], side = 1) => ({ p: ear.place([u, v, ear.depth(u, v, side) ?? 0]), n: ear.N.map((q) => q * side) });
     if (name === 'industrial') {
       // One long bar across the top of the ear, over its hollow, through both sides of the rim.
       const UPPER = hole(97, 0.0085), REAR = hole(30, 0.0040), [a, b] = [UPPER, REAR].map((h) => faces(h));
+      given?.held(b.p);
       const d = unit(plus(b.p, a.p, -1)), over = Math.max(...[0.25, 0.5, 0.75].map((t) => { const q = [0, 1].map((i) => mix(UPPER[i], REAR[i], t)); return ear.depth(...q) ?? 0; })) + WIRE * 1.2;
       const lift = (p, extra) => { const now = dot(plus(p, ear.place([0, 0, 0]), -1), ear.N); return plus(plus(p, ear.N, Math.max(0, over - now)), d, extra); };
       const ends = [lift(a.p, -0.0050), lift(b.p, 0.0050)];
@@ -166,12 +169,14 @@ export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0
       return m.parts();
     }
     if (name === 'tragus' || name === 'conch') {
-      const at = name === 'tragus' ? hole(196, 0.0052) : [0.0012, -0.0030], f = faces(at);
+      const at = ear[name] ?? (name === 'tragus' ? hole(196, 0.0052) : [0.0012, -0.0030]), f = faces(at);
+      given?.held(f.p);
       if (STUDS.includes(type)) stud(f.p, f.n);
       else bar(f, faces(at, -1), 0, BEAD * 0.85);
       return m.parts();
     }
     const [round, inset, r] = EAR[name], angle = round + (name.startsWith('lobe') ? ear.tipped : 0), [c, e] = way(name === 'lobe' ? -90 : name === 'lobe2' ? mix(angle, -90, 0.55) : name === 'lobe3' ? mix(angle, -90, 0.35) : angle), h = hole(angle, inset), front = faces(h), o = plus(ear.U.map((v) => v * c), ear.V, e);
+    given?.held(front.p);
     if (type === 'barbell') bar(front, faces(h, -1), 0, BEAD * 0.9);
     else if (STUDS.includes(type)) stud(front.p, front.n);
     else if (type === 'plug' || type === 'tunnel') {
@@ -183,7 +188,7 @@ export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0
         turned(p, front.n, [[0.0007, w * 0.80], [0.0007, 0]], 'ink', 24, 'hollow');
       }
     } else {
-      const wide = r * (RINGS.includes(type) ? size : 0.80), middle = plus(ear.place([h[0], h[1], 0]), o, wide), low = plus(middle, o, wide);
+      const wide = r * (RINGS.includes(type) ? size : 0.80), middle = plus(given ? [0, 1, 2].map((i) => (front.p[i] + faces(h, -1).p[i]) / 2) : ear.place([h[0], h[1], 0]), o, wide), low = plus(middle, o, wide);
       ring(middle, o, ear.N, wide);
       if (type === 'cross' || type === 'drop') {
         // Hung from the ring, straight down.
@@ -196,19 +201,23 @@ export function pierce(site, { type, size }, head, body, frame, lip, brow = [0.0
   }
 
   // On the face: in by one point of it and out by another.
-  const lay = faceBefore(body, frame, [-0.09, -0.13, 0.09, 0.06]), y = lip[1];
-  const [p, q] = {
+  const lay = given?.lay ?? faceBefore(body, frame, [-0.09, -0.13, 0.09, 0.06]), y = lip[1];
+  const [p, q] = (given ? given.at[name].map(([a, b]) => [a * s, b]) : {
     brow: [[0.0622 * s, brow[0] - LOW], [0.0580 * s, brow[1] + HIGH]], bridge: [[-0.0088, 0.0015], [0.0088, 0.0015]], nostril: [[0.0104 * s, -0.0424], [0.0094 * s, -0.0500]],
     septum: [[0, -0.0440]], medusa: [[0, mix(-0.050, y, 0.52)]], monroe: [[0.0165 * s, mix(-0.050, y, 0.42)]],
     labret: [[0, y - 0.0125], [0, y - 0.0004]], lip: [[0.0138 * s, y - 0.0112], [0.0138 * s, y - 0.0004]], cheek: [[0.0370 * s, -0.0640]],
-  }[name].map(([a, b]) => lay(a, b));
+  }[name]).map(([a, b]) => lay(a, b));
+  given?.held(p.p);
   if (name === 'septum') {
     // It goes through the wall between the nostrils, up inside the nose, and comes out of each: of a ring only what hangs below them shows,
     // the rest of it under the skin. (`edge` is where that is: how high the underside of the nose is half way in from its tip to the lip.)
-    const X = 0.0046, under = (h) => lay(X, h).p[2], tip = Math.max(...[-0.036, -0.038, -0.040, -0.042, -0.044].map(under)), foot = under(-0.0530);
-    let edge = -0.0400;
-    while (edge > -0.0520 && under(edge) > mix(foot, tip, 0.42)) edge -= 0.0002;
-    const hung = unit([0, -1, 0.24]), r = 0.0056 * size, deep = under(edge) - WIRE * 0.8;
+    const under = (h) => lay(0.0046, h).p[2], scan = () => {
+      const tip = Math.max(...[-0.036, -0.038, -0.040, -0.042, -0.044].map(under)), foot = under(-0.0530);
+      let low = -0.0400;
+      while (low > -0.0520 && under(low) > mix(foot, tip, 0.42)) low -= 0.0002;
+      return { edge: low, deep: under(low) - WIRE * 0.8 };
+    };
+    const { edge, deep } = given?.septum ?? scan(), hung = unit([0, -1, 0.24]), r = 0.0056 * size;
     if (type === 'barbell' || type === 'spike') {
       const ends = [-1, 1].map((d) => [d * 0.0070 * mix(1, size, 0.4), edge + 0.0002, deep]);
       wire(ends, WIRE * 1.1);

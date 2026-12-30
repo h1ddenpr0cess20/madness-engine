@@ -957,13 +957,15 @@ lashes and hair are updated before the skin is posed.
 | Body | Six build presets and the skin tone; height (1.55–2.15 m), muscle, mass and taper; chest, waist, belly, hips and glutes; head, neck, arm, hand and leg size |
 | Face | Three irises, and the eyes in any color; the head (shape, forehead, cheekbones, cheeks, cheek plane, jaw, chin, dimple), eyes (size, spacing, tilt, blink), brows (height, slope, thickness), nose (width, bridge, length, tip), mouth (width, lip volume, each lip, smile, half smile) and ears (size, angle, point) |
 | Hair | Quiff, crop, bob, ponytail, buzz, receding, mohawk, curls, afro, cornrows, braids, locs, long; with the wardrobe, fade, coils, sweep, knot and waves; the color of the hair, the brows and the beard, each its own |
-| Skin | Age, freckles, a mole, a scar, a face tattoo and the color of its ink |
+| Skin | Age, freckles, a mole and a scar |
+| Piercings | Jewelry in the brows, nose, lips, cheeks and ears, left and right, its size, and the colors of the metal and the beads |
+| Tattoos | The whole face, temples, cheeks, neck, arms, hands and knuckles, each with its size and turn; lettering; the colors of the ink and the fill |
 | Makeup | Lip color, eyeshadow, eyeliner and blush, each in any color |
 | Mask | A domino, a winged mask or a full cowl, open eyes or lit lenses, the emblem on the chest, and their colors |
 | Suit | Four suit patterns, six palettes, individual fabric and trim colors, cape wind and switches for cape, crest, belt, collar, bracers and boot cuffs |
 | [Clothes](hero-wardrobe.md) | 21 outfits including the gi, individual garments, footwear, accessories and fabric colors. Available when the wardrobe is loaded. |
 
-The players, the skater, the referee, the soldier and the spaceman have the first five tabs too, and tabs of their own for
+The players, the skater, the referee, the soldier and the spaceman have the first seven tabs too, and tabs of their own for
 their role and their gear. The asset viewer has one creator for them all (`examples/asset-viewer/src/creator.js`): every
 change can be undone, `Surprise me` makes somebody new, and each tab can be shuffled or reset alone.
 
@@ -1001,7 +1003,7 @@ What is on the skin is part of the design, for the heroes and for everybody on t
 ```js
 player.customize({
   features: { Age: 0.6, Freckles: 0.4, Eyeshadow: 0.5, Eyeliner: 0.7, Blush: 0.3 },   // 0 to 1, none unless said
-  scar: 'brow', mole: 'cheek', tattoo: 'bars',                                          // see player.choices
+  scar: 'brow', mole: 'cheek',                                                          // see player.choices
   colors: { Eyes: '#7a5a1c', Lips: '#a3142a', Brows: '#8d5a34', Beard: null },
 });
 ```
@@ -1009,6 +1011,26 @@ player.customize({
 `Eyes`, `Lips` and `Beard` are `null` unless they are given a color: his iris as it is, his lips bare, and a beard the
 color of his hair. The marks are one layer drawn over the skin's own points (`people/hero/marks.js`), made when there is first
 something to draw. So they move with every expression, cannot flicker against the skin, and show in their own colors on any tone.
+
+#### Piercings and tattoos
+
+The [shonen figures' piercings and tattoos](#designing-a-figure), in the same places, of the same kinds and set the same way, on
+everybody with the hero's body:
+
+```js
+player.setPiercings({ septum: 'clicker', lobeL: { type: 'tunnel', size: 1.4 }, industrialR: true });
+player.setTattoos({ face: 'bars', sleeveL: 'patchwork', neckR: 'swallow', forearmR: { text: 'Madness' } });
+player.customize({ colors: { Jewelry: '#d8b060', Beads: '#a01818', Tattoo: '#17242c', 'Tattoo fill': '#2f6f8f' } });
+player.setTattoos({ neckR: null });                                                       // off again
+```
+
+- `player.choices.piercings` and `player.choices.tattoos` are what each place takes; `player.piercings` and `player.tattoos` what
+  is there. `face` is theirs alone: `tribal`, `bars`, `dots` or `chin lines`, over the whole of it. Both are in `design`.
+- The jewelry is made to its real size (`people/hero/piercings.js`). Each piece is stiff, and goes with the bit of skin its hole is
+  in: with the sliders, the bones and the muscles of the face. A helmet or a cowl covers the ears, and a mask the brows and the bridge. A
+  piercing in a lobe is worn instead of the wardrobe's earrings.
+- A tattoo is drawn on the skin's own points (`people/hero/tattoos.js`), so it bends with it and cannot flicker. Clothes
+  and gloves cover it: it is laid again on whatever skin an outfit shows.
 
 The sliders that were not sculpted in Blender are fields over the body at rest (`people/hero/shape.js`). Clothes, gear, hair and
 beard lie in the same fields, so they follow. `Head size` and `Hands` are the bones', and so is whatever hangs on them.
@@ -2282,6 +2304,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/athlete/outfit.js` | Finishes and weaves, making the pieces into meshes, and moving them with him. |
 | `people/athlete/limbs.js`, `room.js` | Putting a hand or a foot where a play wants it, and keeping the arms out of what he wears. |
 | `people/athlete/art.js` | Numbers, names and emblems. |
+| `people/hero/piercings.js`, `tattoos.js` | The shonen figures' piercings and tattoos, on the heroes' faces and skin. |
 | `people/athlete/male.js`, `female.js` | Bare arms and the portrait (generated by `scripts/hero/source/athlete-skin.mjs`). |
 | `people/football.js` | `createFootballPlayer`: his teams and positions. |
 | `people/football/ball.js` | How he holds, throws and catches a football. |
@@ -2311,6 +2334,7 @@ her skeleton, so every stance and kick fits her too. Hands take the shape the st
 | `people/shonen/gear.js` | The angler's cap, glasses, vest and whistle, and the cigarette (`SHONEN_GEAR`). |
 | `people/shonen/piercings.js` | The piercings (`SHONEN_PIERCINGS`): the jewelry, fitted to a figure's own face and ears. |
 | `people/shonen/tattoos.js` | The tattoos (`SHONEN_TATTOOS`): what they are of, and laying them in a figure's skin. |
+| `people/shonen/solids.js` | The balls, tubes and sheets that the gear, the clothes and the jewelry are made of. |
 | `people/shonen/shoes.js` | The skate shoes (`SHONEN_SHOES`), cut to a figure's own feet. |
 | `people/angling.js` | `createAngling`, `atHelm`: fishing with a rod, and driving a boat ([Boats and fishing](fishing.md)). |
 | `people/shonen/pencil.js` | The pencil sketch's materials (`setDrawing`): wash, hatching, contours, lines. |
