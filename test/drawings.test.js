@@ -10,6 +10,7 @@ import { createHero } from '../src/people/hero.js';
 import { createCar } from '../src/vehicles/index.js';
 import { createKatana } from '../src/weapons/index.js';
 import { createBowlingBall } from '../src/props/index.js';
+import { gather } from '../src/printable/gather.js';
 
 const meshesOf = (group) => { const out = []; group.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
 // (The lines drawn round it: a model may have meshes of its own named so, as a car's lettering.)
@@ -99,4 +100,13 @@ test('what is instanced, or drawn by a shader of its own, keeps its own look', (
   createDrawing(GFX, { drawing: 'manga' }).draw(group);
   assert.equal(shaded.material, own);
   assert.equal(leaves.material, was);
+});
+
+test('a model in a drawing prints as it is, without its ink line', () => {
+  const katana = createKatana(GFX).group, plain = gather(katana);
+  createDrawing(GFX, { drawing: 'manga' }).draw(katana);
+  assert.ok(inks(katana).length > 0);
+  const drawn = gather(katana);
+  assert.equal(drawn.corners.length, plain.corners.length);
+  assert.deepEqual(drawn.meshes, plain.meshes);
 });

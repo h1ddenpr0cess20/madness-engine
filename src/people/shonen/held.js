@@ -211,6 +211,8 @@ export function createDresser(GFX) {
       d.line.name = `${mesh.name} ink`;
       d.line.castShadow = d.line.receiveShadow = false;
       d.line.frustumCulled = mesh.frustumCulled;
+      // (Not printed: printable/gather.js.)
+      d.line.userData.inkLine = true;
       mesh.add(d.line);
     }
     shell.lay(ink);
