@@ -78,7 +78,7 @@ They were cut out, the one from below was mirrored and laid over the one from ab
 
 ## What it costs
 
-A bird is 60 000 to 146 000 triangles and a butterfly 79 000 to 128 000, for looking at closely. That is far too many for a flock; use a few, or something simpler far away. Every part is rigid on one bone, so moving them costs next to nothing, and copies of a kind share geometry and pictures. Each species is a module of its own (2 to 10 MB), fetched when it is first asked for.
+A bird is 60 000 to 158 000 triangles and a butterfly 79 000 to 128 000, for looking at closely. That is far too many for a flock; use a few, or something simpler far away. Every part is rigid on one bone, so moving them costs next to nothing, and copies of a kind share geometry and pictures. Each species is a module of its own (2 to 10 MB), fetched when it is first asked for.
 
 ## Building them
 
