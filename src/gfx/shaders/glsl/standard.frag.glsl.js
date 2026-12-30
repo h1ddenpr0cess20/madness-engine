@@ -281,6 +281,9 @@ out highp vec4 pc_fragColor;
   }
 #endif
 
+#include <lamp_shadow>
+#include <water>
+#include <mirror>
 void main() {
   vec4 diffuseColor = vec4( diffuse, opacity );
   ReflectedLight reflectedLight = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
@@ -362,6 +365,38 @@ void main() {
   #endif
   #ifdef USE_CLEARCOAT
     vec3 clearcoatNormal = nonPerturbedNormal;
+  #endif
+  #ifdef USE_WATER
+  {
+    vec2 ground = ( cameraPosition + ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz ).xz;
+    vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz;
+    float level = smoothstep( 0.9, 0.985, dot( nonPerturbedNormal, up ) ), low = 0.5, damp = wet.x, still = 0.0; // (how far its surface is water's own, still and level)
+    #ifdef USE_BUMPMAP
+      low = TILED( bumpMap, vBumpMapUv ).x;
+    #endif
+    if ( wet.y > 0.0 ) {
+      float deep = waterLie( ground / wet.w ) + ( 0.5 - low ) * 0.12, brim = mix( 0.95, 0.05, wet.y );
+      still = level * smoothstep( brim, brim + 0.07, deep );
+      // It is wetter toward the water's edge.
+      damp = max( damp, level * smoothstep( brim - 0.22, brim, deep ) );
+    }
+    // Water fills the pores and takes the light in: darker, and of a deeper color.
+    float soaked = damp * ( 1.0 - metalnessFactor );
+    diffuseColor.rgb = mix( diffuseColor.rgb, pow( diffuseColor.rgb, vec3( 1.12 ) ) * 0.52, soaked ) * mix( 1.0, 0.8, still );
+    roughnessFactor = mix( mix( roughnessFactor, min( roughnessFactor, 0.3 ), damp ), 0.03, still );
+    normal = normalize( mix( normal, nonPerturbedNormal, max( damp * 0.45, still ) ) );
+    vec2 dx = dFdx( ground ), dy = dFdy( ground );
+    float pixel = sqrt( max( dot( dx, dx ), dot( dy, dy ) ) );
+    vec2 slope = ( vec2( waterNoise( ground * 1.7 + sceneTime * 0.35 ), waterNoise( ground * 1.7 + vec2( 41.0, 13.0 ) - sceneTime * 0.3 ) ) - 0.5 ) * 0.012 * still;
+    if ( wet.z > 0.0 && level > 0.0 ) {
+      float seen = level * max( still, damp * 0.35 ) * ( 1.0 - smoothstep( 0.008, 0.05, pixel ) );
+      if ( seen > 0.0 ) slope += ( waterRings( ground, 0.31, wet.z, 0.0 ) + waterRings( ground + 7.77, 0.19, wet.z, 53.0 ) * 0.7 + waterRings( ground + 3.1, 0.47, wet.z, 91.0 ) ) * 0.2 * seen;
+    }
+    normal = normalize( normal + ( viewMatrix * vec4( slope.x, 0.0, slope.y, 0.0 ) ).xyz );
+    // Grain finer than a pixel is a rougher shine, not a glitter (Kaplanyan's filter).
+    vec3 nx = dFdx( normal ), ny = dFdy( normal );
+    roughnessFactor = sqrt( sqrt( pow4( roughnessFactor ) + min( ( dot( nx, nx ) + dot( ny, ny ) ) * 0.5, 0.12 ) ) );
+  }
   #endif
   #ifdef USE_STRANDS
     // Which way the strand runs here (the texture's v), from how the place and the UV change across the pixel.
@@ -452,10 +487,14 @@ void main() {
       vec3 lVector = pointLightPosition[ i ] - geometryPosition;
       vec3 lightDirection = normalize( lVector );
       float lightDistance = length( lVector );
+      if ( pointLightDistance[ i ] > 0.0 && lightDistance >= pointLightDistance[ i ] ) continue;
       vec3 lightColor = pointLightColor[ i ];
       lightColor *= getDistanceAttenuation( lightDistance, pointLightDistance[ i ], pointLightDecay[ i ] );
       #if NUM_SPOT_LIGHTS > 0
         if ( i < NUM_SPOT_LIGHTS ) lightColor *= smoothstep( spotLightCone[ i ].w, spotLightWhole[ i ], dot( lightDirection, spotLightCone[ i ].xyz ) );
+        #ifdef USE_LAMP_SHADOWS
+          if ( i < NUM_SPOT_LIGHTS && receiveShadow && dot( lightColor, lightColor ) > 0.0 ) lightColor *= lampShadow( spotLightShade[ i ], geometryPosition, nonPerturbedNormal, lightDistance );
+        #endif
       #endif
       #ifdef USE_TOON
         toonDirect( lightDirection, lightColor, 1.0, geometryNormal, material.diffuseContribution, reflectedLight );
@@ -532,6 +571,16 @@ void main() {
     #endif
     iblIrradiance += irradiance;
     irradiance = vec3( 0.0 );
+    #ifdef USE_MIRROR
+      // What is there to be seen in it, over what the light all round would be. (A clear coat has it, where there is one.)
+      #ifdef USE_CLEARCOAT
+        vec4 seenIn = mirrored( geometryPosition, geometryClearcoatNormal, geometryViewDir, material.clearcoatRoughness );
+        clearcoatRadiance = mix( clearcoatRadiance, seenIn.rgb, seenIn.a );
+      #else
+        vec4 seenIn = mirrored( geometryPosition, geometryNormal, geometryViewDir, material.roughness );
+        radiance = mix( radiance, seenIn.rgb, seenIn.a );
+      #endif
+    #endif
   #endif
 
   RE_IndirectDiffuse_Physical( irradiance, geometryPosition, indirectNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );

@@ -21,6 +21,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/audio/band` | A rock band that plays and sings any arrangement. |
 | `madness-engine/audio/motor` | Engines that run on the audio thread. |
 | `madness-engine/effects` | Particles, weather, and visual effects. |
+| `madness-engine/rain` | Rain and spray that catch the light of the scene's lamps. |
 | `madness-engine/view` | Camera view helpers and coordinate conversion. |
 | `madness-engine/director` | Says where the camera goes in a scene of people talking: shots by name, one side of the line, a clear view. See [filming a scene](director.md). |
 | `madness-engine/people` | Human and robot characters. |
@@ -33,6 +34,7 @@ import * as GFX from 'madness-engine/gfx';
 | `madness-engine/wildlife` | [Birds and butterflies](../wildlife.md), true to their species and life-size. |
 | `madness-engine/sketch` | Draws a whole scene in pencil. |
 | `madness-engine/print` | Prints models as a screen-printed poster, in three inks on a colored page (WebGL 2). |
+| `madness-engine/printable` | Makes models into closed solids to 3D print, in millimeters on the plate, saved as 3MF or STL. See [3D printing](../3d-printing.md). |
 | `madness-engine/engrave` | Prints models engraved like a banknote, in two inks and a bright one for what glows, with the lathe's fine lines to go behind them (WebGL 2). |
 | `madness-engine/crosshatch` | Draws models in six colored pencils, crosshatched, on paper with or without a weave of its own (WebGL 2). |
 

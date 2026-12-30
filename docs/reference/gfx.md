@@ -135,13 +135,41 @@ stage.renderer.picture = null;
 | `occlusion` | What is shut in (a corner, under a car) takes less of the light all round: `{ radius, strength }`, `radius` in world units, or `false`. | `{ radius: 0.6, strength: 1.2 }` |
 | `contrast`, `saturation` | 1 is as it is. | `1` |
 | `temperature`, `tint` | -1 to 1: cooler to warmer, greener to pinker. | `0` |
+| `shadows`, `highlights` | A color each, to tint what is dark and what is bright (cool shadows, warm lamps); how light it is stays as it was. | `null` |
 | `vignette`, `grain` | How dark the corners go; how much grain there is. | `0` |
+| `fringe` | How far the lens parts red from blue toward the corners, 0 to 1. | `0` |
+| `sharpen` | How much crisper fine detail is made, 0 to 1. | `0` |
+| `motion` | How long the shutter is open, as a part of a frame: what moves, or is passed by, blurs along its way. 0.5 is a film camera's. | `0` |
+| `reflections` | What materials with `reflects` do with the picture itself: `{ distance, strength, thickness }`, or `false` (see below). | `{ distance: 60, strength: 1, thickness: 0.6 }` |
 | `focus`, `range`, `blur` | As the lens's. | `null`, `0.35`, `0.011` |
 
 It takes the place of `renderer.lens`. A `capture` is taken without it. `occlusion` draws what is solid once more, for its depths;
 set it to `false` where that costs too much. The edge of something many times brighter than white is less smooth than other edges.
 A `ShaderMaterial` that writes linear light where `OUTPUT_SRGB` is false may write past 1, and spills; one that never looks at
 `OUTPUT_SRGB` is taken to write the screen's colors, and looks as it was painted.
+
+`motion` knows how far each mesh moved, and each instanced mesh as a whole; the bend of a skinned body within it, and what is see-through,
+go by what is behind them. For a film drawn frame by frame, set `renderer.clock` (seconds) before each: rain, mist and ripples go by it.
+
+## Wet ground, and what it reflects
+
+A standard or physical material takes on water, over whatever maps it has:
+
+```js
+const road = new GFX.MeshStandardMaterial({ map, bumpMap, wetness: 0.85, puddles: 0.5, puddleSize: 2.6, rain: 0.7, reflects: true });
+```
+
+| On the material | Meaning | Default |
+|---|---|---|
+| `wetness` | 0 dry to 1 soaked: darker, and shinier, most of all in its low places. | `0` |
+| `puddles` | How much of what lies level is under standing water, 0 to 1. | `0` |
+| `puddleSize` | How far across the pools are, in world units. | `3` |
+| `rain` | How hard it rains on the pools: rings going out in them. | `0` |
+| `reflects` | Whether it reflects the picture itself, where there is a `renderer.picture`. | `false` |
+
+What `reflects` is drawn after everything else that is solid, and shows what is on the screen: a sign over a wet road, a wall in a polished floor. Where
+the reflection would be of something out of the picture, it falls back to the room's (`stage.setRoom`). Things that reflect do not show in each other. It is
+meant for smooth surfaces (a `roughness` under about 0.5, or wet ones) and fades out over rougher ones. Nothing is spent on it unless a material in view asks.
 
 ### Skies and reflections with the whole range in them
 
@@ -179,14 +207,56 @@ With `cascades` over 1 or any `softness`, the shadow's `camera`, `bias` and `nor
 ## Spotlights, and more lamps than there is room for
 
 `new GFX.SpotLight(color, intensity, distance, angle, penumbra, decay)` shines from its `position` toward its `target` (add both to
-the scene), within `angle` of the way there, dying away over the outer `penumbra` of it. It casts no shadow. WebGPU takes eight
-point lights and spots together, and eight directional lights; of more, the brightest and nearest to the camera are drawn, so one may
-come or go as the camera moves.
+the scene), within `angle` of the way there, dying away over the outer `penumbra` of it. Both backends take 32 point lights and spots
+together, and WebGPU eight directional lights; of more, the brightest and nearest to the camera are drawn, so one may come or go as the
+camera moves. Give lamps a `distance`: past it one costs next to nothing.
+
+With `light.castShadow = true` (and `renderer.shadowMap.enabled`) a spot casts a shadow, from whatever has `castShadow`. The four that matter most from where the
+camera is have one at a time. On `light.shadow`: `mapSize` (1024), `radius` (how soft the edge is, 1.6), `near` (0.1; keep it past the lamp's own housing) and
+`intensity` (1). Point lights cast none.
 
 ## Mist that lies low
 
 `scene.fog = new GFX.FogExp2(color, density)` is as thick at any height. Give it a `falloff` and it thins going up, by e every
 `1 / falloff`, from `density` at the height `base`: mist in a valley, with the hilltops clear.
+
+### Mist that takes the light
+
+With a `renderer.picture` set, give the fog `lit` and lamps shine in it: halos round street lamps, the beams of a car, and shafts wherever something stands in
+a spot's light or the key light's, by their shadows.
+
+```js
+scene.fog = Object.assign(new GFX.FogExp2('#12161f', 0.03), { lit: 0.9, falloff: 0.22, patchy: 0.55, size: 5 });
+```
+
+| On the fog | Meaning | Default |
+|---|---|---|
+| `lit` | How much of the light it scatters, 0 (none; the fog is its color and no more) to 1. | `0` |
+| `reach` | How far off it is lit at all, in world units. | `80` |
+| `forward` | How much of the light goes on the way it was going: near 0.9 a lamp glares only when looked toward, at 0 it glows the same from every side. | `0.55` |
+| `patchy`, `size` | How uneven it is, 0 to 1, and how large the banks are. | `0`, `9` |
+| `drift` | Which way the banks go, a `Vector3` in units a second. | `(0.5, 0, 0.2)` |
+
+It is worked out at half the picture's size and laid over it without spilling past edges. Orthographic cameras do without it.
+
+## Rain and spray in the light
+
+`madness-engine/rain.js` has rain that is seen by the light it catches: faint in the dark, bright in a beam. (The rain of `effects` is plain lines, for a
+course seen from far off.)
+
+```js
+import { createRain, createSpray } from 'madness-engine/rain.js';
+
+const rain = createRain(GFX, scene, { ground: 0, wind: [0.9, 0, 0.35], under: (x, y, z) => y < roofAt(x, z) });
+const spray = createSpray(GFX, scene);
+// every frame, once the camera and the lamps are where they are:
+spray.emit({ at: [x, 0.1, z], velocity: [0, 1, -3], count: 2 });   // off a wheel, a boot in a puddle, a breath in the cold
+rain.update(dt, camera);
+spray.update(dt, camera);
+```
+
+`rain.amount` (0 to 1) and `rain.wind` may change as it falls; `RAINFALL` has the rest. Both work in meters.
+[Night Rain](../../examples/night-rain/) has all of this in one square, with each part to be put out by itself.
 
 ## A picture of a scene, as a texture
 

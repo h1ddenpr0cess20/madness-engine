@@ -18,6 +18,7 @@ import { ART, createArt, familyOf, inkFor, pagesOf } from './art.js';
 import { boundsOf, loadCatalog, METAL_CHOICES } from './catalog.js';
 import { randomBowlingBallPalette } from './bowling-ball-palettes.js';
 import { GifEncoder } from './gif.js';
+import { gather } from '../../../src/printable/gather.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -1243,6 +1244,46 @@ async function recordGif({ mode = $('capmode').value, width = Number($('capsize'
   }
 }
 
+// ———————————————————————————————————————————————— 3D print
+
+let solidifier = null, solidifying = false;
+/**
+ * Saves the model as it is shown (its pose, its options) as one closed solid to 3D print, `format` '3mf' or 'stl', made in a
+ * worker so the page goes on. See docs/3d-printing.md.
+ */
+async function savePrintable(format = '3mf') {
+  if (!view.built || solidifying) return null;
+  const status = $('printstatus'), buttons = [$('print3mf'), $('printstl')];
+  solidifying = true;
+  buttons.forEach((b) => { b.disabled = true; });
+  status.textContent = 'Making it into one solid…';
+  try {
+    poseNow();
+    const { corners, meshes, skipped } = gather(view.built.object);
+    solidifier ??= new Worker(new URL('./print.worker.js', import.meta.url), { type: 'module' });
+    const size = Math.min(250, Math.max(10, Number($('printsize').value) || 100)), name = fileStem();
+    const id = Math.random();
+    const answer = await new Promise((resolve) => {
+      const heard = ({ data }) => { if (data.id === id) { solidifier.removeEventListener('message', heard); resolve(data); } };
+      solidifier.addEventListener('message', heard);
+      solidifier.postMessage({ id, corners, options: { size, base: $('printbase').value }, format, name, meshes, skipped }, [corners.buffer]);
+    });
+    if (answer.error) throw new Error(answer.error);
+    const blob = new Blob([answer.bytes], { type: format === 'stl' ? 'model/stl' : 'model/3mf' });
+    save(blob, `${name}.${format}`);
+    const r = answer.report, [w, d, h] = r.size;
+    status.textContent = `Saved ${name}.${format}: ${w.toFixed(0)} × ${d.toFixed(0)} × ${h.toFixed(0)} mm, ${r.triangles.toLocaleString()} triangles. ${r.notes.join(' ')}`;
+    return blob;
+  } catch (err) {
+    console.error(err);
+    status.textContent = `Could not make it printable: ${err.message}`;
+    return null;
+  } finally {
+    solidifying = false;
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
 // ———————————————————————————————————————————————— wiring
 
 $('views').replaceChildren(...VIEWS.map(([name, az, elev], i) => el('button', { title: `${i + 1}`, onclick: () => frame(az, elev) }, name)));
@@ -1258,6 +1299,8 @@ $('turn').onclick = () => { controls.autoRotate = !controls.autoRotate; $('turn'
 $('sheetbtn').onclick = contactSheet;
 $('shotbtn').onclick = screenshot;
 $('gifbtn').onclick = () => recordGif();
+$('print3mf').onclick = () => savePrintable('3mf');
+$('printstl').onclick = () => savePrintable('stl');
 $('gridbtn').onclick = () => { floor.visible = !floor.visible; $('gridbtn').classList.toggle('on', floor.visible); };
 $('pause').onclick = () => {
   if (!view.built?.pose) return;
@@ -1316,7 +1359,7 @@ addEventListener('keydown', (e) => {
   else if (/^[1-8]$/.test(k)) frame(VIEWS[k - 1][1], VIEWS[k - 1][2]);
 });
 
-window.assetViewer = { catalog, show, options, renderer, scene, camera, controls, view, screenshot, recordGif, pose: poseNow, draw: drawScene };
+window.assetViewer = { catalog, show, options, renderer, scene, camera, controls, view, screenshot, recordGif, savePrintable, pose: poseNow, draw: drawScene };
 applyFilter();
 const start = catalog.find((i) => i.id === decodeURIComponent(location.hash.slice(1))) ?? filtered[0];
 if (start) show(start);

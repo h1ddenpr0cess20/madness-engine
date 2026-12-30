@@ -10,6 +10,8 @@
  * for. Both backends draw it (webgl-picture.js, webgpu-picture.js) from the shaders in picture-shaders.js. A `capture` is always taken without it.
  */
 
+import { Color } from './math.js';
+
 export const TONES = Object.freeze(['agx', 'aces', 'neutral', 'none']);
 
 export const PICTURE_DEFAULTS = Object.freeze({
@@ -29,6 +31,14 @@ export const PICTURE_DEFAULTS = Object.freeze({
   contrast: 1, saturation: 1, temperature: 0, tint: 0,
   /** How dark the corners go, and how much grain there is. */
   vignette: 0, grain: 0,
+  /** What the dark and the bright parts are tinted (colors; null for none), without getting lighter or darker: teal and orange, moonlight and sodium. */
+  shadows: null, highlights: null,
+  /** How far the colors come apart toward the corners, as through a cheap lens; and how much finer edges are drawn. */
+  fringe: 0, sharpen: 0,
+  /** Whether what has `material.reflects` reflects the picture: true for the defaults, { distance (how far off), strength, thickness (how deep what is reflected is taken to be) }, or false. */
+  reflections: true,
+  /** How long the shutter is open, as a part of a frame: 0.5 is film's. What moves past the camera is blurred by it, and what goes along with it is not. */
+  motion: 0,
   /** As the lens's: how far off what is sharp is (null for everything), how far round it is too, and how soft the softest gets. */
   focus: null, range: 0.35, blur: 0.011,
 });
@@ -36,6 +46,7 @@ export const PICTURE_DEFAULTS = Object.freeze({
 /** How many places round a point are looked at for its blur. */
 export const TAPS_FOCUS = 48;
 
+export const REFLECTION_DEFAULTS = Object.freeze({ distance: 60, strength: 1, thickness: 0.6 });
 export const OCCLUSION_DEFAULTS = Object.freeze({ radius: 0.6, strength: 1.2 });
 
 const within = (v, lo, hi, or) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
@@ -45,6 +56,8 @@ export function pictureOf(settings, { orthographic = false } = {}) {
   if (!settings) return null;
   const s = { ...PICTURE_DEFAULTS, ...settings }, D = PICTURE_DEFAULTS;
   const o = s.occlusion && !orthographic ? { ...OCCLUSION_DEFAULTS, ...(s.occlusion === true ? {} : s.occlusion) } : null;
+  const r = s.reflections && !orthographic ? { ...REFLECTION_DEFAULTS, ...(s.reflections === true ? {} : s.reflections) } : null, R = REFLECTION_DEFAULTS;
+  const reflections = r && { distance: within(r.distance, 0.1, 1e4, R.distance), strength: within(r.strength, 0, 1, R.strength), thickness: within(r.thickness, 0.001, 100, R.thickness) };
   const blur = within(s.blur, 0, 0.05, D.blur);
   const occlusion = o && { radius: within(o.radius, 0.01, 100, OCCLUSION_DEFAULTS.radius), strength: within(o.strength, 0, 4, OCCLUSION_DEFAULTS.strength) };
   return {
@@ -54,8 +67,17 @@ export function pictureOf(settings, { orthographic = false } = {}) {
     occlusion: occlusion?.strength > 0 ? occlusion : null,
     contrast: within(s.contrast, 0, 3, 1), saturation: within(s.saturation, 0, 3, 1), white: whiteOf(within(s.temperature, -1, 1, 0), within(s.tint, -1, 1, 0)),
     vignette: within(s.vignette, 0, 1, 0), grain: within(s.grain, 0, 1, 0),
+    shadows: tintOf(s.shadows), highlights: tintOf(s.highlights), fringe: within(s.fringe, 0, 1, 0), sharpen: within(s.sharpen, 0, 1, 0),
+    reflections: reflections?.strength > 0 ? reflections : null, motion: orthographic ? 0 : within(s.motion, 0, 1, 0),
     focus: orthographic || !(s.focus > 0) || !(blur > 0) ? null : s.focus, range: within(s.range, 0, Infinity, D.range), blur,
   };
+}
+
+/** A color as what to multiply by to be tinted with it, as light as before. */
+export function tintOf(color) {
+  if (color === null || color === undefined) return [1, 1, 1];
+  const c = color.isColor ? color : new Color(color), y = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return y > 1e-4 ? [c.r / y, c.g / y, c.b / y].map((v) => Math.min(4, v)) : [1, 1, 1];
 }
 
 /** What each color is multiplied by to be warmer (`temperature` over 0) or cooler, and pinker (`tint` over 0) or greener, without getting lighter or darker. */

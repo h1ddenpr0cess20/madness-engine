@@ -17,6 +17,7 @@
     "./vehicles": "./src/vehicles/index.js",
     "./wildlife": "./src/wildlife/index.js",
     "./fishing": "./src/fishing/index.js",
+    "./printable": "./src/printable/index.js",
     "./*.js": "./src/*.js",
     "./*": "./src/*.js"
   },
