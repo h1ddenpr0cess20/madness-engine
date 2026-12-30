@@ -4,9 +4,10 @@
  *
  * Left out: what is hidden (itself or a parent), lines, points and sprites, and surfaces that are only light or air: those that
  * write no depth (hair's soft edges, decals, shadows), add their light (glows), or are mostly see-through. Glass is kept: a
- * bottle is still a bottle. `skip(mesh)` leaves out more; by default eyelashes, which are too fine to print.
+ * bottle is still a bottle. `skip(mesh)` leaves out more; by default eyelashes, which are too fine to print, and the ink line
+ * drawn round a model in a drawing (src/drawings.js), which is no part of it.
  */
-export const SKIP = (mesh) => /lash/i.test(mesh.name ?? '');
+export const SKIP = (mesh) => mesh.userData?.inkLine === true || /lash/i.test(mesh.name ?? '');
 
 const shown = (o) => { for (let p = o; p; p = p.parent) if (p.visible === false) return false; return true; };
 

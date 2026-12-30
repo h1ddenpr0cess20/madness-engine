@@ -36,6 +36,7 @@ import { celMaterials, createDresser } from './shonen/held.js';
 import { mangaMaterials } from './shonen/manga.js';
 import { noirMaterials } from './shonen/noir.js';
 import { pencilMaterials } from './shonen/pencil.js';
+import { DRAWINGS } from '../drawings.js';
 import { createMusic, isInstrument, isMicrophone, isMotorcycle, isSeat } from './music.js';
 import { foldCollar, sinkShoulders } from './shonen/collar.js';
 import { GI_PARTS, STREET_STYLES, cutTracksuit } from './shonen/tracksuit.js';
@@ -53,7 +54,7 @@ export { SHONEN_GEAR, SHONEN_PIERCINGS, SHONEN_TATTOOS, SHONEN_SHOES, CLIPS, SHO
  * black-and-white panel: solid blacks, screentone, feathered shadows and white scratched lines: shonen/manga.js) and `noir`
  * (as the darker anime films are: muted and grainy, one lamp, a hard traced edge to its light on the face: shonen/noir.js).
  */
-export const SHONEN_DRAWINGS = Object.freeze(['cel', 'pencil', 'pencil-mono', 'manga', 'noir']);
+export const SHONEN_DRAWINGS = DRAWINGS;
 
 /**
  * The shapes his eyes can take, each its own opening, eyeball, lash lines and lid crease (scripts/shonen/portrait.py):

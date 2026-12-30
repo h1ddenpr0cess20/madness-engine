@@ -102,9 +102,12 @@ export function celMaterials(GFX, line) {
 const WIDE = 0.0013, SHARE = 0.3, LEAST = 0.00035;
 const shells = new WeakMap();
 
-/** Which way is out at each point of `geometry`, the same for all the points at one place (an edge's have a normal for each side). */
-function outOf({ attributes: { position: { array: P }, normal: { array: N } } }) {
-  const out = new Float32Array(N.length), sums = new Map(), at = new Uint32Array(P.length / 3), key = (v) => Math.round(v * 1e5) + 0x80000;
+// Which points of a geometry lie at one place (`at`, of `n` places), worked out once: a figure posed or a strap moved keeps them together.
+const welds = new WeakMap();
+function weldOf(geometry, P) {
+  const was = welds.get(geometry);
+  if (was && was.at.length === P.length / 3) return was;
+  const sums = new Map(), at = new Uint32Array(P.length / 3), key = (v) => Math.round(v * 1e5) + 0x80000;
   let n = 0;
   for (let v = 0; v < at.length; v++) {
     // (Three numbers of twenty bits do not go into one: the first two do, and the third is looked up under it.)
@@ -114,6 +117,14 @@ function outOf({ attributes: { position: { array: P }, normal: { array: N } } })
     if (!row.has(b)) row.set(b, n++);
     at[v] = row.get(b);
   }
+  const weld = { at, n };
+  welds.set(geometry, weld);
+  return weld;
+}
+/** Which way is out at each point of `geometry`, the same for all the points at one place (an edge's have a normal for each side). */
+function outOf(geometry) {
+  const { attributes: { position: { array: P }, normal: { array: N } } } = geometry, out = new Float32Array(N.length);
+  const { at, n } = weldOf(geometry, P);
   const sum = new Float32Array(n * 3);
   for (let v = 0; v < at.length; v++) for (let i = 0; i < 3; i++) sum[at[v] * 3 + i] += N[v * 3 + i];
   for (let v = 0; v < at.length; v++) {
@@ -200,6 +211,8 @@ export function createDresser(GFX) {
       d.line.name = `${mesh.name} ink`;
       d.line.castShadow = d.line.receiveShadow = false;
       d.line.frustumCulled = mesh.frustumCulled;
+      // (Not printed: printable/gather.js.)
+      d.line.userData.inkLine = true;
       mesh.add(d.line);
     }
     shell.lay(ink);

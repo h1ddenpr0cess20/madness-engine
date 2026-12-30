@@ -500,6 +500,30 @@ drawn in pencil. `render.py --eyes` renders any eye shape
 in Blender.
 A weapon for two hands puts him in `kendo` from his fists' stance, and its attacks in place of the unarmed ones.
 
+### Any other model in these drawings
+
+The same drawings work on any other model: a hero, an athlete, a vehicle, a boat, a weapon, a prop, an animal.
+`createDrawing` (`madness-engine/drawings`) gives each of its surfaces what the fighter gives what he holds: its
+color, its map, its vertex colors and what is clear or cut out of it are kept, and every part thick enough for one
+gets an ink line round it, heavier on something bigger than a figure (up to twelve times). Nothing changes until a
+drawing is chosen, and `setDrawing(null)` gives the model its own materials back.
+
+```js
+import { createDrawing, DRAWINGS } from 'madness-engine/drawings';
+
+const look = createDrawing(GFX, { drawing: 'manga' }).draw([car.group, driver.group]);
+// each frame, after posing: the lines boil and follow what moved
+look.update(time);
+look.setDrawing('pencil', { pixelRatio: renderer.getPixelRatio() });
+look.setInk(0.5); // 0 for no lines
+```
+
+What is drawn by a shader of its own (a sky, a figure that is drawn already) and what is instanced (leaves, a
+motorcycle's chain) keep their own look. In manga, a surface is black, screened or white by how light its color is,
+so a dark model on the black page reads mostly by its white lines: the white page suits it better. The asset viewer
+offers **Drawing** and **Ink line** on every model that has materials of its own to draw, and keeps the chosen
+drawing from one model to the next.
+
 ### The heroine
 
 His female counterpart is built by the same pipeline from his design, and drawn, posed and dressed by the same
