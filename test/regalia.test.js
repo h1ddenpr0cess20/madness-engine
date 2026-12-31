@@ -26,6 +26,8 @@ for (const figure of ['male', 'female']) test(figure + ' harness stays a single 
   h.setFeatures({ Age: 0.4 });
   const suit = h.group.children[0].children.find(m => m.name === 'body / Suit');
   const g = suit.geometry;
+  assert.ok(suit.material.map.image.data.some(x => x));
+  assert.ok(suit.material.ormMap.image.data.some((x,i) => i % 4 === 2 && x === 212));
   assert.equal(g.groups.length, 5);
   assert.equal(g.groups.reduce((a, b) => a + b.count, 0), g.index.count);
   assert.ok(g.index.array.every(i => i < g.attributes.position.count));
@@ -40,4 +42,17 @@ for (const figure of ['male', 'female']) test(figure + ' harness stays a single 
     }
   }
   h.dispose();
+});
+
+test('the flame sheet loops without sampling the next cell', async () => {
+  const { createFlame } = await import('madness-engine/props/regalia');
+  const a = createFlame(G), b = createFlame(G, 37);
+  const map = a.group.material.map;
+  assert.notEqual(map.offset.x, b.group.material.map.offset.x);
+  a.step(63 / 46);
+  assert.equal(map.offset.y, 7 / 8);
+  a.step(64 / 46);
+  assert.equal(map.offset.x + map.offset.y, 0);
+  assert.equal(map.image.data.length, 896 * 896 * 4);
+  a.dispose(); b.dispose();
 });

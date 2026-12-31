@@ -29,3 +29,7 @@ node --test test/regalia.test.js
 ```
 
 The recipe writes scripts/regalia/Regalia.blend and gzip-backed ES modules. Edit the recipe to retain changes on regeneration. The valley panorama is separate original background art.
+
+For a lit basket, add the group from `createFlame(GFX, phase)` to the brazier group and call `flame.step(seconds)` while the fire burns. The 64-frame plume rises above the baked coals. A different starting frame for each brazier keeps them out of sync. Dispose the flame before its basket.
+
+The harness uses the figure's UV layout and a single material with albedo, relief and packed occlusion, roughness and metalness maps. Choose the five colors on creation. Set textureSize to 2048 for portraits.

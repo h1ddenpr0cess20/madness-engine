@@ -148,12 +148,37 @@ for i in range(15):
  for side in [-1,1]:loop('iron',[(x,.075,.178),(x+side*.089,.264,.178),(x,.438,.178)],.019,False)
 finish('arcade')
 start('brazier',(2,0,0))
-for y,r,h,t,k in [(.06,.27,.12,.245,'iron'),(.15,.22,.06,.17,'gold'),(.48,.155,.62,.075,'iron'),(.79,.16,.05,.16,'gold'),(.91,.14,.22,.36,'iron'),(1.018,.365,.035,.365,'gold'),(1.04,.337,.018,.33,'light')]:
- lathe(k,(0,y,0),r,h,t,20)
-for i in range(16):
- a=tau*i/16
- loop('gold',[(r*sin(a),y,r*cos(a)) for r,y in [(.15,.8),(.362,1.01),(.397,1.13)]],.012,False)
+# Wrought stand with split scroll feet and a pierced elliptical coal bowl.
+def polar(a,y,r):return (r*sin(a),y,r*cos(a))
+for y,r,h,t,k in [(.64,.167,.046,.209,'iron'),(.677,.207,.024,.239,'gold'),(.71,.232,.05,.276,'iron'),(.761,.276,.06,.308,'iron'),(.804,.309,.033,.326,'iron'),(.824,.32,.018,.33,'light')]:
+ lathe(k,(0,y,0),r,h,t,40)
+for y,r,w,k in [(.22,.209,.017,'iron'),(.24,.203,.006,'gold'),(.54,.147,.016,'iron'),(.63,.174,.01,'gold'),(.73,.272,.013,'gold'),(.788,.306,.01,'iron'),(.823,.33,.014,'iron'),(.948,.377,.022,'iron'),(.967,.379,.006,'gold')]:
+ hoop(k,y,r,r,w)
+for i in range(4):
+ a=i*tau/4+pi/4
+ path=[(.027,.333),(.021,.3),(.054,.27),(.19,.216),(.37,.173),(.52,.135),(.623,.17),(.766,.311),(.89,.367),(.977,.387),(1.008,.405),(.983,.431),(.95,.425)]
+ loop('iron',[polar(a,y,r) for y,r in path],.028,False,10)
+ loop('gold',[polar(a,y,r+.027) for y,r in path[1:-2]],.004,False)
+ ball('iron',polar(a,.025,.319),(.054,.024,.054))
+ ball('gold',polar(a,.951,.407),.015)
+ for q in [-1,1]:
+  loop('iron',[polar(a+t*q,y,r) for t,y,r in [(0,.198,.211),(.16,.289,.195),(.48,.389,.184),(.703,.523,.166),(.785,.627,.158)]],.011,False)
+  loop('gold',[polar(a+q*(.47+.205*cos(t)),.46+.043*sin(t),.16) for t in [tau*j/24 for j in range(25)]],.005)
+for i in range(24):
+ a=i*tau/24
+ loop('iron',[polar(a+t,y,r) for t,y,r in [(0,.724,.275),(.022,.822,.334),(.118,.95,.377)]],.012,False)
+ ball('gold',polar(a+.118,.951,.397),.009,8)
+ if i%3==0:
+  loop('iron',[polar(a+t,y,r) for t,y,r in [(-.064,.949,.379),(.012,1.056,.397),(.064,.949,.379)]],.009,False)
+for i in range(102):
+ a=i*2.399963;r=.307*math.sqrt(i/102)
+ y=.857+.06*(1-r/.32)+random.uniform(-.026,.015)
+ ball('iron' if i%3 else 'light',polar(a,y,r),(.048,.041,.049),7)
+for i in range(7):
+ a=tau*i/7
+ block('iron',polar(a,.915,.163),(.222,.046,.064),.018,a+.31)
 finish('brazier')
+
 # Keep every seam welded in motion by retaining the source vertex ID.
 for figure in ['male','female']:
  start(figure,(-2 if figure=='male' else -3,0,0))
@@ -172,7 +197,7 @@ for figure in ['male','female']:
    t=Y-.36*(X-.22)
    if t>1.323:
     w=(t-1.32)% .074
-    h=.013+.019*min(1,max(0,(t-1.32)*10))+.010*(1-w/.074)
+    h=.016+.031*min(1,max(0,(t-1.32)*10))+.010*(1-w/.074)
     k=2 if w<.013 else 1
    elif 1.0<t<1.161:
     k=2 if t<1.019 or t>1.146 else 1;h=.01
@@ -180,7 +205,7 @@ for figure in ['male','female']:
   elif Y>1.537+.38*X:
    k=4;h=.01+.006*sin(Y*190+X*15)
   elif Y>1.264-.5*X:
-   k=1; h=.014+.014*max(0,nz)*(max(0,1-12*X)**2)+.003*cos(X*157+Y*10)
+   k=1; h=.018+.018*max(0,nz)*(max(0,1-12*X)**2)+.003*cos(X*157+Y*10)
    if Y>1.516+.38*X or Y<1.282-.5*X:k=2
   elif Y>1.128:
    w=(Y+.23*X)% .051
@@ -205,6 +230,9 @@ for figure in ['male','female']:
  for f in m.polygons:
   ks=[types[i] for i in f.vertices];f.material_index=max(ks,key=ks.count);f.use_smooth=True
  o=bpy.data.objects.new(m.name,m);group.objects.link(o);o.location=group.instance_offset
+ uvs=m.uv_layers.new(name='Harness')
+ for li,lp in enumerate(m.loops):
+  v=lp.vertex_index;uvs.data[li].uv=d['uv'][2*v:2*v+2]
  pack(figure,[elev,groups])
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(Path(__file__).with_name('Regalia.blend')),compress=True)
