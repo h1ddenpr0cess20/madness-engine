@@ -373,13 +373,24 @@ export function legPlate(body, next, cleats) {
   pair('greave edges', rolled(greave, 0.0027), trim, shin);
   for (const t of [0.34, 0.68]) for (const m of SIDES) items.push({ name: `${m > 0 ? 'left' : 'right'} greave strap ${t}`, piece: ((p) => (m > 0 ? p : mirror(p)))(thick(wrap(G, [t - 0.022, t + 0.022], full ? [half + 0.9, half + 2 * PI - 0.9] : [half + 1.5, half + 2 * PI - 1.5], (full ? 0.0155 : 0.008) * s, 3, 30), 0.002)), color: STRAP, finish: 'leather', bone: `shin${m > 0 ? 'L' : 'R'}` });
   // The poleyn: a cop on the knee with a wing to the outside.
-  const Q = add(J.shin, [0, 0.004 * s, 0.012 * s]), cop = cut(blown(20, (d) => [Q[0] + d[0] * 0.07 * s, Q[1] + d[1] * 0.077 * s, Q[2] + d[2] * 0.083 * s]), (x, y, z) => z - Q[2] - 0.012 * s + 0.15 * (x - Q[0]));
+  // Allow for the padded pants and hem. A cap moving only with the shin cuts
+  // through the upper pad when the knee bends. Fit the rim to the same
+  // leg surface as the pants and let the upper lip follow the thigh.
+  const Q = add(J.shin, [0, 0.004 * s, 0.016 * s]);
+  const depth = Math.max(0.088 * s, G.girth(0, half) + 0.028);
+  const cop = cut(blown(24, (d) => [Q[0] + d[0] * 0.082 * s, Q[1] + d[1] * 0.103 * s, Q[2] + d[2] * depth]), (x, y, z) => z - Q[2] - 0.012 * s + 0.15 * (x - Q[0]));
   const peaked = outward(shade(swell(cop, (x, y, z) => 0.012 * s * Math.exp(-(((x - Q[0]) / (0.015 * s)) ** 2)) * smooth(0.02 * s, 0.07 * s, z - Q[2]))), () => Q);
-  pair('poleyn', thick(peaked), plate, shin);
-  pair('poleyn edge', rolled(peaked, 0.0028), trim, shin);
-  const wing = outward(grid(8, 24, (u, v) => { const a = mix(-2.3, 2.3, v), r = u * 0.05 * s * (1 + 0.12 * Math.cos(a * 4)); return [Q[0] + (0.066 + 0.01 * u) * s, Q[1] + Math.sin(a) * r, Q[2] + 0.012 * s - Math.cos(a) * r]; }), () => [Q[0] - 1, Q[1], Q[2]]);
-  pair('poleyn wing', thick(wing), plate, shin);
-  pair('poleyn wing edge', rolled(wing, 0.0022), trim, shin);
+  const knee = (name, panel, finish) => {
+    for (const m of SIDES) {
+      const shell = m > 0 ? panel : mirror(panel);
+      put((m > 0 ? 'left ' : 'right ') + name, body.hang(shell, 0.04), finish);
+    }
+  };
+  knee('poleyn', thick(peaked), plate);
+  knee('poleyn edge', rolled(peaked, 0.0028), trim);
+  const wing = outward(grid(8, 24, (u, v) => { const a = mix(-2.3, 2.3, v), r = u * 0.05 * s * (1 + 0.12 * Math.cos(a * 4)); return [Q[0] + (0.077 + 0.01 * u) * s, Q[1] + Math.sin(a) * r, Q[2] + 0.012 * s - Math.cos(a) * r]; }), () => [Q[0] - 1, Q[1], Q[2]]);
+  knee('poleyn wing', thick(wing), plate);
+  knee('poleyn wing edge', rolled(wing, 0.0022), trim);
   if (!full) return items;
 
   const T = limb(J.thigh, J.shin, [suit]);

@@ -44,3 +44,36 @@ test('it is made of any of the metals, and of nothing else', async () => {
   assert.throws(() => player.setArmor('Pajamas'), RangeError);
   player.dispose();
 });
+
+for (const [figure, position] of [['male', 'Quarterback'], ['male', 'Lineman'], ['female', 'Receiver']]) {
+  test(position + ' knee caps clear the raised pad and follow a bent knee', async () => {
+    const player = await createFootballPlayer(GFX, { figure });
+    player.setPosition(position).setArmor('Full');
+    player.livePose({ clip: 'idle', after: (s) => s.reset() });
+    const meshes = worn(player), sk = player.skeleton;
+    for (const [side, name] of [['L', 'left'], ['R', 'right']]) {
+      const joint = sk.pivots[sk.index.get('shin' + side)];
+      const shell = meshes.find(m => m.name === name + ' poleyn');
+      const pad = meshes.find(m => m.name === 'pants');
+      function profile(mesh, band) {
+        const a = mesh.geometry.attributes.position.array;
+        let high = -Infinity;
+        for (let i = 0; i < a.length; i += 3) {
+          if (Math.abs(a[i] - joint[0]) < 0.044 && Math.floor((a[i + 1] - joint[1] + 0.1) * 50) === band) high = Math.max(high, a[i + 2]);
+        }
+        return high;
+      }
+      for (let j = 2; j <= 8; j++) {
+        const gap = profile(shell, j) - profile(pad, j);
+        assert.ok(gap > 0.005 && gap < 0.055, name + ' pad band ' + j + ' clearance ' + gap);
+      }
+      const { skinIndex, skinWeight } = shell.userData.surface;
+      for (const bone of ['thigh', 'shin']) assert.ok(skinIndex.some((b, i) => b === sk.index.get(bone + side) && skinWeight[i] > 0.1));
+    }
+    for (const t of [0.1, 0.35, 0.6, 0.85]) {
+      player.livePose({ clip: 'run', t });
+      for (const mesh of meshes.filter(m => m.name.includes('poleyn'))) assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+    }
+    player.dispose();
+  });
+}
