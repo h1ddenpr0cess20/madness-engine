@@ -2155,6 +2155,18 @@ export async function loadCatalog(onProgress = () => {}) {
     }
   }
 
+  for (const style of ['throne', 'dawn', 'thorn', 'oath', 'arcade', 'brazier']) {
+    const prop = { throne: 'createThrone', arcade: 'createCourtArcade', brazier: 'createBrazier' }[style] ?? 'createCrown';
+    const title = style[0].toUpperCase() + style.slice(1);
+    items.push({
+      id: 'props/regalia-' + style, category: 'Props', group: 'Regalia', source: 'props/regalia.js', kind: 'object',
+      name: title + (prop === 'createCrown' ? ' Crown' : ''),
+      async build() {
+        const { group } = await (await import('../../../src/props/regalia.js'))[prop](GFX, { style });
+        return { object: group, info: { Source: 'Blender', Units: 'meters' } };
+      },
+    });
+  }
   items.push(...extraItems());
   const order = ['People', 'Props', 'Wildlife', 'Weapons', 'Instruments', 'Animated props', 'Vehicles', 'Heroes', 'Water', 'Effects', 'Textures', 'Skies', 'Rooms'];
   // By category, and within one by shelf, so that each shelf's things are together under its heading.

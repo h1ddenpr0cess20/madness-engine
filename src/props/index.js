@@ -27,3 +27,4 @@ export { createPoliticalCoin } from './political-coin.js';
 export { SNOW_SHOVEL_DIMENSIONS, SNOW_SHOVEL_SPEC, createSnowShovel } from './snow-shovel.js';
 export { SIGN_BOARDS, SIGN_BORDERS, SIGN_EMBLEMS, SIGN_HANDLES, SIGN_HANDLE_LENGTHS, SIGN_LAYOUTS, SIGN_LETTERINGS, SIGN_SHAPES, STRIKE_SIGNS, STRIKE_SIGN_DIMENSIONS, STRIKE_SIGN_NAMES, createStrikeSign } from './strike-sign.js';
 export { PUTTER_DIMENSIONS, PUTTER_HEADS, PUTTER_HEAD_NAMES, PUTTER_LENGTHS, PUTTER_LIES, PUTTER_SIGHTS, PUTTER_SPEC, createPutter } from './putter.js';
+export { CROWNS, createCrown, createThrone, createBrazier, createCourtArcade } from './regalia.js';

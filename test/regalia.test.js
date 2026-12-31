@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as G from 'madness-engine/gfx';
+import { createDuelist } from 'madness-engine/people/duelist';
+import { createCrown, CROWNS, createThrone, createBrazier, createCourtArcade } from 'madness-engine/props/regalia';
+import { createBroadsword, createShield } from 'madness-engine/weapons';
+
+test('the court has complete triangles and independent finishes', async () => {
+  const throne = await createThrone(G);
+  const other = await createThrone(G);
+  throne.setColors({ velvet: '#004400' });
+  assert.notEqual(throne.materials.velvet.color.r, other.materials.velvet.color.r);
+  assert.throws(() => createCrown(G, { style: 'typo' }));
+  for (const item of [throne, other, await createBrazier(G), await createCourtArcade(G), ...await Promise.all(CROWNS.map(style => createCrown(G, { style })))]) {
+    for (const { geometry: g } of item.group.children) {
+      assert.ok(g.index.count > 0 && !(g.index.count % 3));
+      assert.ok(g.index.array.every(i => i < g.attributes.position.count));
+      assert.ok(g.attributes.normal.array.every(Number.isFinite));
+    }
+    item.dispose();
+  }
+});
+
+for (const figure of ['male', 'female']) test(figure + ' harness stays a single weighted surface across blends', async () => {
+  const h = await createDuelist(G, { figure, hair: false });
+  h.setFeatures({ Age: 0.4 });
+  const suit = h.group.children[0].children.find(m => m.name === 'body / Suit');
+  const g = suit.geometry;
+  assert.equal(g.groups.length, 5);
+  assert.equal(g.groups.reduce((a, b) => a + b.count, 0), g.index.count);
+  assert.ok(g.index.array.every(i => i < g.attributes.position.count));
+  h.hold(createBroadsword(G));
+  h.hold(createShield(G, { fit: { side: 'L' } }), { hand: 'L' });
+  for (const clip of ['stance', 'walk', 'slash', 'chop', 'parry', 'riposte', 'front-kick', 'slip', 'hit', 'ko']) {
+    h.freeze();
+    for (const t of [0, 0.15, 0.34, 0.48, 0.7, 1]) {
+      h.livePose({ clip, t, from: 'frozen', mix: Math.min(1, t * 5) });
+      assert.ok(g.attributes.position.array.every(Number.isFinite));
+      assert.ok(h.skeleton.matrices.every(Number.isFinite));
+    }
+  }
+  h.dispose();
+});

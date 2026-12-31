@@ -116,3 +116,5 @@ Painted on canvases at startup. `painters` is the toolkit, with floors to lay (c
 | `textures/jupiter/map` | `loadJupiterMap()` | Jupiter's clouds as a 2:1 color layout (`layout.js`, from `scripts/jupiter-map.py`, which projects one photograph of the disc onto the sphere; the far side is the mean of each latitude's belts), and `loadJupiterMap()`, a canvas of it for `createGlassGlobe(...).setField(canvas)`, where it drifts as mist. `RADIUS_KM` and `SIZE_VS_EARTH` give its true size. |
 | `textures/skies/cosmos` | `cosmos` (krystal) | Krystal's night: deep indigo going to black overhead, drifts of nebula in violet, rose and teal, and stars, a handful with a glint of color. |
 | `textures/skies/overcast` | (engine) | The night over a town: low cloud lit from under, warm along the horizon toward the middle of town (`town`, `bright`, `colors`). For rain, fog and wet streets. |
+
+See [Regalia](regalia.md) for the Blender throne, crowns, court pieces and duelist harness.
