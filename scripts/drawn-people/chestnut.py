@@ -719,11 +719,53 @@ def moving_lines(fig):
 
 
 
+def inbetweens(arm):
+    """Break down the fastest arm swings between the engine's 12 Hz samples.
+
+    At 24 fps a straight path from one key to the next can take the
+    wrist through the shirt, muzzle or leg. Roll the upper arm around
+    the outside of that arc without moving either neighboring key.
+    """
+    import bpy
+    from mathutils import Quaternion
+
+    edits = {
+        # (frame, side, angle about the local XZ axis, tilt of that axis)
+        'jump': [(2, 'L', 0.1698, -5*pi/12), (8, 'L', 0.1698, -3*pi/12), (8, 'R', 0.2048, 2*pi/12)],
+        'attack punch': [(20, 'R', 0.0998, 1*pi/12)],
+        'attack high-block': [(10, 'L', 0.6598, 0), (16, 'L', 0.2048, -1*pi/12)],
+        'attack nukitsuke': [(6, 'L', 0.0998, -11*pi/12), (20, 'L', 0.0648, -9*pi/12)],
+        'attack hammerfist': [(4, 'R', 0.1348, 0)],
+        'dance six-step': [(34, 'L', 0.2048, 0)],
+        'dance flare': [(22, 'L', .252, 0), (26, 'R', .389, -pi/12),
+                        (48, 'L', .389, pi/12), (52, 'R', .28, 0),
+                        (78, 'R', .35, -pi/12), (92, 'L', .35, pi/12),
+                        (96, 'R', .063, pi/2)],
+    }
+    for name, swings in edits.items():
+        action = bpy.data.actions.get(name)
+        expected = 97 if name.startswith('dance ') else 25
+        if not action or action.frame_end != expected:
+            continue
+        bag = action.layers[0].strips[0].channelbag(action.slots[0])
+        for frame, side, angle, tilt in swings:
+            path = arm.pose.bones['arm' + side].path_from_id('rotation_quaternion')
+            channels = [bag.fcurves.find(path, index=i) for i in range(4)]
+            q = Quaternion([c.evaluate(frame) for c in channels]).normalized()
+            q = q @ Quaternion((cos(tilt), 0, sin(tilt)), angle)
+            for curve, value in zip(channels, q):
+                point = curve.keyframe_points.insert(frame, value)
+                point.interpolation = 'LINEAR'
+                curve.update()
+
+
+
 def studio(scene, arm, line, linear):
     """The camera matches the pixel grid used to fit the portrait."""
     import bpy
     from mathutils import Vector
 
+    inbetweens(arm)
     correctives(arm)
     scene.world.node_tree.nodes['Background'].inputs[0].default_value = (*linear('#fff6e5'), 1)
     scene.render.engine = 'CYCLES'
