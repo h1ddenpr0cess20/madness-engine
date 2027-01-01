@@ -15,6 +15,7 @@ export { createOpenSourceJesus, OPEN_SOURCE_JESUS_LOOK } from './open-source-jes
 export { createAccountant, ACCOUNTANT_LOOK } from './accountant.js';
 export { createSenatorBanhammer, SENATOR_DRAWN, SENATOR_LOOK } from './senator.js';
 export { createSenatorBurnout, BURNOUT_DRAWN, BURNOUT_LOOK } from './burnout.js';
+export { createChestnut, CHESTNUT_LOOK, chestnutPortrait } from './chestnut.js';
 export { DRAWN_HANDS } from './drawn.js';
 export { createHero, HERO_FIGURES } from './hero.js';
 export { createRamStealinSam, RAM_STEALIN_SAM } from './ram-stealin-sam.js';

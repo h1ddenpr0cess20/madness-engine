@@ -156,7 +156,7 @@ def stroke_material(name, color):
 
 # --- the rig ---------------------------------------------------------------------------------------------------------------
 
-def rig(scene, bones):
+def rig(scene, bones, vertical_eyes=False):
     arm = bpy.data.armatures.new('rig')
     ob = bpy.data.objects.new('rig', arm)
     scene.collection.objects.link(ob)
@@ -173,6 +173,9 @@ def rig(scene, bones):
         way = (ahead[0] - at[name]) if ahead else (at[name] - at[parent]).normalized() * .03 if parent else Vector((0, 0, .1))
         if name in ('hips', 'head'):
             way = Vector((0, 0, .12 if name == 'hips' else .2))
+        # Keep nonuniform eyelid scaling on the same axis in Blender as in the engine.
+        if vertical_eyes and name.startswith(('eye', 'lid')):
+            way = Vector((0, 0, .025))
         b.head, b.tail = at[name], at[name] + way
         if parent:
             b.parent = arm.edit_bones[parent]
@@ -235,7 +238,7 @@ def animate(ob, bones, given):
 
 # --- his forms and strokes ----------------------------------------------------------------------------------------------------
 
-def solid(q, material, arm, into):
+def solid(q, material, arm, into, bare=BARE):
     me = bpy.data.meshes.new(q['name'])
     v = placed(q['v'])
     me.from_pydata(v.tolist(), [], q['f'].tolist())
@@ -245,13 +248,13 @@ def solid(q, material, arm, into):
     me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', v.ravel())
     ob = bpy.data.objects.new(q['name'], me)
     into.objects.link(ob)
-    ob.lineart.usage = 'OCCLUSION_ONLY' if q['material'] in BARE else 'INHERIT'
+    ob.lineart.usage = 'OCCLUSION_ONLY' if q['material'] in bare else 'INHERIT'
     groups = dict(q['weights'])
     if q['uv'] is not None:
         me.attributes.new('wash', 'FLOAT', 'POINT').data.foreach_set('value', q['uv'][:, 1])
         # (On his own paint uv.x is how far round a limb a point is.)
         me.attributes.new('about', 'FLOAT', 'POINT').data.foreach_set('value', q['uv'][:, 0])
-        if q['material'] not in BARE:
+        if q['material'] not in bare:
             groups['pen'] = q['uv'][:, 0]
     for name, w in groups.items():
         g = ob.vertex_groups.new(name=name)
@@ -400,10 +403,10 @@ def main(who, moves, path):
     for ob in list(bpy.data.objects):       # (What he was sculpted in.)
         bpy.data.objects.remove(ob)
     scene, painted = bpy.context.scene, any(q['uv'] is not None for q in fig.forms)
-    colors = PAINT if painted else PEN
+    colors = getattr(him, 'COLORS', PAINT if painted else PEN)
     forms = bpy.data.collections.new('forms')
     scene.collection.children.link(forms)
-    arm = rig(scene, fig.bones)
+    arm = rig(scene, fig.bones, getattr(him, 'VERTICAL_EYES', False))
     made, seen = {}, sight(arm, fig)
     for q in fig.forms:
         if 'lines' in q:
@@ -411,7 +414,7 @@ def main(who, moves, path):
         key = q['material']
         if key not in made:
             made[key] = own_paint(key, OWN[key], fig, him.MIDDLE) if painted and key in OWN else wash(key, linear(colors[key]), *WASHES[key]) if painted and key in WASHES else flat(key, linear(colors[key]))
-        ob = solid(q, made[key], arm, forms)
+        ob = solid(q, made[key], arm, forms, getattr(him, 'BARE', BARE))
         if q['view']:
             for hide in ('hide_render', 'hide_viewport'):
                 seen(ob, hide, q['view'], '{}<.4')
@@ -455,6 +458,8 @@ def main(who, moves, path):
     scene.render.engine = 'BLENDER_EEVEE'
     scene.eevee.taa_render_samples = 8
     scene.render.resolution_x, scene.render.resolution_y = 1080, 1440
+    if hasattr(him, 'studio'):
+        him.studio(scene, arm, line, linear)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path), compress=True)
     print(len(names), 'actions', len(fig.marks), 'layers of strokes', os.path.getsize(path) // 1024, 'KB')
 

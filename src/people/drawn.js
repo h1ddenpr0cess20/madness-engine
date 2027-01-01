@@ -152,7 +152,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     const play = (s) => {
       skeleton.reset();
       moveHuman(skeleton, s, { ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, ...(elbows ? { elbows } : {}) });
-      face(skeleton, faceOf(s));
+      face(skeleton, faceOf(s), s);
     };
     const from = cameFrom(state), mix = mixOf(state);
     if (laidIn(state, from, mix)) elbows ??= elbowsOf(body, skeleton);
