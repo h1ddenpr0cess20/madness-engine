@@ -61,3 +61,31 @@ test('Blink, speech and expression move the lids, lips and tongue independently 
   const glasses = actor.parts.find((p) => p.name === 'spectacles');
   for (let i = 0; i < glasses.data.count; i++) assert.equal(glasses.data.skinIndex[i * 4], k.index.get('head'));
 });
+
+test('Chestnut gathers the hem and lifts the tail while kneeling, then returns to the portrait', () => {
+  const actor = createChestnut(GFX);
+  const mesh = (name) => actor.parts.find((p) => p.name === name).position.array;
+  const portrait = () => actor.pose({ clip: 'idle', adjust: chestnutPortrait });
+  portrait();
+  const before = ['shirt', 'shirt placket', 'tail', 'tail locks'].map((name) => [name, mesh(name).slice()]);
+  actor.pose({ clip: 'stance', stance: 'seiza' });
+  const bottom = (name) => Math.min(...mesh(name).filter((_, i) => i % 3 === 1));
+  // The dock is lower than the toes but between them. Check the actual
+  // vertex positions, including the swept tips beyond the shoe backs.
+  const tail = mesh('tail');
+  for (const side of ['left', 'right']) {
+    const sole = mesh('sole ' + side);
+    let gap2 = Infinity;
+    for (let i = 0; i < tail.length; i += 3) {
+      for (let j = 0; j < sole.length; j += 3) {
+        const dx = sole[j] - tail[i], dy = sole[j + 1] - tail[i + 1], dz = sole[j + 2] - tail[i + 2];
+        gap2 = Math.min(gap2, dx * dx + dy * dy + dz * dz);
+      }
+    }
+    assert.ok(gap2 > 0.012 ** 2, side);
+  }
+  const hem = bottom('shirt') - actor.point('hips', actor.skeleton.pivots[actor.skeleton.index.get('hips')])[1];
+  assert.ok(hem > 0);
+  portrait();
+  for (const [name, positions] of before) assert.deepEqual(mesh(name), positions, name);
+});

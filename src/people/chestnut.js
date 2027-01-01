@@ -3,6 +3,8 @@ import * as data from './chestnut/data.js';
 import { createDrawnFigure } from './drawn.js';
 import { outline } from './drawn/line.js';
 import { pen } from './drawn/pen.js';
+import { legOf, LEG, reachLimb } from './sling/reach.js';
+import { mat } from './sling/hand.js';
 import { curlFingers } from './shonen/hands.js';
 
 export const CHESTNUT_LOOK = Object.freeze({
@@ -29,20 +31,98 @@ function coloredPen(GFX, colors, views) {
   };
 }
 
+// How far the thighs turn away from the pelvis and the lower legs fold
+// beneath them. Dot products of the two posed axes make this independent
+// of the direction the character faces or how far the root has rolled.
+export function drape(k) {
+  const m = k.matrices;
+  function angle(parent, child, axis) {
+    const a = 12 * k.index.get(parent) + axis, b = 12 * k.index.get(child) + axis;
+    return 1 - (m[a] * m[b] + m[a + 4] * m[b + 4] + m[a + 8] * m[b + 8]);
+  }
+  const ramp = (x) => Math.min(1, Math.max(0, x));
+  let gather = 0, trail = 0;
+  for (const s of ['L', 'R']) {
+    const flex = angle('hips', 'thigh' + s, 1), twist = angle('hips', 'thigh' + s, 0);
+    const fold = angle('thigh' + s, 'shin' + s, 1);
+    gather = Math.max(gather, ramp((flex + 0.28 * twist - 0.032) * 2.06));
+    trail = Math.max(trail, ramp((fold - 0.74) * 1.8));
+  }
+  return { gather, trail };
+}
+
+// These are the same two corrective shapes as in the Blender file.
+// Retain the original data to avoid accumulating offsets between frames.
+function clothing(p, { gather, trail }) {
+  const tail = p.name === 'tail' || p.name === 'tail locks';
+  if (!tail && !p.name.startsWith('shirt')) return p.data;
+  const influence = tail ? trail : gather;
+  if (!influence) return p.data;
+  const v = p.data.position;
+  if (!p.gathered) {
+    p.gathered = { ...p.data, position: v.slice() };
+    const delta = p.delta = new Float32Array(v.length);
+    for (let i = 0; i < v.length; i += 3) {
+      if (tail) {
+        const up = v[i + 1] - 0.857, back = -v[i + 2] - 0.09;
+        delta[i + 1] = (Math.cos(1.18) - 1) * up + Math.sin(1.18) * back;
+        delta[i + 2] = Math.sin(1.18) * up - (Math.cos(1.18) - 1) * back;
+      } else {
+        const lift = Math.max(0, 1.074 - v[i + 1]);
+        delta[i + 1] = lift * 0.759;
+        delta[i] = -v[i] * 0.074 * Math.min(1, lift * 4.5);
+      }
+    }
+  }
+  const out = p.gathered.position;
+  for (let i = 0; i < v.length; i++) out[i] = v[i] + influence * p.delta[i];
+  return p.gathered;
+}
+
 // Short travel around the hinge is enough at the end of a long muzzle.
 // Start in a grin, narrow it between syllables and keep the teeth on the upper lip.
-function expressionAndFit(k, { open, stern, lift, speaking, blink }, { clip, t = 0 }) {
+function expressionAndFit(k, { open, stern, lift, speaking, blink }, { clip, t = 0, dance, attack, bow }) {
+  // During the helicopter, point the bent support knee outside the torso
+  // and leave room for the other leg to sweep past.
+  if (clip === 'dance' && dance === 'coffee-grinder') {
+    k.compute();
+    reachLimb(k, legOf(k, 'L'), mat(k, 'footL'), { kind: LEG, pole: [1, -0.35, -0.3] });
+    reachLimb(k, legOf(k, 'R'), mat(k, 'footR'), { kind: LEG, pole: [0, 0.25, -1] });
+  }
   // Give the rolled sleeves room on the backswing, keep the guard outside the
   // long jaw, and rest palms on the thicker fabric of the drawn pants.
   for (const [side, sign] of [['L', 1], ['R', -1]]) {
-    if (clip === 'run') k.move('clavicle' + side, sign * 0.042, 0, 0);
+    // Leave clearance at the end of the high kicks with a smooth limit
+    // on flexion. The leg keeps moving through the peak of the kick.
+    if (clip === 'attack' || (clip === 'dance' && dance === 'can-can')) {
+      const leg = k.bone('thigh' + side).rot;
+      if (leg[0] < -1.64) leg[0] = -1.64 - 0.14 * Math.tanh((-1.64 - leg[0]) / 0.14);
+    }
+    if (clip === 'attack' && attack === 'meia-lua') k.move('thigh' + side, 0, -0.013, 0);
+    if (clip === 'dance' && dance === 'baby-freeze') k.move('thigh' + side, 0, -0.033, -0.013);
+    if (clip === 'dance' && dance === 'six-step') {
+      k.move('thigh' + side, 0, -0.035, 0.006);
+      k.move('clavicle' + side, sign * 0.025, 0, 0.01);
+    }
+    if (clip === 'attack' && attack === 'nukitsuke') k.move('clavicle' + side, 0, 0.019, 0);
+    if (clip === 'dance' && dance === 'coffee-grinder') k.move('thigh' + side, 0, -0.065, 0.04);
+    if (clip === 'dance' && dance === 'flare') k.move('arm' + side, sign * 0.014, 0, 0.093);
+    if (clip === 'run') k.move('clavicle' + side, sign * 0.046, 0, 0);
     if (clip === 'attack' || clip === 'stance') k.move('clavicle' + side, sign * 0.024, 0, 0);
+    if (clip === 'leap') k.move('clavicle' + side, sign * 0.046, 0, 0);
+    if (clip === 'dance' && ['flare', 'windmill', 'six-step', 'coffee-grinder', 'backspin'].includes(dance)) k.move('clavicle' + side, sign * 0.065, 0, 0);
+    if (clip === 'dance' && (dance === 'flare' || dance === 'windmill')) k.move('clavicle' + side, sign * 0.012, 0, 0.034);
+    if (clip === 'dance' && dance === 'swim') k.move('clavicle' + side, sign * 0.028, 0, 0.037);
+    if (clip === 'dance' && dance === 'cossack') k.move('clavicle' + side, 0, 0, 0.062);
+    if (clip === 'bow' && bow === 'zarei') k.move('clavicle' + side, sign * 0.023, 0, 0.012);
+    if (clip === 'attack' && attack === 'swing') k.move('clavicle' + side, sign * 0.025, 0, 0);
+    if (clip === 'attack' && ['punch', 'elbow', 'cross'].includes(attack)) k.move('clavicle' + side, 0, 0, 0.021);
     if (clip === 'slouch') k.move('clavicle' + side, 0, 0.018 * Math.min(1, t * 2), 0);
   }
   const jaw = speaking ? 0.21 * open - 0.032 : 0.14 * open;
   k.turn('jaw', jaw);
   const nod = k.bone('head').rot[0] + k.bone('neck').rot[0];
-  if (nod > 0.06) k.move('head', 0, Math.min(0.037, (nod - 0.06) * 0.09), 0);
+  if (nod > 0.06) k.move('head', 0, Math.min(0.067, (nod - 0.06) * 0.104), 0);
   k.move('lipUpper', 0, 0.003 * open, 0);
   k.move('lipLower', 0, -0.002 * open, 0.002 * open);
   k.move('tongue', 0, 0.004 * open, speaking ? -0.008 * (1 - open) : 0);
@@ -93,5 +173,5 @@ export function chestnutPortrait(k) {
 
 export function createChestnut(GFX, { look = {}, outline = 1 } = {}) {
   return createDrawnFigure(GFX, { name: 'chestnut', data, palette: CHESTNUT_LOOK, look, outline,
-    solid: SOLID, hat: ['mane', 'spectacles', 'ear L', 'ear R'], drawing: coloredPen, face: expressionAndFit });
+    solid: SOLID, hat: ['mane', 'spectacles', 'ear L', 'ear R'], drawing: coloredPen, face: expressionAndFit, drape, clothing });
 }

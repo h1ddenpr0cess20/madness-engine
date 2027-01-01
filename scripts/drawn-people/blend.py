@@ -231,6 +231,15 @@ def animate(ob, bones, given):
                     curve.keyframe_points.foreach_set('co', np.stack([f, v], 1).ravel())
                     curve.keyframe_points.foreach_set('interpolation', [1] * len(v))        # Linear.
                     curve.update()
+        if move.get('shapes'):
+            for key in move['shapes'][0]:
+                ob[key] = 0.0
+                curve = action.fcurve_ensure_for_datablock(ob, f'["{key}"]', index=0, group_name='Clothing')
+                values = [s[key] for s in move['shapes']]
+                curve.keyframe_points.add(len(frames))
+                curve.keyframe_points.foreach_set('co', np.stack([frames, values], 1).ravel())
+                curve.keyframe_points.foreach_set('interpolation', [1] * len(frames))
+                curve.update()
         action.use_frame_range = True
         action.frame_start, action.frame_end, action.use_cyclic = 1, float(frames[-1]), move['loop']
     return [m['name'] for m, _ in made]

@@ -5,6 +5,7 @@
 // Writes { rate, names, grips: { L, R }, moves: [{ name, loop, frames }] }: each frame is every bone's matrix (3×4, row-major, rest → posed, in the
 // engine's space), `rate` of them a second, and `grips` where a grip lies in each closed hand, at rest.
 import { writeFileSync } from 'node:fs';
+import { drape } from '../../src/people/chestnut.js';
 import * as GFX from '../../src/gfx/index.js';
 import { BOWS, CLIPS, DANCES, MOVES, STANCES, chestnutPortrait, createAccountant, createChestnut, createPaintGuy, createSenatorBanhammer, createSenatorBurnout } from '../../src/people/index.js';
 import { fistRound, heldRest } from '../../src/people/shonen/grip.js';
@@ -32,9 +33,13 @@ const list = {
   ...Object.fromEntries(Object.keys(BOWS).map((bow) => [`bow ${bow}`, once({ clip: 'bow', bow }, 2)])),
 };
 const moves = Object.entries(list).map(([name, { long, loop, at }]) => {
-  const count = Math.max(8, Math.round(long * RATE)), frames = [];
-  for (let i = 0; i <= count; i++) { man.pose(at((i / count) * long)); frames.push(Array.from(k.matrices, (v) => Math.round(v * 1e5) / 1e5)); }
-  return { name, loop, frames };
+  const count = Math.max(8, Math.round(long * RATE)), frames = [], shapes = [];
+  for (let i = 0; i <= count; i++) {
+    man.pose(at((i / count) * long));
+    if (who === 'chestnut') shapes.push(drape(k));
+    frames.push(Array.from(k.matrices, (v) => Math.round(v * 1e5) / 1e5));
+  }
+  return { name, loop, frames, ...(shapes.length ? { shapes } : {}) };
 });
 const fist = fistRound(FINGERS, k.pivots[k.index.get('handL')], 0.014);
 const grips = Object.fromEntries(['L', 'R'].map((S) => [S, Array.from(heldRest(fist, S, 0, [1, 1, 1]))]));
