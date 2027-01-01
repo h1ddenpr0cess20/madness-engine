@@ -21,7 +21,7 @@ export async function createDuelist(GFX, { armor = {}, figure = 'male', ...optio
       figure,
       cape: false,
       crest: false,
-      parts: { collar: false, bracers: false, belt: false, cuffs: false },
+      parts: { collar: true, bracers: false, belt: false, cuffs: false },
     }),
     cache.get(figure),
   ]);
@@ -49,11 +49,45 @@ export async function createDuelist(GFX, { armor = {}, figure = 'male', ...optio
   });
   suit.geometry.setIndex(index);
   surface.index = suit.geometry.index.array;
+  const house = armor.house ?? 'sundial';
   function dress() {
-    for (let i = 0; i < base.length; i++)
-      surface.position[i] = base[i] + (surface.normal[i] * lift[Math.floor(i / 3)]) / 100000;
+    for (let i = 0; i < base.length; i += 3) {
+      const x = base[i],
+        y = base[i + 1] * (figure === 'female' ? 1.087 : 1);
+      const shoulder = Math.max(0, Math.min(1, (Math.abs(x) - 0.19) * 14, (y - 1.32) * 7));
+      const plate =
+        house === 'cairn'
+          ? x > 0
+            ? 0.022
+            : -0.018
+          : house === 'rime'
+            ? -0.022
+            : house === 'rook'
+              ? 0.014
+              : -0.012;
+      // Tuck the padded silk under the stock gorget, which was fitted
+      // to the uninflated neckline. The scarf still follows the chest below.
+      const neck = Math.max(0, Math.min(1,(y - 1.55) / .042, (.159 - Math.abs(x)) / .046));
+      const h = (lift[i / 3] / 100000 + plate * shoulder) * (1-neck);
+
+      for (let j = 0; j < 3; j++) surface.position[i + j] = base[i + j] + surface.normal[i + j] * h;
+    }
     suit.material = harness;
-    part('Armor').visible = false;
+    // The hero neck ends at the native gorget seam. Keep its two
+    // weighted lining meshes and recolor them to match the house.
+    for (const [piece, finish] of [
+      [part('Armor'), 'leather'],
+      [body.getObjectByName('collar / Armor'), 'trim'],
+    ]) {
+      piece.visible = true;
+      const m = piece.material;
+      m.normalMap = null;
+      m.map = null;
+      m.ormMap = null;
+      m.color.set(armor[finish] ?? defaults[finish]);
+      m.metalness = 0.63;
+      m.roughness = 0.43;
+    }
     part('Boots').material.color.set(armor.leather ?? defaults.leather);
     hero.repose();
   }

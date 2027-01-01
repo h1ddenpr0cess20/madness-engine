@@ -18,7 +18,7 @@ const knight = await createDuelist(GFX, {
 
 Add each group to the scene. The throne starts on the ground and the crown starts at the base of its band. Crown styles are dawn, thorn and oath. The dark iron channel is specific to thorn. Change group transforms freely, use setColors for finishes and dispose each instance after use. The court arcade and brazier have the same interface.
 
-The duelist uses the hero API with a replacement harness on the exact topology of the base suit. Keep the base suit active and the superhero accessories off. Select a figure at construction. The harness uses the same weights on both sides of a material seam. Its fluting is part of the skin, so the metal flexes on a bend. Test each design with its grips and poses. The football player's plate remains a separate uniform.
+The duelist uses the hero API with a replacement harness on the exact topology of the base suit. Keep the base suit and its neck lining active. Select a figure at construction. The harness uses the same weights on both sides of a material seam. Its fluting is part of the skin, so the metal flexes on a bend. Test each design with its grips and poses. The football player's plate remains a separate uniform.
 
 Rebuild from the repository root with Node 22.12+ and Blender 4.3.
 
@@ -33,3 +33,5 @@ The recipe writes scripts/regalia/Regalia.blend and gzip-backed ES modules. Edit
 For a lit basket, add the group from `createFlame(GFX, phase)` to the brazier group and call `flame.step(seconds)` while the fire burns. The 64-frame plume rises above the baked coals. A different starting frame for each brazier keeps them out of sync. Dispose the flame before its basket.
 
 The harness uses the figure's UV layout and a single material with albedo, relief and packed occlusion, roughness and metalness maps. Choose the five colors on creation. Set textureSize to 2048 for portraits.
+
+Choose `armor.house` when creating the duelist. The Cairn gravedigger wears four tombs under a broken arch, the widow of Rime wears stacked feathers, the Sundial captain wears a chased sun and the Rook prince wears a tower with a pointed door. The keys are `cairn`, `rime`, `sundial` and `rook`. A separate finish on each pauldron distinguishes the two asymmetrical cuts. The native weighted collar covers the junction of suit and head. The court steps and paving painter are exported by `madness-engine/props/high-court`.
