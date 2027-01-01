@@ -81,13 +81,21 @@ function clothing(p, { gather, trail }) {
 
 // Short travel around the hinge is enough at the end of a long muzzle.
 // Start in a grin, narrow it between syllables and keep the teeth on the upper lip.
-function expressionAndFit(k, { open, stern, lift, speaking, blink }, { clip, t = 0, dance, attack, bow }) {
+function expressionAndFit(k, { open, stern, lift, speaking, blink }, { clip, t = 0, dance, attack, bow, time = 0, seed = 0, speed = 1, drift = 0 }) {
+  const clock = (time + seed) * Math.max(0, speed) + drift;
+  const sweep = (period, center, width) => {
+    const d = Math.abs(clock / period - center - Math.round(clock / period - center));
+    const u = Math.min(1, d / width);
+    return 1 - u * u * (3 - 2 * u);
+  };
   // During the helicopter, point the bent support knee outside the torso
   // and leave room for the other leg to sweep past.
   if (clip === 'dance' && dance === 'coffee-grinder') {
     k.compute();
     reachLimb(k, legOf(k, 'L'), mat(k, 'footL'), { kind: LEG, pole: [1, -0.35, -0.3] });
-    reachLimb(k, legOf(k, 'R'), mat(k, 'footR'), { kind: LEG, pole: [0, 0.25, -1] });
+    // Lead the sweeping knee out as the leg passes under the shirt.
+    const by = sweep(1.4, 0.25, 0.135);
+    reachLimb(k, legOf(k, 'R'), mat(k, 'footR'), { kind: LEG, pole: [-0.3 * by, 0.25 - 0.6 * by, -1] });
   }
   // Give the rolled sleeves room on the backswing, keep the guard outside the
   // long jaw, and rest palms on the thicker fabric of the drawn pants.
@@ -106,7 +114,11 @@ function expressionAndFit(k, { open, stern, lift, speaking, blink }, { clip, t =
     }
     if (clip === 'attack' && attack === 'nukitsuke') k.move('clavicle' + side, 0, 0.019, 0);
     if (clip === 'dance' && dance === 'coffee-grinder') k.move('thigh' + side, 0, -0.065, 0.04);
-    if (clip === 'dance' && dance === 'flare') k.move('arm' + side, sign * 0.014, 0, 0.093);
+    if (clip === 'dance' && dance === 'flare') {
+      k.move('arm' + side, sign * 0.014, 0, 0.093);
+      // Turn the free arm outward as the sweeping leg passes it.
+      k.turn('arm' + side, 0, -sign * 0.43 * sweep(1.1, 0.5 - sign * 0.108, 0.098));
+    }
     if (clip === 'run') k.move('clavicle' + side, sign * 0.046, 0, 0);
     if (clip === 'attack' || clip === 'stance') k.move('clavicle' + side, sign * 0.024, 0, 0);
     if (clip === 'leap') k.move('clavicle' + side, sign * 0.046, 0, 0);
