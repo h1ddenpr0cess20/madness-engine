@@ -75,9 +75,9 @@ function faceOf(state) {
  * `astride(data, skeleton)`, if he wears a skirt, how a part (its rest data) lies on him on a motorcycle; `solid` the forms his arms are kept out of, the first his face, and `hat` those on his head. `drawing(GFX, colors, VIEWS)` gives how he is drawn: `surface(part)` its
  * material, `line(part)` the material of the line round it and `stroke(part)` the one its pen strokes are drawn with (or null; drawn/line.js), `rest`
  * whether its shaders want each point's place at rest (as `color`), `held` the materials of what he has (shonen/held.js), and
- * `set({ color: [key, value], ink, boil, pixelRatio, head })`, `head` where his head is now ({ matrix, at }). `face(skeleton, { open, stern, lift, speaking, blink })` moves his face.
+ * `set({ color: [key, value], ink, boil, pixelRatio, head })`, `head` where his head is now ({ matrix, at }). `face(skeleton, { open, stern, lift, speaking, blink }, state)` moves his face and fits the pose.
  */
-export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], art = 'pen', drawing, face, astride = null }) {
+export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], art = 'pen', drawing, face, astride = null, drape = null, clothing = null }) {
   const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors, VIEWS);
   group.name = name;
 
@@ -152,7 +152,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
     const play = (s) => {
       skeleton.reset();
       moveHuman(skeleton, s, { ...styleOf(s), ...(armed ? { armed, both } : {}), heavy: style.heavy ?? 0, ...(elbows ? { elbows } : {}) });
-      face(skeleton, faceOf(s));
+      face(skeleton, faceOf(s), s);
     };
     const from = cameFrom(state), mix = mixOf(state);
     if (laidIn(state, from, mix)) elbows ??= elbowsOf(body, skeleton);
@@ -347,9 +347,9 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   }
 
   function skin() {
-    const sat = Boolean(music.bike || music.kit);
+    const sat = Boolean(music.bike || music.kit), fit = drape?.(skeleton);
     for (const p of parts) {
-      skinDual(music.bike && astride ? (p.astride ??= astride(p.data, skeleton)) : sat ? tucked(p) : p.data, skeleton, p.position.array, p.normal.array);
+      skinDual(music.bike && astride ? (p.astride ??= astride(p.data, skeleton)) : sat ? tucked(p) : clothing ? clothing(p, fit) : p.data, skeleton, p.position.array, p.normal.array);
       p.position.needsUpdate = p.normal.needsUpdate = true;
       p.strokes?.lay(p.position.array);
     }
