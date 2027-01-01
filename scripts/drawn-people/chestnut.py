@@ -344,7 +344,9 @@ def cotton(a, z, more=0):
     w, d = WIDTH(z)
     gather = np.exp(-((z + 4.674 + .41 * sin(a)) / .43)**2)
     k = .039 * sin(16 * z + sin(a * 3) * 4.1) * gather + .01 * sin(7 * a + z)
-    return np.array([(w + k + more) * sin(a), .095 - (d + k + more) * cos(a), z + hem(a) * (1 - step(z, -5.64, -4.47))])
+    # The shirt is cut up at the back around the dock of the tail.
+    vent = .71 * step(-cos(a), .7, .929)
+    return np.array([(w + k + more) * sin(a), .095 - (d + k + more) * cos(a), z + (hem(a) + vent) * (1 - step(z, -5.64, -4.47))])
 
 
 def blouse(fig):
@@ -408,6 +410,76 @@ def neck(fig):
     mount(fig, 'neck', 'skin', grid([[(x * sin(a), y - d * cos(a), z) for a in angles(48)] for z, y, x, d in p], True, True), E.neck_weights)
 
 
+def hand_space(p):
+    """Back of the hand toward +x, thumb toward -y. Mirror before turning."""
+    q = p - B.ARM[2]
+    c, s = cos(B.HAND_TURN), sin(B.HAND_TURN)
+    return np.stack((q[..., 0]*c - q[..., 1]*s, q[..., 0]*s + q[..., 1]*c, q[..., 2]), -1)
+
+
+def bare_arm(p):
+    """Join each digit to the palm, with open space between neighboring fingers."""
+    q = hand_space(p)
+    palm = kit.ellipsoid(q, (.01, 0, -.345), (.113, .242, .301))
+    palm = kit.join(palm, kit.capsule(q, (.02, -.176, -.534), (.02, .161, -.53), .084, .079), .084)
+    palm = kit.join(palm, body.limb(p, body.ARM), .101)
+    fingers = []
+    for (off, length, _), radius in zip(B.FINGERS, (.054, .057, .053, .046)):
+        # A wide knuckle and a tapered, rounded pad about the existing grip pivots.
+        root = np.array((.02, off * 1.043, -.568))
+        joint = np.array((.02, off * 1.16, -.58 - length * .5))
+        pad = joint + (-.08, -.016, -.48 * length)
+        fingers.append(kit.join(kit.capsule(q, root, joint, radius * 1.08, radius),
+                                kit.capsule(q, joint, pad, radius, radius * .84), .009))
+    thumb = kit.join(kit.capsule(q, (-.02,-.2,-.24), (-.06,-.354,-.46), .082, .061),
+                     kit.capsule(q, (-.06,-.354,-.46), (-.078,-.355,-.67), .061, .051), .013)
+    palm = kit.join(palm, thumb, .038)
+    return kit.join(palm, np.minimum.reduce(fingers), .026)
+
+
+def arm_skin(p):
+    """Blend along the digit, never across the gap to another digit."""
+    w = E.arm_weights(p)
+    side = 'L' if p[0, 0] > 0 else 'R'
+    q = hand_space(p * ([1, 1, 1] if side == 'L' else [-1, 1, 1]))
+    depth = -q[:, 2]
+    # Roll into the palm gradually when the supporting hand turns on a grip.
+    wrist = np.clip((depth + .445) / .78, 0, 1)
+    palm = 1 - w['fore' + side]
+    w['fore' + side] = 1 - wrist
+    for name in w:
+        if name.endswith(side) and not name.startswith('fore'):
+            w[name] *= wrist / np.maximum(1.e-9, palm)
+    w['hand' + side] += wrist * (palm < 1.e-9)
+    offset = q[:, 1] + .016 * step(depth, .82, 1.1)
+    # Keep some shared influence in the webbing, fading out before the first bend.
+    lane = offset / (1.043 + .117 * step(depth, .568, .83))
+    blend = .033 - .028 * step(depth, .657, .742)
+    edges = [step(lane, x-blend, x+blend) for x in (-.1275, 0, .1225)]
+    shares = [1-edges[0], edges[0]-edges[1], edges[1]-edges[2], edges[2]]
+    thumb = step(-q[:, 1], .258, .296) * (1 - step(depth, .74, .82))
+    distal = step(depth, .465, .557)
+    thumb = thumb * (1-distal) + distal * (E.to_segment(q, (-.06,-.354,-.46), (-.078,-.355,-.67)) < .069)
+    tip = step(depth, .37, .493)
+    for name in w:
+        if name.endswith(side) and name.startswith(('hand', 'thumb', 'index', 'middle', 'ring', 'pinky')):
+            w[name] *= 1 - tip
+    # Spread the inside of each bend over the whole joint to avoid a pinched crease.
+    def through(z, span):
+        return np.clip(.5 + .5 * (depth-z)/span, 0, 1)
+    for i, (name, (_, length, _)) in enumerate(zip(('index', 'middle', 'ring', 'pinky'), B.FINGERS)):
+        share = tip * shares[i] * (1-thumb)
+        knuckle = through(.576, .106)
+        first = through(.58 + length*.5, .16*length)
+        second = through(.58 + length*.74, .11*length)
+        for bone, value in zip(('hand', name+'1', name+'2', name+'3'), (1-knuckle, knuckle-first, first-second, second)):
+            w[bone + side] += share * value
+    roll = through(.46, .09)
+    w['thumb2' + side] += tip * thumb * (1-roll)
+    w['thumb3' + side] += tip * thumb * roll
+    return w
+
+
 def sleeves(fig, s, side):
     def tube(name, color, radii):
         specs = PchipInterpolator(np.arange(len(radii)), radii)(np.linspace(0, len(radii)-1, len(radii)*3))
@@ -444,21 +516,27 @@ def sleeves(fig, s, side):
                            .002 + .011 * sin(pi*i/14)) for i,a in enumerate(np.linspace(m-span,m+span,15))], 25, 6))
     group(fig,'sleeve folds ' + side, 'mark', folds, E.arm_weights)
     def exposed(p):
-        gain = .065 * (1 - step(-p[..., 2], 4.66, 5.26))
+        gain = .065 * (1 - step(-p[..., 2], 4.66, 5.08))
         if s < 0:
-            gain += .024 * (1 - step(-p[..., 2], 4.94, 5.55))
-        return cut(body.arm_form(p) - gain, p[..., 2] + 3.855, .01)
-    arm = sided(s, exposed, (1., -.778, -6.33), (2.46, .65, -3.51))
-    fig.form('arm ' + side, 'skin', *arm, .0185, .45, E.arm_weights)
-    from mathutils import Matrix
-    back = np.array(Matrix.Rotation(-B.HAND_TURN, 3, 'Z'))
-    fingers = []
-    for d, extent in [(-.129, .446), (0, .49), (.127, .365)]:
-        line = [(*((np.array(B.ARM[2]) + back @ [0, d * k, -z])*[s, 1, 1]), r)
-                for k, z, r in [(1,.55,.003), (1.033,.697,.011), (1.1,.56+extent,.006)]]
-        fingers += kit.swept(arm[0], line, (back @ [-1,0,0]) * [s,1,1], 14)
-    if fingers:
-        fig.draw('finger lines ' + side, 'ink', fingers, 'arm ' + side)
+            gain += .024 * (1 - step(-p[..., 2], 4.89, 5.17))
+        return cut(bare_arm(p) - gain, p[..., 2] + 3.855, .01)
+    arm = sided(s, exposed, (1.17, -.58, -6.29), (2.157, .585, -3.71))
+    fig.form('arm ' + side, 'skin', *arm, .0115, .255, arm_skin)
+    # Ease the weight changes on the actual surface, across connected
+    # triangles only, so a fingertip cannot pick up its neighbor's bones.
+    v, f, w = (fig.forms[-1][k] for k in ('v', 'f', 'weights'))
+    a, b = f.ravel(), np.roll(f, 1, axis=1).ravel()
+    count = np.bincount(a, minlength=len(v)).clip(min=1)
+    for _ in range(5):
+        v[:] = .64 * v + .36 * np.stack([np.bincount(a, col[b], minlength=len(v)) / count for col in v.T], axis=1)
+    w.update(arm_skin(v))
+    for weights in w.values():
+        if not weights.any():
+            continue
+        for _ in range(2):
+            weights[:] = .66 * weights + .34 * np.bincount(a, weights[b], minlength=len(v)) / count
+    under = fig.unders['arm ' + side] = kit.Under(v, f, w)
+    fig.forms[-1]['n'] = under.N
 
 
 def denim(p):
@@ -637,7 +715,7 @@ def fit_drawing(fig):
         elif key == 'arm right':
             v = move(v, w, 'forearm', .28 * step(v[:, 2:3], -5.8, -4.8) * step(-v[:, 2:3], 4.04, 4.62))
             v[:, 0] -= .044 * step(v[:, 2], -4.96, -4.47) * step(-v[:, 2], 3.918, 4.1)
-            v = move(v, w, 'hand', .72 * step(-v[:, 2:3], 3.78, 4.28))
+            v = move(v, w, 'hand', .72 * step(-v[:, 2:3], 3.78, 4.28) * step(v[:, 2:3], -5.2, -4.8))
             v[:,0] -= .052 * step(-v[:,2], 3.95,4.41) * (1 - step(-v[:,2], 4.94,5.36))
         elif key.startswith(('sleeve', 'turned cuff')):
             v = move(v, w, 'sleeves', .73)
@@ -719,53 +797,11 @@ def moving_lines(fig):
 
 
 
-def inbetweens(arm):
-    """Break down the fastest arm swings between the engine's 12 Hz samples.
-
-    At 24 fps a straight path from one key to the next can take the
-    wrist through the shirt, muzzle or leg. Roll the upper arm around
-    the outside of that arc without moving either neighboring key.
-    """
-    import bpy
-    from mathutils import Quaternion
-
-    edits = {
-        # (frame, side, angle about the local XZ axis, tilt of that axis)
-        'jump': [(2, 'L', 0.1698, -5*pi/12), (8, 'L', 0.1698, -3*pi/12), (8, 'R', 0.2048, 2*pi/12)],
-        'attack punch': [(20, 'R', 0.0998, 1*pi/12)],
-        'attack high-block': [(10, 'L', 0.6598, 0), (16, 'L', 0.2048, -1*pi/12)],
-        'attack nukitsuke': [(6, 'L', 0.0998, -11*pi/12), (20, 'L', 0.0648, -9*pi/12)],
-        'attack hammerfist': [(4, 'R', 0.1348, 0)],
-        'dance six-step': [(34, 'L', 0.2048, 0)],
-        'dance flare': [(22, 'L', .252, 0), (26, 'R', .389, -pi/12),
-                        (48, 'L', .389, pi/12), (52, 'R', .28, 0),
-                        (78, 'R', .35, -pi/12), (92, 'L', .35, pi/12),
-                        (96, 'R', .063, pi/2)],
-    }
-    for name, swings in edits.items():
-        action = bpy.data.actions.get(name)
-        expected = 97 if name.startswith('dance ') else 25
-        if not action or action.frame_end != expected:
-            continue
-        bag = action.layers[0].strips[0].channelbag(action.slots[0])
-        for frame, side, angle, tilt in swings:
-            path = arm.pose.bones['arm' + side].path_from_id('rotation_quaternion')
-            channels = [bag.fcurves.find(path, index=i) for i in range(4)]
-            q = Quaternion([c.evaluate(frame) for c in channels]).normalized()
-            q = q @ Quaternion((cos(tilt), 0, sin(tilt)), angle)
-            for curve, value in zip(channels, q):
-                point = curve.keyframe_points.insert(frame, value)
-                point.interpolation = 'LINEAR'
-                curve.update()
-
-
-
 def studio(scene, arm, line, linear):
     """The camera matches the pixel grid used to fit the portrait."""
     import bpy
     from mathutils import Vector
 
-    inbetweens(arm)
     correctives(arm)
     scene.world.node_tree.nodes['Background'].inputs[0].default_value = (*linear('#fff6e5'), 1)
     scene.render.engine = 'CYCLES'

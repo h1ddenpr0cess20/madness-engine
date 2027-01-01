@@ -1782,7 +1782,8 @@ function drawnItem(key) {
         import('../../../src/weapons/variants.js'),
       ]);
       const man = people[make](GFX), style = { stance: 'boxing', attack: 'punch' };
-      setSky?.(pageSky(page));
+      const sky = pageSky(page);
+      setSky?.(sky);
       man.setPixelRatio(globalThis.assetViewer?.renderer?.getPixelRatio?.() ?? 1).setStyle(style);
       const restyle = (k, v) => { style[k] = v; man.setStyle(style); };
       const has = { R: 'none', L: 'none' }, arming = { R: 0, L: 0 };
@@ -1798,7 +1799,7 @@ function drawnItem(key) {
         if (how === 'grip' && (style.attack === 'punch' || style.attack === 'shove')) restyle('attack', 'slash');
       };
       return {
-        object: stageOf(man),
+        object: stageOf(man), sky,
         pose: (s) => man.pose(s),
         clips,
         ui: [

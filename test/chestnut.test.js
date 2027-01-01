@@ -4,6 +4,10 @@ import * as GFX from '../src/gfx/index.js';
 import { BOWS, CLIPS, DANCES, MOVES, STANCES, createChestnut, chestnutPortrait } from '../src/people/index.js';
 import { BONES } from '../src/people/chestnut/data.js';
 import { BONES as INK } from '../src/people/ink/data.js';
+import { DRAWINGS, createDrawing } from '../src/drawings.js';
+import { createBowlingBall } from '../src/props/bowling-ball.js';
+import { createBook } from '../src/props/book.js';
+import { createClaudecaster } from '../src/instruments/index.js';
 import { createKatana } from '../src/weapons/katana.js';
 
 test('Chestnut keeps the ink skeleton, with pivots fitted to his own face', () => {
@@ -88,4 +92,97 @@ test('Chestnut gathers the hem and lifts the tail while kneeling, then returns t
   assert.ok(hem > 0);
   portrait();
   for (const [name, positions] of before) assert.deepEqual(mesh(name), positions, name);
+});
+
+test('the four fingers beyond each palm are separate connected surfaces with independent skinning', () => {
+  const actor = createChestnut(GFX);
+  for (const side of ['left', 'right']) {
+    const { data: { position, index, skinIndex, skinWeight } } = actor.parts.find((p) => p.name === 'arm ' + side);
+    // Cut across the proximal phalanges in bind space, past the soft
+    // webbing. Each component here has one finger's weights only.
+    const links = new Map();
+    for (let i = 0; i < index.length; i += 3) {
+      const face = index.subarray(i, i + 3);
+      if (face.some((v) => position[3 * v + 1] >= 0.779)) continue;
+      for (const v of face) {
+        if (!links.has(v)) links.set(v, new Set());
+        for (const w of face) links.get(v).add(w);
+      }
+    }
+    const digits = [];
+    while (links.size) {
+      const todo = [links.keys().next().value], bones = new Set();
+      while (todo.length) {
+        const v = todo.pop();
+        if (!links.has(v)) continue;
+        todo.push(...links.get(v));
+        links.delete(v);
+        for (let j = v * 4; j < v * 4 + 4; j++) {
+          if (skinWeight[j]) bones.add(BONES[skinIndex[j]][0].slice(0, -2));
+        }
+      }
+      assert.equal(bones.size, 1, side);
+      digits.push(...bones);
+    }
+    assert.deepEqual(digits.sort(), ['index', 'middle', 'pinky', 'ring'], side);
+  }
+});
+
+test('Chestnut leaves the original finishes on held, carried and worn objects', () => {
+  const actor = createChestnut(GFX);
+  const sword = createKatana(GFX, { gripColor: '#dc223d' }), instrument = createClaudecaster(GFX);
+  for (const item of [sword, createBowlingBall(GFX, { radius: 0.108, widthSegments: 32, heightSegments: 24 }),
+    createBook(GFX, { size: 0.45, pageCount: 8 }), instrument]) {
+    const object = item.group ?? item, original = new Map();
+    object.traverse((m) => { if (m.isMesh) original.set(m, m.material); });
+    const guitar = item === instrument;
+    if (guitar) actor.putOn(item);
+    else actor.hold(item, { hand: item === sword ? 'R' : 'L' });
+    if (item === sword) sword.setGripColor('#2266cc');
+    actor.pose({ clip: guitar ? 'play' : 'idle', time: 0.2 });
+    let checked = 0, lines = 0;
+    object.traverse((m) => {
+      if (m.userData.inkLine) lines++;
+      if (!original.has(m)) return;
+      assert.deepEqual([m.material].flat().map((x) => x.id), [original.get(m)].flat().map((x) => x.id), m.name);
+      checked++;
+    });
+    assert.ok(checked > 0 && lines > 0);
+    if (guitar) actor.remove(item);
+    else actor.release();
+    object.traverse((m) => assert.ok(!m.userData.inkLine));
+  }
+});
+
+test('all live drawing filters cover Chestnut and his prop, then restore Studio without doubling the outlines', () => {
+  const actor = createChestnut(GFX), sword = createKatana(GFX);
+  actor.hold(sword);
+  const shirt = actor.parts.find((p) => p.name === 'shirt').mesh;
+  const paint = shirt.material, drawing = createDrawing(GFX).draw(actor.group);
+  assert.equal(paint.userData.drawnColor, true);
+  for (const style of DRAWINGS) {
+    drawing.setDrawing(style);
+    drawing.render(0.25, () => {
+      const changed = (m) => style === 'cel' ? m.toon : m.isShaderMaterial;
+      assert.ok(changed(shirt.material), style);
+      assert.ok(changed(sword.ito.material), style);
+      actor.group.traverse((o) => assert.ok(o.children.filter((c) => c.userData.inkLine && c.visible).length <= 1));
+    });
+    assert.equal(shirt.material, paint);
+    actor.pose({ clip: 'walk', time: 0.23 });
+  }
+  drawing.dispose();
+  actor.release();
+});
+
+test('the asset viewer style controls and explicit clips use the same arm corrections', () => {
+  // The keeper uses the previous frame to steer around obstacles. Both
+  // actors must approach each pose from the same preceding movement.
+  const actor = createChestnut(GFX), viewer = createChestnut(GFX);
+  for (const [clip, move] of [['attack', 'high-block'], ['bow', 'salute'], ['dance', 'swim'], ['stance', 'batter']]) {
+    const state = { clip, time: 1.96, t: 0.75 };
+    actor.setStyle({}).pose({ ...state, [clip]: move });
+    viewer.setStyle({ [clip]: move }).pose(state);
+    assert.deepEqual(viewer.skeleton.matrices, actor.skeleton.matrices, move);
+  }
 });

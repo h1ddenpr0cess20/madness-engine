@@ -819,6 +819,12 @@ Call `actor.pose({ clip: 'talk', time })` each frame for speech. As with the oth
 fight, dance, bow and hold things in either hand. The tail follows the hips and sweeps back when the knees fold.
 The shirt gathers over the waistband in a deep bend. The Blender actions key both shapes through the rig properties
 `trail` and `gather`. The portrait pose places the free hand behind the hip so both hands stay articulated.
+The hands have separate finger surfaces beyond the webbing. A grip limits each finger's curl to leave room for its pad.
+
+In the asset viewer, choose **People → Chestnut**. Try **Right hand item → Bowling ball** for vertex colors,
+or **Book of Madness, open** for printed pages. The Studio drawing keeps the objects' original finishes under
+its ink outlines. Cel, pencil, manga and noir redraw the character and the item together. Studio restores both.
+The same styles work through `createDrawing(GFX).draw(actor.group)`.
 
 [Open the Blender source](../scripts/drawn-people/chestnut/Chestnut.blend) or see the
 [portrait](../scripts/drawn-people/chestnut/Portrait.png) and [turnaround](../scripts/drawn-people/chestnut/Turnaround.png).
@@ -834,6 +840,12 @@ python export.py chestnut
 node moves.mjs chestnut work/chestnut.json
 python blend.py chestnut work/chestnut.json work/Chestnut.blend
 ```
+
+Chestnut samples each action directly at 24 fps. To check all 163 surface pairs in the saved file, run
+`blender --background work/Chestnut.blend --python check_chestnut.py` from the same directory.
+Append `-- --hands portrait "attack high-block"` to check those two actions and include intersections within
+each forearm and hand. The checks cover the selected mesh pairs and whole frames of the baked actions.
+Props, blends between actions and custom poses can change the clearances.
 
 ## Heroes
 

@@ -10,7 +10,9 @@ import * as GFX from '../../src/gfx/index.js';
 import { BOWS, CLIPS, DANCES, MOVES, STANCES, chestnutPortrait, createAccountant, createChestnut, createPaintGuy, createSenatorBanhammer, createSenatorBurnout } from '../../src/people/index.js';
 import { fistRound, heldRest } from '../../src/people/shonen/grip.js';
 
-const [who, out] = process.argv.slice(2), RATE = 12;
+// Chestnut's long jaw and rolled cuffs need the actual swept path on
+// every Blender frame, particularly through the fastest floorwork.
+const [who, out] = process.argv.slice(2), RATE = who === 'chestnut' ? 24 : 12;
 const { FINGERS } = await import(`../../src/people/${who}/data.js`);
 const man = { chestnut: createChestnut, paint: createPaintGuy, accountant: createAccountant, senator: createSenatorBanhammer, burnout: createSenatorBurnout }[who](GFX), k = man.skeleton;
 
