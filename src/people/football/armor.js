@@ -207,7 +207,9 @@ export function cuirass(body, next, PADS) {
     const high = smooth(waist, waist + 0.12 * s, y), front = z > 0 ? 1 : 0;
     // The jersey draws in to the belt. Keep room for its folds all the way down to the rolled edge.
     const gap = 0.017 * s * smooth(waist + 0.105 * s, waist, y);
-    return torso(x, y, z) - gap - 0.013 * s * front * Math.exp(-((x / (0.035 * s)) ** 2)) * high - 0.01 * s * front * smooth(waist + 0.04 * s, waist + 0.2 * s, y) * smooth(0.19 * s, 0.05 * s, Math.abs(Math.abs(x) - 0.075 * s));
+    // The lineman's wider pads pull the jersey out at the sides below the armholes.
+    const ribs = gear.Pads === 'Lineman' ? 0.014 * s * smooth(0.12 * s, 0.18 * s, Math.abs(x)) * smooth(waist, waist + 0.07 * s, y) : 0;
+    return torso(x, y, z) - gap - ribs - 0.013 * s * front * Math.exp(-((x / (0.035 * s)) ** 2)) * high - 0.01 * s * front * smooth(waist + 0.04 * s, waist + 0.2 * s, y) * smooth(0.19 * s, 0.05 * s, Math.abs(Math.abs(x) - 0.075 * s));
   };
   const span = A[0] + 0.12 * s;
   const whole = nets(field, [-span, waist - 0.03, -0.27 * s], [span, A[1] + 0.07 * s, 0.3 * s], 0.0095);
