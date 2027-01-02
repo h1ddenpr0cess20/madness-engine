@@ -9,7 +9,9 @@ import { METALS } from '../../props/metalglobe.js';
  * and crosses in another (`armorTrim`). It is worn with as much or as little of the football gear as there is.
  *
  * Plates are rigid: each goes with one bone, or, for the lames that lie over a joint, partly with each of two. They are
- * shaped to the body as it is measured, stood off it by what is worn between.
+ * shaped to the body as it is measured (`limb`), stood off it by what is worn between, and pushed out over whatever of
+ * that comes further out (`clear`: sleeves, pads, socks, the jersey). Each is hung on the points of him nearest it, so it
+ * is refitted, as his gear is, when his build changes.
  */
 export const ARMOR_GEAR = Object.freeze({
   Helm: ['None', 'Gridiron', 'Barbute', 'Great helm'],
@@ -78,16 +80,17 @@ const rolled = (p, r = 0.0026) => { const loops = edgesOf(p).map((l) => tube(l, 
 const rivet = (p, n, r = 0.0038) => blown(3, (d) => { const o = dot(d, n); return add(add(p, sub(d, n.map((v) => v * o)), r), n, Math.max(-0.2, o) * r * 0.75); });
 
 /** How far out a limb's surface is round the line from `a` to `b`: read by (t down it, turn round it), the turn 0 out to the side and rising toward the front. */
-function limb(a, b, sheets) {
+function limb(a, b, sheets, { reach = 0.16, keep = null, hold = false, both = false } = {}) {
   const d = unit(sub(b, a)), L = Math.hypot(...sub(b, a)), fwd = unit(sub([0, 0, 1], d.map((v) => v * d[2]))), out = cross(d, fwd).map((v, _, w) => v * Math.sign(w[0]));
   const R = 20, C = 24, bins = Array.from({ length: R + 1 }, () => new Float64Array(C));
   for (const p of sheets) {
     for (let i = 0; i < p.pos.length; i += 3) {
-      if (p.pos[i] < 0) continue;
-      const q = sub([p.pos[i], p.pos[i + 1], p.pos[i + 2]], a), t = dot(q, d) / L;
+      // (One side, or, for what is round the middle of him, `both`, the right folded over onto the left.)
+      if ((p.pos[i] < 0 && !both) || (keep && !keep(p, i / 3))) continue;
+      const q = sub([Math.abs(p.pos[i]), p.pos[i + 1], p.pos[i + 2]], a), t = dot(q, d) / L;
       if (t < -0.12 || t > 1.12) continue;
       const u = dot(q, out), v = dot(q, fwd), r = Math.hypot(u, v), row = clamp(Math.round(t * R), 0, R), c = (Math.round(Math.atan2(v, u) / (2 * Math.PI) * C) + C) % C;
-      if (r < 0.16) bins[row][c] = Math.max(bins[row][c], r);
+      if (r < reach) bins[row][c] = Math.max(bins[row][c], r);
     }
   }
   // Beyond the end of the suit (especially at the ankle), carry the last measurement through the empty rows.
@@ -97,10 +100,13 @@ function limb(a, b, sheets) {
     else row.set(last);
   }
   for (const row of bins) { const most = Math.max(...row); for (let c = 0; c < C; c++) if (!row[c]) row[c] = Math.max(row[(c + 1) % C], row[(c + C - 1) % C]) || most; }
+  const raw = bins.map((r) => r.slice());
   for (let k = 0; k < 4; k++) {
     const was = bins.map((r) => r.slice());
     for (let r = 0; r <= R; r++) for (let c = 0; c < C; c++) bins[r][c] = (was[Math.max(0, r - 1)][c] + was[Math.min(R, r + 1)][c] + was[r][(c + 1) % C] + was[r][(c + C - 1) % C] + 2 * was[r][c]) / 6;
   }
+  // (Smoothed, a narrow ridge, a cuff or the edge of a pad, would come out lower than it is: what is to be cleared keeps its peaks.)
+  if (hold) for (let r = 0; r <= R; r++) for (let c = 0; c < C; c++) bins[r][c] = Math.max(bins[r][c], raw[r][c]);
   const girth = (t, th) => {
     const f = clamp(t, 0, 1) * R, r = Math.min(R - 1, Math.floor(f)), g = ((th / (2 * Math.PI)) * C % C + C) % C, c = Math.floor(g) % C, e = (c + 1) % C;
     return mix(mix(bins[r][c], bins[r][e], g - Math.floor(g)), mix(bins[r + 1][c], bins[r + 1][e], g - Math.floor(g)), f - r);
@@ -109,6 +115,37 @@ function limb(a, b, sheets) {
   const axis = (x, y, z) => add(a, d, dot(sub([x, y, z], a), d));
   return { a, b, d, L, out, fwd, girth, at, axis };
 }
+
+/**
+ * `p` pushed out from `l`'s axis wherever it is not `gap` clear of what `l` was measured on (the same on either side), the
+ * push eased out over the points round it, so a plate made to the body goes over what is worn on it too.
+ */
+function clear(p, l, gap) {
+  const n = p.pos.length / 3, push = new Float64Array(n), out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const m = p.pos[3 * i] < 0 ? -1 : 1, q = sub([m * p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]], l.a);
+    const t = dot(q, l.d) / l.L, u = dot(q, l.out), v = dot(q, l.fwd), r = Math.hypot(u, v) || 1e-6, dir = add(l.out.map((e) => e * u / r), l.fwd, v / r);
+    out[i] = [m * dir[0], dir[1], dir[2]];
+    push[i] = Math.max(0, l.girth(t, Math.atan2(v, u)) + gap - r);
+  }
+  if (!push.some((v) => v > 0)) return p;
+  const near = Array.from({ length: n }, () => []);
+  for (let i = 0; i < p.idx.length; i += 3) for (let e = 0; e < 3; e++) near[p.idx[i + e]].push(p.idx[i + (e + 1) % 3], p.idx[i + (e + 2) % 3]);
+  for (let k = 0; k < 4; k++) {
+    const was = push.slice();
+    for (let i = 0; i < n; i++) if (near[i].length) push[i] = Math.max(was[i], near[i].reduce((sum, j) => sum + was[j], 0) / near[i].length);
+  }
+  const pos = p.pos.slice();
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) pos[3 * i + a] += out[i][a] * push[i];
+  // (Its normals are kept: the push is smooth, and new ones from the faces of a surface made by `nets` would shade in specks.)
+  return { ...p, pos };
+}
+/** What he wears under a plate, as points: `test(p, i)` says which of each piece's are kept. */
+const layers = (pieces, test = null) => pieces.filter(Boolean).map((p) => (test ? { pos: p.pos.filter((_, k) => test(p, Math.floor(k / 3))) } : p));
+/** What the gear builder `name` in `kit` makes of him, as he is dressed, without its prints. */
+const under = (kit, name, body, next) => (kit[name] ? kit[name](body, next).filter((item) => !item.art && item.finish !== 'print').map((item) => item.piece) : []);
+/** Every piece hung on the points of him nearest it (`hang`, or `onArms`), so it is refitted when his build changes, as cloth is. */
+const hung = (items, on) => items.map((item) => (item.piece.share.some((v) => v > 0) ? item : { ...item, piece: on(item.piece, 0.04) }));
 
 /** A plate bent round a limb, from `t0` to `t1` down it and `th0` to `th1` round it, `off(t, th, u, v)` clear of it. */
 const wrap = (l, [t0, t1], [th0, th1], off, rows = 18, cols = 26) => outward(grid(rows, cols, (u, v) => { const t = mix(t0, t1, u), th = mix(th0, th1, v); return l.at(t, th, typeof off === 'number' ? off : off(t, th, u, v)); }), l.axis);
@@ -197,10 +234,13 @@ export function helm(body, next, { shellOf, helmet }) {
 
 // ———————————————————————————————————————————————— the trunk
 
-export function cuirass(body, next, PADS) {
-  const { gear, number } = next, [plate, trim] = metals(next);
+export function cuirass(body, next, kit) {
+  const { PADS } = kit, { gear, number } = next, [plate, trim] = metals(next);
   if (gear.Cuirass === 'None') return [];
   const { joints: J, size: s, hang, bones, skeleton } = body, A = J.arm, P = gear.Jersey === 'None' && gear.Pads === 'None' ? null : PADS[gear.Pads], { items, put } = smith();
+  // What is under it: his jersey over his pads, and his belt, his arms left out; and, for a plate that laps over another, that one too.
+  const beneath = layers([body.suit, ...under(kit, 'jersey', body, next), ...under(kit, 'pants', body, next)], (p, i) => !p.share || shareOf(body, p, i, body.sets.arm) < 0.6);
+  const over = (...plates) => limb(J.hips, J.neck, [...beneath, ...plates], { reach: 0.34, hold: true, both: true });
   const waist = J.hips[1] + 0.105 * s, torso = torsoField(body, { ease: 0.036 * s, chest: ((P?.chest ?? 0) + 0.014) * s });
   // Full in the chest and drawn in to the waist, a keel down the middle to turn a point aside.
   const field = (x, y, z) => {
@@ -218,7 +258,18 @@ export function cuirass(body, next, PADS) {
     const arm = mix(neck, A[1] - 0.17 * s, smooth(0.07 * s, A[0] * 0.98, ax) ** 1.4);
     return Math.min(arm - y, y - waist + 0.028 * s * Math.exp(-((x / (0.07 * s)) ** 2)) * (z > 0 ? 1 : 0));
   };
-  const sheet = cut(whole, edge), arms = [...body.sets.arm], id = (n) => skeleton.index.get(n);
+  // The fauld: hoops hung one under another round the hips, each lapping over the one above it, and the breastplate over them all.
+  const R = (y) => body.torso(y), hoops = gear.Cuirass === 'Full' ? 3 : 0, drop = 0.047 * s, rounds = [];
+  for (let h = 0; h < hoops; h++) {
+    const y0 = waist + 0.012 * s - h * drop * 0.86, wide = Math.max(R(J.hips[1] + 0.03 * s).w, R(waist).w) + (0.026 + 0.008 * h) * s, r = R(J.hips[1] + 0.03 * s), zf = r.front + (0.039 + 0.008 * h) * s, zb = r.back - (0.039 + 0.007 * h) * s;
+    const round = outward(hooped(grid(5, 60, (u, v) => {
+      const a = v * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), n = (Math.abs(c) ** 2.4 + Math.abs(q) ** 2.4) ** (-1 / 2.4), flare = 1 + 0.045 * u;
+      // (Cut up in front and behind, so he can lift a knee and sit.)
+      return [q * n * wide * flare, y0 - u * drop * (1 - 0.12 * h * Math.abs(c)), (zf + zb) / 2 + c * n * (zf - zb) / 2 * flare];
+    }), 60), (x, y) => [0, y, (zf + zb) / 2]);
+    rounds.push(clear(round, over(...rounds.slice(-1)), 0.004));
+  }
+  const sheet = clear(cut(whole, edge), over(...rounds.slice(0, 1)), 0.008), arms = [...body.sets.arm], id = (n) => skeleton.index.get(n);
   /** With the chest and the spine, never the arms. */
   const worn = (p, times = 8) => even(hang({ ...p, w: undefined }, 0.04), body, bones, times, (w) => { let a = 0; for (const b of arms) { a += w[b]; w[b] = 0; } for (const S of 'LR') { a += w[id(`clavicle${S}`)]; w[id(`clavicle${S}`)] = 0; } w[id('chest')] += a; });
   const breast = worn(sheet);
@@ -256,22 +307,16 @@ export function cuirass(body, next, PADS) {
   if (!P) { put('gorget', thick(ring), plate, 'chest'); put('gorget edge', rolled(ring, 0.003), trim, 'chest'); }
   if (gear.Cuirass !== 'Full') return items;
 
-  // The fauld: hoops hung one under another round the hips, and a plate over each thigh.
-  const R = (y) => body.torso(y), hoops = 3, drop = 0.047 * s;
-  for (let h = 0; h < hoops; h++) {
-    const y0 = waist + 0.012 * s - h * drop * 0.86, wide = Math.max(R(J.hips[1] + 0.03 * s).w, R(waist).w) + (0.026 + 0.008 * h) * s, r = R(J.hips[1] + 0.03 * s), zf = r.front + (0.039 + 0.008 * h) * s, zb = r.back - (0.039 + 0.007 * h) * s;
-    const hoop = outward(hooped(grid(5, 60, (u, v) => {
-      const a = v * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), n = (Math.abs(c) ** 2.4 + Math.abs(q) ** 2.4) ** (-1 / 2.4), flare = 1 + 0.045 * u;
-      // (Cut up in front and behind, so he can lift a knee and sit.)
-      return [q * n * wide * flare, y0 - u * drop * (1 - 0.12 * h * Math.abs(c)), (zf + zb) / 2 + c * n * (zf - zb) / 2 * flare];
-    }), 60), (x, y) => [0, y, (zf + zb) / 2]);
+  rounds.forEach((hoop, h) => {
     const own = (p) => shared(body, hang(p), () => [['hips', 0.8 + 0.1 * Math.min(h, 2)], ['spine', 0.2 - 0.1 * Math.min(h, 2)]]);
     put(`fauld ${h + 1}`, own(thick(hoop)), plate);
     put(`fauld edge ${h + 1}`, own(rolled(hoop, 0.0026)), trim);
-  }
-  const T = limb(J.thigh, J.shin, [body.suit]);
+  });
+
+
+  const T = limb(J.thigh, J.shin, [body.suit]), thigh = limb(J.thigh, J.shin, layers([body.suit, ...under(kit, 'pants', body, next)], (p, i) => !p.share || shareOf(body, p, i, body.sets.arm) < 0.3), { hold: true });
   const tasset = wrap(T, [-0.07, 0.36], [0.05, 1.75], (t, th, u, v) => (0.032 + 0.016 * u + 0.006 * Math.sin(Math.PI * v)) * s);
-  const point = cut(tasset, (x, y, z) => { const t = dot(sub([x, y, z], T.a), T.d) / T.L, th = Math.atan2(dot(sub([x, y, z], T.a), T.fwd), dot(sub([x, y, z], T.a), T.out)); return 0.352 - t - 0.16 * Math.abs(th - 0.9) ** 2; });
+  const point = clear(cut(tasset, (x, y, z) => { const t = dot(sub([x, y, z], T.a), T.d) / T.L, th = Math.atan2(dot(sub([x, y, z], T.a), T.fwd), dot(sub([x, y, z], T.a), T.out)); return 0.352 - t - 0.16 * Math.abs(th - 0.9) ** 2; }), thigh, 0.006);
   const half = (S) => [[`thigh${S}`, 0.82], ['hips', 0.18]];
   for (const m of SIDES) {
     const side = (p) => shared(body, hang(m > 0 ? p : mirror(p)), half), S = m > 0 ? 'left' : 'right';
@@ -286,22 +331,22 @@ export function cuirass(body, next, PADS) {
 
 // ———————————————————————————————————————————————— the shoulders
 
-export function pauldrons(body, next, PADS) {
-  const { gear } = next, [plate, trim] = metals(next);
+export function pauldrons(body, next, kit) {
+  const { PADS } = kit, { gear } = next, [plate, trim] = metals(next);
   if (gear.Pauldrons === 'None') return [];
-  const { joints: J, size: s } = body, A = J.arm, P = PADS[gear.Jersey === 'None' && gear.Pads === 'None' ? 'None' : gear.Pads], { items, put } = smith();
+  const { joints: J, size: s } = body, arm = upperArm(body, next, kit), A = J.arm, P = PADS[gear.Jersey === 'None' && gear.Pads === 'None' ? 'None' : gear.Pads], { items, put } = smith();
   const up = P?.up ?? 0.004, out = P?.out ?? 0.002, fat = P ? P.r * s : 0.062 * s;
   // About the cap of the shoulder pad: lames from the collar over the top and down the arm.
   const C = [A[0] + out * 0.7, A[1] + up * 0.75, A[2] - 0.002], rx = fat + (0.035 + out * 0.5) * s, ry = fat + (0.03 + up * 0.3) * s, rz = fat * 1.62 + 0.025 * s, down = unit(sub(J.fore, A));
   const lames = [[-1.02, 0.5, 0.014], [0.36, 0.92, 0.0085], [0.8, 1.3, 0.004], [1.18, 1.72, 0]], share = [0, 0.3, 0.62, 0.92];
   lames.forEach(([from, to, lift], n) => {
-    const sheet = outward(grid(n ? 7 : 16, 34, (u, v) => {
+    const plain = outward(grid(n ? 7 : 16, 34, (u, v) => {
       // `th` over the shoulder from the neck to the arm, `ph` from the back to the front.
       const th = mix(from, to, u), ph = mix(-1.3, 1.3, v) * (n ? 1 - 0.05 * n : mix(0.62, 1, smooth(0, 0.7, u))), flare = 0.007 * smooth(0.6, 1, u) + (n ? 0 : 0.012 * smooth(0.12, 0, u));
       const x = Math.sin(th) * Math.cos(ph), y = Math.cos(th) * Math.cos(ph), z = Math.sin(ph), r = 1;
       const p = [C[0] + x * (rx + (lift + flare) * s) * r, C[1] + y * (ry + (lift + flare) * s), C[2] + z * (rz + (lift + flare * 0.7) * s)];
       return n > 1 ? add(p, down, 0.012 * s * (n - 1)) : p;
-    }), () => C);
+    }), () => C), sheet = n > 1 ? clear(plain, arm, 0.004) : plain;
     const own = (p) => shared(body, body.hang(p), (S) => [[`arm${S}`, share[n]], [`clavicle${S}`, 1 - share[n]]]);
     const dots = [-0.95, 0.95].map((ph) => { const th = mix(from, to, 0.55), d = [Math.sin(th) * Math.cos(ph), Math.cos(th) * Math.cos(ph), Math.sin(ph)]; const p = [C[0] + d[0] * (rx + lift * s), C[1] + d[1] * (ry + lift * s), C[2] + d[2] * (rz + lift * s)]; return rivet(n > 1 ? add(p, down, 0.012 * s * (n - 1)) : p, unit(d), 0.0045); });
     const spikes = gear.Pauldrons === 'Spiked' && n < 2 ? (n ? [[0.64, -0.5], [0.64, 0.5]] : [[0.02, -0.55], [0.12, 0], [0.02, 0.55]]).map(([th, ph]) => {
@@ -326,39 +371,44 @@ export function pauldrons(body, next, PADS) {
 
 // ———————————————————————————————————————————————— the arms
 
-export function armPlate(body, next) {
+/** What is round his upper arm, measured as `limb` does: his sleeves, and the jersey's sleeve too if `jersey` (what goes over it, not under it). */
+const upperArm = (body, next, kit, jersey = true) => limb(body.joints.arm, body.joints.fore, layers([body.arms, body.suit, ...(jersey ? under(kit, 'jersey', body, next) : []), ...under(kit, 'arms', body, next)], (p, i) => !p.share || shareOf(body, p, i, body.sets.arm) > 0.5), { hold: true });
+
+export function armPlate(body, next, kit = {}) {
   const { gear } = next, [plate, trim] = metals(next);
   if (gear['Arm plate'] === 'None') return [];
   const { joints: J, size: s, arms: skin } = body, { items, put, pair } = smith(body.onArms);
+  // What is under the plate: his sleeves, pads and gloves, and his skin where there are none.
+  const Fu = limb(J.fore, J.hand, layers([skin, ...under(kit, 'arms', body, next)]), { hold: true });
   const F = limb(J.fore, J.hand, [skin]), full = gear['Arm plate'] === 'Full', fore = (S) => `fore${S}`, turn = Math.PI;
   // The vambrace: closed round the forearm, flared at the elbow, two straps round it.
   const cuffEnd = 0.86, bell = (t, u) => (0.012 + 0.011 * smooth(0.12, 0, u) + 0.0015 * Math.cos(t * 9)) * s;
-  const vam = wrap(F, [full ? 0.17 : 0.13, cuffEnd], [-turn, turn], (t, th, u) => bell(t, u) + 0.004 * s * Math.exp(-(((th - 0.35) / 0.3) ** 2)), 20, 34);
+  const vam = clear(wrap(F, [full ? 0.17 : 0.13, cuffEnd], [-turn, turn], (t, th, u) => bell(t, u) + 0.004 * s * Math.exp(-(((th - 0.35) / 0.3) ** 2)), 20, 34), Fu, 0.004);
   pair('vambrace', thick(vam), plate, fore);
   pair('vambrace edges', rolled(vam, 0.0025), trim, fore);
   for (const t of [0.34, 0.66]) {
-    pair(`vambrace strap ${t}`, thick(wrap(F, [t - 0.028, t + 0.028], [-turn, turn], 0.017 * s, 3, 34), 0.002), 'leather', fore, { color: STRAP });
-    pair(`vambrace buckle ${t}`, join(...[0.02, -0.02].map((d) => rivet(F.at(t + d, -0.5, 0.019 * s), unit(sub(F.at(t, -0.5, 1), F.axis(...F.at(t, -0.5, 1)))), 0.0045))), trim, fore);
+    pair(`vambrace strap ${t}`, thick(clear(wrap(F, [t - 0.028, t + 0.028], [-turn, turn], 0.017 * s, 3, 34), Fu, 0.0075), 0.002), 'leather', fore, { color: STRAP });
+    pair(`vambrace buckle ${t}`, clear(join(...[0.02, -0.02].map((d) => rivet(F.at(t + d, -0.5, 0.019 * s), unit(sub(F.at(t, -0.5, 1), F.axis(...F.at(t, -0.5, 1)))), 0.0045))), Fu, 0.0095), trim, fore);
   }
   if (!full) return items;
 
-  // The rerebrace on the upper arm, open on the inside.
+  // The rerebrace on the upper arm, open on the inside; its top goes up under the jersey's sleeve.
   const U = limb(J.arm, J.fore, [skin, body.suit]), upper = (S) => `arm${S}`;
-  const rere = wrap(U, [0.52, 0.83], [-2.0, 2.0], (t, th, u) => (0.014 + 0.006 * smooth(0.8, 1, u)) * s, 12, 28);
+  const rere = clear(wrap(U, [0.52, 0.83], [-2.0, 2.0], (t, th, u) => (0.014 + 0.006 * smooth(0.8, 1, u)) * s, 12, 28), upperArm(body, next, kit, false), 0.004);
   pair('rerebrace', thick(rere), plate, upper);
   pair('rerebrace edges', rolled(rere, 0.0025), trim, upper);
   // The couter: a cop on the point of the elbow, a fan out to the side of it.
   const E = J.fore, back = unit(sub(F.fwd.map((v) => -v), F.d.map((v) => 0.1 * v))), side = F.out, along = unit(cross(back, side));
   const cop = outward(cut(blown(18, (d) => add(add(add(E, back, d[0] * 0.066 * s), side, d[1] * 0.065 * s), along, d[2] * 0.062 * s)), (x, y, z) => { const q = sub([x, y, z], E); return dot(q, back) + 0.3 * dot(q, side) - 0.004; }), () => E);
-  const peaked = shade(swell(cop, (x, y, z) => { const q = sub([x, y, z], E); return 0.01 * s * Math.exp(-((dot(q, along) / (0.016 * s)) ** 2)) * smooth(0, 0.05 * s, dot(q, back)); }));
+  const peaked = clear(shade(swell(cop, (x, y, z) => { const q = sub([x, y, z], E); return 0.01 * s * Math.exp(-((dot(q, along) / (0.016 * s)) ** 2)) * smooth(0, 0.05 * s, dot(q, back)); })), Fu, 0.005);
   pair('couter', thick(peaked), plate, fore);
   pair('couter edge', rolled(peaked, 0.0026), trim, fore);
-  const fan = outward(grid(8, 22, (u, v) => { const a = mix(-2.2, 2.2, v), r = u * 0.05 * s * (1 + 0.13 * Math.cos(a * 4)); return add(add(add(E, side, (0.059 + 0.012 * u) * s), back, Math.cos(a) * r - 0.004), along, Math.sin(a) * r); }), () => add(E, side, -1));
+  const fan = clear(outward(grid(8, 22, (u, v) => { const a = mix(-2.2, 2.2, v), r = u * 0.05 * s * (1 + 0.13 * Math.cos(a * 4)); return add(add(add(E, side, (0.059 + 0.012 * u) * s), back, Math.cos(a) * r - 0.004), along, Math.sin(a) * r); }), () => add(E, side, -1)), Fu, 0.004);
   pair('couter fan', thick(fan), plate, fore);
   pair('couter fan edge', rolled(fan, 0.0022), trim, fore);
 
   // The gauntlet: a bell cuff on the wrist, a plate on the back of the hand, and a lame along each finger.
-  const cuff = wrap(F, [0.74, 1.06], [-turn, turn], (t, th, u) => (0.02 + 0.017 * smooth(0.6, 0, u) - 0.006 * smooth(0.6, 1, u)) * s, 10, 34);
+  const cuff = clear(wrap(F, [0.74, 1.06], [-turn, turn], (t, th, u) => (0.02 + 0.017 * smooth(0.6, 0, u) - 0.006 * smooth(0.6, 1, u)) * s, 10, 34), Fu, 0.004);
   pair('gauntlet cuff', thick(cuff), plate, fore);
   pair('gauntlet cuff edge', rolled(cuff, 0.0028), trim, fore);
   const { reach } = body, tips = body.sets.tips, far = (x, y, z) => armAlong(body, x, y, z);
@@ -372,32 +422,41 @@ export function armPlate(body, next) {
 
 // ———————————————————————————————————————————————— the legs
 
-export function legPlate(body, next, cleats) {
-  const { gear } = next, [plate, trim] = metals(next);
+export function legPlate(body, next, kit) {
+  const { cleats } = kit, { gear } = next, [plate, trim] = metals(next);
   if (gear['Leg plate'] === 'None') return [];
   const { joints: J, size: s, suit } = body, { items, put, pair } = smith(body.hang), shin = (S) => `shin${S}`, thigh = (S) => `thigh${S}`;
+  // What is under it: his pants and their pads, his socks, the collars of his cleats; his hands left out.
+  const legs = (...names) => layers([suit, ...names.flatMap((name) => under(kit, name, body, next))], (p, i) => !p.share || shareOf(body, p, i, body.sets.arm) < 0.3);
+  const Gu = limb(J.shin, J.foot, legs('pants', 'socks', 'cleats'), { hold: true });
   const G = limb(J.shin, J.foot, [suit]), full = gear['Leg plate'] === 'Full', half = Math.PI / 2, PI = Math.PI;
   // The greave: round the calf when it is a full harness, the front alone when it is not; ridged down the shin.
   const ridge = (th) => 0.007 * s * Math.exp(-(((th - half) / 0.22) ** 2));
-  const greave = wrap(G, [0.17, 0.9], full ? [half - PI, half + PI] : [half - 1.75, half + 1.75], (t, th, u) => (0.014 + 0.009 * smooth(0.1, 0, u) + 0.007 * smooth(0.88, 1, u)) * s + ridge(th), 22, 36);
+  const greave = clear(wrap(G, [0.17, 0.9], full ? [half - PI, half + PI] : [half - 1.75, half + 1.75], (t, th, u) => (0.014 + 0.009 * smooth(0.1, 0, u) + 0.007 * smooth(0.88, 1, u)) * s + ridge(th), 22, 36), Gu, 0.004);
   pair('greave', thick(greave), plate, shin);
   pair('greave edges', rolled(greave, 0.0027), trim, shin);
-  for (const t of [0.34, 0.68]) pair(`greave strap ${t}`, thick(wrap(G, [t - 0.022, t + 0.022], full ? [half + 0.9, half + 2 * PI - 0.9] : [half + 1.5, half + 2 * PI - 1.5], (full ? 0.018 : 0.009) * s, 3, 30), 0.002), 'leather', shin, { color: STRAP });
+  for (const t of [0.34, 0.68]) pair(`greave strap ${t}`, thick(clear(wrap(G, [t - 0.022, t + 0.022], full ? [half + 0.9, half + 2 * PI - 0.9] : [half + 1.5, half + 2 * PI - 1.5], (full ? 0.018 : 0.009) * s, 3, 30), Gu, full ? 0.0075 : 0.004), 0.002), 'leather', shin, { color: STRAP });
   // The poleyn: a cop on the knee with a wing to the outside.
   const Q = add(J.shin, [0, 0.004 * s, 0.012 * s]), cop = cut(blown(20, (d) => [Q[0] + d[0] * 0.081 * s, Q[1] + d[1] * 0.084 * s, Q[2] + d[2] * 0.092 * s]), (x, y, z) => z - Q[2] - 0.012 * s + 0.15 * (x - Q[0]));
-  const peaked = outward(shade(swell(cop, (x, y, z) => 0.012 * s * Math.exp(-(((x - Q[0]) / (0.015 * s)) ** 2)) * smooth(0.02 * s, 0.07 * s, z - Q[2]))), () => Q);
-  pair('poleyn', thick(peaked), plate, shin);
-  pair('poleyn edge', rolled(peaked, 0.0028), trim, shin);
-  const wing = outward(grid(8, 24, (u, v) => { const a = mix(-2.3, 2.3, v), r = u * 0.05 * s * (1 + 0.12 * Math.cos(a * 4)); return [Q[0] + (0.077 + 0.01 * u) * s, Q[1] + Math.sin(a) * r, Q[2] + 0.012 * s - Math.cos(a) * r]; }), () => [Q[0] - 1, Q[1], Q[2]]);
+  const peaked = clear(outward(shade(swell(cop, (x, y, z) => 0.012 * s * Math.exp(-(((x - Q[0]) / (0.015 * s)) ** 2)) * smooth(0.02 * s, 0.07 * s, z - Q[2]))), () => Q), Gu, 0.009);
+  // (Its top, under the cuisse, goes partly with the thigh, so a bent knee does not push it out through the cuisse.)
+  const kneed = (p) => ({ ...p, w: Array.from({ length: p.pos.length / 3 }, (_, i) => { const w = new Float32Array(body.bones), S = p.pos[3 * i] > 0 ? 'L' : 'R', k = 0.6 * smooth(Q[1] + 0.02 * s, Q[1] + 0.075 * s, p.pos[3 * i + 1]); w[body.skeleton.index.get(`thigh${S}`)] = k; w[body.skeleton.index.get(`shin${S}`)] = 1 - k; return w; }) });
+  for (const m of SIDES) {
+    const S = m > 0 ? 'left' : 'right', side = (p) => kneed(m > 0 ? p : mirror(p));
+    put(`${S} poleyn`, side(thick(peaked)), plate);
+    put(`${S} poleyn edge`, side(rolled(peaked, 0.0028)), trim);
+  }
+  const wing = clear(outward(grid(8, 24, (u, v) => { const a = mix(-2.3, 2.3, v), r = u * 0.05 * s * (1 + 0.12 * Math.cos(a * 4)); return [Q[0] + (0.077 + 0.01 * u) * s, Q[1] + Math.sin(a) * r, Q[2] + 0.012 * s - Math.cos(a) * r]; }), () => [Q[0] - 1, Q[1], Q[2]]), Gu, 0.004);
   pair('poleyn wing', thick(wing), plate, shin);
   pair('poleyn wing edge', rolled(wing, 0.0022), trim, shin);
   if (!full) return items;
 
-  const T = limb(J.thigh, J.shin, [suit]);
-  const cuisse = wrap(T, [0.3, 0.88], [half - 1.95, half + 1.75], (t, th, u) => (0.027 + 0.005 * smooth(0.1, 0, u) + 0.004 * smooth(0.9, 1, u)) * s + 0.6 * ridge(th), 22, 34);
+  // (The cuisse laps over the top of the poleyn.)
+  const T = limb(J.thigh, J.shin, [suit]), Tu = limb(J.thigh, J.shin, [...legs('pants'), peaked], { hold: true });
+  const cuisse = clear(wrap(T, [0.3, 0.88], [half - 1.95, half + 1.75], (t, th, u) => (0.027 + 0.005 * smooth(0.1, 0, u) + 0.004 * smooth(0.9, 1, u)) * s + 0.6 * ridge(th), 22, 34), Tu, 0.008);
   pair('cuisse', thick(cuisse), plate, thigh);
   pair('cuisse edges', rolled(cuisse, 0.0028), trim, thigh);
-  pair('cuisse strap', thick(wrap(T, [0.52, 0.575], [half + 1.6, half + 2 * PI - 1.8], 0.013 * s, 3, 26), 0.002), 'leather', thigh, { color: STRAP });
+  pair('cuisse strap', thick(clear(wrap(T, [0.52, 0.575], [half + 1.6, half + 2 * PI - 1.8], 0.013 * s, 3, 26), Tu, 0.004), 0.002), 'leather', thigh, { color: STRAP });
   // The sabatons: lames over the cleats, each lapped by the one behind it.
   const uppers = cleats(body, next).filter((i) => ['cleats', 'cleat flashes', 'cleat rand'].includes(i.name)).map((i) => i.piece), heel = [J.foot[0], J.foot[2]], ball = [J.toes[0], J.toes[2]], way = unit([ball[0] - heel[0], 0, ball[1] - heel[1]]);
   const down = (x, z) => (Math.abs(x) - heel[0]) * way[0] + (z - heel[1]) * way[2];
@@ -406,13 +465,13 @@ export function legPlate(body, next, cleats) {
   return items;
 }
 
-/** Each part of the armor, and which choices it is built from (as gear.js's PARTS). */
+/** Each part of the armor, and which choices it is built from (as gear.js's PARTS). `kit` has the builders of what it goes on over. */
 export const armorParts = (kit) => ({
   helm: { build: (body, next) => helm(body, next, kit), from: ['Helm', 'Crest', 'Facemask', 'metal', 'armorTrim'] },
-  cuirass: { build: (body, next) => cuirass(body, next, kit.PADS), from: ['Cuirass', 'Pads', 'Jersey', 'metal', 'armorTrim', 'number'] },
-  pauldrons: { build: (body, next) => pauldrons(body, next, kit.PADS), from: ['Pauldrons', 'Pads', 'Jersey', 'Decal', 'metal', 'armorTrim'] },
-  armPlate: { build: armPlate, from: ['Arm plate', 'metal', 'armorTrim'] },
-  legPlate: { build: (body, next) => legPlate(body, next, kit.cleats), from: ['Leg plate', 'Cleats', 'metal', 'armorTrim'] },
+  cuirass: { build: (body, next) => hung(cuirass(body, next, kit), body.hang), from: ['Cuirass', 'Pads', 'Jersey', 'metal', 'armorTrim', 'number'] },
+  pauldrons: { build: (body, next) => hung(pauldrons(body, next, kit), body.hang), from: ['Pauldrons', 'Pads', 'Jersey', 'Sleeves', 'Elbows', 'Decal', 'metal', 'armorTrim'] },
+  armPlate: { build: (body, next) => hung(armPlate(body, next, kit), body.onArms), from: ['Arm plate', 'Jersey', 'Pads', 'Sleeves', 'Elbows', 'Gloves', 'metal', 'armorTrim'] },
+  legPlate: { build: (body, next) => hung(legPlate(body, next, kit), body.hang), from: ['Leg plate', 'Cleats', 'metal', 'armorTrim'] },
 });
 
 /** The gear of a man in full harness, and of one who has only half of it yet. */

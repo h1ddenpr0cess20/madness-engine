@@ -1239,7 +1239,8 @@ He moves, holds things and plays instruments as [the heroes](#heroes) do: `pose`
 
 The last six are plate armor, forged to go on over the pads. `setArmor` puts on a whole suit of it (`FOOTBALL_ARMORS`: None, Half,
 Full, Knight, Warlord), and says what it is made of: any of `METALS` for the plates, and another for their edges and rivets. A helm
-takes the helmet's place.
+takes the helmet's place. Each plate is made over what he has on under it (the jersey and pads, sleeves, elbow and knee pads, socks,
+the collars of his cleats) and is refitted with the rest of his gear when his build changes, so a lineman's plate is a lineman's.
 
 ```js
 player.setArmor('Half', { metal: 'iron', trim: 'bronze' });
