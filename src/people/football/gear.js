@@ -680,16 +680,40 @@ function eyeBlack(body, { gear }) {
 }
 
 /** Each part of the gear: what builds it and which choices it is built from, so a change rebuilds only what it touches. */
+/**
+ * A part's builder that keeps the last it made for each body, as the choices in `from` were: the armor goes on over what it
+ * makes, and looks at it (armor.js) without making it a second time.
+ */
+function kept(build, from) {
+  const made = new WeakMap();
+  return (body, next) => {
+    const key = JSON.stringify(from.map((k) => next.gear[k] ?? next[k]));
+    const last = made.get(body);
+    if (last?.key === key) return last.items;
+    const items = build(body, next);
+    made.set(body, { key, items });
+    return items;
+  };
+}
+const worn = {
+  jersey: { build: jersey, from: ['Jersey', 'Pads', 'Jersey stripes', 'number', 'nameplate'] },
+  arms: { build: arms, from: ['Sleeves', 'Elbows', 'Wrists', 'Gloves', 'Arm plate'] },
+  pants: { build: pants, from: ['Pants'] },
+  socks: { build: socks, from: ['Socks'] },
+  cleats: { build: cleats, from: ['Cleats'] },
+};
+for (const part of Object.values(worn)) part.build = kept(part.build, part.from);
+
 export const PARTS = Object.freeze({
   helmet: { build: helmet, from: ['Helm', 'Helmet', 'Facemask', 'Visor', 'Helmet stripe', 'Decal', 'number'] },
   chinstrap: { build: chinstrap, from: ['Helm', 'Helmet', 'Chinstrap'] },
-  jersey: { build: jersey, from: ['Jersey', 'Pads', 'Jersey stripes', 'number', 'nameplate'] },
+  jersey: worn.jersey,
   undershirt: { build: shirt, from: ['Jersey', 'Pads'] },
-  arms: { build: arms, from: ['Sleeves', 'Elbows', 'Wrists', 'Gloves', 'Arm plate'] },
-  pants: { build: pants, from: ['Pants'] },
+  arms: worn.arms,
+  pants: worn.pants,
   towel: { build: towel, from: ['Towel', 'Cuirass'] },
-  socks: { build: socks, from: ['Socks'] },
-  cleats: { build: cleats, from: ['Cleats'] },
+  socks: worn.socks,
+  cleats: worn.cleats,
   eyeBlack: { build: eyeBlack, from: ['Eye black'] },
-  ...armorParts({ shellOf, helmet, cleats, PADS }),
+  ...armorParts({ shellOf, helmet, PADS, ...Object.fromEntries(Object.entries(worn).map(([name, part]) => [name, part.build])) }),
 });
