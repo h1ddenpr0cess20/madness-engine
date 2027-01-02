@@ -47,7 +47,7 @@ const round = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 /** Which way each elbow points. */
 const poleOf = {
   L: (up, left, front) => add(add(scaled(up, -1), scaled(left, 0.45)), scaled(front, 0.1)),
-  R: (up, left, front) => add(add(scaled(left, -1), scaled(up, -0.12)), scaled(front, -0.5)),
+  R: (up, left, front, forward = -0.5) => add(add(scaled(left, -1), scaled(up, -0.12)), scaled(front, forward)),
 };
 
 /** How much each hand is on the instrument in `state`: { L, R }, 0 to 1. */
@@ -101,9 +101,9 @@ function sized(s, k) {
  * (and, if a shape can change in place, a `version` that counts the changes). `scale()` is how much `parent` is scaled by.
  * Every pose, `pose` is called once the skeleton is worked out and `lay` once those surfaces are.
  */
-export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }) {
+export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1, instrumentFit = {} }) {
   let worn = null, seen = [], cloth = null, hands = null, chords = null, back = null, stand = null, steep = HANG.rise;
-  const strap = createStrap(GFX);
+  const strap = createStrap(GFX), fit = instrumentFit.fretting;
 
   /** The skin and cloth the instrument and its strap can touch: the trunk's points and edges, and the thighs' points. */
   function measure() {
@@ -146,6 +146,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     }
     cloth = { rest: Float32Array.from(points), bones: Uint16Array.from(bones), weights: Float32Array.from(weights), legs, from, edges: Uint32Array.from(edges), at: new Float32Array(points.length) };
     hands = { L: handOf(skeleton, 'L'), R: handOf(skeleton, 'R') };
+    if (fit) hands.L.limits = fit.limits;
     chords = new Map();
     learnt = null;
     // Where his shoulder and elbow are from the instrument as he stands at rest, for the reach of his hand.
@@ -235,12 +236,13 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     const targets = Object.fromEntries(Object.entries(shape).map(([f, to]) => {
       const p = s.fretted(to ? to[0] : last - 2, fret + (to ? to[1] : 1));
       // (A finger with nothing to do waits a little over the strings.)
-      return [f, [p[0], p[1], p[2] + (to && !to[2] ? 0.0055 : to ? 0.013 : 0.018)]];
+      return [f, [p[0], p[1], p[2] + (to && !to[2] ? (fit?.pad ?? 0.0055) : to ? 0.013 : 0.018)]];
     }));
-    targets.thumb = [thumbAt[0] - 0.004, thumbAt[1] - 0.006, thumbAt[2] - 0.0075];
+    targets.thumb = [thumbAt[0] - 0.004, thumbAt[1] - 0.006, thumbAt[2] - (fit?.back ?? 0.0075)];
     // Kept out of the neck: a knuckle's thickness round its section.
     const inside = (p) => {
-      const across = edge + 0.007 - Math.abs(p[0]), under = top + 0.004 - p[2], over = p[2] - (thumbAt[2] - 0.0065);
+      const across = edge + (fit?.sideClearance ?? 0.007) - Math.abs(p[0]);
+      const under = top + (fit?.topClearance ?? 0.004) - p[2], over = p[2] - (thumbAt[2] - (fit?.backClearance ?? 0.0065));
       return across > 0 && under > 0 && over > 0 ? Math.min(across, under, over) : 0;
     };
     // The hand is moved and turned about a first guess until all five come to their places at once.
@@ -274,6 +276,10 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
       if (!moved) step /= 2;
     }
     best = held(v, written ? null : best.angles, true);
+    if (fit) {
+      best.p[0] += fit.palm;
+      best.bends.thumb = hand.turns('thumb', fit.thumb);
+    }
     chords.set(key, best);
     return best;
   }
@@ -287,8 +293,9 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
       const tip = hand.tip('index', bends), beside = hand.point('index', bends, 0.35);
       // The thumb's pad laid against the side of the first finger, the pick between them.
       const to = add(beside, add(scaled(hand.axis.index, 0.013), scaled(hand.axis.palm, 0.003)));
-      const thumb = solveFingers(hand, { R, p }, { thumb: to }, () => 0);
-      return { bends: { ...bends, thumb: thumb.bends.thumb }, at: add(scaled(tip, 0.55), scaled(to, 0.45)) };
+      const thumb = instrumentFit.pickingThumb ? hand.turns('thumb', instrumentFit.pickingThumb)
+        : solveFingers(hand, { R, p }, { thumb: to }, () => 0).bends.thumb;
+      return { bends: { ...bends, thumb }, at: add(scaled(tip, 0.55), scaled(to, 0.45)) };
     })();
     const c = Math.cos(tilt), t = Math.sin(tilt), a = [0.76, 0.6, -0.26];
     const along = unit([a[0] * c - a[1] * t, a[0] * t + a[1] * c, a[2]]), facing = [0.1, 0, -1], palm = unit(sub(facing, scaled(along, dot(facing, along))));
@@ -397,7 +404,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
       return much > 0 ? { ...a, p: add(a.p, [0, 0.0022 * much * Math.sin(since * 17), 0]) } : a;
     }
     const h = between('L', a, b, over), far = Math.min(1, away / 0.02);
-    return { ...h, p: add(h.p, [0, 0, (0.002 + 0.004 * far) * Math.sin(Math.PI * over)]) };
+    return { ...h, p: add(h.p, [0, 0, Math.min(fit?.slideLift ?? Infinity, 0.002 + 0.004 * far) * Math.sin(Math.PI * over)]) };
   }
   let learnt = null;
 
@@ -411,7 +418,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
       if (slide <= 0) return fretting(riff[at]);
       // On to the next chord: up off the strings, along the neck and down again.
       const h = between('L', fretting(riff[at]), fretting(riff[(at + 1) % riff.length]), slide);
-      return { ...h, p: add(h.p, [0, 0, 0.006 * Math.sin(Math.PI * slide)]) };
+      return { ...h, p: add(h.p, [0, 0, (fit?.slideLift ?? 0.006) * Math.sin(Math.PI * slide)]) };
     }
     if (worn.sling.played === 'fingers') return line(beat, still);
     const eighth = beat * 2, n = Math.floor(eighth), hard = (i) => STRUM[((i % 8) + 8) % 8];
@@ -440,7 +447,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
     const G = hang(), { R, p } = G;
     place(worn.object, R, p);
     const inWorld = (h) => ({ R: mul(R, h.R), p: applied(R, h.p, p) }), on = handsOn(state, held, frozenOn), holds = holdsOf(state, on);
-    for (const S of ['L', 'R']) if (on[S] > 0) reach(S, inWorld(holds[S]), holds[S].bends, poleOf[S](G.up, G.left, G.front), on[S]);
+    for (const S of ['L', 'R']) if (on[S] > 0) reach(S, inWorld(holds[S]), holds[S].bends, poleOf[S](G.up, G.left, G.front, instrumentFit.elbowForward), on[S]);
     lastOn = on;
     lastHolds = holds;
     skeleton.compute();
@@ -483,6 +490,7 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
   function take() {
     if (!worn) return null;
     const { thing, object, pick } = worn;
+    if (worn.tremolo) worn.tremolo.rotation.z = worn.angle;
     parent.remove(object, strap.mesh);
     if (pick) parent.remove(pick);
     object.matrixAutoUpdate = true;
@@ -501,7 +509,9 @@ export function createSling(GFX, { skeleton, parent, surfaces, scale = () => 1 }
       parent.add(object, strap.mesh);
       const pick = thing.pick ?? null;
       if (pick) { pick.matrixAutoUpdate = false; parent.add(pick); }
-      worn = { thing, object, pick, sling: null, size: 0 };
+      const tremolo = instrumentFit.tremoloAngle == null ? null : object.getObjectByName('tremolo arm');
+      worn = { thing, object, pick, sling: null, size: 0, tremolo, angle: tremolo?.rotation.z };
+      if (tremolo) tremolo.rotation.z = instrumentFit.tremoloAngle;
       lastOn = frozenOn = lastHolds = frozenHolds = null;
     },
     take,

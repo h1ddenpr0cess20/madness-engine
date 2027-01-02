@@ -255,7 +255,7 @@ async function show(item) {
 function drawable(item, built) {
   if (item.kind !== 'object') return false;
   let any = false;
-  built.object.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && [o.material].flat().some((m) => m?.isMeshStandardMaterial)) any = true; });
+  built.object.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && [o.material].flat().some((m) => m?.isMeshStandardMaterial || m?.userData?.drawnColor)) any = true; });
   return any;
 }
 
@@ -269,7 +269,7 @@ async function drawArt() {
   if (built.draw) { built.draw(mode, page); return; }
   if (mode && !view.drawing && drawable(view.item, built)) view.drawing = createDrawing(GFX).draw(built.object);
   if (!view.drawing) return;
-  view.drawing.setDrawing(mode, { pixelRatio: renderer.getPixelRatio?.() ?? 1 });
+  view.drawing.setDrawing(mode, { pixelRatio: renderer.getPixelRatio?.() ?? 1 }).lift();
   const sky = mode ? await drawingSky(mode, page) : null;
   if (built !== view.built) return;
   stage.setSky(sky ?? built.sky ?? solid($('bg').value));

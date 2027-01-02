@@ -1761,7 +1761,7 @@ const DRAWN_PEOPLE = {
   accountant: { name: 'The Accountant (pen drawing)', page: '#fff', load: () => import('../../../src/people/accountant.js'), make: 'createAccountant' },
   senator: { name: 'Senator Banhammer (ink drawing)', page: '#fff', load: () => import('../../../src/people/senator.js'), make: 'createSenatorBanhammer' },
   burnout: { name: 'Senator Burnout (ink drawing)', page: '#fff', load: () => import('../../../src/people/burnout.js'), make: 'createSenatorBurnout' },
-  chestnut: { name: 'Chestnut (color drawing)', page: '#fff6e5', load: () => import('../../../src/people/chestnut.js'), make: 'createChestnut' },
+  horsejak: { name: 'Horsejak (color drawing)', page: '#fff6e5', load: () => import('../../../src/people/horsejak.js'), make: 'createHorsejak' },
 };
 
 function drawnItem(key) {
@@ -1782,7 +1782,8 @@ function drawnItem(key) {
         import('../../../src/weapons/variants.js'),
       ]);
       const man = people[make](GFX), style = { stance: 'boxing', attack: 'punch' };
-      setSky?.(pageSky(page));
+      const sky = pageSky(page);
+      setSky?.(sky);
       man.setPixelRatio(globalThis.assetViewer?.renderer?.getPixelRatio?.() ?? 1).setStyle(style);
       const restyle = (k, v) => { style[k] = v; man.setStyle(style); };
       const has = { R: 'none', L: 'none' }, arming = { R: 0, L: 0 };
@@ -1798,7 +1799,7 @@ function drawnItem(key) {
         if (how === 'grip' && (style.attack === 'punch' || style.attack === 'shove')) restyle('attack', 'slash');
       };
       return {
-        object: stageOf(man),
+        object: stageOf(man), sky,
         pose: (s) => man.pose(s),
         clips,
         ui: [
@@ -2132,7 +2133,7 @@ export async function loadCatalog(onProgress = () => {}) {
   items.push(baseballItem(), footballItem(), hockeyStickItem(), goalieStickItem(), puckItem());
   items.push(...weaponItems(), staffItem(), metalStaffItem(), batItem(), metalBatItem(), katanaItem(), rifleItem());
   items.push(claudecasterItem(), claudegearItem(), drumKitItem(), microphoneItem());
-  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), drawnItem('chestnut'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
+  items.push(...humanItems(), robotItem(), shonenItem(), shonenItem('heroine'), shonenItem('xx'), shonenItem('angst_male'), shonenItem('angst_female'), inkManItem(), drawnItem('paint'), drawnItem('open-source-jesus'), drawnItem('accountant'), drawnItem('senator'), drawnItem('burnout'), drawnItem('horsejak'), costumedHeroItem('male'), costumedHeroItem('female'), costumedHeroItem('male', true), footballPlayerItem('male'), footballPlayerItem('female'), hockeyPlayerItem(), hockeyGoalieItem());
   items.push(figureSkaterItem('female'), figureSkaterItem('male'), spacemanItem('male'), spacemanItem('female'), soldierItem('male'), soldierItem('female'));
   for (const sport of ['football', 'hockey']) items.push(refereeItem(sport, 'male'), refereeItem(sport, 'female'));
   items.push(tankItem(), ...semiItems(countOf), ...motorcycleItems(countOf), ...townItems(countOf), ...boatItems(), ...fishingItems(), ...wildlifeItems(countOf));

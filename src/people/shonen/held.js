@@ -77,18 +77,18 @@ export function celMaterials(GFX, line) {
       let m = others.get(material);
       if (!m) {
         // (What glows, or is flat already, is as it should be.)
-        if (!material.isMeshStandardMaterial || material.toon) return material;
+        if ((!material.isMeshStandardMaterial && !material.userData?.drawnColor) || material.toon) return material;
         m = new GFX.MeshStandardMaterial({ name: `shonen cel for ${material.name || material.type}`, roughness: 1, metalness: 0 });
         Object.assign(m, { toon: true, toonThreshold: 0.08, toonSoft: 0.025 });
         m.toonShade.setRGB(...SHADE);
         others.set(material, m);
       }
       flatColor(m.color, material);
-      m.emissive.copy(material.emissive);
+      if (material.emissive) m.emissive.copy(material.emissive);
       // Metal catches a rim of light.
       m.toonRim.setRGB(...(material.metalness > 0.6 ? [0.09, 0.09, 0.1] : [0, 0, 0]));
       if (Boolean(m.map) !== Boolean(material.map)) m.needsUpdate = true;
-      const { map, side, transparent, opacity, alphaTest, depthWrite, depthTest, vertexColors, emissiveIntensity, emissiveMap } = material;
+      const { map, side, transparent, opacity, alphaTest, depthWrite, depthTest, vertexColors, emissiveIntensity = 1, emissiveMap = null } = material;
       Object.assign(m, { map, side, transparent, opacity, alphaTest, depthWrite, depthTest, vertexColors, emissiveIntensity, emissiveMap });
       return m;
     },
@@ -204,7 +204,9 @@ export function createDresser(GFX) {
     mesh.material = d.shown;
     // Nothing is drawn round what is glass, printed or woven.
     const one = Array.isArray(own) ? own[0] : own, lined = ink > 0 && !one.transparent && !one.isShaderMaterial && !mesh.userData.fine;
-    const shell = lined ? shellOf(GFX, mesh.geometry) : null;
+    // A colored drawing has its own ink, as does a prop already outlined by its holder.
+    const ownLine = one.userData?.drawnColor || mesh.children.some((o) => o !== d.line && o.userData.inkLine && o.visible);
+    const shell = lined && !ownLine ? shellOf(GFX, mesh.geometry) : null;
     if (!shell) { if (d.line) d.line.visible = false; return; }
     if (!d.line) {
       d.line = new GFX.Mesh(shell.geometry, look.heldLine(one));
