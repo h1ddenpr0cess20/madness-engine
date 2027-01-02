@@ -31,7 +31,7 @@ by casting rays onto that body.
 - [Open Source Jesus](#open-source-jesus)
 - [Senator Banhammer](#senator-banhammer)
 - [Senator Burnout](#senator-burnout)
-- [Chestnut](#chestnut)
+- [Horsejak](#horsejak)
 - [Heroes](#heroes)
 - [Football player](#football-player)
 - [Hockey player](#hockey-player)
@@ -801,18 +801,18 @@ senator.pose({ clip: 'idle', time, turns: BURNOUT_DRAWN });   // seen from in fr
 To rebuild him, run `python export.py burnout` in `scripts/drawn-people`. For his Blender file, run `node moves.mjs burnout work/burnout.json`
 and then `python blend.py burnout work/burnout.json work/burnout.blend`. `python trace.py <drawing> burnout_trace.json --colored` traced him.
 
-## Chestnut
+## Horsejak
 
-`createChestnut(GFX)` is a full-body, inked horse with the same 66 bones as the ink man. His body pivots and the parent
+`createHorsejak(GFX)` is a full-body, inked horse with the same 66 bones as the ink man. His body pivots and the parent
 of every bone are unchanged. His face has its own pivots for the long muzzle, short jaw travel and half-closed eyes.
 His teeth stay with the upper lip, his tongue moves separately, and his glasses stay in place when he blinks.
 
 ```js
-import { createChestnut, chestnutPortrait } from 'madness-engine/people';
+import { createHorsejak, horsejakPortrait } from 'madness-engine/people';
 
-const actor = createChestnut(GFX);
+const actor = createHorsejak(GFX);
 scene.add(actor.group);
-actor.pose({ clip: 'idle', adjust: chestnutPortrait });
+actor.pose({ clip: 'idle', adjust: horsejakPortrait });
 ```
 
 Call `actor.pose({ clip: 'talk', time })` each frame for speech. As with the other drawn people, he can take a stance,
@@ -821,28 +821,28 @@ The shirt gathers over the waistband in a deep bend. The Blender actions key bot
 `trail` and `gather`. The portrait pose places the free hand behind the hip so both hands stay articulated.
 The hands have separate finger surfaces beyond the webbing. A grip limits each finger's curl to leave room for its pad.
 
-In the asset viewer, choose **People → Chestnut**. Try **Right hand item → Bowling ball** for vertex colors,
+In the asset viewer, choose **People → Horsejak**. Try **Right hand item → Bowling ball** for vertex colors,
 or **Book of Madness, open** for printed pages. The Studio drawing keeps the objects' original finishes under
 its ink outlines. Cel, pencil, manga and noir redraw the character and the item together. Studio restores both.
 The same styles work through `createDrawing(GFX).draw(actor.group)`.
 
-[Open the Blender source](../scripts/drawn-people/chestnut/Chestnut.blend) or see the
-[portrait](../scripts/drawn-people/chestnut/Portrait.png) and [turnaround](../scripts/drawn-people/chestnut/Turnaround.png).
-The source drawing was traced by hand in its 1024 × 1536 view. The points in `chestnut_trace.json` pair landmarks on the
-sculpt with their targets on the drawing. `chestnut_pose.json` holds the bone transforms for fitting them in that view.
+[Open the Blender source](../scripts/drawn-people/horsejak/Horsejak.blend) or see the
+[portrait](../scripts/drawn-people/horsejak/Portrait.png) and [turnaround](../scripts/drawn-people/horsejak/Turnaround.png).
+The source drawing was traced by hand in its 1024 × 1536 view. The points in `horsejak_trace.json` pair landmarks on the
+sculpt with their targets on the drawing. `horsejak_pose.json` holds the bone transforms for fitting them in that view.
 The profile, back and hidden surfaces were modeled to continue the visible forms.
 
 To rebuild, run these commands in `scripts/drawn-people` using the drawn people Python environment with Blender 5.2.
 
 ```sh
 mkdir -p work
-python export.py chestnut
-node moves.mjs chestnut work/chestnut.json
-python blend.py chestnut work/chestnut.json work/Chestnut.blend
+python export.py horsejak
+node moves.mjs horsejak work/horsejak.json
+python blend.py horsejak work/horsejak.json work/Horsejak.blend
 ```
 
-Chestnut samples each action directly at 24 fps. To check all 163 surface pairs in the saved file, run
-`blender --background work/Chestnut.blend --python check_chestnut.py` from the same directory.
+Horsejak samples each action directly at 24 fps. To check all 163 surface pairs in the saved file, run
+`blender --background work/Horsejak.blend --python check_horsejak.py` from the same directory.
 Append `-- --hands portrait "attack high-block"` to check those two actions and include intersections within
 each forearm and hand. The checks cover the selected mesh pairs and whole frames of the baked actions.
 Props, blends between actions and custom poses can change the clearances.

@@ -1,7 +1,7 @@
-"""Check evaluated triangle intersections in Chestnut.blend.
+"""Check evaluated triangle intersections in Horsejak.blend.
 
 Open the .blend in Blender 5.2 and run this in the Text Editor, or use
-blender --background Chestnut.blend --python check_chestnut.py
+blender --background Horsejak.blend --python check_horsejak.py
 Pass action names after -- to limit the check. All frames are evaluated
 at 24 fps. Use --hands to also look for nonadjacent triangles crossing
 within either hand and forearm.

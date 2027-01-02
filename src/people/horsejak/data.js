@@ -1,4 +1,4 @@
-/** Chestnut (people/chestnut.js): his bones, forms and strokes. Written by scripts/drawn-people/export.py; not edited by hand. */
+/** Horsejak (people/horsejak.js): his bones, forms and strokes. Written by scripts/drawn-people/export.py; not edited by hand. */
 export const BONES = [
   ['root', null, [0, 0, 0]],
   ['hips', 'root', [0, 0.92372, -0.01357]],

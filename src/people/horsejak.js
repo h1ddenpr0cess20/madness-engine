@@ -1,5 +1,5 @@
-/** Chestnut, a full-color equine in the drawn cast. Rebuild with scripts/drawn-people/chestnut.py. */
-import * as data from './chestnut/data.js';
+/** Horsejak, a full-color equine in the drawn cast. Rebuild with scripts/drawn-people/horsejak.py. */
+import * as data from './horsejak/data.js';
 import { createDrawnFigure } from './drawn.js';
 import { outline } from './drawn/line.js';
 import { pen } from './drawn/pen.js';
@@ -8,7 +8,7 @@ import { mat } from './sling/hand.js';
 import { applyMatrix, boneMatrix, invert } from './shonen/grip.js';
 import { curlFingers, SHONEN_HANDS } from './shonen/hands.js';
 
-export const CHESTNUT_LOOK = Object.freeze({
+export const HORSEJAK_LOOK = Object.freeze({
   ink: '#0b0806', paper: '#fff9ec', skin: '#e9a659', muzzle: '#ae815e', ear: '#d98a42',
   mane: '#693a1c', lock: '#794421', tail: '#814a26', shirt: '#5969a2', trousers: '#403c3e',
   shoe: '#905b34', sole: '#ffe4b8', frames: '#1b2a46', buttons: '#7484b4', tongue: '#e77d70', ivory: '#fff9eb',
@@ -247,7 +247,7 @@ function expressionAndFit(k, { open, stern, lift, speaking, blink }, { clip, t =
   }
 }
 
-// A pose for the drawing. Use as pose({ clip: 'idle', adjust: chestnutPortrait }).
+// A pose for the drawing. Use as pose({ clip: 'idle', adjust: horsejakPortrait }).
 const PORTRAIT = {
   hips: [0, 0.41, 0],
   spine: [0, -0.015, 0.015],
@@ -269,7 +269,7 @@ const PORTRAIT = {
   foreR: [-1.18409, 0.93773, 1.40699],
   handR: [0.012, -0.025, -0.031],
 };
-export function chestnutPortrait(k) {
+export function horsejakPortrait(k) {
   k.reset();
   for (const [name, turn] of Object.entries(PORTRAIT)) k.turn(name, ...turn);
   k.move('hips', 0, -0.002, 0);
@@ -283,7 +283,7 @@ export function chestnutPortrait(k) {
   curlFingers(k, data.FINGERS, 'relaxed', 'L');
 }
 
-export function createChestnut(GFX, { look = {}, outline = 1 } = {}) {
-  return createDrawnFigure(GFX, { name: 'chestnut', data, palette: CHESTNUT_LOOK, look, outline,
+export function createHorsejak(GFX, { look = {}, outline = 1 } = {}) {
+  return createDrawnFigure(GFX, { name: 'horsejak', data, palette: HORSEJAK_LOOK, look, outline,
     solid: SOLID, hat: ['mane', 'spectacles', 'ear L', 'ear R'], drawing: coloredPen, face: expressionAndFit, fitHand, gearFit: GEAR_FIT, drape, clothing });
 }

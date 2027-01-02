@@ -1,4 +1,4 @@
-"""Chestnut, sculpted in the drawn people's space. Run export.py chestnut and blend.py chestnut."""
+"""Horsejak, sculpted in the drawn people's space. Run export.py horsejak and blend.py horsejak."""
 from math import cos, pi, sin
 
 import body
@@ -6,7 +6,7 @@ import kit
 from kit import B, E, cut, np, sided, step, whole
 from scipy.interpolate import PchipInterpolator, CubicSpline
 
-MODULE, TITLE, BOIL = 'chestnut', 'Chestnut', False
+MODULE, TITLE, BOIL = 'horsejak', 'Horsejak', False
 VERTICAL_EYES = True
 COLORS = dict(ink='#0b0806', paper='#fff9ec', skin='#e9a659', muzzle='#ae815e', ear='#d98a42',
               mane='#693a1c', lock='#794421', tail='#814a26', shirt='#5969a2',
@@ -631,7 +631,7 @@ def fit_drawing(fig):
     from scipy.interpolate import RBFInterpolator
 
     def load(suffix):
-        return json.loads(Path(__file__).with_name(f'chestnut_{suffix}.json').read_text())
+        return json.loads(Path(__file__).with_name(f'horsejak_{suffix}.json').read_text())
 
     matrices = {k: np.array(v).reshape(3, 4) for k, v in load('pose').items()}
     fit = {}
@@ -812,7 +812,7 @@ def studio(scene, arm, line, linear):
     scene.render.film_transparent = False
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGB'
-    scene.render.filepath = '//Chestnut-'
+    scene.render.filepath = '//Horsejak-'
     scene.render.fps = 24
     scene.render.dither_intensity = 0.18
     cam = bpy.data.objects.new('Portrait', bpy.data.cameras.new('Portrait'))
@@ -868,7 +868,7 @@ def studio(scene, arm, line, linear):
                 space.shading.color_type = 'MATERIAL'
                 space.region_3d.view_perspective = 'CAMERA'
                 space.region_3d.view_camera_zoom = 12
-    info = bpy.data.texts.new('Chestnut • Read me')
+    info = bpy.data.texts.new('Horsejak • Read me')
     info.write('Full-body drawn character for Madness Engine.\n\n'
                'Select rig, then choose an action in the Action Editor. Portrait is the drawing pose.\n'
                'Switch to whole for movement, or head for the facial performance. Rotate orbit around Z for inspection.\n'
@@ -882,7 +882,7 @@ def details(fig):
     """
     import json
     from pathlib import Path
-    matrices = json.loads(Path(__file__).with_name('chestnut_pose.json').read_text())
+    matrices = json.loads(Path(__file__).with_name('horsejak_pose.json').read_text())
 
     def page(bone):
         M = np.array(matrices[bone]).reshape(3,4)

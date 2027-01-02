@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as GFX from '../src/gfx/index.js';
-import { BOWS, CLIPS, DANCES, MOVES, STANCES, createChestnut, chestnutPortrait } from '../src/people/index.js';
-import { BONES } from '../src/people/chestnut/data.js';
+import { BOWS, CLIPS, DANCES, MOVES, STANCES, createHorsejak, horsejakPortrait } from '../src/people/index.js';
+import { BONES } from '../src/people/horsejak/data.js';
 import { BONES as INK } from '../src/people/ink/data.js';
 import { DRAWINGS, createDrawing } from '../src/drawings.js';
 import { createBowlingBall } from '../src/props/bowling-ball.js';
@@ -10,13 +10,13 @@ import { createBook } from '../src/props/book.js';
 import { createClaudecaster } from '../src/instruments/index.js';
 import { createKatana } from '../src/weapons/katana.js';
 
-test('Chestnut keeps the ink skeleton, with pivots fitted to his own face', () => {
+test('Horsejak keeps the ink skeleton, with pivots fitted to his own face', () => {
   const names = (a) => a.map(([name, parent]) => [name, parent]);
   assert.deepEqual(names(BONES), names(INK));
   for (const [i, [name, , at]] of INK.entries()) {
     if (!/^(eye|jaw|lip|tongue|brow|lid)/.test(name)) assert.deepEqual(BONES[i][2], at);
   }
-  const actor = createChestnut(GFX);
+  const actor = createHorsejak(GFX);
   for (const { data: d } of actor.parts) {
     assert.ok(d.count > 0 && d.count < 65536);
     assert.ok(d.index.every((i) => i < d.count), d.name);
@@ -28,8 +28,8 @@ test('Chestnut keeps the ink skeleton, with pivots fitted to his own face', () =
   }
 });
 
-test('Chestnut poses every movement family and can transition from a held pose', () => {
-  const actor = createChestnut(GFX);
+test('Horsejak poses every movement family and can transition from a held pose', () => {
+  const actor = createHorsejak(GFX);
   const poses = [
     ...CLIPS.map((clip) => ({ clip })),
     ...MOVES.map((attack) => ({ clip: 'attack', attack })),
@@ -41,7 +41,7 @@ test('Chestnut poses every movement family and can transition from a held pose',
     actor.pose({ ...pose, time: 0.31, t: 0.47 });
     assert.ok(actor.skeleton.matrices.every(Number.isFinite), JSON.stringify(pose));
   }
-  actor.pose({ clip: 'idle', adjust: chestnutPortrait });
+  actor.pose({ clip: 'idle', adjust: horsejakPortrait });
   for (const p of actor.parts) assert.ok(p.position.array.every(Number.isFinite), p.name);
   actor.freeze();
   actor.pose({ clip: 'run', from: 'frozen', time: 0.2, mix: 0.5 });
@@ -54,7 +54,7 @@ test('Chestnut poses every movement family and can transition from a held pose',
 });
 
 test('Blink, speech and expression move the lids, lips and tongue independently of the glasses', () => {
-  const actor = createChestnut(GFX), k = actor.skeleton;
+  const actor = createHorsejak(GFX), k = actor.skeleton;
   actor.pose({ clip: 'idle', time: 1.07 });
   for (const key of ['eyeL', 'lidUpR', 'lidLowL']) assert.ok(k.bone(key).scale[1] < 0.05);
   actor.pose({ clip: 'yell', time: 0.28 });
@@ -66,10 +66,10 @@ test('Blink, speech and expression move the lids, lips and tongue independently 
   for (let i = 0; i < glasses.data.count; i++) assert.equal(glasses.data.skinIndex[i * 4], k.index.get('head'));
 });
 
-test('Chestnut gathers the hem and lifts the tail while kneeling, then returns to the portrait', () => {
-  const actor = createChestnut(GFX);
+test('Horsejak gathers the hem and lifts the tail while kneeling, then returns to the portrait', () => {
+  const actor = createHorsejak(GFX);
   const mesh = (name) => actor.parts.find((p) => p.name === name).position.array;
-  const portrait = () => actor.pose({ clip: 'idle', adjust: chestnutPortrait });
+  const portrait = () => actor.pose({ clip: 'idle', adjust: horsejakPortrait });
   portrait();
   const before = ['shirt', 'shirt placket', 'tail', 'tail locks'].map((name) => [name, mesh(name).slice()]);
   actor.pose({ clip: 'stance', stance: 'seiza' });
@@ -95,7 +95,7 @@ test('Chestnut gathers the hem and lifts the tail while kneeling, then returns t
 });
 
 test('the four fingers beyond each palm are separate connected surfaces with independent skinning', () => {
-  const actor = createChestnut(GFX);
+  const actor = createHorsejak(GFX);
   for (const side of ['left', 'right']) {
     const { data: { position, index, skinIndex, skinWeight } } = actor.parts.find((p) => p.name === 'arm ' + side);
     // Cut across the proximal phalanges in bind space, past the soft
@@ -128,8 +128,8 @@ test('the four fingers beyond each palm are separate connected surfaces with ind
   }
 });
 
-test('Chestnut leaves the original finishes on held, carried and worn objects', () => {
-  const actor = createChestnut(GFX);
+test('Horsejak leaves the original finishes on held, carried and worn objects', () => {
+  const actor = createHorsejak(GFX);
   const sword = createKatana(GFX, { gripColor: '#dc223d' }), instrument = createClaudecaster(GFX);
   for (const item of [sword, createBowlingBall(GFX, { radius: 0.108, widthSegments: 32, heightSegments: 24 }),
     createBook(GFX, { size: 0.45, pageCount: 8 }), instrument]) {
@@ -163,8 +163,8 @@ test('Chestnut leaves the original finishes on held, carried and worn objects', 
   }
 });
 
-test('all live drawing filters cover Chestnut and his prop, then restore Studio without doubling the outlines', () => {
-  const actor = createChestnut(GFX), sword = createKatana(GFX);
+test('all live drawing filters cover Horsejak and his prop, then restore Studio without doubling the outlines', () => {
+  const actor = createHorsejak(GFX), sword = createKatana(GFX);
   actor.hold(sword);
   const shirt = actor.parts.find((p) => p.name === 'shirt').mesh;
   const paint = shirt.material, drawing = createDrawing(GFX).draw(actor.group);
@@ -187,7 +187,7 @@ test('all live drawing filters cover Chestnut and his prop, then restore Studio 
 test('the asset viewer style controls and explicit clips use the same arm corrections', () => {
   // The keeper uses the previous frame to steer around obstacles. Both
   // actors must approach each pose from the same preceding movement.
-  const actor = createChestnut(GFX), viewer = createChestnut(GFX);
+  const actor = createHorsejak(GFX), viewer = createHorsejak(GFX);
   for (const [clip, move] of [['attack', 'high-block'], ['bow', 'salute'], ['dance', 'swim'], ['stance', 'batter']]) {
     const state = { clip, time: 1.96, t: 0.75 };
     actor.setStyle({}).pose({ ...state, [clip]: move });
@@ -197,7 +197,7 @@ test('the asset viewer style controls and explicit clips use the same arm correc
 });
 
 test('the palm rests against the ball and clears the katana wrapping on either side', () => {
-  const actor = createChestnut(GFX);
+  const actor = createHorsejak(GFX);
   const ball = createBowlingBall(GFX, { radius: 0.108, widthSegments: 60, heightSegments: 48 }), sword = createKatana(GFX);
   for (const hand of ['L', 'R']) {
     const p = actor.parts.find((part) => part.name === (hand === 'L' ? 'arm left' : 'arm right'));
