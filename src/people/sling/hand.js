@@ -129,7 +129,7 @@ export function solveFingers(hand, at, targets, inside, start = null, fine = tru
   const bends = {}, angles = {};
   let total = 0;
   for (const [f, to] of Object.entries(targets)) {
-    const limits = LIMITS[f] ?? LIMITS.other;
+    const limits = hand.limits?.[f] ?? hand.limits?.other ?? LIMITS[f] ?? LIMITS.other;
     const cost = (v) => {
       const js = hand.chain(f, hand.turns(f, v)).map((p) => applied(at.R, p, at.p));
       const d = sub(js[3], to);

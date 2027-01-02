@@ -51,7 +51,7 @@ function boxOf(GFX, object) {
   return { middle: lo.map((l, a) => (l + hi[a]) / 2), size: hi.map((h, a) => h - lo[a]) };
 }
 
-export function createCarrying(GFX, { skeleton, fingers, group }) {
+export function createCarrying(GFX, { skeleton, fingers, group, bowlOffset = -0.004 }) {
   const pivot = (n) => skeleton.pivots[skeleton.index.get(n)];
   const J = { shoulder: pivot('armL'), elbow: pivot('foreL'), wrist: pivot('handL') };
   const eyes = [0, (pivot('eyeL')[1] + pivot('eyeR')[1]) / 2, pivot('eyeL')[2]];
@@ -196,9 +196,9 @@ export function createCarrying(GFX, { skeleton, fingers, group }) {
           if (h.how === 'tome') {
             M.set(...tomeAt(S, m, h), 0, 0, 0, 1);
           } else if (h.how === 'bowl') {
-            // Its holes (its +z) turned to the hand, a centimeter onto the fingers in them.
+            // Its holes (its +z) turned to the hand, resting on the pads of the palm.
             const z = palm.map((v) => -v), y = norm(at(along, z, -dot(along, z)));
-            M.makeBasis(V(cross(y, z)), V(y), V(z)).setPosition(V(at(apply(H, f.center), palm, h.radius - 0.004)));
+            M.makeBasis(V(cross(y, z)), V(y), V(z)).setPosition(V(at(apply(H, f.center), palm, h.radius + bowlOffset)));
           } else if (h.how === 'palm') {
             const side = norm(cross(palm, along));
             M.makeBasis(V(side), V(palm), V(cross(side, palm))).setPosition(V(at(apply(H, f.center), palm, h.radius + 0.010)));

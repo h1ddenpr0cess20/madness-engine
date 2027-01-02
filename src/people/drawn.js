@@ -77,7 +77,7 @@ function faceOf(state) {
  * whether its shaders want each point's place at rest (as `color`), `held` the materials of what he has (shonen/held.js), and
  * `set({ color: [key, value], ink, boil, pixelRatio, head })`, `head` where his head is now ({ matrix, at }). `face(skeleton, { open, stern, lift, speaking, blink }, state)` moves his face and fits the pose. `fitHand(shape)` fits the curl to the thickness of the fingers.
  */
-export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], art = 'pen', drawing, face, fitHand = null, astride = null, drape = null, clothing = null }) {
+export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, PARTS, VIEWS }, palette, look = {}, outline = 1, solid, hat = [], art = 'pen', drawing, face, fitHand = null, gearFit = {}, astride = null, drape = null, clothing = null }) {
   const skeleton = new Skeleton(BONES), group = new GFX.Group(), colors = { ...palette }, drawn = drawing(GFX, colors, VIEWS);
   group.name = name;
 
@@ -121,7 +121,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   const size = skeleton.names.length * 9, fromPose = new Float32Array(size), frozen = { pose: new Float32Array(size), state: null };
   const store = (into) => skeleton.pose.forEach((p, b) => { into.set(p.rot, b * 9); into.set(p.move, b * 9 + 3); into.set(p.scale, b * 9 + 6); });
   // What each fist holds: { thing, object, y (where up its grip the fist is), second (where the other hand takes it), bar, hands, fist, radius, scale, slant, place }.
-  const held = { L: null, R: null }, carrying = createCarrying(GFX, { skeleton, fingers: FINGERS, group });
+  const held = { L: null, R: null }, carrying = createCarrying(GFX, { skeleton, fingers: FINGERS, group, bowlOffset: gearFit.bowlOffset });
   const handOf = { L: skeleton.index.get('handL'), R: skeleton.index.get('handR') }, wrist = skeleton.pivots[handOf.L], fists = {};
   const keep = createKeeper(skeleton, whole);
   const styleOf = (s) => ({ ...style, ...(s.attack ? { attack: s.attack } : {}), ...(s.stance ? { stance: s.stance } : {}) });
@@ -138,7 +138,7 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
   const insideHim = (p, r = 0) => inBody(skeleton, body, p, r);
   const crown = crownOf(parts.map((p) => p.data.position));
   const music = createMusic(GFX, {
-    skeleton, root: group, parent: group, art: () => art,
+    skeleton, root: group, parent: group, art: () => art, instrumentFit: gearFit.instrument,
     surfaces: () => parts.filter((p) => solid.includes(p.name) || /^(sole|shoe)/.test(p.name)).map((p) => ({ position: p.data.position, skinIndex: p.data.skinIndex, skinWeight: p.data.skinWeight, index: p.data.index, posed: p.position.array })),
   });
   const dresser = createDresser(GFX);
@@ -423,8 +423,8 @@ export function createDrawnFigure(GFX, { name, data: { BONES, BOUNDS, FINGERS, P
       if (hands === 'two-handed' || held[O]?.hands === 'two-handed') letGo(O);
       const second = thing.secondGrip, gap = typeof second === 'number' ? second : SECOND_GRIP, bar = second && typeof second === 'object' ? second : null;
       // (One whose other hand has a place of its own is taken near enough to it, when both have it, for both arms to reach.)
-      const y = Math.max((bounds.bottom + bounds.top) / 2, bounds.top - 0.05), near = bar ? bounds.bottom + 0.05 : y;
-      const radius = gripRadius(GFX, object, bounds);
+      const y = Math.max((bounds.bottom + bounds.top) / 2, bounds.top - (gearFit.guardSpace ?? 0.05)), near = bar ? bounds.bottom + 0.05 : y;
+      const radius = gripRadius(GFX, object, bounds) + (gearFit.gripPadding ?? 0);
       object.matrixAutoUpdate = false;
       group.add(object);
       held[S] = {

@@ -148,8 +148,17 @@ test('Chestnut leaves the original finishes on held, carried and worn objects', 
       checked++;
     });
     assert.ok(checked > 0 && lines > 0);
-    if (guitar) actor.remove(item);
-    else actor.release();
+    if (guitar) {
+      // During a change of chord, the two fingertips must stay a finger width apart.
+      const k = actor.skeleton, joint = (n) => k.point(n, k.pivots[k.index.get(n)]);
+      for (const time of [0, 1.9, 2.4, 3.875, 4.4, 6.4]) {
+        actor.pose({ clip: 'play', time });
+        const ring = joint('ring3L'), little = joint('pinky3L');
+        assert.ok(Math.hypot(...ring.map((x, i) => x - little[i])) >= 0.015, String(time));
+      }
+      actor.remove(item);
+      assert.equal(object.getObjectByName('tremolo arm').rotation.z, 0);
+    } else actor.release();
     object.traverse((m) => assert.ok(!m.userData.inkLine));
   }
 });
@@ -184,5 +193,27 @@ test('the asset viewer style controls and explicit clips use the same arm correc
     actor.setStyle({}).pose({ ...state, [clip]: move });
     viewer.setStyle({ [clip]: move }).pose(state);
     assert.deepEqual(viewer.skeleton.matrices, actor.skeleton.matrices, move);
+  }
+});
+
+test('the palm rests against the ball and clears the katana wrapping on either side', () => {
+  const actor = createChestnut(GFX);
+  const ball = createBowlingBall(GFX, { radius: 0.108, widthSegments: 60, heightSegments: 48 }), sword = createKatana(GFX);
+  for (const hand of ['L', 'R']) {
+    const p = actor.parts.find((part) => part.name === (hand === 'L' ? 'arm left' : 'arm right'));
+    for (const item of [ball, sword]) {
+      actor.hold(item, { hand }).pose({ clip: 'idle', time: 0 });
+      const inverse = (item.group ?? item).matrix.clone().invert(), point = new GFX.Vector3();
+      let gap = Infinity;
+      for (let i = 0; i < p.position.count; i++) {
+        point.fromArray(p.position.array, 3 * i).applyMatrix4(inverse);
+        if (item === ball) gap = Math.min(gap, point.length() - 0.108);
+        else if (point.y >= sword.gripBounds.bottom && point.y <= sword.gripBounds.top) {
+          gap = Math.min(gap, Math.hypot(point.x, point.z) - 0.0179);
+        }
+      }
+      assert.ok(gap >= 0 && gap < 0.002, hand + ' ' + gap);
+      actor.release();
+    }
   }
 });

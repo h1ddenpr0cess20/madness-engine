@@ -17,6 +17,22 @@ export const CHESTNUT_LOOK = Object.freeze({
 const SOLID = ['face', 'neck', 'shirt', 'trousers', 'arm left', 'arm right'];
 const FLAT = new Set(['mark', 'dark', 'tongue', 'ivory', 'ear', 'muzzle']);
 
+// The painted palm is thicker than the ink figure's. Keep the thumb
+// below the guard, the cuff in front of the guitar and the tremolo
+// arm swung away from the picking fingers. Distances are in meters.
+const GEAR_FIT = {
+  gripPadding: 0.008, guardSpace: 0.061, bowlOffset: 0.0036,
+  instrument: {
+    elbowForward: 0.62, tremoloAngle: -0.85, pickingThumb: [0.5, -0.1, 0.4],
+    // Keep the ring and little fingers in separate arcs over adjacent strings.
+    fretting: {
+      limits: { thumb: [[-0.3, 0.39], [-0.45, 0.48], [-0.2, 0.85]], other: [[-0.035, 0.035], [-0.35, 1.45], [0.05, 1.75]] },
+      thumb: [0.7, -0.24, -0.18], palm: 0.008, slideLift: 0.002, pad: 0.0095, back: 0.0145,
+      sideClearance: 0.020, topClearance: 0.009, backClearance: 0.0115,
+    },
+  },
+};
+
 function coloredPen(GFX, colors, views) {
   const nib = pen(GFX, colors, views);
   const color = new GFX.Color(colors.ink), fine = outline(GFX, { color, width: 0.00255, most: 1.2 });
@@ -269,5 +285,5 @@ export function chestnutPortrait(k) {
 
 export function createChestnut(GFX, { look = {}, outline = 1 } = {}) {
   return createDrawnFigure(GFX, { name: 'chestnut', data, palette: CHESTNUT_LOOK, look, outline,
-    solid: SOLID, hat: ['mane', 'spectacles', 'ear L', 'ear R'], drawing: coloredPen, face: expressionAndFit, fitHand, drape, clothing });
+    solid: SOLID, hat: ['mane', 'spectacles', 'ear L', 'ear R'], drawing: coloredPen, face: expressionAndFit, fitHand, gearFit: GEAR_FIT, drape, clothing });
 }
